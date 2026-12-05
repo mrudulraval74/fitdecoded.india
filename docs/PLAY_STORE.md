@@ -45,7 +45,7 @@ Track workouts, Indian meals, weight & progress photos. Private, offline-first.
 ```
 UNDERSTAND YOUR BODY. TRAIN SMARTER.
 
-FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone. An account is optional, and there are no ads and no tracking.
+FitDecoded brings your training, nutrition and body progress into one private place. Sign in with your email, and your data lives on your phone. There are no ads and no tracking.
 
 TRAIN
 • Exercise library covering 13 muscle groups, with ready-made plans or your own
@@ -77,8 +77,8 @@ LIFESTYLE
 • Reminders you control
 
 PRIVATE BY DESIGN
-• Works fully offline, and no account is needed
-• Optional account with end-to-end encrypted cloud sync: only your passphrase can unlock your data
+• Works offline after you sign in
+• Optional end-to-end encrypted cloud sync: only your passphrase can unlock your data
 • Biometric app lock and password-encrypted backups
 • No ads, no analytics SDKs, no data selling
 
@@ -105,7 +105,7 @@ Developed by VERIQON TECHNOLOGIES.
 |---|---|
 | Privacy policy | Your public URL (§1) |
 | Ads | **No, my app does not contain ads** |
-| App access | **All functionality is available without special access.** Sign-in is optional ("Continue without account"). If reviewers ask, give them a test account. |
+| App access | **All or some functionality is restricted.** Sign-in is required. Give reviewers a working, already-confirmed test account (email and password), with the instruction: "Open the app, choose Sign in, enter these details." |
 | Content rating (IARC) | Category **Reference, News or Educational / Health & Fitness**. Answer *No* to violence, sexuality, language, drugs, gambling and user-to-user communication. Expected rating: **Everyone / 3+**. |
 | Target audience | **18 and over** only. The app is not designed for children. |
 | News app | No |
@@ -125,12 +125,12 @@ General answers:
 - **Is all user data encrypted in transit?** Yes (HTTPS/TLS. Plain HTTP is only allowed to a self-hosted Ollama server on the user's own LAN).
 - **Do you provide a way for users to request that their data be deleted?** Yes: in the app and via the web page.
 
-"Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. FitDecoded only sends data off the device for optional features, so mark every type below as **Optional** (the user can choose not to provide it).
+"Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. FitDecoded only sends data off the device for optional features, so mark every type below as **Optional**, except email address and user ID, which are **required** because signing in is required.
 
 | Data type | Collected | Shared | Optional | Purpose | Why |
 |---|---|---|---|---|---|
-| Personal info › **Email address** | Yes | No | Yes | Account management | Optional sign-in (Supabase Auth) |
-| Personal info › **User IDs** | Yes | No | Yes | Account management | Supabase account ID |
+| Personal info › **Email address** | Yes | No | No | Account management | Required sign-in (Supabase Auth) |
+| Personal info › **User IDs** | Yes | No | No | Account management | Supabase account ID |
 | Personal info › **Name** | Yes | No | Yes | App functionality | Inside the end-to-end encrypted sync file |
 | Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; AI analysis when the user asks |
 | Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file |

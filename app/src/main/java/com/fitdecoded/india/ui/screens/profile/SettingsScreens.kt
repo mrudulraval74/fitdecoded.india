@@ -257,27 +257,45 @@ fun PrivacyScreen(back: () -> Unit) {
         }
         SectionTitle("Danger zone")
         FDCard {
-            Text("Delete all my data", style = MaterialTheme.typography.titleSmall, color = FD.Error)
-            Text("Permanently erases your profile, all logs, photos, backups stored inside the app, settings and keys. Export or back up first if you want to keep anything.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Text("Reset app", style = MaterialTheme.typography.titleSmall, color = FD.Error)
+            Text("Full clean-up: erases your profile, every log, photos, settings, keys and reminders, like reinstalling the app. Export or back up first if you want to keep anything.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             Spacer(Modifier.height(8.dp))
-            SecondaryButton("Delete everything", { step = 1 }, Modifier.fillMaxWidth(), color = FD.Error, icon = Icons.Default.DeleteForever)
+            SecondaryButton("Reset app", { step = 1 }, Modifier.fillMaxWidth(), color = FD.Error, icon = Icons.Default.RestartAlt)
         }
     }
-    if (step == 1) ConfirmDialog("Delete all data?", "This can't be undone.", "Continue", { step = 2 }, { if (step == 1) step = 0 }, destructive = true)
-    if (step == 2) {
-        var typed by remember { mutableStateOf("") }
-        AlertDialog({ step = 0 }, containerColor = FD.Panel, title = { Text("Type DELETE to confirm") }, text = { TextInput(typed, { typed = it }, "DELETE") },
-            confirmButton = { TextButton({
-                actions.run {
-                    Reminders.cancelAll(appContext)
-                    db.clearAllTables(); db.close()
-                    appContext.deleteDatabase(com.fitdecoded.india.data.db.AppDatabase.NAME)
-                    images.deleteAll(); java.io.File(appContext.filesDir, "safety").deleteRecursively(); java.io.File(appContext.cacheDir, "exports").deleteRecursively()
-                    secure.clear(); settings.clear()
-                    appContext.getSharedPreferences("fd_flags", 0).edit().putBoolean("gemini_key_removed", true).apply()
-                    appContext.startActivity(Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); exitProcess(0)
-                }
-            }, enabled = typed == "DELETE") { Text("Delete permanently", color = FD.Error) } },
-            dismissButton = { TextButton({ step = 0 }) { Text("Cancel") } })
-    }
+    if (step == 1) ResetAppDialog { step = 0 }
+}
+
+/**
+ * Full factory reset of FitDecoded: clears ALL app data (database, photos, DataStore, prefs, encrypted keys,
+ * caches, scheduled work and alarms) through Android's own "Clear storage". The app closes; reopening starts fresh.
+ * Data FitDecoded already wrote into Health Connect stays there (it belongs to Health Connect; manage it there).
+ */
+@Composable
+fun ResetAppDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(onDismiss, containerColor = FD.Panel, icon = { Icon(Icons.Default.RestartAlt, null, tint = FD.Error) },
+        title = { Text("Reset FitDecoded?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Everything on this phone is deleted: profile, workouts, meals, weight, photos, fasting, settings and keys. This can't be undone. The app will close; open it again to start fresh.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Text("Type RESET to confirm", style = MaterialTheme.typography.labelMedium)
+                TextInput(typed, { typed = it.uppercase() }, "RESET")
+            }
+        },
+        confirmButton = { TextButton({
+            Reminders.cancelAll(ctx)
+            com.fitdecoded.india.notify.Alerts.cancel(ctx, com.fitdecoded.india.notify.Alerts.REST)
+            com.fitdecoded.india.notify.Alerts.cancel(ctx, com.fitdecoded.india.notify.Alerts.FAST)
+            val am = ctx.getSystemService(android.app.ActivityManager::class.java)
+            // Wipes all app data and kills the process (same as Settings › Apps › Clear storage).
+            if (am?.clearApplicationUserData() != true) {
+                ctx.deleteDatabase(com.fitdecoded.india.data.db.AppDatabase.NAME)
+                ctx.filesDir.deleteRecursively(); ctx.cacheDir.deleteRecursively()
+                java.io.File(ctx.applicationInfo.dataDir, "shared_prefs").deleteRecursively()
+                exitProcess(0)
+            }
+        }, enabled = typed.trim() == "RESET") { Text("Reset everything", color = FD.Error, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }

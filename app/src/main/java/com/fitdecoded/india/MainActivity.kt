@@ -47,12 +47,12 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val c = container
+        if (savedInstanceState == null) intent?.data?.let { c.auth.handleCallback(it) }
         setContent {
             val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
             FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
                 val session by c.auth.session.collectAsStateWithLifecycle()
-                val authScope = rememberCoroutineScope()
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(Unit) { delay(1200); splashDone = true }
@@ -67,7 +67,7 @@ class MainActivity : FragmentActivity() {
                     val stage = when {
                         !splashDone || s == null -> 0
                         s.biometricLock && !unlocked -> 1
-                        c.auth.configured && session == null && !s.authSkipped -> 4
+                        c.auth.configured && session == null -> 4  // signing in is required
                         !s.onboarded -> 2
                         else -> 3
                     }
@@ -91,10 +91,8 @@ class MainActivity : FragmentActivity() {
                                 val host = remember { SnackbarHostState() }
                                 CompositionLocalProvider(LocalSnackbar provides host) {
                                     Box(Modifier.fillMaxSize()) {
-                                        // Signing in or skipping both continue; "skip" is remembered.
-                                        com.fitdecoded.india.ui.screens.account.AuthScreen(
-                                            onDone = { authScope.launch { c.settings.setAuthSkipped(true) } },
-                                            onSkip = { authScope.launch { c.settings.setAuthSkipped(true) } })
+                                        // The session itself moves the app on once signed in.
+                                        com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = {}, onSkip = null)
                                         SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
@@ -107,6 +105,12 @@ class MainActivity : FragmentActivity() {
                 } }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { container.auth.handleCallback(it) }
     }
 
     private fun authenticate(onSuccess: () -> Unit) {

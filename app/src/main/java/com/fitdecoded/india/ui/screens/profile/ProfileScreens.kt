@@ -106,9 +106,9 @@ fun ProfileScreen(nav: (String) -> Unit) {
                 SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.Default.Logout, color = FD.Error)
             }
         }
-        if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync stops. Your data stays on this phone.", "Sign out",
+        if (confirmSignOut) ConfirmDialog("Sign out?", "You'll need to sign in again to use the app. Your data stays on this phone.", "Sign out",
             { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
-        NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
+        if (ctx.container.auth.configured) NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
         NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: heart rate, sleep, steps, SpO₂ · two-way sync") { nav(R.HEALTH) }
         SectionTitle("Goals & nutrition")
         NavRow(Icons.Default.Flag, "Fitness goals", "Change your goal any time; history is kept") { nav(R.GOALS) }
@@ -125,6 +125,9 @@ fun ProfileScreen(nav: (String) -> Unit) {
         SectionTitle("App")
         NavRow(Icons.Default.Settings, "Settings", "AI, reminders, privacy, backup, export") { nav(R.SETTINGS) }
         NavRow(Icons.Default.Info, "About FitDecoded", "Developer, social links, version") { nav(R.ABOUT) }
+        var resetting by remember { mutableStateOf(false) }
+        NavRow(Icons.Default.RestartAlt, "Reset app", "Full clean-up: erase all data and start fresh") { resetting = true }
+        if (resetting) ResetAppDialog { resetting = false }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }

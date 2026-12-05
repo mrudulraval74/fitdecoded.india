@@ -24,18 +24,22 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class AuthException(message: String) : Exception(message)
+open class AuthException(message: String) : Exception(message)
+
+/** Sign-in was refused because the address hasn't been confirmed yet. */
+class EmailNotConfirmedException : AuthException("Please confirm your email first. Check your inbox for the link.")
 
 @Serializable
 data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String?)
 
 /**
- * Minimal Supabase Auth + Storage client over REST (no SDK). Optional: the app works fully without an account.
+ * Minimal Supabase Auth + Storage client over REST (no SDK). Signing in is required to use the app; fitness data still lives on the phone.
  * The publishable key is designed to ship in client apps; access is enforced by row-level security on the server.
  * The session is stored encrypted with the Android Keystore ([SecureStore]); passwords are never stored.
  */
 class SupabaseAuth(private val baseUrl: String, private val apiKey: String, private val secure: SecureStore) {
-    val configured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
+    /** False unless accounts are enabled for this build (local.properties: accounts.enabled=true) and Supabase is set. */
+    val configured: Boolean get() = com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED && baseUrl.startsWith("https://") && apiKey.isNotBlank()
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).build()
@@ -50,10 +54,71 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     sealed interface SignUpResult { data object SignedIn : SignUpResult; data object ConfirmEmail : SignUpResult }
 
+    /**
+     * Result of opening an emailed link (fitdecoded://auth-callback). Kept until the auth screen has dealt
+     * with it, so the sign-in screen shows even if the user skipped sign-in earlier.
+     */
+    sealed interface Callback {
+        data class Notice(val email: String?, val message: String) : Callback
+        data class Recovery(val accessToken: String, val email: String?) : Callback
+        data class Failed(val message: String) : Callback
+    }
+    private val _callback = MutableStateFlow<Callback?>(null)
+    val callback: StateFlow<Callback?> = _callback
+    fun consumeCallback() { _callback.value = null }
+    fun notice(email: String?, message: String) { _callback.value = Callback.Notice(email, message) }
+
+    /**
+     * Handles a confirmation or password-reset link. Supabase puts the outcome in the URL fragment.
+     * A confirmed sign-up does not sign in: the user signs in with their password next, as intended.
+     */
+    fun handleCallback(uri: android.net.Uri): Boolean {
+        if (uri.scheme != "fitdecoded" || uri.host != "auth-callback") return false
+        val p = (uri.encodedFragment.orEmpty() + "&" + uri.encodedQuery.orEmpty()).split('&').mapNotNull {
+            val i = it.indexOf('='); if (i <= 0) null else it.substring(0, i) to java.net.URLDecoder.decode(it.substring(i + 1), "UTF-8")
+        }.toMap()
+        val token = p["access_token"]
+        _callback.value = when {
+            p["error"] != null || p["error_code"] != null -> Callback.Failed(
+                if (p["error_code"] == "otp_expired" || p["error_description"].orEmpty().contains("expired", true))
+                    "That link has expired or was already used. Sign in below. If your email isn't confirmed yet, we'll offer to send a new link."
+                else p["error_description"] ?: "That link didn't work. Please try again.")
+            token != null && p["type"] == "recovery" -> Callback.Recovery(token, emailFromJwt(token))
+            token != null -> Callback.Notice(emailFromJwt(token), "Email confirmed. Sign in to continue.")
+            else -> return false
+        }
+        return true
+    }
+
+    private fun emailFromJwt(token: String): String? = runCatching {
+        val payload = String(java.util.Base64.getUrlDecoder().decode(token.split('.')[1]))
+        json.parseToJsonElement(payload).jsonObject["email"]?.jsonPrimitive?.content
+    }.getOrNull()
+
+    private fun withRedirect(path: String) = path + (if ('?' in path) "&" else "?") + "redirect_to=" + java.net.URLEncoder.encode(REDIRECT, "UTF-8")
+
     suspend fun signUp(email: String, password: String): SignUpResult {
         validate(email, password)
-        val o = post("/auth/v1/signup", buildJsonObject { put("email", email.trim()); put("password", password) })
-        return if (o["access_token"] != null) { save(parseSession(o)); SignUpResult.SignedIn } else SignUpResult.ConfirmEmail
+        val o = post(withRedirect("/auth/v1/signup"), buildJsonObject { put("email", email.trim()); put("password", password) })
+        if (o["access_token"] != null) { save(parseSession(o)); return SignUpResult.SignedIn }
+        // With confirmation on, Supabase answers an already-registered address with a user that has no identities.
+        val ids = (o["identities"] ?: o["user"]?.jsonObject?.get("identities")) as? kotlinx.serialization.json.JsonArray
+        if (ids != null && ids.isEmpty()) throw AuthException("An account with this email already exists. Sign in, or use Forgot password.")
+        return SignUpResult.ConfirmEmail
+    }
+
+    /** Sends the sign-up confirmation link again. */
+    suspend fun resendConfirmation(email: String) {
+        if (!EMAIL.matches(email.trim())) throw AuthException("Enter a valid email address")
+        post(withRedirect("/auth/v1/resend"), buildJsonObject { put("type", "signup"); put("email", email.trim()) })
+    }
+
+    /** Sets a new password using the short-lived token from a password-reset link. */
+    suspend fun updatePassword(recoveryToken: String, newPassword: String) {
+        if (newPassword.length < 8) throw AuthException("Password must be at least 8 characters")
+        val body = buildJsonObject { put("password", newPassword) }.toString().toRequestBody(jsonType)
+        val (code, text) = request(Request.Builder().url("$baseUrl/auth/v1/user").put(body).bearer(recoveryToken).build())
+        if (code !in 200..299) throw AuthException(friendly(errorText(text), code))
     }
 
     suspend fun signIn(email: String, password: String) {
@@ -70,7 +135,7 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     suspend fun sendPasswordReset(email: String) {
         if (!EMAIL.matches(email.trim())) throw AuthException("Enter a valid email address")
-        post("/auth/v1/recover", buildJsonObject { put("email", email.trim()) })
+        post(withRedirect("/auth/v1/recover"), buildJsonObject { put("email", email.trim()) })
     }
 
     /** Returns a non-expired access token, refreshing it if needed. Signs out if the refresh token is rejected. */
@@ -155,7 +220,11 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     private suspend fun post(path: String, body: JsonObject): JsonObject {
         val (code, text) = request(Request.Builder().url(baseUrl + path).post(body.toString().toRequestBody(jsonType)).build())
-        if (code !in 200..299) throw AuthException(friendly(errorText(text), code))
+        if (code !in 200..299) {
+            val msg = errorText(text)
+            if (msg?.contains("Email not confirmed", true) == true || text.contains("email_not_confirmed")) throw EmailNotConfirmedException()
+            throw AuthException(friendly(msg, code))
+        }
         return runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }
     }
 
@@ -190,6 +259,8 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     companion object {
         private const val KEY = "supabase_session"
+        /** Must be listed under Supabase › Authentication › URL Configuration › Redirect URLs. */
+        const val REDIRECT = "fitdecoded://auth-callback"
         private const val BUCKET = "backups"
         private const val FILE = "fitdecoded.fdbackup"
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")

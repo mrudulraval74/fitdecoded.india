@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.BuildConfig
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.auth.AuthException
+import com.fitdecoded.india.auth.EmailNotConfirmedException
 import com.fitdecoded.india.auth.CloudSync
 import com.fitdecoded.india.auth.GoogleSignIn
 import com.fitdecoded.india.auth.SupabaseAuth
@@ -45,7 +47,7 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, label: Stri
 }
 
 /**
- * Welcome / sign-in / create-account screen. Accounts are optional: [onSkip] (when given) continues
+ * Welcome / sign-in / create-account screen. Signing in is required; [onSkip] (when given) continues
  * without one. After signing in, if the account already has synced data, offers to restore it.
  */
 @Composable
@@ -61,8 +63,19 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var offerRestore by remember { mutableStateOf(false) }
+    // Address waiting for its confirmation link (shows the "Check your email" step).
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    val callback by c.auth.callback.collectAsStateWithLifecycle()
+    LaunchedEffect(callback) {
+        when (val cb = callback) {
+            is SupabaseAuth.Callback.Notice -> { pending = null; createMode = false; cb.email?.let { email = it }; password = ""; confirm = ""; info = cb.message }
+            is SupabaseAuth.Callback.Failed -> { pending = null; createMode = false; info = null }
+            else -> {}
+        }
+    }
 
     fun afterSignIn() {
+        c.auth.consumeCallback()
         scope.launch {
             offerRestore = c.sync.hasCloudData()
             if (!offerRestore) onDone()
@@ -79,6 +92,19 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
             RestoreCard(onSkip = onDone)
             return@Column
         }
+        val cb = callback
+        if (cb is SupabaseAuth.Callback.Recovery) {
+            NewPasswordCard(cb)
+            return@Column
+        }
+        pending?.let { addr ->
+            CheckEmailCard(addr, onSignIn = { pending = null; createMode = false; email = addr; password = ""; confirm = "" },
+                onChangeEmail = { pending = null; createMode = true })
+            return@Column
+        }
+        if (cb is SupabaseAuth.Callback.Failed) FDCard(padding = 14.dp) {
+            Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
+        }
         FDCard {
             ChoiceChips(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null })
             Spacer(Modifier.height(12.dp))
@@ -87,22 +113,33 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 PasswordField(password, { password = it }, "Password (8+ characters)")
                 if (createMode) PasswordField(confirm, { confirm = it }, "Confirm password")
-                info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent) }
+                info?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+                    }
+                }
                 PrimaryButton(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", {
                     if (createMode && password != confirm) { actions.toast("Passwords don't match"); return@PrimaryButton }
                     busy = true
                     actions.run(onDone = { busy = false }) {
-                        if (createMode) {
-                            when (auth.signUp(email, password)) {
-                                SupabaseAuth.SignUpResult.SignedIn -> afterSignIn()
-                                SupabaseAuth.SignUpResult.ConfirmEmail -> { info = "Almost done: we sent a confirmation link to $email. Open it, then sign in here."; createMode = false }
-                            }
-                        } else { auth.signIn(email, password); afterSignIn() }
+                        try {
+                            if (createMode) {
+                                when (auth.signUp(email, password)) {
+                                    SupabaseAuth.SignUpResult.SignedIn -> afterSignIn()
+                                    SupabaseAuth.SignUpResult.ConfirmEmail -> { auth.consumeCallback(); pending = email; password = ""; confirm = "" }
+                                }
+                            } else { auth.signIn(email, password); afterSignIn() }
+                        } catch (e: EmailNotConfirmedException) {
+                            pending = email
+                        } finally { busy = false }
                     }
                 }, Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.isNotBlank())
-                if (!createMode) TextButton({ actions.run("If an account exists, a reset link is on its way") { auth.sendPasswordReset(email) } }, enabled = email.isNotBlank()) {
+                if (!createMode) TextButton({ actions.run("If an account exists, a reset link is on its way. Open it on this phone.") { auth.sendPasswordReset(email) } }, enabled = email.isNotBlank()) {
                     Text("Forgot password?", color = FD.Accent)
                 }
+                if (createMode) Text("We'll email you a confirmation link. Open it, then sign in.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
@@ -114,10 +151,70 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.AccountCircle)
         }
-        if (onSkip != null) TextButton(onSkip) { Text("Continue without account", color = FD.TextMuted) }
-        Text("An account is optional. Your fitness data stays on this phone unless you turn on encrypted sync.",
+        if (onSkip != null) TextButton({ c.auth.consumeCallback(); onSkip() }) { Text("Continue without account", color = FD.TextMuted) }
+        Text("Sign in to use FitDecoded. Your fitness data is stored on this phone; cloud sync is optional and end-to-end encrypted.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center)
         DeveloperFooter()
+    }
+}
+
+/** Step 2 of sign-up: the link is on its way. Offers to open the mail app and to resend (with a cooldown). */
+@Composable
+private fun CheckEmailCard(address: String, onSignIn: () -> Unit, onChangeEmail: () -> Unit) {
+    val ctx = LocalContext.current
+    val actions = rememberActions()
+    var cooldown by remember { mutableIntStateOf(30) }
+    LaunchedEffect(cooldown) { if (cooldown > 0) { kotlinx.coroutines.delay(1000); cooldown-- } }
+    FDCard {
+        Icon(Icons.Default.MarkEmailUnread, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("Confirm your email", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(4.dp))
+        Text("We sent a confirmation link to $address. Open it on this phone and FitDecoded will open so you can sign in.",
+            style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+        Text("Can't see it? Check Spam and Promotions. The link works once.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint,
+            modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton("Open email app", {
+            val i = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { ctx.startActivity(i) }.onFailure { actions.toast("No email app found. Open your inbox in the browser.") }
+        }, Modifier.fillMaxWidth(), icon = Icons.Default.Email)
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton(if (cooldown > 0) "Resend link (${cooldown}s)" else "Resend link", {
+            cooldown = 60
+            actions.run("A new link is on its way to $address") { auth.resendConfirmation(address) }
+        }, Modifier.fillMaxWidth(), enabled = cooldown == 0, icon = Icons.Default.Refresh)
+        Spacer(Modifier.height(4.dp))
+        TextButton(onSignIn, Modifier.fillMaxWidth()) { Text("I've confirmed: sign in", color = FD.Accent) }
+        TextButton(onChangeEmail, Modifier.fillMaxWidth()) { Text("Use a different email", color = FD.TextMuted) }
+    }
+}
+
+/** Opened from a password-reset link: choose a new password, then sign in with it. */
+@Composable
+private fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery) {
+    val c = LocalContext.current.container
+    val actions = rememberActions()
+    var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    FDCard {
+        Icon(Icons.Default.LockReset, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
+        Text("Set a new password", style = MaterialTheme.typography.titleLarge)
+        cb.email?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PasswordField(pw, { pw = it }, "New password (8+ characters)")
+            PasswordField(pw2, { pw2 = it }, "Confirm new password")
+            PrimaryButton(if (busy) "Please wait…" else "Save new password", {
+                if (pw != pw2) { actions.toast("Passwords don't match"); return@PrimaryButton }
+                busy = true
+                actions.run(onDone = { busy = false }) {
+                    try { auth.updatePassword(cb.accessToken, pw); auth.notice(cb.email, "Password updated. Sign in with your new password.") } finally { busy = false }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy && pw.isNotBlank())
+            TextButton({ c.auth.consumeCallback() }, Modifier.fillMaxWidth()) { Text("Cancel", color = FD.TextMuted) }
+        }
     }
 }
 
@@ -244,7 +341,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
             { actions.run("Cloud updated") { sync.keepThisPhone() } }, { confirm = null })
         "off" -> ConfirmDialog("Turn off sync?", "Changes will stop uploading. Your cloud copy stays until you delete your account.", "Turn off",
             { c.sync.disable() }, { confirm = null })
-        "signout" -> ConfirmDialog("Sign out?", "Sync stops. Your data stays on this phone.", "Sign out",
+        "signout" -> ConfirmDialog("Sign out?", "You'll need to sign in again to use the app. Your data stays on this phone.", "Sign out",
             { actions.run("Signed out") { sync.reset(); auth.signOut() } }, { confirm = null })
         "delete" -> ConfirmDialog("Delete account permanently?", "Your account and its cloud data will be deleted. This can't be undone.", "Delete account",
             { actions.run("Account deleted") { auth.deleteAccount(); sync.reset() } }, { confirm = null }, destructive = true)

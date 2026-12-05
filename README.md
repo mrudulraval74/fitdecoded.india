@@ -48,6 +48,7 @@ gemini.api.key=            # optional, debug builds only; release builds never e
 supabase.url=              # optional; enables accounts and sync
 supabase.key=              # Supabase publishable key
 google.web.client.id=      # optional; shows "Continue with Google"
+accounts.enabled=true      # default; set false to hide sign-in entirely
 
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest      # unit tests
@@ -65,6 +66,11 @@ keyPassword=…
 ```
 
 Without that file the release APK is built **unsigned**. You need to sign it before you can install it.
+
+**Email sign-up.** A new account must confirm its email before it can sign in. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
+
+1. *Authentication › URL Configuration*: add `fitdecoded://auth-callback` to **Redirect URLs**. Without it, links open the Site URL in a browser instead of the app. The email is still confirmed, but the password reset won't work.
+2. *Authentication › Emails › SMTP Settings*: set up your own SMTP provider (for example Brevo, Resend or Zoho). Supabase's built-in mailer only delivers to members of your Supabase team and sends very few emails per hour, so real users won't get their links without it.
 
 **Gemini key.** If `gemini.api.key` is set in `local.properties`, the app copies it into Keystore-encrypted storage the first time it starts. You can replace or remove it later in *Settings › AI*. Do not commit a key. If one has ever been shared publicly, rotate it.
 

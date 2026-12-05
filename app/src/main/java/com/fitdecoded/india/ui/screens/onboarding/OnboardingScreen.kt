@@ -117,7 +117,7 @@ private fun Welcome(onStart: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Lock, null, tint = FD.Accent)
                 Spacer(Modifier.width(10.dp))
-                Text("Private by design. Your data stays on this phone. An account is optional, and cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device.",
+                Text(if (com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED) "Private by design. Your data stays on this phone, and optional cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device." else "Private by design. Your data stays on this phone: no account needed, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }
