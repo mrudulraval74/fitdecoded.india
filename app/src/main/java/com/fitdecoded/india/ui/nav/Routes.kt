@@ -35,6 +35,8 @@ object R {
     const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
     const val PHOTO = "photo/{id}"; fun photo(id: Long) = "photo/$id"
     const val HEALTH = "health"
+    const val FASTING = "fasting"
+    const val MEAL_PLAN = "meal-plan"
     const val AUTH = "auth"; const val ACCOUNT = "account"
     const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"
 }

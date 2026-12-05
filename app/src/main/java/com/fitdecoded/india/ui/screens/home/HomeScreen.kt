@@ -104,7 +104,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
                 Triple("Water", Icons.Default.WaterDrop, R.WATER),
                 Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
-                Triple("Measure", Icons.Default.Straighten, R.MEASUREMENTS),
+                Triple("Fasting", Icons.Default.Timer, R.FASTING),
                 Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.COACH_CHAT),
             )
             // 4 x 2 grid: every action visible without sideways scrolling.
@@ -193,7 +193,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
             val cardio = activity.filter { it.type != "steps" }.mapNotNull { it.durationMin }.takeIf { it.isNotEmpty() }?.sum()
-            MiniCard("Activity", steps?.toString() ?: cardio?.toString() ?: "–", if (steps != null) "steps" + (cardio?.let { " · $it min cardio" } ?: "") else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
+            val stepGoal = LocalContext.current.container.settings.settings.collectAsStateWithLifecycle(null).value?.stepGoal ?: 8000
+            MiniCard("Activity", steps?.let { "%,d".format(it) } ?: cardio?.toString() ?: "–", if (steps != null) "of %,d steps (%d%%)".format(stepGoal, steps * 100 / stepGoal) + (cardio?.let { " · $it min" } ?: "") else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
             MiniCard("Recovery", recovery?.let { "${it.overall}/5" } ?: "–", recovery?.let { "energy ${it.energy}/5" } ?: "check in", Icons.Default.Spa, Modifier.weight(1f)) { nav(R.RECOVERY) }
         }
         MiniCard("Supplements", if (supIntake.isEmpty()) "–" else "${supIntake.size}", if (supIntake.isEmpty()) "none recorded today" else "intake(s) today", Icons.Default.Medication, Modifier.fillMaxWidth()) { nav(R.SUPPLEMENTS) }

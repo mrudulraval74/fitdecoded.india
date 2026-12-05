@@ -62,6 +62,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             SecondaryButton("History", { nav(R.HISTORY) }, Modifier.weight(1f), icon = Icons.Default.History)
             SecondaryButton("PRs", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
         }
+        WeekSummary(plan?.daysPerWeek, recent.size, nav)
         SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = "Manage", onAction = { nav(R.PLANS) })
         if (plan == null) FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Choose Push/Pull/Legs, Upper/Lower, Full body or build your own.", action = "Choose a plan") { nav(R.PLANS) } }
         days.forEach { d ->
@@ -198,4 +199,35 @@ fun prValue(r: PersonalRecord) = when (r.recordType) {
     "max_reps" -> "${r.value.toInt()} reps" + (r.weightKg?.takeIf { it > 0 }?.let { " @ ${it.trimmed()} kg" } ?: "")
     "est_1rm" -> "%.1f kg".format(r.value); "max_volume" -> "%.0f kg".format(r.value)
     "longest_duration" -> "${r.value.toInt()} s"; "longest_distance" -> "%.2f km".format(r.value / 1000); else -> r.value.trimmed()
+}
+
+/** This week at a glance: workouts vs plan, volume, and hard sets per muscle against the 10–20 set growth range. */
+@Composable
+private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val today = Dates.today()
+    val weekStart = today - Math.floorMod(today + 3, 7)
+    var r by remember { mutableStateOf<com.fitdecoded.india.domain.Analytics.Report?>(null) }
+    LaunchedEffect(completedCount) { r = com.fitdecoded.india.domain.Analytics(repo).report(weekStart, today) }
+    val w = r?.workouts ?: return
+    FDCard(onClick = { nav(R.HISTORY) }) {
+        Text("THIS WEEK", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        Spacer(Modifier.height(8.dp))
+        KpiRow(3) {
+            StatTile("Workouts", "${w.sessions}${planDays?.let { "/$it" } ?: ""}", Modifier, accent = if (planDays != null && w.sessions >= planDays) FD.Accent else FD.Text)
+            StatTile("Hard sets", "${w.totalSets}", Modifier)
+            StatTile("Volume", "%.0f".format(w.totalVolume), Modifier, "kg")
+        }
+        if (w.muscleSets.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("No sets logged yet this week.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Text("Sets per muscle (aim for 10–20 a week for growth)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            w.muscleSets.entries.take(10).forEach { (m, n) ->
+                val verdict = com.fitdecoded.india.domain.TrainingMath.weeklySetsVerdict(n)
+                Meter("$m · $verdict", n.toDouble(), 20.0, "sets", if (n in 10..20) FD.Accent else if (n > 20) FD.Warning else FD.Accent2, Modifier.padding(top = 6.dp))
+            }
+        }
+    }
 }

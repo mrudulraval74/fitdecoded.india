@@ -48,7 +48,8 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val c = container
         setContent {
-            FitDecodedTheme {
+            val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
+            FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
                 val session by c.auth.session.collectAsStateWithLifecycle()
                 val authScope = rememberCoroutineScope()

@@ -113,10 +113,12 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
     }
 }
 
-private val cardFill = Brush.verticalGradient(listOf(Color(0xFF182325), Color(0xFF131C1E)))
-private val tileFill = Brush.verticalGradient(listOf(Color(0xFF213032), Color(0xFF1B282A)))
-private val cardEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f)))
-val AccentBrush = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
+// Built from the active palette, so they follow dark/light mode.
+private val cardFill get() = FD.palette.let { Brush.verticalGradient(listOf(it.cardTop, it.cardBottom)) }
+private val tileFill get() = FD.palette.let { Brush.verticalGradient(listOf(it.tileTop, it.tileBottom)) }
+private val cardEdge get() = FD.palette.let { p -> if (p.isDark) Brush.verticalGradient(listOf(p.edge.copy(alpha = 0.10f), p.edge.copy(alpha = 0.03f)))
+    else Brush.verticalGradient(listOf(p.edge.copy(alpha = 0.08f), p.edge.copy(alpha = 0.06f))) }
+val AccentBrush get() = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
 
 /**
  * Raised surface: solid dark gradient with a hairline top-lit edge and a soft drop shadow for depth.
@@ -124,7 +126,7 @@ val AccentBrush = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
     if (strong) this.clip(shape).background(tileFill, shape)
-    else this.shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else this.shadow(if (FD.isDark) 8.dp else 4.dp, shape, ambientColor = FD.palette.shadow, spotColor = FD.palette.shadow).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
 
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -286,7 +288,7 @@ fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 40.dp),
         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent, containerColor = FD.BgSecondary, labelColor = FD.Text),
         shape = RoundedCornerShape(14.dp),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = Color.White.copy(alpha = 0.16f), selectedBorderColor = FD.Accent))
+        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.Accent))
 }
 
 @Composable

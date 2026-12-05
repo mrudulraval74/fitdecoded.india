@@ -35,6 +35,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     var editItem by remember { mutableStateOf<MealItem?>(null) }
     var deleteMeal by remember { mutableStateOf<Meal?>(null) }
     var customMealName by remember { mutableStateOf<String?>(null) }
+    var quickAddKey by remember { mutableStateOf<String?>(null) }
     val actions = rememberActions()
 
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -47,6 +48,10 @@ fun FuelScreen(nav: (String) -> Unit) {
             IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
             Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Meal plan", { nav(R.MEAL_PLAN) }, Modifier.weight(1f), icon = Icons.Default.RestaurantMenu)
+            SecondaryButton("Fasting", { nav(R.FASTING) }, Modifier.weight(1f), icon = Icons.Default.Timer)
         }
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -71,7 +76,9 @@ fun FuelScreen(nav: (String) -> Unit) {
         (MealType.entries.filter { it != MealType.CUSTOM }.map { it to "" } + customMeals.map { MealType.CUSTOM to it.customName }).forEach { (type, custom) ->
             val meal = meals.firstOrNull { it.mealType == type.name && it.customName == custom }
             val mealItems = items.filter { it.mealId == meal?.id }
-            MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it })
+            MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it },
+                onQuickAdd = { quickAddKey = it },
+                onCopyYesterday = { actions.run { val n = repo.copyMeal(day - 1, day, type.name, custom); actions.toast(if (n > 0) "Copied $n item${if (n > 1) "s" else ""} from the day before" else "Nothing logged for this meal the day before") } })
         }
         SecondaryButton("Add custom meal", { customMealName = "" }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
     }
@@ -91,6 +98,31 @@ fun FuelScreen(nav: (String) -> Unit) {
             TextButton({ actions.run("Removed", onDone = { editItem = null }) { repo.deleteMealItem(item) } }) { Text("Remove", color = FD.Error) }
         })
     }
+    quickAddKey?.let { key ->
+        var name by remember { mutableStateOf("") }
+        var kcal by remember { mutableStateOf("") }
+        var p by remember { mutableStateOf("") }
+        var cb by remember { mutableStateOf("") }
+        var f by remember { mutableStateOf("") }
+        val pv = p.toDoubleOrNull() ?: 0.0; val cv = cb.toDoubleOrNull() ?: 0.0; val fv = f.toDoubleOrNull() ?: 0.0
+        val fromMacros = pv * 4 + cv * 4 + fv * 9
+        AlertDialog({ quickAddKey = null }, containerColor = FD.Panel, title = { Text("Quick add · ${mealLabel(key)}") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("For restaurant meals or packaged food: type the numbers from the menu or label.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                TextInput(name, { name = it }, "What was it? (optional)")
+                NumberField(kcal, { kcal = it }, "Calories", suffix = "kcal")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NumberField(p, { p = it }, "Protein", Modifier.weight(1f), suffix = "g")
+                    NumberField(cb, { cb = it }, "Carbs", Modifier.weight(1f), suffix = "g")
+                    NumberField(f, { f = it }, "Fat", Modifier.weight(1f), suffix = "g")
+                }
+                if (kcal.isBlank() && fromMacros > 0) Text("≈ ${fromMacros.fmt0()} kcal from macros", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+            }
+        }, confirmButton = {
+            TextButton({ actions.run("Added", onDone = { quickAddKey = null }) { val (t, c) = parseMealKey(key); repo.quickAdd(day, t, c, name, kcal.toDoubleOrNull(), pv, cv, fv) } },
+                enabled = (kcal.toDoubleOrNull() ?: 0.0) > 0 || fromMacros > 0) { Text("Add", color = FD.Accent) }
+        }, dismissButton = { TextButton({ quickAddKey = null }) { Text("Cancel") } })
+    }
     deleteMeal?.let { m -> ConfirmDialog("Delete meal?", "All items in this meal will be deleted.", "Delete", { actions.run("Meal deleted") { repo.deleteMeal(m) } }, { deleteMeal = null }, destructive = true) }
     customMealName?.let { n ->
         var name by remember { mutableStateOf(n) }
@@ -101,7 +133,8 @@ fun FuelScreen(nav: (String) -> Unit) {
 }
 
 @Composable
-private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<MealItem>, nav: (String) -> Unit, day: Long, onEdit: (MealItem) -> Unit, onDeleteMeal: (Meal) -> Unit) {
+private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<MealItem>, nav: (String) -> Unit, day: Long, onEdit: (MealItem) -> Unit, onDeleteMeal: (Meal) -> Unit,
+                     onQuickAdd: (String) -> Unit, onCopyYesterday: () -> Unit) {
     val mealKey = if (type == MealType.CUSTOM) "CUSTOM:$custom" else type.name
     FDCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,7 +161,12 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 IconButton({ onEdit(i) }) { Icon(Icons.Default.Edit, "Edit ${i.name}", tint = FD.TextFaint, modifier = Modifier.size(18.dp)) }
             }
         }
-        if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete meal", color = FD.TextFaint) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
+            if (items.isEmpty()) TextButton(onCopyYesterday) { Icon(Icons.Default.ContentCopy, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Copy previous day", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
+            Spacer(Modifier.weight(1f))
+            if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
+        }
     }
 }
 

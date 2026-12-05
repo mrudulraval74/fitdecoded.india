@@ -18,7 +18,7 @@ private fun require(cond: Boolean, msg: String) { if (!cond) throw ValidationExc
 
 /** Single entry point for data access. All writes validate input; multi-table writes are transactional. */
 class FitRepository(val db: AppDatabase, private val images: ImageStore) {
-    val profileDao = db.profileDao(); val weightDao = db.weightDao(); val healthDao = db.healthDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
+    val profileDao = db.profileDao(); val weightDao = db.weightDao(); val healthDao = db.healthDao(); val fastingDao = db.fastingDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
     val recipeDao = db.recipeDao(); val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
     val bodyDao = db.bodyDao(); val lifestyleDao = db.lifestyleDao(); val supplementDao = db.supplementDao(); val habitDao = db.habitDao()
 
@@ -130,6 +130,24 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         val now = System.currentTimeMillis()
         items.mapNotNull { it.foodId }.forEach { foodDao.touch(it, now) }
         mealId
+    }
+
+    /** Log calories/macros directly (restaurant meal, packaged food with a label) without creating a food. */
+    suspend fun quickAdd(day: Long, type: String, customName: String, name: String, kcal: Double?, protein: Double, carbs: Double, fat: Double): Long {
+        require(listOf(protein, carbs, fat).all { it in 0.0..500.0 }, "Macros must be 0–500 g")
+        val k = kcal ?: (protein * 4 + carbs * 4 + fat * 9)
+        require(k in 1.0..5000.0, "Enter calories (1–5000) or some macros")
+        return addToMeal(day, type, customName, listOf(MealItem(mealId = 0, foodId = null, name = name.trim().ifBlank { "Quick add" }, grams = 100.0,
+            servingLabel = "Quick add", kcal = k, protein = protein, carbs = carbs, fat = fat, fibre = 0.0)))
+    }
+
+    /** Copies one meal (same type/name) from [fromDay] into [toDay]. Returns the number of items copied. */
+    suspend fun copyMeal(fromDay: Long, toDay: Long, type: String, customName: String): Int {
+        val src = mealDao.find(fromDay, type, customName) ?: return 0
+        val items = mealDao.items(src.id)
+        if (items.isEmpty()) return 0
+        addToMeal(toDay, type, customName, items)
+        return items.size
     }
 
     suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); mealDao.updateItem(i) }

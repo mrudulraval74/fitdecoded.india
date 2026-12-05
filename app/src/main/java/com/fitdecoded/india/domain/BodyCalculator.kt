@@ -73,4 +73,17 @@ object BodyCalculator {
                 "These are estimates, not a medical assessment. Adjust them as you learn how your body responds.",
         )
     }
+
+    /**
+     * Relative Fat Mass (Woolcott & Bergman, 2018): 64 − 20 × (height / waist) + 12 × (1 if female).
+     * Validated against DEXA in adults; needs only height and waist. Null when gender isn't male/female.
+     */
+    fun relativeFatMass(heightCm: Double, waistCm: Double, gender: String?): Double? {
+        val female = when (gender) { "male" -> 0; "female" -> 1; else -> return null }
+        if (waistCm < 40 || heightCm < 100) return null
+        return (64 - 20 * (heightCm / waistCm) + 12 * female).coerceIn(3.0, 60.0)
+    }
+
+    /** Waist-to-height ratio; above 0.5 is linked to higher cardiometabolic risk (NICE 2022 guidance). */
+    fun waistToHeight(heightCm: Double, waistCm: Double) = waistCm / heightCm
 }

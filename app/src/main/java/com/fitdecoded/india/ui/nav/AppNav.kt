@@ -84,6 +84,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.PROGRESS) { ProgressScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go) }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
+        composable(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(back) }
+        composable(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
         composable(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back) }
         composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onSkip = null) }
         composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }

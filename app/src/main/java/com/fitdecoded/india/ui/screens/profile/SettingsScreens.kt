@@ -45,8 +45,12 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
         NavRow(Icons.Default.Restaurant, "Nutrition targets", "") { nav(R.TARGETS) }
         SectionTitle("Preferences")
         FDCard(padding = 14.dp) {
+            Text("Appearance", style = MaterialTheme.typography.titleSmall)
+            Text("Dark keeps the classic FitDecoded look; System follows your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(8.dp))
+            ChoiceChips(com.fitdecoded.india.ui.theme.ThemeMode.entries, s?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
+            Spacer(Modifier.height(10.dp))
             KeyValue("Units", "Metric (kg, cm, ml)")
-            KeyValue("Theme", "FitDecoded dark")
         }
         NavRow(Icons.Default.Notifications, "Reminders", "Workout, water, meals, sleep, and more") { nav(R.REMINDERS) }
         NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "") { nav(R.AI_SETTINGS) }

@@ -74,6 +74,30 @@ object TrainingMath {
     fun fmt(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
 
     val LOWER_BODY = setOf("Quadriceps", "Hamstrings", "Glutes", "Calves")
+
+    val STANDARD_PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+
+    /**
+     * Plates to load on EACH side to reach [target] kg on a [bar] kg bar (greedy, standard plates).
+     * Returns the plates per side and the weight actually achievable (≤ target).
+     */
+    fun plates(target: Double, bar: Double = 20.0, available: List<Double> = STANDARD_PLATES): Pair<List<Double>, Double> {
+        if (target <= bar) return emptyList<Double>() to bar
+        var perSide = (target - bar) / 2
+        val out = mutableListOf<Double>()
+        for (p in available.sortedDescending()) {
+            while (perSide + 1e-9 >= p) { out += p; perSide -= p }
+        }
+        return out to bar + out.sum() * 2
+    }
+
+    /** Evidence-based weekly hypertrophy range: about 10–20 hard sets per muscle. */
+    fun weeklySetsVerdict(sets: Int) = when {
+        sets < 6 -> "low"
+        sets < 10 -> "maintenance"
+        sets <= 20 -> "growth range"
+        else -> "very high"
+    }
 }
 
 object NutritionMath {

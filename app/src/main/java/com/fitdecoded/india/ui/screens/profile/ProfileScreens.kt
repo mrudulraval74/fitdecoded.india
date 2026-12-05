@@ -59,7 +59,13 @@ fun ProfileScreen(nav: (String) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("PROFILE", style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            // Quick light/dark switch (Settings › Appearance also offers "System").
+            IconButton({ actions.run { ctx.container.settings.setThemeMode(if (FD.isDark) com.fitdecoded.india.ui.theme.ThemeMode.LIGHT else com.fitdecoded.india.ui.theme.ThemeMode.DARK) } }) {
+                Icon(if (FD.isDark) Icons.Default.LightMode else Icons.Default.DarkMode, if (FD.isDark) "Switch to light mode" else "Switch to dark mode", tint = FD.Accent)
+            }
+        }
         p?.let { pr ->
             FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,6 +87,27 @@ fun ProfileScreen(nav: (String) -> Unit) {
             }
         }
         val session by ctx.container.auth.session.collectAsStateWithLifecycle()
+        var confirmSignOut by remember { mutableStateOf(false) }
+        // Account: always visible at the top so signing in / out is one tap.
+        if (ctx.container.auth.configured) FDCard(padding = 14.dp) {
+            val sess = session
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (sess != null) Icons.Default.CloudDone else Icons.Default.CloudOff, null, tint = if (sess != null) FD.Accent else FD.TextMuted)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (sess != null) "Signed in" else "Not signed in", style = MaterialTheme.typography.titleSmall)
+                    Text(sess?.email ?: "Sign in to back up and sync your data (encrypted)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (sess == null) PrimaryButton("Sign in / Create account", { nav(R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.Default.Login)
+            else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Sync settings", { nav(R.ACCOUNT) }, Modifier.weight(1f), icon = Icons.Default.CloudSync)
+                SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.Default.Logout, color = FD.Error)
+            }
+        }
+        if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync stops. Your data stays on this phone.", "Sign out",
+            { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
         NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
         NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: heart rate, sleep, steps, SpO₂ · two-way sync") { nav(R.HEALTH) }
         SectionTitle("Goals & nutrition")
@@ -90,6 +117,7 @@ fun ProfileScreen(nav: (String) -> Unit) {
         NavRow(Icons.Default.Medication, "Supplements", "Stock, intake, expiry & reorder") { nav(R.SUPPLEMENTS) }
         NavRow(Icons.Default.Spa, "Recovery", "Soreness, fatigue, energy check-ins") { nav(R.RECOVERY) }
         NavRow(Icons.Default.WaterDrop, "Water", "Daily intake & history") { nav(R.WATER) }
+        NavRow(Icons.Default.Timer, "Fasting", "Intermittent fasting timer, streaks & history") { nav(R.FASTING) }
         NavRow(Icons.Default.Bedtime, "Sleep", "Duration, quality & trends") { nav(R.SLEEP) }
         NavRow(Icons.AutoMirrored.Filled.DirectionsWalk, "Activity", "Steps, cardio, Health Connect") { nav(R.ACTIVITY) }
         NavRow(Icons.Default.EmojiEvents, "Challenges & habits", "30/60/100-day challenges, streaks") { nav(R.CHALLENGES) }

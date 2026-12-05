@@ -14,9 +14,9 @@ import androidx.room.RoomDatabase
         BodyMeasurement::class, ProgressPhoto::class, WaterEntry::class, SleepEntry::class, RecoveryEntry::class,
         ActivityEntry::class, Supplement::class, SupplementPurchase::class, SupplementIntake::class,
         Challenge::class, HabitLog::class, ReminderSetting::class, AiRecommendation::class,
-        HealthMetric::class,
+        HealthMetric::class, FastingSession::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,11 +33,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun supplementDao(): SupplementDao
     abstract fun habitDao(): HabitDao
     abstract fun healthDao(): HealthDao
+    abstract fun fastingDao(): FastingDao
 
     companion object {
         const val NAME = "fitdecoded.db"
         /** Future schema changes add explicit Migration objects here; destructive fallback is never enabled. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2)
+        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3)
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
@@ -51,5 +52,13 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `health_metrics` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `epochDay` INTEGER NOT NULL, `type` TEXT NOT NULL, `value` REAL NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_health_metrics_type_epochDay_source` ON `health_metrics` (`type`, `epochDay`, `source`)")
+    }
+}
+
+/** v3: intermittent fasting sessions. Additive only. */
+val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `fasting_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startAt` INTEGER NOT NULL, `endAt` INTEGER, `targetHours` INTEGER NOT NULL, `notes` TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_fasting_sessions_startAt` ON `fasting_sessions` (`startAt`)")
     }
 }

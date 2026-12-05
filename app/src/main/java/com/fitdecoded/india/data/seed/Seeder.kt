@@ -10,19 +10,26 @@ import com.fitdecoded.india.domain.MUSCLE_GROUPS
 
 /** Idempotent first-run seeding of reference data. Never touches user-created records. */
 object Seeder {
-    suspend fun seedIfNeeded(db: AppDatabase) = db.withTransaction {
+    /** Bump when FoodSeed/FoodSeedExtra gain foods; installs below this version get the missing ones once. */
+    const val FOOD_SEED_VERSION = 2
+
+    /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
+    suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0): Int = db.withTransaction {
         val foodDao = db.foodDao()
-        if (foodDao.foodCount() == 0) {
-            FoodSeed.categories.forEach { foodDao.insertCategory(FoodCategory(name = it)) }
-            val catIds = foodDao.categories().associate { it.name to it.id }
-            foodDao.insertFoods(FoodSeed.foods.map {
-                FoodItem(
-                    name = it.name, categoryId = catIds[it.category],
-                    kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
-                    servingName = it.serving, servingGrams = it.servingGrams,
-                    isVegetarian = it.veg, isVegan = it.vegan, containsEgg = it.egg, source = it.source,
-                )
-            })
+        if (foodSeedVersion < FOOD_SEED_VERSION || foodDao.foodCount() == 0) {
+        // Reference foods: insert any seed category/food this install doesn't have yet (matched by name),
+        // so updates add new foods without touching user-created or edited ones.
+        (FoodSeed.categories + FoodSeedExtra.categories).forEach { foodDao.insertCategory(FoodCategory(name = it)) }
+        val catIds = foodDao.categories().associate { it.name to it.id }
+        val have = foodDao.allFoods().map { it.name.lowercase() }.toHashSet()
+        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods).filter { it.name.lowercase() !in have }.map {
+            FoodItem(
+                name = it.name, categoryId = catIds[it.category],
+                kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
+                servingName = it.serving, servingGrams = it.servingGrams,
+                isVegetarian = it.veg, isVegan = it.vegan, containsEgg = it.egg, source = it.source,
+            )
+        })
         }
         val exDao = db.exerciseDao()
         if (exDao.count() == 0) {
@@ -42,5 +49,6 @@ object Seeder {
                 ReminderSetting("challenges", false, 20, 0),
             ).forEach { habitDao.upsertReminder(it) }
         }
+        FOOD_SEED_VERSION
     }
 }

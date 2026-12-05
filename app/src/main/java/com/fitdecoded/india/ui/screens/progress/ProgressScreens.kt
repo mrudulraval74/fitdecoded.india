@@ -163,7 +163,15 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 val w = r?.weight
                 val bmi = profile?.heightCm?.let { BodyCalculator.bmi(current.weightKg, it) }
-                KpiRow(5) {
+                val trendPts = remember(weights) { com.fitdecoded.india.domain.BodyTrends.trend(weights.map { com.fitdecoded.india.domain.BodyTrends.Point(it.epochDay, it.weightKg) }) }
+                val trendNow = trendPts.lastOrNull()?.kg
+                val rate = remember(trendPts) { com.fitdecoded.india.domain.BodyTrends.weeklyRate(trendPts) }
+                val eta = if (trendNow != null && target != null) com.fitdecoded.india.domain.BodyTrends.etaDay(trendNow, target, rate, today) else null
+                KpiRow(7) {
+                    StatTile("Trend weight", trendNow?.fmt1() ?: "–", Modifier, "kg", sub = "smoothed, ignores daily swings")
+                    StatTile("Goal date", eta?.let { if (it <= today) "Reached" else Dates.fmtShort(it) } ?: "–", Modifier,
+                        sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week of weigh-ins"; eta == null -> "not heading to target yet"; else -> "at %+.2f kg/wk".format(rate) },
+                        accent = if (eta != null) FD.Accent else FD.Text)
                     StatTile("Weekly rate", w?.weeklyRate?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg/wk", sub = if (w?.weeklyRate == null) "needs 7+ days" else null)
                     StatTile("Period change", w?.netChange?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg")
                     StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = bmi?.let { BodyCalculator.bmiCategory(it) })
@@ -187,7 +195,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 TextButton({ nav(R.MEASUREMENTS) }) { Text(if (measurements.isEmpty()) "Measure →" else "Open →", color = FD.Accent) }
             }
             if (measurements.isEmpty()) {
-                EmptyState(Icons.Default.Straighten, "Track what the scale can't", "Chest, waist, hips, arms, thighs and more. Changes show up here.", action = "Add measurement", onAction = { nav(R.MEASUREMENTS) })
+                EmptyState(Icons.Default.Straighten, "Track what the scale can't", "Chest, waist, arms, thighs and more. Waist also gives a body-fat estimate.", action = "Add measurement", onAction = { nav(R.MEASUREMENTS) })
             } else {
                 val latest = measurements.first(); val first = measurements.last()
                 Analytics.MEASUREMENT_FIELDS.forEach { (label, get) ->
@@ -204,6 +212,17 @@ fun ProgressScreen(nav: (String) -> Unit) {
                     }
                 }
                 if (measurements.size > 1) Text("Change since ${Dates.fmtDay(first.epochDay)}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                val waist = measurements.firstNotNullOfOrNull { it.waist }
+                val h = profile?.heightCm
+                if (waist != null && h != null) {
+                    Spacer(Modifier.height(10.dp))
+                    val rfm = BodyCalculator.relativeFatMass(h, waist, profile?.gender)
+                    val whtr = BodyCalculator.waistToHeight(h, waist)
+                    KpiRow(2) {
+                        StatTile("Est. body fat", rfm?.fmt1() ?: "–", Modifier, "%", sub = if (rfm == null) "add gender in profile" else "from waist & height (RFM)", accent = FD.Accent)
+                        StatTile("Waist ÷ height", "%.2f".format(whtr), Modifier, sub = if (whtr < 0.5) "healthy (< 0.5)" else "above 0.5: aim lower", accent = if (whtr < 0.5) FD.Accent else FD.Warning)
+                    }
+                }
             }
         }
 

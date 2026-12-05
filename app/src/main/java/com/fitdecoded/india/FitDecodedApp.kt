@@ -14,8 +14,11 @@ class FitDecodedApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         Reminders.createChannels(this)
+        com.fitdecoded.india.notify.Alerts.createChannel(this)
         container.appScope.launch {
-            Seeder.seedIfNeeded(container.db)
+            val flags = getSharedPreferences("fd_flags", MODE_PRIVATE)
+            val applied = Seeder.seedIfNeeded(container.db, flags.getInt("food_seed_version", 0))
+            flags.edit().putInt("food_seed_version", applied).apply()
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)
             if (container.sync.enabled) container.sync.schedule(delaySeconds = 5)

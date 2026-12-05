@@ -56,6 +56,9 @@
             android:exported="false"
             android:label="Privacy policy" />
 
+        <!-- Rest-timer / fasting alerts (app-internal, not exported) -->
+        <receiver android:name=".notify.AlertReceiver" android:exported="false" />
+
         <!-- Health Connect permission rationale: shows the privacy policy -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"

@@ -178,15 +178,16 @@ fun ActivityScreen(back: () -> Unit) {
             when {
                 !hc.isAvailable() -> Text("Health Connect isn't available on this device. Use manual entry below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 hasPerm -> {
-                    Text("Connected (read-only: steps & exercise sessions). Imported days replace earlier imports so nothing is counted twice.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text("Connected. Steps and workouts from your watch are imported; days are replaced, not added, so nothing is counted twice. Heart rate, sleep and SpO₂ are in Profile › Watch & health.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(8.dp)); SecondaryButton("Sync last 14 days", { actions.run { val r = HealthConnectSync(appContext, repo).sync(); actions.toast("Imported ${r.imported}, sent ${r.exported} to Health Connect") } }, Modifier.fillMaxWidth(), icon = Icons.Default.Sync)
                 }
                 else -> {
-                    Text("Optionally import steps and exercise sessions from Health Connect. Data stays on your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text("Connect Health Connect to import steps, workouts, heart rate and sleep from your watch. Data stays on your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(8.dp)); PrimaryButton("Connect", { permLauncher.launch(hc.permissions) }, Modifier.fillMaxWidth())
                 }
             }
         }
+        StepGoalCard(entries)
         SectionTitle("Add manually")
         FDCard {
             ChoiceChips(listOf("walking", "running", "cycling", "cardio", "steps"), type, { it.replaceFirstChar { c -> c.uppercase() } }, { type = it })
@@ -215,6 +216,37 @@ fun ActivityScreen(back: () -> Unit) {
                 }
                 if (a.source == "manual") IconButton({ actions.run { repo.lifestyleDao.deleteActivity(a) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
             }
+        }
+    }
+}
+
+@Composable
+private fun StepGoalCard(entries: List<com.fitdecoded.india.data.db.ActivityEntry>) {
+    val c = LocalContext.current.container
+    val actions = rememberActions()
+    val goal = c.settings.settings.collectAsStateWithLifecycle(null).value?.stepGoal ?: 8000
+    val today = Dates.today()
+    val todaySteps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(entries.filter { it.epochDay == today }) ?: 0
+    val week = (today - 6..today).map { d -> d to (com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(entries.filter { it.epochDay == d }) ?: 0) }
+    FDCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProgressRing(todaySteps / goal.toFloat(), size = 104.dp) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("%,d".format(todaySteps), style = MaterialTheme.typography.titleMedium)
+                    Text("of %,d".format(goal), style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Daily step goal", style = MaterialTheme.typography.titleSmall)
+                Text("Goal met on ${week.count { it.second >= goal }} of the last 7 days", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Spacer(Modifier.height(6.dp))
+                ChoiceChips(listOf(5000, 8000, 10000, 12000), goal, { "${it / 1000}k" }, { g -> actions.run { c.settings.setStepGoal(g) } })
+            }
+        }
+        if (week.any { it.second > 0 }) {
+            Spacer(Modifier.height(10.dp))
+            BarChart(week.map { (d, n) -> Bar(Dates.fmtShort(d).substringBefore(" "), n.toDouble(), if (n >= goal) FD.Accent else FD.Accent2) }, height = 110.dp, target = goal.toDouble())
         }
     }
 }

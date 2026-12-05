@@ -1,6 +1,7 @@
 package com.fitdecoded.india.ui.screens.train
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +27,7 @@ import com.fitdecoded.india.data.db.WorkoutExercise
 import com.fitdecoded.india.data.db.WorkoutSession
 import com.fitdecoded.india.data.db.WorkoutSet
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.notify.Alerts
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
@@ -35,7 +37,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () -> Unit, back: () -> Unit, onFinished: (Long) -> Unit) {
-    val c = LocalContext.current.container
+    val ctx = LocalContext.current
+    val c = ctx.container
     val repo = c.repo
     val actions = rememberActions()
     val haptic = LocalHapticFeedback.current
@@ -67,6 +70,8 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     var restTotal by rememberSaveable { mutableIntStateOf(0) }
     val restLeft = ((restEndsAt - now) / 1000).toInt()
     LaunchedEffect(restLeft <= 0 && restEndsAt > 0) { if (restEndsAt > 0 && restLeft <= 0) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); restEndsAt = 0 } }
+    // Rest alert also fires when the app is in the background or the screen is off.
+    fun scheduleRest(at: Long) = Alerts.schedule(ctx, Alerts.REST, at, "Rest over 💪", "Time for your next set.")
     var finishing by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -79,7 +84,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         }
     }, bottomBar = {
         Column(Modifier.background(FD.BgSecondary).navigationBarsPadding()) {
-            if (restEndsAt > 0 && restLeft > 0) RestBar(restLeft, restTotal, onAdd = { restEndsAt += 15_000; restTotal += 15 }, onSkip = { restEndsAt = 0 })
+            if (restEndsAt > 0 && restLeft > 0) RestBar(restLeft, restTotal, onAdd = { restEndsAt += 15_000; restTotal += 15; scheduleRest(restEndsAt) }, onSkip = { restEndsAt = 0; Alerts.cancel(ctx, Alerts.REST) })
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Discard", { discarding = true }, Modifier.weight(1f), color = FD.Error)
                 PrimaryButton("Finish", { finishing = true }, Modifier.weight(2f), icon = Icons.Default.Flag)
@@ -102,7 +107,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                 val ex = library[we.exerciseId]
                 if (ex != null) ExerciseBlock(we, ex, sets.filter { it.workoutExerciseId == we.id }, previous[we.exerciseId].orEmpty(),
                     isFirst = we == exercises.first(), isLast = we == exercises.last(), nav = nav,
-                    onSetCompleted = { rest -> if (rest > 0) { restTotal = rest; restEndsAt = System.currentTimeMillis() + rest * 1000L } })
+                    onSetCompleted = { rest -> if (rest > 0) { restTotal = rest; restEndsAt = System.currentTimeMillis() + rest * 1000L; scheduleRest(restEndsAt) } })
             }
             item { SecondaryButton("Add exercise", { nav(R.exercises(pick = true)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add) }
             item {
@@ -114,6 +119,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
 
     if (finishing) FinishDialog(s, onDismiss = { finishing = false }) { notes, effort ->
         actions.run(onDone = { finishing = false }) {
+            Alerts.cancel(ctx, Alerts.REST)
             val prs = repo.finishSession(s.id, notes, effort)
             actions.toast(if (prs > 0) "Workout saved · $prs new personal record${if (prs > 1) "s" else ""}! 🏆" else "Workout saved")
             onFinished(s.id)
@@ -146,6 +152,7 @@ private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutS
     val actions = rememberActions()
     var menu by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(we.notes.isNotBlank()) }
+    var plateCalc by remember { mutableStateOf(false) }
     val hint = remember(previous) { TrainingMath.progression(previous, ex.repRangeMin, ex.repRangeMax, ex.primaryMuscle in TrainingMath.LOWER_BODY) }
     FDCard(padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +166,7 @@ private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutS
                     if (!isFirst) DropdownMenuItem({ Text("Move up") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, -1) } }, leadingIcon = { Icon(Icons.Default.ArrowUpward, null) })
                     if (!isLast) DropdownMenuItem({ Text("Move down") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, 1) } }, leadingIcon = { Icon(Icons.Default.ArrowDownward, null) })
                     DropdownMenuItem({ Text("Notes") }, { menu = false; showNotes = true }, leadingIcon = { Icon(Icons.Default.Notes, null) })
+                    if (ex.equipment.contains("Barbell", true) || ex.trackingType == "weight_reps") DropdownMenuItem({ Text("Plate calculator") }, { menu = false; plateCalc = true }, leadingIcon = { Icon(Icons.Default.Calculate, null) })
                     listOf(60, 90, 120, 180).forEach { r -> DropdownMenuItem({ Text("Rest ${r}s") }, { menu = false; actions.run { repo.sessionDao.updateExercise(we.copy(restSeconds = r)) } }) }
                     DropdownMenuItem({ Text("Remove exercise", color = FD.Error) }, { menu = false; actions.run { repo.sessionDao.deleteExercise(we) } }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = FD.Error) })
                 }
@@ -183,6 +191,8 @@ private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutS
             Spacer(Modifier.width(48.dp))
         }
         sets.forEachIndexed { i, set -> SetRowUi(i, set, previous.getOrNull(i), type, onCompleted = { onSetCompleted(we.restSeconds) }) }
+        if (sets.isNotEmpty()) Text("Tap a set number to mark it as a warm-up (W). Warm-ups don't count towards volume or PRs.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 2.dp))
+        if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg) { plateCalc = false }
         Row {
             TextButton({ actions.run { repo.addSet(we.id) } }) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add set", color = FD.Accent) }
             if (sets.isNotEmpty()) TextButton({ actions.run { repo.sessionDao.deleteSet(sets.last()) } }) { Text("Remove last set", color = FD.TextFaint) }
@@ -216,7 +226,8 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, onCom
     } ?: "–"
     val bg = if (set.completed) FD.Accent.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${i + 1}", Modifier.width(36.dp).padding(start = 8.dp), fontWeight = FontWeight.Bold, color = if (set.isWarmup) FD.Warning else FD.Text)
+        Text(if (set.isWarmup) "W" else "${i + 1}", Modifier.width(36.dp).heightIn(min = 40.dp).clickable(onClickLabel = if (set.isWarmup) "Mark as working set" else "Mark as warm-up") {
+            actions.run { repo.updateSet(set.copy(isWarmup = !set.isWarmup)) } }.padding(start = 8.dp, top = 10.dp), fontWeight = FontWeight.Bold, color = if (set.isWarmup) FD.Warning else FD.Text)
         Text(prevText, Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         when (type) {
             "weight_reps", "bodyweight_reps" -> {
@@ -252,4 +263,30 @@ private fun FinishDialog(s: WorkoutSession, onDismiss: () -> Unit, onFinish: (St
         }
     }, confirmButton = { TextButton({ onFinish(notes, effort.takeIf { it > 0 }) }) { Text("Save workout", color = FD.Accent, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onDismiss) { Text("Keep training") } })
+}
+
+@Composable
+private fun PlateCalculatorDialog(initial: Double?, onDismiss: () -> Unit) {
+    var target by remember { mutableStateOf(initial?.trimmed() ?: "60") }
+    var bar by remember { mutableStateOf(20.0) }
+    val t = target.toDoubleOrNull() ?: 0.0
+    val (perSide, achieved) = TrainingMath.plates(t, bar)
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Plate calculator") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NumberField(target, { target = it }, "Total weight", suffix = "kg")
+            Text("Bar", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            ChoiceChips(listOf(20.0, 15.0, 10.0, 0.0), bar, { if (it == 0.0) "No bar" else "${it.trimmed()} kg" }, { bar = it })
+            if (t > 0) {
+                if (perSide.isEmpty()) Text(if (t <= bar) "Just the bar." else "Too light for standard plates.", color = FD.TextMuted)
+                else {
+                    Text("Each side", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        perSide.forEach { p -> Badge("${p.trimmed()} kg", if (p >= 20) FD.Accent else if (p >= 10) FD.Accent2 else FD.Warning) }
+                    }
+                }
+                if (kotlin.math.abs(achieved - t) > 0.01) Text("Closest you can load: ${achieved.trimmed()} kg", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+                else Text("Total: ${achieved.trimmed()} kg", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+            }
+        }
+    }, confirmButton = { TextButton(onDismiss) { Text("Done", color = FD.Accent) } })
 }

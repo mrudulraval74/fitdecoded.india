@@ -145,6 +145,7 @@ fun NutritionInsightsScreen(back: () -> Unit) {
             Spacer(Modifier.height(6.dp)); Meter("Protein target hit", proOk.toDouble(), days.size.toDouble(), "days", FD.Protein)
             Spacer(Modifier.height(6.dp)); Meter("Fibre target hit", fibOk.toDouble(), days.size.toDouble(), "days", FD.Fibre)
         }
+        MaintenanceCard(t?.calories)
         FDCard { Text("Average macro split", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.height(8.dp)); MacroDonut(avg.protein, avg.carbs, avg.fat) }
         FDCard {
             Text("Daily calories", style = MaterialTheme.typography.titleSmall)
@@ -157,6 +158,49 @@ fun NutritionInsightsScreen(back: () -> Unit) {
             Text("Meal consistency", style = MaterialTheme.typography.titleSmall)
             KeyValue("Average meals logged per day", (days.map { it.meals }.average()).fmt1())
             KeyValue("Days with 3+ meals", "${days.count { it.meals >= 3 }} of ${days.size}")
+        }
+    }
+}
+
+/** MacroFactor-style adaptive maintenance: what you actually burn, from intake vs weight trend over 4 weeks. */
+@Composable
+private fun MaintenanceCard(targetKcal: Int?) {
+    val repo = LocalContext.current.container.repo
+    var est by remember { mutableStateOf<com.fitdecoded.india.domain.BodyTrends.Tdee?>(null) }
+    var loggedDays by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        val to = Dates.today(); val from = to - 27
+        val kcal = repo.mealDao.dailyTotals(from, to).associate { it.epochDay to it.kcal }
+        loggedDays = kcal.count { it.value > 300 }
+        val w = repo.weightDao.range(from - 14, to).map { com.fitdecoded.india.domain.BodyTrends.Point(it.epochDay, it.weightKg) }
+        est = com.fitdecoded.india.domain.BodyTrends.adaptiveTdee(kcal, w, from, to)
+    }
+    FDCard {
+        Text("YOUR REAL MAINTENANCE", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        Spacer(Modifier.height(6.dp))
+        val e = est
+        if (e == null) {
+            Text("Calculated from what you eat and how your weight trend moves over 4 weeks: more accurate than any formula.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(6.dp))
+            Meter("Food logged (last 28 days)", loggedDays.toDouble(), 10.0, "days")
+            Text("Needs about 10 logged days and weigh-ins at least 10 days apart.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            KpiRow(3) {
+                StatTile("Maintenance", "${e.kcal}", Modifier, "kcal", accent = FD.Accent)
+                StatTile("Avg intake", "${e.avgIntake}", Modifier, "kcal")
+                StatTile("Trend", "%+.2f".format(e.weeklyChangeKg), Modifier, "kg/wk")
+            }
+            Spacer(Modifier.height(6.dp))
+            val advice = targetKcal?.let { t ->
+                val gap = t - e.kcal
+                when {
+                    gap > 150 -> "Your target is ${gap} kcal above maintenance: a surplus, so expect slow weight gain."
+                    gap < -150 -> "Your target is ${-gap} kcal below maintenance: a deficit, so expect weight loss."
+                    else -> "Your target is close to maintenance: expect your weight to stay about the same."
+                }
+            }
+            Text((advice?.let { "$it " } ?: "") + "Based on ${e.loggedDays} logged days over ${e.spanDays} days. It's an estimate; missed or under-logged meals make it lower.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
     }
 }

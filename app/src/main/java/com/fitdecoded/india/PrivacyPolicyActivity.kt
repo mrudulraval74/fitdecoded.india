@@ -25,8 +25,9 @@ class PrivacyPolicyActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val text = runCatching { assets.open("privacy_policy.md").bufferedReader().readText() }.getOrDefault("Privacy policy unavailable.")
+        val mode = kotlinx.coroutines.runBlocking { (application as FitDecodedApp).container.settings.current().themeMode }
         setContent {
-            FitDecodedTheme {
+            FitDecodedTheme(mode) {
                 AppBackground {
                     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScrollSafe().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         text.lines().forEach { raw ->
