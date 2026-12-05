@@ -1,0 +1,201 @@
+package com.fitdecoded.india.ui.screens.train
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.Exercise
+import com.fitdecoded.india.data.db.PersonalRecord
+import com.fitdecoded.india.data.db.SetRow
+import com.fitdecoded.india.domain.MUSCLE_GROUPS
+import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import com.fitdecoded.india.util.trimmed
+
+@Composable
+fun TrainScreen(nav: (String) -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val open by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
+    val plan by repo.planDao.observeActive().collectAsStateWithLifecycle(null)
+    val days by remember(plan?.id) { plan?.let { repo.planDao.observeDays(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
+    val recent by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    fun start(name: String, dayId: Long?) = actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
+
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("TRAIN", style = MaterialTheme.typography.headlineMedium)
+        open?.let { s ->
+            FDCard(onClick = { nav(R.SESSION) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(36.dp)); Spacer(Modifier.width(12.dp))
+                    Column { Text("Resume: ${s.name}", style = MaterialTheme.typography.titleMedium); Text(if (s.status == "paused") "Paused" else "In progress", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+        FDCard(onClick = { nav(R.COACH_WORKOUT) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text("Next workout coach", style = MaterialTheme.typography.titleMedium); Text("A suggestion built from your history, recovery and plan, with the reasons explained.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                Icon(Icons.Default.ChevronRight, null)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton("Empty workout", { if (open != null) nav(R.SESSION) else start("Workout", null) }, Modifier.weight(1f), icon = Icons.Default.Add)
+            SecondaryButton("Library", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
+            SecondaryButton("History", { nav(R.HISTORY) }, Modifier.weight(1f), icon = Icons.Default.History)
+            SecondaryButton("PRs", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
+        }
+        SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = "Manage", onAction = { nav(R.PLANS) })
+        if (plan == null) FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Choose Push/Pull/Legs, Upper/Lower, Full body or build your own.", action = "Choose a plan") { nav(R.PLANS) } }
+        days.forEach { d ->
+            FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, style = MaterialTheme.typography.titleSmall)
+                        Text(if (d.isRestDay) "Rest day" else weekdayLabel(d.weekdays).ifBlank { "Tap to view exercises" }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    if (!d.isRestDay) PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                }
+            }
+        }
+        SectionTitle("Recent workouts", action = "All", onAction = { nav(R.HISTORY) })
+        if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
+        recent.take(3).forEach { s ->
+            FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
+                Text(s.name, style = MaterialTheme.typography.titleSmall)
+                Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
+    }
+}
+
+fun weekdayLabel(csv: String): String = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.sorted()
+    .joinToString { java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }
+
+@Composable
+fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Long) -> Unit, back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val all by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    var query by remember { mutableStateOf("") }
+    var muscle by remember { mutableStateOf<String?>(null) }
+    val list = all.filter { (muscle == null || it.primaryMuscle == muscle) && (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true)) }
+    Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Bg) { pad ->
+        Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search exercise or equipment") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors())
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FDChip("All", muscle == null) { muscle = null }
+                MUSCLE_GROUPS.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (list.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.") }
+                items(list, key = { it.id }) { e ->
+                    FDCard(padding = 12.dp, onClick = { if (pickMode) onPick(e.id) else nav(R.exercise(e.id)) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MuscleIcon(e.primaryMuscle)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.name, style = MaterialTheme.typography.titleSmall)
+                                Text("${e.primaryMuscle} · ${e.equipment} · ${e.difficulty}" + if (e.isCustom) " · custom" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                            if (pickMode) Icon(Icons.Default.AddCircle, "Add ${e.name}", tint = FD.Accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Modifier.horizontalScrollSafe(): Modifier = this.then(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()))
+
+/** Visual guidance: a muscle-group badge (the library has no licensed photos; see README). */
+@Composable
+fun MuscleIcon(muscle: String) {
+    val icon = when (muscle) {
+        "Cardio" -> Icons.Default.DirectionsRun; "Abs" -> Icons.Default.GridView; "Full body" -> Icons.Default.Accessibility
+        "Quadriceps", "Hamstrings", "Glutes", "Calves" -> Icons.Default.Hiking; else -> Icons.Default.FitnessCenter
+    }
+    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = FD.BgSecondary, modifier = Modifier.size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+@Composable
+fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val ex by repo.exerciseDao.observe(id).collectAsStateWithLifecycle(null)
+    var history by remember { mutableStateOf<List<SetRow>>(emptyList()) }
+    var prs by remember { mutableStateOf<List<PersonalRecord>>(emptyList()) }
+    LaunchedEffect(id) { history = repo.sessionDao.exerciseHistory(id); prs = repo.sessionDao.records(id) }
+    val e = ex ?: return
+    ScreenScaffold(e.name, back, actions = { IconButton({ nav(R.exerciseEdit(e.id)) }) { Icon(Icons.Default.Edit, "Edit exercise") } }) {
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) { MuscleIcon(e.primaryMuscle); Spacer(Modifier.width(12.dp)); Column { Text(e.primaryMuscle, style = MaterialTheme.typography.titleMedium, color = FD.Accent); if (e.secondaryMuscles.isNotBlank()) Text("Also: ${e.secondaryMuscles}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
+            Spacer(Modifier.height(10.dp))
+            Text(e.description, color = FD.TextMuted)
+            Spacer(Modifier.height(10.dp))
+            Row { StatTile("Equipment", e.equipment, Modifier.weight(1f)); StatTile("Level", e.difficulty.replaceFirstChar { it.uppercase() }, Modifier.weight(1f)) }
+            Spacer(Modifier.height(8.dp))
+            Row { StatTile("Sets", "${e.defaultSets}", Modifier.weight(1f)); StatTile("Reps", "${e.repRangeMin}–${e.repRangeMax}", Modifier.weight(1f), if (e.trackingType == "duration") "s" else ""); StatTile("Rest", "${e.restSeconds}", Modifier.weight(1f), "s") }
+        }
+        SectionTitle("How to")
+        FDCard { e.instructions.split("\n").filter { it.isNotBlank() }.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 3.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }
+        SectionTitle("Safety")
+        Disclaimer(e.safetyTips.ifBlank { "Use controlled technique and a weight you can handle with good form." } + " Stop if you feel sharp pain. This isn't medical advice.")
+        SectionTitle("Personal records")
+        if (prs.isEmpty()) Text("No records yet. Complete a set to start tracking.", color = FD.TextFaint)
+        else FDCard { prs.forEach { KeyValue(prLabel(it.recordType), prValue(it) + " · " + Dates.fmtDay(Dates.dayOf(it.achievedAt))) } }
+        if (history.isNotEmpty()) {
+            SectionTitle("Progress (best est. 1RM per session)")
+            FDCard {
+                val pts = history.groupBy { it.sessionId }.mapNotNull { (_, s) -> s.mapNotNull { r -> TrainingMath.estimated1rm(r.weightKg ?: 0.0, r.reps ?: 0) }.maxOrNull()?.let { v -> ChartPoint(s.first().epochDay.toDouble(), v, Dates.fmtShort(s.first().epochDay)) } }
+                if (pts.size >= 2) LineChart(pts, unit = "kg", description = "Estimated one rep max") else Text("Log this exercise in at least two sessions to see a trend.", color = FD.TextFaint)
+            }
+            SectionTitle("History")
+            history.groupBy { it.sessionId }.entries.reversed().take(10).forEach { (_, s) ->
+                FDCard(padding = 12.dp) {
+                    Text(Dates.fmtDay(s.first().epochDay), style = MaterialTheme.typography.titleSmall)
+                    Text(s.joinToString("  ") { r -> setText(r) }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+            }
+        }
+    }
+}
+
+fun setText(r: SetRow): String = when (r.trackingType) {
+    "duration" -> "${r.durationSec ?: 0}s"
+    "distance_duration" -> "${((r.distanceM ?: 0.0) / 1000).trimmed()} km/${(r.durationSec ?: 0) / 60} min"
+    else -> listOfNotNull(r.weightKg?.takeIf { it > 0 }?.let { "${it.trimmed()} kg" }, r.reps?.let { "× $it" }).joinToString(" ")
+}
+
+fun prLabel(t: String) = when (t) {
+    "max_weight" -> "Heaviest weight"; "max_reps" -> "Most reps (one set)"; "est_1rm" -> "Estimated 1RM"
+    "max_volume" -> "Best session volume"; "longest_duration" -> "Longest set"; "longest_distance" -> "Longest distance"; else -> t
+}
+
+fun prValue(r: PersonalRecord) = when (r.recordType) {
+    "max_weight" -> "${r.value.trimmed()} kg" + (r.reps?.let { " × $it" } ?: "")
+    "max_reps" -> "${r.value.toInt()} reps" + (r.weightKg?.takeIf { it > 0 }?.let { " @ ${it.trimmed()} kg" } ?: "")
+    "est_1rm" -> "%.1f kg".format(r.value); "max_volume" -> "%.0f kg".format(r.value)
+    "longest_duration" -> "${r.value.toInt()} s"; "longest_distance" -> "%.2f km".format(r.value / 1000); else -> r.value.trimmed()
+}

@@ -1,0 +1,330 @@
+package com.fitdecoded.india.data.repo
+
+import androidx.room.withTransaction
+import com.fitdecoded.india.data.db.*
+import com.fitdecoded.india.domain.ActivityLevel
+import com.fitdecoded.india.domain.BodyCalculator
+import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.NutritionMath
+import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.util.Dates
+import com.fitdecoded.india.util.ImageStore
+import kotlinx.coroutines.flow.Flow
+
+class ValidationException(message: String) : Exception(message)
+
+private fun require(cond: Boolean, msg: String) { if (!cond) throw ValidationException(msg) }
+
+/** Single entry point for data access. All writes validate input; multi-table writes are transactional. */
+class FitRepository(val db: AppDatabase, private val images: ImageStore) {
+    val profileDao = db.profileDao(); val weightDao = db.weightDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
+    val recipeDao = db.recipeDao(); val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
+    val bodyDao = db.bodyDao(); val lifestyleDao = db.lifestyleDao(); val supplementDao = db.supplementDao(); val habitDao = db.habitDao()
+
+    // ---------- Profile & goals ----------
+    val profile: Flow<UserProfile?> = profileDao.observe()
+    val goal: Flow<FitnessGoal?> = profileDao.observeGoal()
+    val targets: Flow<NutritionTargets?> = profileDao.observeTargets()
+
+    fun validateProfile(p: UserProfile) {
+        require(p.name.isNotBlank(), "Please enter your name")
+        require(p.heightCm in 100.0..250.0, "Height must be between 100 and 250 cm")
+        require(p.startWeightKg in 25.0..300.0, "Weight must be between 25 and 300 kg")
+        require(p.targetWeightKg in 25.0..300.0, "Target weight must be between 25 and 300 kg")
+        val age = Dates.age(p.dateOfBirthEpochDay)
+        require(age in 13..100, "Age must be between 13 and 100 years")
+        require(p.workoutDaysPerWeek in 0..7, "Workout days must be 0–7")
+    }
+
+    /** Onboarding: saves profile, first goal, computed targets and the starting weight in one transaction. */
+    suspend fun completeOnboarding(p: UserProfile, goal: Goal, secondary: Goal?) = db.withTransaction {
+        validateProfile(p)
+        profileDao.upsert(p)
+        profileDao.setGoal(FitnessGoal(primaryGoal = goal.name, secondaryGoal = secondary?.name, startEpochDay = Dates.today()))
+        recalculateTargets(force = true)
+        if (weightDao.latest() == null) {
+            val now = System.currentTimeMillis()
+            weightDao.insert(WeightEntry(weightKg = p.startWeightKg, epochDay = Dates.today(), timestamp = now, notes = "Starting weight"))
+        }
+    }
+
+    suspend fun updateProfile(p: UserProfile) { validateProfile(p); profileDao.upsert(p.copy(updatedAt = System.currentTimeMillis())); recalculateTargets(force = false) }
+
+    suspend fun changeGoal(goal: Goal, secondary: Goal?) = db.withTransaction {
+        profileDao.setGoal(FitnessGoal(primaryGoal = goal.name, secondaryGoal = secondary?.name, startEpochDay = Dates.today()))
+        recalculateTargets(force = false)
+    }
+
+    /** Recomputes targets from the latest weight. Custom (user-edited) targets are kept unless [force]. */
+    suspend fun recalculateTargets(force: Boolean): BodyCalculator.Targets? {
+        val p = profileDao.get() ?: return null
+        val existing = profileDao.targets()
+        if (existing?.isCustom == true && !force) return null
+        val t = computeTargets(p)
+        profileDao.upsertTargets(NutritionTargets(
+            calories = t.calories, caloriesMin = t.caloriesMin, caloriesMax = t.caloriesMax, proteinG = t.proteinG,
+            carbsG = t.carbsG, fatG = t.fatG, fibreG = t.fibreG, waterMl = t.waterMl, maintenanceCalories = t.maintenance,
+        ))
+        return t
+    }
+
+    suspend fun computeTargets(p: UserProfile): BodyCalculator.Targets {
+        val w = weightDao.latest()?.weightKg ?: p.startWeightKg
+        val g = Goal.of(profileDao.currentGoal()?.primaryGoal)
+        return BodyCalculator.targets(w, p.heightCm, Dates.age(p.dateOfBirthEpochDay), p.gender, ActivityLevel.of(p.activityLevel), g)
+    }
+
+    suspend fun saveCustomTargets(t: NutritionTargets) {
+        require(t.calories in 800..6000, "Calories must be between 800 and 6000")
+        require(t.proteinG in 0..400 && t.carbsG in 0..800 && t.fatG in 0..300, "Macro targets look out of range")
+        require(t.waterMl in 500..8000, "Water target must be 500–8000 ml")
+        profileDao.upsertTargets(t.copy(isCustom = true, updatedAt = System.currentTimeMillis()))
+    }
+
+    // ---------- Weight ----------
+    sealed interface SaveResult { data class Saved(val id: Long) : SaveResult; data class PossibleDuplicate(val existing: WeightEntry) : SaveResult }
+
+    /** Accidental double-submits (same value within 2 minutes) are flagged; the user may confirm to save anyway. */
+    suspend fun addWeight(e: WeightEntry, allowDuplicate: Boolean = false): SaveResult {
+        require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg")
+        require(e.epochDay <= Dates.today(), "Weight cannot be recorded for a future date")
+        if (!allowDuplicate) weightDao.findNear(e.weightKg, e.timestamp, 120_000)?.let { return SaveResult.PossibleDuplicate(it) }
+        val id = weightDao.insert(e)
+        recalculateTargets(force = false)
+        return SaveResult.Saved(id)
+    }
+    suspend fun updateWeight(e: WeightEntry) { require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg"); weightDao.update(e) }
+    suspend fun deleteWeight(e: WeightEntry) { weightDao.delete(e); images.delete(e.photoPath) }
+
+    // ---------- Food & meals ----------
+    suspend fun saveFood(f: FoodItem): Long {
+        require(f.name.isNotBlank(), "Food name is required")
+        require(f.kcalPer100 in 0.0..950.0, "Calories per 100 g must be 0–950")
+        require(listOf(f.proteinPer100, f.carbsPer100, f.fatPer100, f.fibrePer100).all { it in 0.0..100.0 }, "Macros per 100 g must be 0–100 g")
+        require(f.proteinPer100 + f.carbsPer100 + f.fatPer100 <= 105.0, "Protein + carbs + fat cannot exceed 100 g per 100 g")
+        require(f.servingGrams > 0, "Serving size must be greater than 0")
+        return if (f.id == 0L) foodDao.insertFood(f).also { require(it != -1L, "A food with this barcode already exists") } else { foodDao.updateFood(f); f.id }
+    }
+
+    fun itemFor(food: FoodItem, grams: Double, label: String, mealId: Long = 0): MealItem {
+        val m = NutritionMath.forPortion(grams, food.kcalPer100, food.proteinPer100, food.carbsPer100, food.fatPer100, food.fibrePer100)
+        return MealItem(mealId = mealId, foodId = food.id.takeIf { it != 0L }, name = food.name, grams = grams, servingLabel = label,
+            kcal = m.kcal, protein = m.protein, carbs = m.carbs, fat = m.fat, fibre = m.fibre, isEstimate = food.source.contains("estimate", true))
+    }
+
+    /** Adds items to the day's meal of the given type (creating it if needed) in one transaction. */
+    suspend fun addToMeal(day: Long, type: String, customName: String, items: List<MealItem>, photoPath: String? = null, aiEstimated: Boolean = false): Long = db.withTransaction {
+        require(items.isNotEmpty(), "Add at least one food")
+        items.forEach { require(it.grams > 0 && it.kcal >= 0, "Each item needs a positive amount") }
+        val existing = mealDao.find(day, type, customName)
+        val mealId = existing?.id ?: mealDao.insertMeal(Meal(epochDay = day, mealType = type, customName = customName, photoPath = photoPath, isAiEstimated = aiEstimated))
+        if (existing != null && (photoPath != null || aiEstimated)) mealDao.updateMeal(existing.copy(photoPath = photoPath ?: existing.photoPath, isAiEstimated = existing.isAiEstimated || aiEstimated))
+        mealDao.insertItems(items.map { it.copy(id = 0, mealId = mealId) })
+        val now = System.currentTimeMillis()
+        items.mapNotNull { it.foodId }.forEach { foodDao.touch(it, now) }
+        mealId
+    }
+
+    suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); mealDao.updateItem(i) }
+    suspend fun deleteMealItem(i: MealItem) = db.withTransaction { mealDao.deleteItem(i); mealDao.deleteIfEmpty(i.mealId) }
+    suspend fun deleteMeal(m: Meal) { mealDao.deleteMeal(m); images.delete(m.photoPath) }
+
+    suspend fun saveRecipe(r: Recipe, ingredients: List<RecipeIngredient>): Long {
+        require(r.name.isNotBlank(), "Recipe name is required")
+        require(r.servings > 0, "Servings must be greater than 0")
+        require(ingredients.isNotEmpty(), "Add at least one ingredient")
+        require(ingredients.all { it.grams > 0 }, "Ingredient amounts must be greater than 0")
+        return recipeDao.save(r, ingredients)
+    }
+
+    fun recipeTotals(ingredients: List<RecipeIngredient>, servings: Double) = NutritionMath.recipe(
+        ingredients.map { it.grams to NutritionMath.forPortion(it.grams, it.kcalPer100, it.proteinPer100, it.carbsPer100, it.fatPer100, it.fibrePer100) },
+        servings,
+    )
+
+    /** Logs [servings] of a recipe as one meal item using per-serving nutrition. */
+    suspend fun logRecipe(recipe: Recipe, servings: Double, day: Long, mealType: String): Long {
+        require(servings > 0, "Servings must be greater than 0")
+        val ing = recipeDao.ingredients(recipe.id)
+        val t = recipeTotals(ing, recipe.servings)
+        val item = MealItem(mealId = 0, foodId = null, name = recipe.name, grams = t.gramsPerServing * servings,
+            servingLabel = "${servings} serving(s)", kcal = t.perServing.kcal * servings, protein = t.perServing.protein * servings,
+            carbs = t.perServing.carbs * servings, fat = t.perServing.fat * servings, fibre = t.perServing.fibre * servings)
+        return addToMeal(day, mealType, "", listOf(item))
+    }
+
+    // ---------- Workouts ----------
+    suspend fun startSession(name: String, planDayId: Long?): Long = db.withTransaction {
+        sessionDao.open()?.let { throw ValidationException("Finish or discard your current workout first") }
+        val now = System.currentTimeMillis()
+        val sid = sessionDao.insert(WorkoutSession(name = name.ifBlank { "Workout" }, planDayId = planDayId, epochDay = Dates.today(), startedAt = now, lastResumedAt = now))
+        if (planDayId != null) {
+            planDao.dayExercises(planDayId).forEachIndexed { i, pe ->
+                val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = pe.exerciseId, orderIndex = i, restSeconds = pe.restSeconds))
+                prefillSets(weId, pe.exerciseId, pe.sets)
+            }
+        }
+        sid
+    }
+
+    /** Pre-fills planned sets with the previous session's numbers so the user sees what to beat. */
+    private suspend fun prefillSets(weId: Long, exerciseId: Long, count: Int) {
+        val last = lastSessionSets(exerciseId)
+        sessionDao.insertSets((0 until count.coerceAtLeast(1)).map { i ->
+            val prev = last.getOrNull(i) ?: last.lastOrNull()
+            WorkoutSet(workoutExerciseId = weId, setIndex = i, weightKg = prev?.weightKg, reps = prev?.reps, durationSec = prev?.durationSec, distanceM = prev?.distanceM)
+        })
+    }
+
+    suspend fun lastSessionSets(exerciseId: Long): List<SetRow> {
+        val hist = sessionDao.exerciseHistory(exerciseId).filter { !it.isWarmup }
+        val lastSid = hist.lastOrNull()?.sessionId ?: return emptyList()
+        return hist.filter { it.sessionId == lastSid }
+    }
+
+    suspend fun addExerciseToSession(sid: Long, exerciseId: Long) = db.withTransaction {
+        val ex = exerciseDao.get(exerciseId) ?: throw ValidationException("Exercise not found")
+        val order = sessionDao.exercises(sid).size
+        val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = exerciseId, orderIndex = order, restSeconds = ex.restSeconds))
+        prefillSets(weId, exerciseId, ex.defaultSets)
+    }
+
+    suspend fun moveExercise(sid: Long, weId: Long, delta: Int) = db.withTransaction {
+        val list = sessionDao.exercises(sid).toMutableList()
+        val i = list.indexOfFirst { it.id == weId }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@withTransaction
+        java.util.Collections.swap(list, i, j)
+        sessionDao.updateExercises(list.mapIndexed { idx, e -> e.copy(orderIndex = idx) })
+    }
+
+    suspend fun addSet(weId: Long) {
+        val sets = sessionDao.sets(weId)
+        val prev = sets.lastOrNull()
+        sessionDao.insertSet(WorkoutSet(workoutExerciseId = weId, setIndex = sets.size, weightKg = prev?.weightKg, reps = prev?.reps, durationSec = prev?.durationSec, distanceM = prev?.distanceM))
+    }
+
+    suspend fun updateSet(s: WorkoutSet) {
+        s.weightKg?.let { require(it in 0.0..1000.0, "Weight must be 0–1000 kg") }
+        s.reps?.let { require(it in 0..1000, "Reps must be 0–1000") }
+        s.durationSec?.let { require(it in 0..86_400, "Duration looks out of range") }
+        s.distanceM?.let { require(it in 0.0..500_000.0, "Distance looks out of range") }
+        sessionDao.updateSet(s)
+    }
+
+    suspend fun pauseSession(s: WorkoutSession) {
+        if (s.status != "in_progress") return
+        val now = System.currentTimeMillis()
+        sessionDao.update(s.copy(status = "paused", accumulatedActiveMs = s.accumulatedActiveMs + (now - (s.lastResumedAt ?: now)), lastResumedAt = null))
+    }
+
+    suspend fun resumeSession(s: WorkoutSession) {
+        if (s.status != "paused") return
+        sessionDao.update(s.copy(status = "in_progress", lastResumedAt = System.currentTimeMillis()))
+    }
+
+    fun activeMs(s: WorkoutSession, now: Long = System.currentTimeMillis()): Long =
+        s.accumulatedActiveMs + if (s.status == "in_progress") now - (s.lastResumedAt ?: now) else 0
+
+    /** Completes a session: drops empty sets, stamps duration, and recomputes PRs for affected exercises. Returns new PR count. */
+    suspend fun finishSession(sid: Long, notes: String, effort: Int?): Int = db.withTransaction {
+        val s = sessionDao.get(sid) ?: throw ValidationException("Session not found")
+        val exercises = sessionDao.exercises(sid)
+        var anyCompleted = false
+        for (we in exercises) {
+            val sets = sessionDao.sets(we.id)
+            sets.filter { !it.completed }.forEach { sessionDao.deleteSet(it) }
+            if (sets.none { it.completed }) sessionDao.deleteExercise(we) else anyCompleted = true
+        }
+        if (!anyCompleted) throw ValidationException("Complete at least one set before finishing (or discard the workout)")
+        val now = System.currentTimeMillis()
+        sessionDao.update(s.copy(status = "completed", endedAt = now, accumulatedActiveMs = activeMs(s, now), lastResumedAt = null, notes = notes, perceivedEffort = effort))
+        var newPrs = 0
+        for (exId in exercises.map { it.exerciseId }.distinct()) {
+            val before = sessionDao.records(exId).associateBy { it.recordType }
+            val after = TrainingMath.personalRecords(exId, sessionDao.exerciseHistory(exId))
+            newPrs += after.count { it.sessionId == sid && (before[it.recordType]?.value ?: -1.0) < it.value }
+            sessionDao.replaceRecords(exId, after)
+        }
+        newPrs
+    }
+
+    suspend fun discardSession(sid: Long) { sessionDao.get(sid)?.let { sessionDao.delete(it) } }
+
+    /** Deleting a completed workout recomputes PRs from the remaining history so records stay truthful. */
+    suspend fun deleteCompletedSession(sid: Long) = db.withTransaction {
+        val exIds = sessionDao.exercises(sid).map { it.exerciseId }.distinct()
+        sessionDao.get(sid)?.let { sessionDao.delete(it) }
+        exIds.forEach { sessionDao.replaceRecords(it, TrainingMath.personalRecords(it, sessionDao.exerciseHistory(it))) }
+    }
+
+    suspend fun saveExercise(e: Exercise): Long {
+        require(e.name.isNotBlank(), "Exercise name is required")
+        require(e.repRangeMin in 1..e.repRangeMax.coerceAtLeast(1), "Rep range minimum must be ≤ maximum")
+        require(e.defaultSets in 1..20, "Sets must be 1–20")
+        return if (e.id == 0L) exerciseDao.insert(e).also { require(it != -1L, "An exercise with this name already exists") } else { exerciseDao.update(e); e.id }
+    }
+
+    suspend fun deleteExercise(e: Exercise) {
+        require(e.isCustom, "Built-in exercises can't be deleted")
+        require(exerciseDao.usageCount(e.id) == 0, "This exercise is used in your workout history, so it can't be deleted")
+        exerciseDao.delete(e)
+    }
+
+    // ---------- Body ----------
+    suspend fun saveMeasurement(m: BodyMeasurement) {
+        val values = listOf(m.chest, m.waist, m.abdomen, m.shoulders, m.leftArm, m.rightArm, m.leftForearm, m.rightForearm, m.leftThigh, m.rightThigh, m.leftCalf, m.rightCalf)
+        require(values.any { it != null }, "Enter at least one measurement")
+        require(values.filterNotNull().all { it in 5.0..250.0 }, "Measurements must be between 5 and 250 cm")
+        if (m.id == 0L) bodyDao.insertMeasurement(m) else bodyDao.updateMeasurement(m)
+        habitDao.upsertLog(HabitLog(epochDay = m.epochDay, habit = "MEASUREMENT", done = true))
+    }
+
+    suspend fun deletePhoto(p: ProgressPhoto) { bodyDao.deletePhoto(p); images.delete(p.filePath) }
+
+    // ---------- Lifestyle ----------
+    suspend fun addWater(ml: Int, day: Long = Dates.today()) { require(ml in 1..5000, "Amount must be 1–5000 ml"); lifestyleDao.insertWater(WaterEntry(epochDay = day, amountMl = ml)) }
+
+    suspend fun saveSleep(s: SleepEntry) {
+        require(s.sleepEnd > s.sleepStart, "Wake-up time must be after sleep time")
+        require(s.sleepEnd - s.sleepStart <= 20 * 3_600_000L, "Sleep longer than 20 hours looks like an error")
+        require(s.quality in 1..5, "Quality must be 1–5")
+        if (s.id == 0L) lifestyleDao.insertSleep(s) else lifestyleDao.updateSleep(s)
+    }
+
+    suspend fun saveRecovery(r: RecoveryEntry) {
+        require(listOf(r.soreness, r.fatigue, r.energy, r.motivation, r.overall).all { it in 1..5 }, "Ratings must be 1–5")
+        lifestyleDao.insertRecovery(r)
+    }
+
+    suspend fun saveActivity(a: ActivityEntry) {
+        require(a.steps != null || a.durationMin != null || a.distanceKm != null, "Enter steps, duration or distance")
+        a.steps?.let { require(it in 0..150_000, "Steps must be 0–150,000") }
+        a.durationMin?.let { require(it in 0..1440, "Duration must be 0–1440 minutes") }
+        a.distanceKm?.let { require(it in 0.0..500.0, "Distance must be 0–500 km") }
+        lifestyleDao.insertActivity(a)
+    }
+
+    // ---------- Supplements ----------
+    suspend fun saveSupplement(s: Supplement): Long {
+        require(s.name.isNotBlank(), "Supplement name is required")
+        require(s.servingSize > 0, "Serving size must be greater than 0")
+        return if (s.id == 0L) supplementDao.insert(s) else { supplementDao.update(s); s.id }
+    }
+    suspend fun addPurchase(p: SupplementPurchase) {
+        require(p.quantity > 0, "Quantity must be greater than 0")
+        p.cost?.let { require(it >= 0, "Cost can't be negative") }
+        p.expiryEpochDay?.let { require(it >= p.purchaseEpochDay, "Expiry must be after the purchase date") }
+        supplementDao.insertPurchase(p)
+    }
+    suspend fun logIntake(i: SupplementIntake) { require(i.amount > 0, "Amount must be greater than 0"); supplementDao.insertIntake(i) }
+
+    // ---------- Challenges & habits ----------
+    suspend fun startChallenge(c: Challenge) {
+        require(c.name.isNotBlank(), "Challenge name is required")
+        require(c.durationDays in 1..365, "Duration must be 1–365 days")
+        require(c.habits.isNotBlank(), "Pick at least one habit to track")
+        habitDao.insertChallenge(c)
+    }
+    suspend fun setHabit(day: Long, habit: String, done: Boolean) = habitDao.upsertLog(HabitLog(epochDay = day, habit = habit, done = done))
+}

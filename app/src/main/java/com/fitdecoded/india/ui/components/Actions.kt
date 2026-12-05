@@ -1,0 +1,70 @@
+package com.fitdecoded.india.ui.components
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.fitdecoded.india.AppContainer
+import com.fitdecoded.india.ai.AiException
+import com.fitdecoded.india.backup.BackupException
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.repo.ValidationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+val LocalSnackbar = compositionLocalOf<SnackbarHostState> { error("No snackbar host") }
+
+/** Centralised error handling: user-facing messages for expected errors, generic text for the rest (never raw stack traces). */
+fun friendlyMessage(t: Throwable): String = when (t) {
+    is ValidationException, is AiException, is BackupException -> t.message ?: "Something went wrong"
+    is IllegalArgumentException -> t.message ?: "Invalid input"
+    is java.io.IOException -> "Storage or network error. Please check space/connection and try again."
+    is android.database.sqlite.SQLiteConstraintException -> "That would create a duplicate or break a link between records."
+    else -> { Log.w("FitDecoded", "Unexpected error: ${t.javaClass.simpleName}"); "Something went wrong. Please try again." }
+}
+
+class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val container: AppContainer) {
+    /** Runs [block], reports failures in the snackbar, and optionally shows [success]. */
+    fun run(success: String? = null, onDone: () -> Unit = {}, block: suspend AppContainer.() -> Unit) {
+        scope.launch {
+            try {
+                container.block()
+                success?.let { snackbar.showSnackbar(it) }
+                onDone()
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { snackbar.showSnackbar(friendlyMessage(t)) }
+        }
+    }
+    fun toast(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+}
+
+@Composable
+fun rememberActions(): Actions {
+    val scope = rememberCoroutineScope()
+    val snack = LocalSnackbar.current
+    val ctx = LocalContext.current
+    return remember(scope, snack) { Actions(scope, snack, ctx.container) }
+}
+
+/** Opens a URL in the installed app (e.g. Instagram) or browser. */
+fun openUrl(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+fun shareFile(context: Context, uri: Uri, mime: String, title: String) {
+    val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(i, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+object Brand {
+    const val TAGLINE = "UNDERSTAND YOUR BODY. TRAIN SMARTER."
+    const val DEVELOPER = "VERIQON TECHNOLOGIES"
+    const val DEVELOPER_URL = "https://veriqon-technologies.onrender.com/"
+    const val INSTAGRAM = "https://www.instagram.com/fitdecoded.india?avpt=MWQ1ZGJycDhuYm5jOA%3D%3D"
+    const val FACEBOOK = "https://www.facebook.com/share/1EDjhZAdyp/"
+}

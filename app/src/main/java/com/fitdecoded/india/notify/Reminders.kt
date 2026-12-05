@@ -1,0 +1,108 @@
+package com.fitdecoded.india.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.fitdecoded.india.MainActivity
+import com.fitdecoded.india.R
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.ReminderSetting
+import com.fitdecoded.india.util.Dates
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.util.concurrent.TimeUnit
+
+/**
+ * Optional reminders using WorkManager periodic work (battery friendly; Android may delay delivery slightly).
+ * Each reminder only fires if still relevant (e.g. water reminder is skipped once the target is reached).
+ */
+object Reminders {
+    const val CHANNEL = "fd_reminders"
+
+    val labels = mapOf(
+        "workout" to "Workout", "water" to "Water", "meals" to "Meals", "supplements" to "Supplements",
+        "sleep" to "Sleep", "weight" to "Weight check-in", "measurements" to "Weekly measurements", "challenges" to "Challenge check-in",
+    )
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Optional FitDecoded reminders you enable in Settings"
+        })
+    }
+
+    fun canNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun schedule(context: Context, r: ReminderSetting) {
+        val wm = WorkManager.getInstance(context)
+        val name = "reminder_${r.type}"
+        if (!r.enabled) { wm.cancelUniqueWork(name); return }
+        val periodHours = when (r.type) { "water" -> r.intervalHours.coerceIn(1, 6).toLong(); "measurements" -> 24L * 7; else -> 24L }
+        val now = LocalDateTime.now()
+        var first = now.with(LocalTime.of(r.hour, r.minute))
+        if (!first.isAfter(now)) first = first.plusHours(periodHours.coerceAtMost(24))
+        val delay = Duration.between(now, first).toMinutes()
+        val req = PeriodicWorkRequestBuilder<ReminderWorker>(periodHours, TimeUnit.HOURS)
+            .setInitialDelay(delay, TimeUnit.MINUTES)
+            .setInputData(workDataOf("type" to r.type))
+            .build()
+        wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, req)
+    }
+
+    fun cancelAll(context: Context) = labels.keys.forEach { WorkManager.getInstance(context).cancelUniqueWork("reminder_$it") }
+}
+
+class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val type = inputData.getString("type") ?: return Result.success()
+        val repo = applicationContext.container.repo
+        val today = Dates.today()
+        val hour = LocalTime.now().hour
+        val message: String? = when (type) {
+            "water" -> {
+                if (hour < 8 || hour >= 22) null else {
+                    val target = repo.profileDao.targets()?.waterMl ?: 2500
+                    val had = repo.lifestyleDao.waterByDay(today, today).firstOrNull()?.amount?.toInt() ?: 0
+                    if (had >= target) null else "You've had $had of $target ml today. Time for a glass of water."
+                }
+            }
+            "workout" -> if (repo.sessionDao.completedInRange(today, today).isNotEmpty()) null else "Ready to train? Your next workout is waiting in TRAIN."
+            "meals" -> if (repo.mealDao.dailyTotals(today, today).isNotEmpty()) null else "Don't forget to log today's meals in FUEL."
+            "supplements" -> if (repo.supplementDao.active().isEmpty()) null else "Supplement check-in: record today's intake."
+            "sleep" -> "Wind down for a good night's sleep. Record your sleep in the morning."
+            "weight" -> if (repo.weightDao.range(today, today).isNotEmpty()) null else "Morning weigh-in: record your weight before breakfast."
+            "measurements" -> "Weekly check-in: record body measurements and progress photos."
+            "challenges" -> if (repo.habitDao.activeChallenges().isEmpty()) null else "Check today's challenge habits before the day ends."
+            else -> null
+        }
+        if (message != null && Reminders.canNotify(applicationContext)) {
+            val pi = PendingIntent.getActivity(applicationContext, type.hashCode(),
+                Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE)
+            val n = NotificationCompat.Builder(applicationContext, Reminders.CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("FitDecoded · ${Reminders.labels[type]}")
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setContentIntent(pi).setAutoCancel(true).build()
+            try { NotificationManagerCompat.from(applicationContext).notify(type.hashCode(), n) } catch (_: SecurityException) { }
+        }
+        return Result.success()
+    }
+}

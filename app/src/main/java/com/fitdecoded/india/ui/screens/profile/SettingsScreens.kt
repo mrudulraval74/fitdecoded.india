@@ -1,0 +1,278 @@
+package com.fitdecoded.india.ui.screens.profile
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.MainActivity
+import com.fitdecoded.india.backup.BackupManager
+import com.fitdecoded.india.backup.Exporter
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.ReminderSetting
+import com.fitdecoded.india.data.prefs.AiProvider
+import com.fitdecoded.india.data.prefs.SecureStore
+import com.fitdecoded.india.notify.Reminders
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import kotlin.system.exitProcess
+
+@Composable
+fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val actions = rememberActions()
+    val s by c.settings.settings.collectAsStateWithLifecycle(null)
+    val canBio = remember { BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }
+    ScreenScaffold("Settings", back) {
+        SectionTitle("Profile")
+        NavRow(Icons.Default.Person, "Personal profile", "Name, height, units, diet") { nav(R.EDIT_PROFILE) }
+        NavRow(Icons.Default.Flag, "Fitness goals", "") { nav(R.GOALS) }
+        NavRow(Icons.Default.Restaurant, "Nutrition targets", "") { nav(R.TARGETS) }
+        SectionTitle("Preferences")
+        FDCard(padding = 14.dp) {
+            KeyValue("Units", "Metric (kg, cm, ml)")
+            KeyValue("Theme", "FitDecoded dark")
+        }
+        NavRow(Icons.Default.Notifications, "Reminders", "Workout, water, meals, sleep, and more") { nav(R.REMINDERS) }
+        NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "") { nav(R.AI_SETTINGS) }
+        SectionTitle("Privacy & data")
+        FDCard(padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Fingerprint, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text("App lock", style = MaterialTheme.typography.titleSmall); Text(if (canBio) "Require fingerprint/face or screen lock to open" else "Set up a screen lock on your phone to enable", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+            }
+        }
+        NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local backups") { nav(R.BACKUP) }
+        NavRow(Icons.Default.TableChart, "Export data (CSV)", "All records as spreadsheet files") {
+            actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
+        }
+        NavRow(Icons.Default.Shield, "Privacy & delete data", "What leaves your device; erase everything") { nav(R.PRIVACY) }
+        SectionTitle("Connect with FitDecoded")
+        SocialLinks()
+        SectionTitle("About")
+        NavRow(Icons.Default.Info, "About FitDecoded", "Developer information & version") { nav(R.ABOUT) }
+    }
+}
+
+@Composable
+fun AiSettingsScreen(back: () -> Unit) {
+    val c = LocalContext.current.container
+    val actions = rememberActions()
+    val s by c.settings.settings.collectAsStateWithLifecycle(null)
+    val st = s ?: return
+    var key by remember { mutableStateOf("") }
+    var hasKey by remember { mutableStateOf(false) }
+    var url by remember(st.ollamaUrl) { mutableStateOf(st.ollamaUrl) }
+    var model by remember(st.ollamaModel) { mutableStateOf(st.ollamaModel) }
+    var vision by remember(st.ollamaVisionModel) { mutableStateOf(st.ollamaVisionModel) }
+    var gModel by remember(st.geminiModel) { mutableStateOf(st.geminiModel) }
+    var testing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { hasKey = !c.secure.get(SecureStore.GEMINI_KEY).isNullOrBlank() }
+    ScreenScaffold("AI configuration", back) {
+        Disclaimer("Core tracking works fully offline. AI adds food-photo recognition, open-ended coach answers and a fallback for hard-to-read scales. Workout recommendations and weight OCR always work offline.")
+        Text("Provider", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        ChoiceChips(AiProvider.entries, st.aiProvider, { it.label }, { p -> actions.run { settings.setAiProvider(p) } })
+        when (st.aiProvider) {
+            AiProvider.NONE -> FDCard { Text("Offline only. Nothing is sent anywhere. The coach answers common questions from your data on-device.", color = FD.TextMuted) }
+            AiProvider.GEMINI -> {
+                FDCard {
+                    Text("Google Gemini API key", style = MaterialTheme.typography.titleSmall)
+                    Text(if (hasKey) "A key is stored, encrypted with the Android Keystore." else "No key stored. Get one at aistudio.google.com.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(if (hasKey) "Replace key" else "Paste key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        PrimaryButton("Save key", { actions.run("Key saved securely", onDone = { key = ""; hasKey = true }) { secure.put(SecureStore.GEMINI_KEY, key) } }, Modifier.weight(1f), enabled = key.length > 10)
+                        if (hasKey) SecondaryButton("Remove", { actions.run("Key removed", onDone = { hasKey = false }) { secure.put(SecureStore.GEMINI_KEY, null); appContext.getSharedPreferences("fd_flags", 0).edit().putBoolean("gemini_key_removed", true).apply() } }, Modifier.weight(1f), color = FD.Error)
+                    }
+                    TextInput(gModel, { gModel = it }, "Model")
+                    TextButton({ actions.run("Model saved") { settings.setGeminiModel(gModel) } }) { Text("Save model", color = FD.Accent) }
+                }
+                FDCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Allow sending data to Google", style = MaterialTheme.typography.titleSmall)
+                            Text("When you tap Analyse or Ask: meal/scale photos (location stripped) and a summary of relevant fitness data are sent to Google's Gemini API and processed under Google's terms. Nothing is sent in the background.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Switch(st.cloudAiConsent, { v -> actions.run(if (v) "Consent given" else "Consent withdrawn") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                    }
+                }
+            }
+            AiProvider.OLLAMA -> FDCard {
+                Text("Ollama server", style = MaterialTheme.typography.titleSmall)
+                Text("Runs AI on your own computer. Start Ollama with OLLAMA_HOST=0.0.0.0 and use your computer's LAN address. Plain http:// works only for private network addresses (192.168.x.x, 10.x.x.x); use https:// for anything else.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                TextInput(url, { url = it }, "Server URL, e.g. http://192.168.1.20:11434")
+                if (url.isNotBlank() && !com.fitdecoded.india.ai.OllamaClient.isAllowedUrl(url)) Text("Use a local network address or https://", style = MaterialTheme.typography.bodySmall, color = FD.Error)
+                TextInput(model, { model = it }, "Text model, e.g. llama3.2")
+                TextInput(vision, { vision = it }, "Vision model, e.g. llava")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    PrimaryButton("Save", { actions.run("Saved") { settings.setOllama(url, model, vision) } }, Modifier.weight(1f))
+                    SecondaryButton(if (testing) "Testing…" else "Test", {
+                        testing = true
+                        actions.run(onDone = { testing = false }) {
+                            try { settings.setOllama(url, model, vision); val a = ai.ask("Reply with OK."); actions.toast(if (a.source == "ollama") "Connected to Ollama ✔" else "Couldn't reach Ollama. Check URL and that the model is pulled.") } finally { testing = false }
+                        }
+                    }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RemindersScreen(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
+    val actions = rememberActions()
+    val reminders by repo.habitDao.observeReminders().collectAsStateWithLifecycle(emptyList())
+    var canNotify by remember { mutableStateOf(Reminders.canNotify(ctx)) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canNotify = it }
+    var editing by remember { mutableStateOf<ReminderSetting?>(null) }
+    fun save(r: ReminderSetting) = actions.run { repo.habitDao.upsertReminder(r); Reminders.schedule(ctx, r) }
+    ScreenScaffold("Reminders", back) {
+        if (!canNotify && Build.VERSION.SDK_INT >= 33) FDCard {
+            Text("Notifications are off for FitDecoded.", style = MaterialTheme.typography.titleSmall)
+            PrimaryButton("Allow notifications", { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+        Disclaimer("All reminders are off by default. They skip themselves when not needed (e.g. no water reminder once you've hit your target). Android may delay them slightly to save battery.")
+        reminders.sortedBy { Reminders.labels.keys.indexOf(it.type) }.forEach { r ->
+            FDCard(padding = 14.dp, onClick = { editing = r }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Reminders.labels[r.type] ?: r.type, style = MaterialTheme.typography.titleSmall)
+                        Text(when (r.type) { "water" -> "Every ${r.intervalHours} h from %02d:%02d".format(r.hour, r.minute); "measurements" -> "Weekly at %02d:%02d".format(r.hour, r.minute); else -> "Daily at %02d:%02d".format(r.hour, r.minute) },
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    Switch(r.enabled, { v ->
+                        if (v && !canNotify && Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        save(r.copy(enabled = v))
+                    }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                }
+            }
+        }
+    }
+    editing?.let { r -> ReminderTimeDialog(r, { editing = null }) { save(it); editing = null } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeDialog(r: ReminderSetting, onDismiss: () -> Unit, onSave: (ReminderSetting) -> Unit) {
+    val st = rememberTimePickerState(r.hour, r.minute, true)
+    var interval by remember { mutableIntStateOf(r.intervalHours.coerceAtLeast(1)) }
+    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text(Reminders.labels[r.type] ?: "") }, text = {
+        Column {
+            TimePicker(st)
+            if (r.type == "water") { Text("Repeat every $interval h"); Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 1f..6f, steps = 4, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent)) }
+        }
+    }, confirmButton = { TextButton({ onSave(r.copy(hour = st.hour, minute = st.minute, intervalHours = interval)) }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+fun BackupScreen(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val actions = rememberActions()
+    var password by remember { mutableStateOf("") }
+    var encrypt by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<BackupManager.Inspected?>(null) }
+    var restorePassword by remember { mutableStateOf("") }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) { busy = true; actions.run(onDone = { busy = false }) { try { val m = backup.createBackup(uri, if (encrypt) password else null); actions.toast("Backup saved: ${m.imageCount} photos included") } finally { busy = false } } }
+    }
+    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
+        actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
+    ScreenScaffold("Backup & restore", back) {
+        Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
+        SectionTitle("Create backup")
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Encrypt with password", Modifier.weight(1f)); Switch(encrypt, { encrypt = it }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent)) }
+            if (encrypt) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password (min 8 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save backup file", { createLauncher.launch("FitDecoded_backup_${Dates.date(Dates.today())}.fdbackup") }, Modifier.fillMaxWidth(), enabled = !busy && (!encrypt || password.length >= 8), icon = Icons.Default.Save)
+        }
+        SectionTitle("Restore")
+        FDCard {
+            Text("Restoring replaces ALL current data with the backup. A safety copy of your current data is saved first.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Choose backup file", { openLauncher.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.FolderOpen)
+            if (restoreUri != null && pendingRestore == null) {
+                OutlinedTextField(restorePassword, { restorePassword = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Backup password (if encrypted)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+                TextButton({ busy = true; actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(restoreUri!!, restorePassword) } finally { busy = false } } }) { Text("Unlock & check backup", color = FD.Accent) }
+            }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent)
+    }
+    pendingRestore?.let { ins ->
+        ConfirmDialog("Restore this backup?",
+            "Backup from ${Dates.fmtDay(Dates.dayOf(ins.manifest.createdAt))} (app ${ins.manifest.appVersion}, ${ins.manifest.imageCount} photos) passed validation.\n\nThis will REPLACE all current data. A safety copy is kept on this device. The app will restart.",
+            "Restore & restart", {
+                busy = true
+                actions.run {
+                    backup.restore(ins)
+                    val intent = Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    appContext.startActivity(intent); exitProcess(0)
+                }
+            }, { pendingRestore = null }, destructive = true)
+    }
+}
+
+@Composable
+fun PrivacyScreen(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val actions = rememberActions()
+    var step by remember { mutableIntStateOf(0) }
+    ScreenScaffold("Privacy", back) {
+        FDCard {
+            Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                "No account, no ads, no analytics or tracking SDKs.",
+                "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
+                "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
+                "Weight-scale and barcode reading run on-device.",
+                "Data leaves the device only when YOU trigger it: AI requests to Gemini (after consent) or your own Ollama server; barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
+                "API keys are encrypted with the Android Keystore.",
+            ).forEach { Row(Modifier.padding(vertical = 3.dp)) { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
+        }
+        SectionTitle("Danger zone")
+        FDCard {
+            Text("Delete all my data", style = MaterialTheme.typography.titleSmall, color = FD.Error)
+            Text("Permanently erases your profile, all logs, photos, backups stored inside the app, settings and keys. Export or back up first if you want to keep anything.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Delete everything", { step = 1 }, Modifier.fillMaxWidth(), color = FD.Error, icon = Icons.Default.DeleteForever)
+        }
+    }
+    if (step == 1) ConfirmDialog("Delete all data?", "This can't be undone.", "Continue", { step = 2 }, { if (step == 1) step = 0 }, destructive = true)
+    if (step == 2) {
+        var typed by remember { mutableStateOf("") }
+        AlertDialog({ step = 0 }, containerColor = FD.Card, title = { Text("Type DELETE to confirm") }, text = { TextInput(typed, { typed = it }, "DELETE") },
+            confirmButton = { TextButton({
+                actions.run {
+                    Reminders.cancelAll(appContext)
+                    db.clearAllTables(); db.close()
+                    appContext.deleteDatabase(com.fitdecoded.india.data.db.AppDatabase.NAME)
+                    images.deleteAll(); java.io.File(appContext.filesDir, "safety").deleteRecursively(); java.io.File(appContext.cacheDir, "exports").deleteRecursively()
+                    secure.clear(); settings.clear()
+                    appContext.getSharedPreferences("fd_flags", 0).edit().putBoolean("gemini_key_removed", true).apply()
+                    appContext.startActivity(Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); exitProcess(0)
+                }
+            }, enabled = typed == "DELETE") { Text("Delete permanently", color = FD.Error) } },
+            dismissButton = { TextButton({ step = 0 }) { Text("Cancel") } })
+    }
+}

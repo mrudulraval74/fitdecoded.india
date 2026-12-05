@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  All built-in endpoints (Gemini, Open Food Facts) are hard-coded HTTPS.
+  Cleartext is permitted at platform level only so a user-configured Ollama server on the home LAN
+  (which serves plain HTTP) can be reached; OllamaClient itself refuses http:// to any non-private address.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">openfoodfacts.org</domain>
+    </domain-config>
+</network-security-config>

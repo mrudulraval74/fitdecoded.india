@@ -1,0 +1,30 @@
+package com.fitdecoded.india
+
+import android.app.Application
+import com.fitdecoded.india.data.prefs.SecureStore
+import com.fitdecoded.india.data.seed.Seeder
+import com.fitdecoded.india.notify.Reminders
+import kotlinx.coroutines.launch
+
+class FitDecodedApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        Reminders.createChannels(this)
+        container.appScope.launch {
+            Seeder.seedIfNeeded(container.db)
+            // A key supplied at build time (local.properties) is moved into encrypted storage once;
+            // the user can replace or remove it in Settings > AI.
+            if (BuildConfig.GEMINI_API_KEY.isNotBlank() && container.secure.get(SecureStore.GEMINI_KEY) == null &&
+                !getSharedPreferences("fd_flags", MODE_PRIVATE).getBoolean("gemini_key_removed", false)
+            ) {
+                container.secure.put(SecureStore.GEMINI_KEY, BuildConfig.GEMINI_API_KEY)
+            }
+        }
+    }
+}
+
+val android.content.Context.container: AppContainer get() = (applicationContext as FitDecodedApp).container

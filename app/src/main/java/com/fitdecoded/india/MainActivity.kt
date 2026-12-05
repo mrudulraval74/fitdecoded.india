@@ -1,0 +1,110 @@
+package com.fitdecoded.india
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.data.prefs.Settings
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.AppNav
+import com.fitdecoded.india.ui.screens.onboarding.DeveloperCredit
+import com.fitdecoded.india.ui.screens.onboarding.OnboardingScreen
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.ui.theme.FitDecodedTheme
+import kotlinx.coroutines.delay
+
+/** FragmentActivity is required by BiometricPrompt. */
+class MainActivity : FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val c = container
+        setContent {
+            FitDecodedTheme {
+                val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+                var splashDone by rememberSaveable { mutableStateOf(false) }
+                var unlocked by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(Unit) { delay(1200); splashDone = true }
+                // Re-lock when the app goes to the background.
+                val owner = LocalLifecycleOwner.current
+                DisposableEffect(owner) {
+                    val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && !isChangingConfigurations) unlocked = false }
+                    owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+                }
+                Box(Modifier.fillMaxSize().background(FD.Bg).systemBarsPadding()) {
+                    val s = settings
+                    val stage = when {
+                        !splashDone || s == null -> 0
+                        s.biometricLock && !unlocked -> 1
+                        !s.onboarded -> 2
+                        else -> 3
+                    }
+                    AnimatedContent(stage, label = "stage") { st ->
+                        when (st) {
+                            0 -> Splash()
+                            1 -> LockScreen { authenticate { unlocked = true } }
+                            2 -> OnboardingScreen(onDone = {})
+                            else -> AppNav()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun authenticate(onSuccess: () -> Unit) {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+        })
+        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock FitDecoded").setSubtitle("Your fitness data is protected")
+            .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL).build())
+    }
+}
+
+@Composable
+private fun Splash() {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        BrandLogo(170.dp)
+        Spacer(Modifier.height(20.dp))
+        Wordmark(fontSize = 34)
+        Spacer(Modifier.height(8.dp))
+        Text(Brand.TAGLINE, style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, textAlign = TextAlign.Center)
+        Spacer(Modifier.weight(1f, fill = false).height(80.dp))
+        Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    LaunchedEffect(Unit) { onUnlock() }
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        BrandLogo(110.dp)
+        Spacer(Modifier.height(24.dp))
+        Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(32.dp))
+        Text("FitDecoded is locked", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Unlock", onUnlock)
+    }
+}

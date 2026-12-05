@@ -1,0 +1,37 @@
+package com.fitdecoded.india.ui.nav
+
+object R {
+    const val HOME = "home"; const val TRAIN = "train"; const val FUEL = "fuel"; const val PROGRESS = "progress"; const val PROFILE = "profile"
+    // Weight
+    const val WEIGHT = "weight"; const val WEIGHT_ADD = "weight/add?ocr={ocr}"
+    fun weightAdd(ocr: Boolean = false) = "weight/add?ocr=$ocr"
+    // Fuel
+    const val FOOD_ADD = "food/add?meal={meal}&day={day}"
+    fun foodAdd(meal: String, day: Long) = "food/add?meal=$meal&day=$day"
+    const val FOOD_PHOTO = "food/photo?meal={meal}&day={day}"
+    fun foodPhoto(meal: String, day: Long) = "food/photo?meal=$meal&day=$day"
+    const val FOOD_EDIT = "food/edit?id={id}&barcode={barcode}"
+    fun foodEdit(id: Long = 0, barcode: String = "") = "food/edit?id=$id&barcode=$barcode"
+    const val BARCODE = "food/barcode?meal={meal}&day={day}"
+    fun barcode(meal: String, day: Long) = "food/barcode?meal=$meal&day=$day"
+    const val RECIPES = "recipes"; const val RECIPE_EDIT = "recipe/edit?id={id}"
+    fun recipeEdit(id: Long = 0) = "recipe/edit?id=$id"
+    const val NUTRITION_INSIGHTS = "nutrition/insights"
+    // Train
+    const val SESSION = "session"; const val EXERCISES = "exercises?pick={pick}"
+    fun exercises(pick: Boolean = false) = "exercises?pick=$pick"
+    const val EXERCISE = "exercise/{id}"; fun exercise(id: Long) = "exercise/$id"
+    const val EXERCISE_EDIT = "exercise/edit?id={id}"; fun exerciseEdit(id: Long = 0) = "exercise/edit?id=$id"
+    const val PLANS = "plans"; const val PLAN = "plan/{id}"; fun plan(id: Long) = "plan/$id"
+    const val HISTORY = "history"; const val SESSION_DETAIL = "history/{id}"; fun sessionDetail(id: Long) = "history/$id"
+    const val COACH_WORKOUT = "coach/workout"; const val RECORDS = "records"
+    // Progress
+    const val MEASUREMENTS = "measurements"; const val PHOTOS = "photos"; const val COMPARE = "photos/compare"; const val REPORTS = "reports"
+    // Profile & lifestyle
+    const val EDIT_PROFILE = "profile/edit"; const val TARGETS = "profile/targets"; const val GOALS = "profile/goals"
+    const val WATER = "water"; const val SLEEP = "sleep"; const val RECOVERY = "recovery"; const val ACTIVITY = "activity"
+    const val SUPPLEMENTS = "supplements"; const val SUPPLEMENT = "supplement/{id}"; fun supplement(id: Long) = "supplement/$id"
+    const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat"
+    const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
+    const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"
+}

@@ -1,0 +1,220 @@
+package com.fitdecoded.india.ui.screens.lifestyle
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.*
+import com.fitdecoded.india.domain.MUSCLE_GROUPS
+import com.fitdecoded.india.health.HealthConnectSync
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import com.fitdecoded.india.util.fmt1
+import java.time.LocalTime
+
+@Composable
+fun WaterScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val today = Dates.today()
+    val entries by repo.lifestyleDao.observeWater(today).collectAsStateWithLifecycle(emptyList())
+    val total by repo.lifestyleDao.observeWaterTotal(today).collectAsStateWithLifecycle(0)
+    val targets by repo.targets.collectAsStateWithLifecycle(null)
+    var history by remember { mutableStateOf<List<DayAmount>>(emptyList()) }
+    var custom by remember { mutableStateOf("") }
+    LaunchedEffect(total) { history = repo.lifestyleDao.waterByDay(today - 13, today) }
+    ScreenScaffold("Water", back) {
+        val target = targets?.waterMl ?: 2500
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProgressRing(total / target.toFloat(), size = 120.dp, color = FD.Water) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("$total", style = MaterialTheme.typography.headlineSmall); Text("of $target ml", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted) }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(150, 250).forEach { ml -> PrimaryButton("+$ml", { actions.run { repo.addWater(ml) } }) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(500, 750).forEach { ml -> PrimaryButton("+$ml", { actions.run { repo.addWater(ml) } }) } }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(custom, { custom = it }, "Custom amount", Modifier.weight(1f), "ml", decimal = false)
+                SecondaryButton("Add", { custom.toIntOrNull()?.let { ml -> actions.run(onDone = { custom = "" }) { repo.addWater(ml) } } })
+            }
+        }
+        SectionTitle("Last 14 days")
+        FDCard { BarChart(history.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.amount, FD.Water) }, target = target.toDouble()) }
+        SectionTitle("Today")
+        if (entries.isEmpty()) Text("Nothing logged today.", color = FD.TextFaint)
+        entries.forEach { w ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.WaterDrop, null, tint = FD.Water); Spacer(Modifier.width(8.dp))
+                Text("${w.amountMl} ml", Modifier.weight(1f)); Text(Dates.fmtTime(w.timestamp), color = FD.TextMuted)
+                IconButton({ actions.run { repo.lifestyleDao.deleteWater(w) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SleepScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val entries by repo.lifestyleDao.observeSleep().collectAsStateWithLifecycle(emptyList())
+    var bed by remember { mutableStateOf(LocalTime.of(23, 0)) }
+    var wake by remember { mutableStateOf(LocalTime.of(7, 0)) }
+    var wakeDay by remember { mutableLongStateOf(Dates.today()) }
+    var quality by remember { mutableIntStateOf(3) }
+    var notes by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf<String?>(null) }
+    val wakeMs = Dates.date(wakeDay).atTime(wake).atZone(Dates.zone).toInstant().toEpochMilli()
+    val bedDate = if (bed.isAfter(wake)) Dates.date(wakeDay).minusDays(1) else Dates.date(wakeDay)
+    val bedMs = bedDate.atTime(bed).atZone(Dates.zone).toInstant().toEpochMilli()
+    val hours = (wakeMs - bedMs) / 3_600_000.0
+    ScreenScaffold("Sleep", back) {
+        FDCard {
+            Text("Record sleep", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton({ picking = "bed" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Slept", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$bed", color = FD.Text) } }
+                OutlinedButton({ picking = "wake" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Woke", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$wake", color = FD.Text) } }
+            }
+            ChoiceChips(listOf(Dates.today(), Dates.today() - 1), wakeDay, { "Woke ${Dates.relative(it).lowercase()}" }, { wakeDay = it }, Modifier.padding(top = 8.dp))
+            Text("Duration: ${hours.fmt1()} h", style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(vertical = 8.dp))
+            RatingRow("Sleep quality", quality, { quality = it }, "Poor", "Great")
+            TextInput(notes, { notes = it }, "Notes (optional)")
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save sleep", { actions.run("Sleep saved") { repo.saveSleep(SleepEntry(epochDay = wakeDay, sleepStart = bedMs, sleepEnd = wakeMs, quality = quality, notes = notes)) } }, Modifier.fillMaxWidth())
+        }
+        if (entries.isNotEmpty()) {
+            SectionTitle("Trend")
+            FDCard { BarChart(entries.take(14).reversed().map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), (it.sleepEnd - it.sleepStart) / 3_600_000.0, FD.Carbs) }, target = 8.0, valueFormat = { it.fmt1() }) }
+            Text("Average (last ${entries.take(14).size}): ${entries.take(14).map { (it.sleepEnd - it.sleepStart) / 3_600_000.0 }.average().fmt1()} h", color = FD.TextMuted)
+        }
+        SectionTitle("History")
+        entries.forEach { s ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${((s.sleepEnd - s.sleepStart) / 3_600_000.0).fmt1()} h · quality ${s.quality}/5")
+                    Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteSleep(s) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
+            }
+        }
+    }
+    picking?.let { which ->
+        val init = if (which == "bed") bed else wake
+        val st = rememberTimePickerState(init.hour, init.minute, true)
+        AlertDialog({ picking = null }, containerColor = FD.Card, text = { TimePicker(st) }, confirmButton = { TextButton({ val t = LocalTime.of(st.hour, st.minute); if (which == "bed") bed = t else wake = t; picking = null }) { Text("OK", color = FD.Accent) } })
+    }
+}
+
+@Composable
+fun RecoveryScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val entries by repo.lifestyleDao.observeRecovery().collectAsStateWithLifecycle(emptyList())
+    var soreness by remember { mutableIntStateOf(2) }; var fatigue by remember { mutableIntStateOf(2) }; var energy by remember { mutableIntStateOf(3) }
+    var motivation by remember { mutableIntStateOf(3) }; var overall by remember { mutableIntStateOf(3) }
+    var sore by remember { mutableStateOf(setOf<String>()) }; var rest by remember { mutableStateOf(false) }; var notes by remember { mutableStateOf("") }
+    ScreenScaffold("Recovery check-in", back) {
+        FDCard {
+            RatingRow("Muscle soreness", soreness, { soreness = it }, "None", "Very sore")
+            Spacer(Modifier.height(8.dp)); RatingRow("Fatigue", fatigue, { fatigue = it }, "Fresh", "Exhausted")
+            Spacer(Modifier.height(8.dp)); RatingRow("Energy", energy, { energy = it })
+            Spacer(Modifier.height(8.dp)); RatingRow("Motivation", motivation, { motivation = it })
+            Spacer(Modifier.height(8.dp)); RatingRow("Overall recovery", overall, { overall = it }, "Poor", "Excellent")
+        }
+        Text("Sore muscle groups", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        MultiChips(MUSCLE_GROUPS.filter { it != "Cardio" }, sore, { it }, { m -> sore = if (m in sore) sore - m else sore + m })
+        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(rest, { rest = it }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent)); Text("Today is a rest day") }
+        TextInput(notes, { notes = it }, "Notes")
+        PrimaryButton("Save check-in", { actions.run("Check-in saved", onDone = back) { repo.saveRecovery(RecoveryEntry(epochDay = Dates.today(), soreness = soreness, fatigue = fatigue, energy = energy, motivation = motivation, overall = overall, soreMuscles = sore.joinToString(","), isRestDay = rest, notes = notes)) } }, Modifier.fillMaxWidth())
+        Disclaimer("Check-ins help the coach plan your training. Persistent pain, unusual fatigue or illness needs a doctor, not a workout plan.")
+        SectionTitle("History")
+        entries.take(20).forEach { r ->
+            FDCard(padding = 12.dp) {
+                Text("${Dates.fmtDow(r.epochDay)} · overall ${r.overall}/5" + if (r.isRestDay) " · rest day" else "", style = MaterialTheme.typography.titleSmall)
+                Text("Soreness ${r.soreness} · fatigue ${r.fatigue} · energy ${r.energy} · motivation ${r.motivation}" + if (r.soreMuscles.isNotBlank()) "\nSore: ${r.soreMuscles}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
+    }
+}
+
+@Composable
+fun ActivityScreen(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val actions = rememberActions()
+    val entries by c.repo.lifestyleDao.observeActivity().collectAsStateWithLifecycle(emptyList())
+    val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
+    val hc = remember { HealthConnectSync(ctx, c.repo) }
+    var hasPerm by remember { mutableStateOf(false) }
+    val permLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        hasPerm = granted.containsAll(hc.permissions)
+        if (hasPerm) actions.run("Health Connect connected") { settings.setHealthConnect(true); HealthConnectSync(appContext, repo).sync() } else actions.toast("Permission not granted. Manual entry still works.")
+    }
+    LaunchedEffect(Unit) { hasPerm = runCatching { hc.hasPermissions() }.getOrDefault(false) }
+    var type by remember { mutableStateOf("walking") }
+    var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
+    ScreenScaffold("Activity", back) {
+        FDCard {
+            Text("Health Connect", style = MaterialTheme.typography.titleMedium)
+            when {
+                !hc.isAvailable() -> Text("Health Connect isn't available on this device. Use manual entry below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                hasPerm -> {
+                    Text("Connected (read-only: steps & exercise sessions). Imported days replace earlier imports so nothing is counted twice.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(8.dp)); SecondaryButton("Sync last 14 days", { actions.run { val n = HealthConnectSync(appContext, repo).sync(); actions.toast("Imported $n record(s)") } }, Modifier.fillMaxWidth(), icon = Icons.Default.Sync)
+                }
+                else -> {
+                    Text("Optionally import steps and exercise sessions from Health Connect. Data stays on your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(8.dp)); PrimaryButton("Connect", { permLauncher.launch(hc.permissions) }, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        SectionTitle("Add manually")
+        FDCard {
+            ChoiceChips(listOf("walking", "running", "cycling", "cardio", "steps"), type, { it.replaceFirstChar { c -> c.uppercase() } }, { type = it })
+            Spacer(Modifier.height(8.dp))
+            if (type == "steps") NumberField(steps, { steps = it }, "Steps", Modifier.fillMaxWidth(), decimal = false)
+            else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(min, { min = it }, "Duration", Modifier.weight(1f), "min", decimal = false); NumberField(km, { km = it }, "Distance", Modifier.weight(1f), "km") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(steps, { steps = it }, "Steps (optional)", Modifier.weight(1f), decimal = false); NumberField(kcal, { kcal = it }, "Active kcal (optional)", Modifier.weight(1f)) }
+            }
+            if (type == "steps" && entries.any { it.epochDay == Dates.today() && it.source == "health_connect" && it.type == "steps" })
+                Text("Health Connect already reports today's steps; manual steps for today won't be added on top.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save", {
+                actions.run("Activity saved", onDone = { steps = ""; km = ""; min = ""; kcal = "" }) {
+                    repo.saveActivity(ActivityEntry(epochDay = Dates.today(), type = type, steps = steps.toIntOrNull(), distanceKm = km.toDoubleOrNull(), durationMin = min.toIntOrNull(), activeKcal = kcal.toDoubleOrNull()))
+                }
+            }, Modifier.fillMaxWidth())
+        }
+        SectionTitle("History")
+        if (entries.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.DirectionsWalk, "No activity yet", "Log walks, runs, rides and steps.")
+        entries.take(40).forEach { a ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${it.fmt1()} km" }).joinToString(""))
+                    Text(Dates.fmtDow(a.epochDay) + if (a.source == "health_connect") " · Health Connect" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                if (a.source == "manual") IconButton({ actions.run { repo.lifestyleDao.deleteActivity(a) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
+            }
+        }
+    }
+}

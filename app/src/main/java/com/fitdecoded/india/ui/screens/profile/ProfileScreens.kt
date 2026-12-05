@@ -1,0 +1,204 @@
+package com.fitdecoded.india.ui.screens.profile
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.BuildConfig
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.NutritionTargets
+import com.fitdecoded.india.domain.BodyCalculator
+import com.fitdecoded.india.domain.DietType
+import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.screens.onboarding.FitnessStep
+import com.fitdecoded.india.ui.screens.onboarding.NutritionStep
+import com.fitdecoded.india.ui.screens.onboarding.PersonalStep
+import com.fitdecoded.india.ui.screens.onboarding.ProfileForm
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import com.fitdecoded.india.util.fmt0
+import com.fitdecoded.india.util.fmt1
+
+@Composable
+fun ProfileScreen(nav: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
+    val p by repo.profile.collectAsStateWithLifecycle(null)
+    val goal by repo.goal.collectAsStateWithLifecycle(null)
+    val latest by repo.weightDao.observeLatest().collectAsStateWithLifecycle(null)
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("PROFILE", style = MaterialTheme.typography.headlineMedium)
+        p?.let { pr ->
+            FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BrandLogo(52.dp); Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(pr.name, style = MaterialTheme.typography.titleLarge)
+                        Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${pr.heightCm.fmt0()} cm · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
+                        Text("Goal: ${Goal.of(goal?.primaryGoal).label}", color = FD.Accent, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
+                }
+                latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp)) } }
+            }
+        }
+        SectionTitle("Goals & nutrition")
+        NavRow(Icons.Default.Flag, "Fitness goals", "Change your goal any time; history is kept") { nav(R.GOALS) }
+        NavRow(Icons.Default.Restaurant, "Nutrition targets", "Calories, macros, fibre, water") { nav(R.TARGETS) }
+        SectionTitle("Wellbeing")
+        NavRow(Icons.Default.Medication, "Supplements", "Stock, intake, expiry & reorder") { nav(R.SUPPLEMENTS) }
+        NavRow(Icons.Default.Spa, "Recovery", "Soreness, fatigue, energy check-ins") { nav(R.RECOVERY) }
+        NavRow(Icons.Default.WaterDrop, "Water", "Daily intake & history") { nav(R.WATER) }
+        NavRow(Icons.Default.Bedtime, "Sleep", "Duration, quality & trends") { nav(R.SLEEP) }
+        NavRow(Icons.AutoMirrored.Filled.DirectionsWalk, "Activity", "Steps, cardio, Health Connect") { nav(R.ACTIVITY) }
+        NavRow(Icons.Default.EmojiEvents, "Challenges & habits", "30/60/100-day challenges, streaks") { nav(R.CHALLENGES) }
+        NavRow(Icons.AutoMirrored.Filled.Chat, "AI coach", "Ask questions about your data") { nav(R.COACH_CHAT) }
+        SectionTitle("App")
+        NavRow(Icons.Default.Settings, "Settings", "AI, reminders, privacy, backup, export") { nav(R.SETTINGS) }
+        NavRow(Icons.Default.Info, "About FitDecoded", "Developer, social links, version") { nav(R.ABOUT) }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+fun NavRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    FDCard(onClick = onClick, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = FD.Accent); Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+        }
+    }
+}
+
+@Composable
+fun EditProfileScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val p by repo.profile.collectAsStateWithLifecycle(null)
+    val existing = p ?: return
+    val form = remember(existing.id) { ProfileForm(existing) }
+    ScreenScaffold("Edit profile", back) {
+        PersonalStep(form, showWeight = false)
+        Text("Your starting weight (${existing.startWeightKg.fmt1()} kg) is kept for progress tracking. Record new weights in the Weight log.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        FitnessStep(form, showGoal = false)
+        NutritionStep(form)
+        PrimaryButton("Save profile", { actions.run("Profile saved", onDone = back) { repo.updateProfile(form.toProfile(existing)) } }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun GoalsScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val current by repo.goal.collectAsStateWithLifecycle(null)
+    var history by remember { mutableStateOf(emptyList<com.fitdecoded.india.data.db.FitnessGoal>()) }
+    var goal by remember(current?.id) { mutableStateOf(Goal.of(current?.primaryGoal)) }
+    var secondary by remember(current?.id) { mutableStateOf(current?.secondaryGoal?.let { Goal.of(it) }) }
+    LaunchedEffect(current?.id) { history = repo.profileDao.goalHistory() }
+    ScreenScaffold("Fitness goals", back) {
+        Text("Primary goal", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        ChoiceChips(Goal.entries, goal, { it.label }, { goal = it })
+        Text("Secondary goal", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        ChoiceChips(listOf<Goal?>(null) + Goal.entries.filter { it != goal }, secondary, { it?.label ?: "None" }, { secondary = it })
+        Disclaimer("Changing goal recalculates your calorie and macro targets (unless you've set custom targets). Previous goals are kept in history.")
+        PrimaryButton("Save goal", { actions.run("Goal updated") { repo.changeGoal(goal, secondary) } }, Modifier.fillMaxWidth(), enabled = goal.name != current?.primaryGoal || secondary?.name != current?.secondaryGoal)
+        SectionTitle("Goal history")
+        history.forEach { g -> KeyValue(Dates.fmtDay(g.startEpochDay), Goal.of(g.primaryGoal).label + if (g.active) " (current)" else "") }
+    }
+}
+
+@Composable
+fun TargetsScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val t by repo.targets.collectAsStateWithLifecycle(null)
+    val cur = t ?: return
+    var kcal by remember(cur.updatedAt) { mutableStateOf("${cur.calories}") }; var p by remember(cur.updatedAt) { mutableStateOf("${cur.proteinG}") }
+    var c by remember(cur.updatedAt) { mutableStateOf("${cur.carbsG}") }; var f by remember(cur.updatedAt) { mutableStateOf("${cur.fatG}") }
+    var fi by remember(cur.updatedAt) { mutableStateOf("${cur.fibreG}") }; var w by remember(cur.updatedAt) { mutableStateOf("${cur.waterMl}") }
+    var explanation by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(cur.updatedAt) { repo.profileDao.get()?.let { explanation = repo.computeTargets(it).explanation } }
+    ScreenScaffold("Nutrition targets", back) {
+        FDCard {
+            KeyValue("Estimated maintenance", "${cur.maintenanceCalories} kcal")
+            KeyValue("Target type", if (cur.isCustom) "Custom (set by you)" else "Calculated")
+            explanation?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 6.dp)) }
+        }
+        NumberField(kcal, { kcal = it }, "Daily calories", Modifier.fillMaxWidth(), "kcal", decimal = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(p, { p = it }, "Protein", Modifier.weight(1f), "g", decimal = false); NumberField(c, { c = it }, "Carbs", Modifier.weight(1f), "g", decimal = false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(f, { f = it }, "Fat", Modifier.weight(1f), "g", decimal = false); NumberField(fi, { fi = it }, "Fibre", Modifier.weight(1f), "g", decimal = false) }
+        NumberField(w, { w = it }, "Water", Modifier.fillMaxWidth(), "ml", decimal = false)
+        val macroKcal = (p.toIntOrNull() ?: 0) * 4 + (c.toIntOrNull() ?: 0) * 4 + (f.toIntOrNull() ?: 0) * 9
+        Text("Macros add up to $macroKcal kcal" + (kcal.toIntOrNull()?.let { if (kotlin.math.abs(it - macroKcal) > 100) " (differs from your calorie target by ${kotlin.math.abs(it - macroKcal)} kcal)" else "" } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = if (kcal.toIntOrNull()?.let { kotlin.math.abs(it - macroKcal) > 100 } == true) FD.Warning else FD.TextMuted)
+        PrimaryButton("Save custom targets", {
+            val k = kcal.toIntOrNull() ?: 0
+            actions.run("Targets saved") { repo.saveCustomTargets(cur.copy(calories = k, caloriesMin = (k * 0.95).toInt(), caloriesMax = (k * 1.05).toInt(), proteinG = p.toIntOrNull() ?: 0, carbsG = c.toIntOrNull() ?: 0, fatG = f.toIntOrNull() ?: 0, fibreG = fi.toIntOrNull() ?: 0, waterMl = w.toIntOrNull() ?: 0)) }
+        }, Modifier.fillMaxWidth())
+        SecondaryButton("Reset to calculated targets", { actions.run("Targets recalculated") { repo.recalculateTargets(force = true) } }, Modifier.fillMaxWidth())
+        Disclaimer("Targets are estimates. Avoid very low calories or rapid weight change; aim for gradual, sustainable progress. Consult a professional if you have a medical condition.")
+    }
+}
+
+@Composable
+fun AboutScreen(back: () -> Unit) {
+    val ctx = LocalContext.current
+    ScreenScaffold("About FitDecoded", back) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BrandLogo(150.dp)
+            Wordmark(fontSize = 30)
+            Text(Brand.TAGLINE, style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, textAlign = TextAlign.Center)
+            Text("Personal Fitness & Body Transformation OS", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        }
+        SectionTitle("Developer")
+        FDCard(onClick = { openUrl(ctx, Brand.DEVELOPER_URL) }) {
+            Text("Developed by", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Brand.DEVELOPER, style = MaterialTheme.typography.titleLarge, color = FD.Accent, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open developer website", tint = FD.TextMuted)
+            }
+            Text(Brand.DEVELOPER_URL, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        }
+        SectionTitle("Connect with FitDecoded")
+        SocialLinks()
+        SectionTitle("App information")
+        FDCard {
+            KeyValue("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            KeyValue("Package", BuildConfig.APPLICATION_ID)
+            KeyValue("Data storage", "On this device only")
+        }
+        Disclaimer("FitDecoded provides general fitness information, estimates and tracking tools. It is not a medical device and does not provide medical advice, diagnosis or treatment.")
+    }
+}
+
+@Composable
+fun SocialLinks() {
+    val ctx = LocalContext.current
+    FDCard(onClick = { openUrl(ctx, Brand.INSTAGRAM) }, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Follow us on Instagram", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
+    }
+    FDCard(onClick = { openUrl(ctx, Brand.FACEBOOK) }, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.ThumbUp, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Follow us on Facebook", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
+    }
+    FDCard(onClick = { openUrl(ctx, Brand.DEVELOPER_URL) }, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Language, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Developed by ${Brand.DEVELOPER}", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
+    }
+}
