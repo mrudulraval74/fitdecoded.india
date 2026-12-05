@@ -33,11 +33,15 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
     /** Runs [block], reports failures in the snackbar, and optionally shows [success]. */
     fun run(success: String? = null, onDone: () -> Unit = {}, block: suspend AppContainer.() -> Unit) {
         scope.launch {
+            // Slow work (over ~0.7 s) shows the app-wide loading screen; quick actions never flash it.
+            val loader = launch { kotlinx.coroutines.delay(700); Busy.start(); try { kotlinx.coroutines.awaitCancellation() } finally { Busy.stop() } }
             try {
                 container.block()
+                loader.cancel()
                 success?.let { snackbar.showSnackbar(it) }
                 onDone()
-            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { snackbar.showSnackbar(friendlyMessage(t)) }
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { loader.cancel(); snackbar.showSnackbar(friendlyMessage(t)) }
+            finally { loader.cancel() }
         }
     }
     fun toast(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }

@@ -14,7 +14,7 @@ object R {
     fun foodEdit(id: Long = 0, barcode: String = "") = "food/edit?id=$id&barcode=$barcode"
     const val BARCODE = "food/barcode?meal={meal}&day={day}"
     fun barcode(meal: String, day: Long) = "food/barcode?meal=$meal&day=$day"
-    const val RECIPES = "recipes"; const val RECIPE_EDIT = "recipe/edit?id={id}"
+    const val RECIPES = "recipes"; const val RECIPE_LIBRARY = "recipe-library"; const val LIBRARY_RECIPE = "recipe-library/{i}"; fun libraryRecipe(i: Int) = "recipe-library/$i"; const val RECIPE_EDIT = "recipe/edit?id={id}"
     fun recipeEdit(id: Long = 0) = "recipe/edit?id=$id"
     const val NUTRITION_INSIGHTS = "nutrition/insights"
     // Train
@@ -22,7 +22,7 @@ object R {
     fun exercises(pick: Boolean = false) = "exercises?pick=$pick"
     const val EXERCISE = "exercise/{id}"; fun exercise(id: Long) = "exercise/$id"
     const val EXERCISE_EDIT = "exercise/edit?id={id}"; fun exerciseEdit(id: Long = 0) = "exercise/edit?id=$id"
-    const val PLANS = "plans"; const val PLAN = "plan/{id}"; fun plan(id: Long) = "plan/$id"
+    const val PLAN_BUILDER = "plan-builder"; const val PLANS = "plans"; const val PLAN = "plan/{id}"; fun plan(id: Long) = "plan/$id"
     const val HISTORY = "history"; const val SESSION_DETAIL = "history/{id}"; fun sessionDetail(id: Long) = "history/$id"
     const val COACH_WORKOUT = "coach/workout"; const val RECORDS = "records"
     // Progress

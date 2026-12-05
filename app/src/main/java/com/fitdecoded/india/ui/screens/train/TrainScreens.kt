@@ -53,6 +53,13 @@ fun TrainScreen(nav: (String) -> Unit) {
                 Icon(Icons.Default.ChevronRight, null)
             }
         }
+        FDCard(onClick = { nav(R.PLAN_BUILDER) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Psychology, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text("AI plan builder", style = MaterialTheme.typography.titleMedium); Text("A full weekly plan built from your goals, level, schedule and equipment.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                Icon(Icons.Default.ChevronRight, null)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Empty workout", { if (open != null) nav(R.SESSION) else start("Workout", null) }, Modifier.weight(1f), icon = Icons.Default.Add)
             SecondaryButton("Library", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
@@ -64,7 +71,7 @@ fun TrainScreen(nav: (String) -> Unit) {
         }
         WeekSummary(plan?.daysPerWeek, recent.size, nav)
         SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = "Manage", onAction = { nav(R.PLANS) })
-        if (plan == null) FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Choose Push/Pull/Legs, Upper/Lower, Full body or build your own.", action = "Choose a plan") { nav(R.PLANS) } }
+        if (plan == null) FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build one around your goals, or pick a ready-made split.", action = "Build my plan with AI") { nav(R.PLAN_BUILDER) } }
         days.forEach { d ->
             FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,6 +168,8 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
         }
         SectionTitle("How to")
         FDCard { e.instructions.split("\n").filter { it.isNotBlank() }.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 3.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }
+        val ctx = LocalContext.current
+        SecondaryButton("Watch tutorial on YouTube", { openUrl(ctx, youtubeTutorialUrl(e.name)) }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayCircle)
         SectionTitle("Safety")
         Disclaimer(e.safetyTips.ifBlank { "Use controlled technique and a weight you can handle with good form." } + " Stop if you feel sharp pain. This isn't medical advice.")
         SectionTitle("Personal records")
@@ -231,3 +240,8 @@ private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Un
         }
     }
 }
+
+
+/** YouTube search for a form tutorial. A search (not a fixed video) never goes stale and works for custom exercises. */
+fun youtubeTutorialUrl(exerciseName: String): String =
+    "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode("$exerciseName exercise proper form tutorial", "UTF-8")

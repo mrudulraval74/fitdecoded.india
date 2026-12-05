@@ -32,6 +32,7 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Recipes", back, fab = {
         ExtendedFloatingActionButton(onClick = { nav(R.recipeEdit()) }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("New recipe") })
     }) {
+        PrimaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
         if (recipes.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.MenuBook, "No recipes yet", "Save your home-cooked dishes (e.g. dal, paneer sabzi, protein shake) once and log them per serving.")
         recipes.forEach { r ->
             FDCard(onClick = { nav(R.recipeEdit(r.id)) }, padding = 12.dp) {

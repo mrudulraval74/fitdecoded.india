@@ -124,7 +124,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     ScreenScaffold("Scan barcode", back) {
         Text("Photograph the barcode on a packaged food. Reading happens on your device.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         ImageSourceButtons(picker)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent)
+        if (busy) InlineLoader()
         code?.let { KeyValue("Barcode", it) }
         status?.let { Text(it, color = FD.TextMuted) }
         found?.let { f -> FoodRow(f, onClick = {}) ; PortionInline(f, basketAdd) }

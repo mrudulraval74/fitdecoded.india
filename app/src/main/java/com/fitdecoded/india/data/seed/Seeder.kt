@@ -10,8 +10,11 @@ import com.fitdecoded.india.domain.MUSCLE_GROUPS
 
 /** Idempotent first-run seeding of reference data. Never touches user-created records. */
 object Seeder {
-    /** Bump when FoodSeed/FoodSeedExtra gain foods; installs below this version get the missing ones once. */
-    const val FOOD_SEED_VERSION = 2
+    /**
+     * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
+     * ones once (matched by name). 3 = second exercise batch.
+     */
+    const val FOOD_SEED_VERSION = 3
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0): Int = db.withTransaction {
@@ -34,7 +37,11 @@ object Seeder {
         val exDao = db.exerciseDao()
         if (exDao.count() == 0) {
             exDao.insertMuscleGroups(MUSCLE_GROUPS.map { MuscleGroup(name = it) })
-            exDao.insertAll(ExerciseSeed.all)
+            exDao.insertAll(ExerciseSeed.all + ExerciseSeedExtra.all)
+        } else if (foodSeedVersion < FOOD_SEED_VERSION) {
+            // Top up built-in exercises without touching the user's own or edited ones.
+            val have = exDao.all().map { it.name.lowercase() }.toHashSet()
+            exDao.insertAll((ExerciseSeed.all + ExerciseSeedExtra.all).filter { it.name.lowercase() !in have })
         }
         val habitDao = db.habitDao()
         if (habitDao.reminders().isEmpty()) {

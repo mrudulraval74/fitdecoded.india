@@ -150,7 +150,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 AsyncImage(it, "Scale photo", Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             }
-            if (scanning) { Spacer(Modifier.height(8.dp)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent) }
+            if (scanning) { Spacer(Modifier.height(8.dp)); InlineLoader() }
             reading?.let { r ->
                 Spacer(Modifier.height(8.dp))
                 val pct = (r.confidence * 100).toInt()

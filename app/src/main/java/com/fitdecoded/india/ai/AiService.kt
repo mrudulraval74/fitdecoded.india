@@ -125,6 +125,56 @@ class AiService(
         }.getOrNull()
     }
 
+    // ---------------- Workout plan builder ----------------
+    /**
+     * Builds a weekly plan from the user's choices. With an AI provider the model designs the plan but may only
+     * use exercises from the allowed library list; its answer is validated. Without AI, or if the answer is
+     * unusable, the offline rules engine builds it. No name, email or health records are sent.
+     */
+    suspend fun buildPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
+        val pb = com.fitdecoded.india.domain.PlanBuilder
+        val client = client(vision = false) ?: return pb.rulesPlan(c, library)
+        val allowed = pb.allowedExercises(c, library)
+        val system = "You are an expert strength and conditioning coach designing a weekly gym plan for a fitness app. " +
+            "Use ONLY exercise names copied exactly from the ALLOWED list. Respect the user's limitations: leave out anything that could aggravate them. " +
+            "Order each day with big compound lifts first, then accessories, then core. Balance push and pull and train each muscle about twice a week where days allow. " +
+            "Fit the session length (about 10 minutes per exercise). Use sensible sets (2-5), rep ranges and rest seconds for the goals; for timed holds the reps are seconds. " +
+            "Return ONLY JSON: {\"name\":string,\"rationale\":[string],\"days\":[{\"name\":string,\"exercises\":[{\"name\":string,\"sets\":int,\"repMin\":int,\"repMax\":int,\"restSeconds\":int}]}]}. " +
+            "Give exactly the requested number of training days and 3-5 short rationale points written to the user."
+        val prompt = buildString {
+            appendLine("Goals: ${c.goals.joinToString { it.label }}")
+            appendLine("Experience: ${c.experience}")
+            appendLine("Training days per week: ${c.daysPerWeek}")
+            appendLine("Session length: ${c.minutes} minutes")
+            appendLine("Location: ${c.location}; equipment: ${c.equipment.joinToString().ifBlank { "bodyweight only" }}")
+            if (c.focus.isNotEmpty()) appendLine("Muscles to emphasise: ${c.focus.joinToString()}")
+            if (c.limitations.isNotBlank()) appendLine("Injuries / limitations: ${c.limitations.take(200)}")
+            if (c.notes.isNotBlank()) appendLine("Preferences: ${c.notes.take(300)}")
+            appendLine("ALLOWED exercises (name | muscle | equipment | level):")
+            allowed.forEach { appendLine("${it.name} | ${it.primaryMuscle} | ${it.equipment} | ${it.difficulty}") }
+        }
+        val raw = try { client.generate(system, prompt, json = true) } catch (e: Exception) {
+            return pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
+        }
+        return parsePlan(c, raw, allowed, providerName()) ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
+    }
+
+    internal fun parsePlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, raw: String, allowed: List<com.fitdecoded.india.data.db.Exercise>, provider: String): com.fitdecoded.india.domain.PlanBuilder.Draft? = runCatching {
+        val pb = com.fitdecoded.india.domain.PlanBuilder
+        val o = lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject
+        fun kotlinx.serialization.json.JsonObject.int(k: String, d: Int) = this[k]?.jsonPrimitive?.content?.toDoubleOrNull()?.toInt() ?: d
+        val days = o["days"]!!.jsonArray.map { dEl ->
+            val d = dEl.jsonObject
+            (d["name"]?.jsonPrimitive?.content ?: "Day") to d["exercises"]!!.jsonArray.map { xEl ->
+                val x = xEl.jsonObject
+                com.fitdecoded.india.domain.PlanBuilder.RawItem(x["name"]?.jsonPrimitive?.content.orEmpty(), x.int("sets", 3), x.int("repMin", 8), x.int("repMax", 12), x.int("restSeconds", 90))
+            }
+        }
+        val rationale = o["rationale"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        pb.validate(c, o["name"]?.jsonPrimitive?.content.orEmpty(), days, rationale, allowed,
+            "AI coach (${if (provider == "gemini") "Gemini" else "Ollama"})")
+    }.getOrNull()
+
     // ---------------- Coach ----------------
     data class CoachAnswer(val text: String, val source: String)
 

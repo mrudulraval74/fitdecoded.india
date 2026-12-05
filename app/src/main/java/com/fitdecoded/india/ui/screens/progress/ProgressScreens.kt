@@ -498,7 +498,7 @@ fun ReportsScreen(back: () -> Unit) {
     }
     ScreenScaffold("Reports", back) {
         ChoiceChips(listOf("day", "week", "month", "year"), period, { mapOf("day" to "Today", "week" to "This week", "month" to "This month", "year" to "This year")[it]!! }, { period = it })
-        val r = report ?: run { LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent); return@ScreenScaffold }
+        val r = report ?: run { InlineLoader(); return@ScreenScaffold }
         Text("${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)}", color = FD.TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report (${period})"), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)

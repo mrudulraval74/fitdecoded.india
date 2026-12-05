@@ -51,6 +51,7 @@ fun FuelScreen(nav: (String) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Meal plan", { nav(R.MEAL_PLAN) }, Modifier.weight(1f), icon = Icons.Default.RestaurantMenu)
+            SecondaryButton("Recipes", { nav(R.RECIPE_LIBRARY) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.MenuBook)
             SecondaryButton("Fasting", { nav(R.FASTING) }, Modifier.weight(1f), icon = Icons.Default.Timer)
         }
         FDCard {

@@ -91,7 +91,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
             AsyncImage(it, "Meal photo", Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
             if (availability is AiService.Availability.Ready && !analysing && !analysed) PrimaryButton("Analyse photo", { analyse(it) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         }
-        if (analysing) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent); Text("Analysing… this can take a few seconds.", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
+        if (analysing) { InlineLoader(); Text("Analysing… this can take a few seconds.", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
 
         if (photo != null && !analysing) {
             if (analysed && rows.isNotEmpty()) Disclaimer("AI estimates only. A photo can't reveal exact ingredients, oil or portion sizes. Check every item, correct names, portions and values, then confirm.")

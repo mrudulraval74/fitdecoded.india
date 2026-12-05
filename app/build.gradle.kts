@@ -27,8 +27,8 @@ android {
         applicationId = "com.fitdecoded.india"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("gemini.api.key", "")}\"")
         // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
         // Accounts/cloud sync are off unless explicitly enabled (needs Supabase email set up first).

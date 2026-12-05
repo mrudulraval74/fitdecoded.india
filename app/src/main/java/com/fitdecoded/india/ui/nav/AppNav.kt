@@ -1,6 +1,9 @@
 package com.fitdecoded.india.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.navigation.NavBackStackEntry
 import com.fitdecoded.india.container
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -77,13 +80,20 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
     val back: () -> Unit = { nav.popBackStack() }
     fun picked(): Long? = nav.currentBackStackEntry?.savedStateHandle?.get<Long>(PICKED)
     val consume: () -> Unit = { nav.currentBackStackEntry?.savedStateHandle?.remove<Long>(PICKED) }
-    NavHost(nav, startDestination = R.HOME, modifier = modifier) {
+    NavHost(nav, startDestination = R.HOME, modifier = modifier,
+        enterTransition = { if (isTabSwitch()) Motion.tabIn else Motion.pushIn },
+        exitTransition = { if (isTabSwitch()) Motion.tabOut else Motion.pushOut },
+        popEnterTransition = { if (isTabSwitch()) Motion.tabIn else Motion.popIn },
+        popExitTransition = { if (isTabSwitch()) Motion.tabOut else Motion.popOut }) {
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
         composable(R.PROGRESS) { ProgressScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go) }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
+        composable(R.RECIPE_LIBRARY) { RecipeLibraryScreen(go, back) }
+        composable(R.LIBRARY_RECIPE, listOf(navArgument("i") { type = NavType.IntType })) { LibraryRecipeScreen(it.arguments!!.getInt("i"), go, back) }
+        composable(R.PLAN_BUILDER) { PlanBuilderScreen(go, back) }
         composable(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(back) }
         composable(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
         composable(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back) }
@@ -177,4 +187,25 @@ private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+
+/** Between bottom-bar tabs: a soft cross-fade with a slight zoom. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    tabs.any { it.route == initialState.destination.route } && tabs.any { it.route == targetState.destination.route }
+
+/**
+ * "Lift" motion used across the app. Opening a page: the new page rises and settles from slightly
+ * smaller while the old one sinks back, zooms past and dims. Going back reverses it, so depth always
+ * matches direction. Spring-based, so it feels physical rather than linear.
+ */
+private object Motion {
+    private val settle = spring<Float>(dampingRatio = 0.82f, stiffness = 380f)
+    private val settleOffset = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.85f, stiffness = 380f)
+    val pushIn = fadeIn(tween(260, delayMillis = 60)) + scaleIn(settle, initialScale = 0.92f) + slideInVertically(settleOffset) { it / 14 }
+    val pushOut = fadeOut(tween(220)) + scaleOut(tween(320, easing = FastOutSlowInEasing), targetScale = 1.06f)
+    val popIn = fadeIn(tween(260, delayMillis = 40)) + scaleIn(settle, initialScale = 1.06f)
+    val popOut = fadeOut(tween(200)) + scaleOut(tween(300, easing = FastOutSlowInEasing), targetScale = 0.92f) + slideOutVertically(tween(300)) { it / 14 }
+    val tabIn = fadeIn(tween(240, delayMillis = 40)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = 0.97f)
+    val tabOut = fadeOut(tween(180))
 }

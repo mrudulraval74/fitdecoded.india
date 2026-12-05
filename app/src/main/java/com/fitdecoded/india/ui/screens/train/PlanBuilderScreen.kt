@@ -1,0 +1,143 @@
+package com.fitdecoded.india.ui.screens.train
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.repo.saveGeneratedPlan
+import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.domain.MUSCLE_GROUPS
+import com.fitdecoded.india.domain.PlanBuilder
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.screens.onboarding.EQUIPMENT
+import com.fitdecoded.india.ui.theme.FD
+
+/**
+ * AI workout plan builder. Choices start from the user's profile and goals; the user can change any of
+ * them for this plan. The AI (or the offline engine) builds a preview that can be regenerated or saved.
+ */
+@Composable
+fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val c = LocalContext.current.container
+    val actions = rememberActions()
+    val profile by c.repo.profile.collectAsStateWithLifecycle(null)
+    val goalRow by c.repo.goal.collectAsStateWithLifecycle(null)
+
+    var goals by remember { mutableStateOf(setOf<Goal>()) }
+    var experience by remember { mutableStateOf("beginner") }
+    var days by remember { mutableIntStateOf(4) }
+    var minutes by remember { mutableIntStateOf(60) }
+    var location by remember { mutableStateOf("gym") }
+    var equipment by remember { mutableStateOf(setOf<String>()) }
+    var focus by remember { mutableStateOf(setOf<String>()) }
+    var limits by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var prefilled by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<PlanBuilder.Draft?>(null) }
+    var aiReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { aiReady = c.ai.availability() is com.fitdecoded.india.ai.AiService.Availability.Ready }
+    // Start from the profile once it's loaded.
+    LaunchedEffect(profile, goalRow) {
+        val p = profile ?: return@LaunchedEffect
+        if (prefilled) return@LaunchedEffect
+        goals = goalRow?.let { GoalMix.selected(it.primaryGoal, it.secondaryGoal) } ?: setOf(Goal.GENERAL_FITNESS)
+        experience = p.experience.ifBlank { "beginner" }
+        days = p.workoutDaysPerWeek.coerceIn(2, 6)
+        minutes = p.preferredWorkoutMinutes.coerceIn(20, 120)
+        location = if (p.trainingLocation == "home") "home" else "gym"
+        equipment = p.equipment.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        notes = p.trainingPreferences
+        prefilled = true
+    }
+    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes)
+
+    fun build() {
+        actions.run { draft = ai.buildPlan(choices, repo.exerciseDao.all()) }
+    }
+
+    ScreenScaffold("AI plan builder", back) {
+        val d = draft
+        if (d == null) {
+            FDCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Your plan, built around you", style = MaterialTheme.typography.titleMedium)
+                }
+                Text("We've filled this in from your profile. Change anything for this plan, then tap Build.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
+                Text(if (aiReady) "Built by your AI coach using exercises from your library." else "AI is off, so the built-in coach engine will build it (works offline). Turn on AI in Settings › AI for a fully AI-designed plan.",
+                    style = MaterialTheme.typography.bodySmall, color = if (aiReady) FD.Accent else FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            }
+            SectionTitle("Goals")
+            MultiChips(Goal.entries.toList(), goals, { it.label }, { g -> goals = if (g in goals) goals - g else goals + g })
+            SectionTitle("Experience")
+            ChoiceChips(listOf("beginner", "intermediate", "advanced"), experience, { it.replaceFirstChar(Char::uppercase) }, { experience = it })
+            SectionTitle("Days per week")
+            ChoiceChips((2..6).toList(), days, { "$it days" }, { days = it })
+            SectionTitle("Session length")
+            ChoiceChips(listOf(30, 45, 60, 75, 90), minutes, { "$it min" }, { minutes = it })
+            SectionTitle("Where do you train?")
+            ChoiceChips(listOf("gym", "home"), location, { if (it == "gym") "Gym" else "Home" }, { location = it })
+            if (location == "home") {
+                SectionTitle("Equipment you have")
+                MultiChips(EQUIPMENT.filter { it != "Full gym" }, equipment, { it }, { e -> equipment = if (e in equipment) equipment - e else equipment + e })
+            }
+            SectionTitle("Muscles to focus on (optional)")
+            MultiChips(MUSCLE_GROUPS.filter { it != "Cardio" && it != "Full body" }, focus, { it }, { m -> focus = if (m in focus) focus - m else focus + m })
+            SectionTitle("Injuries or limits (optional)")
+            TextInput(limits, { limits = it }, "e.g. bad knee, lower back pain")
+            TextInput(notes, { notes = it }, "Preferences, e.g. no running, likes supersets", singleLine = false)
+            PrimaryButton("Build my plan", { build() }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty(), icon = Icons.Default.AutoAwesome)
+            Disclaimer("General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor or physiotherapist first.")
+        } else {
+            FDCard {
+                Text(d.name, style = MaterialTheme.typography.titleLarge)
+                Text("${d.days.size} days a week · ${d.source}", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(8.dp))
+                d.rationale.forEach { r ->
+                    Row(Modifier.padding(vertical = 2.dp)) {
+                        Icon(Icons.Default.CheckCircle, null, tint = FD.Accent, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(r, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+            d.days.forEachIndexed { i, day ->
+                FDCard(padding = 14.dp) {
+                    Text("DAY ${i + 1}", style = MaterialTheme.typography.labelSmall, color = FD.Accent)
+                    Text(day.name, style = MaterialTheme.typography.titleMedium)
+                    day.items.forEach { it ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MuscleIcon(it.exercise.primaryMuscle)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(it.exercise.name, style = MaterialTheme.typography.bodyMedium)
+                                val unit = if (it.exercise.trackingType == "duration") " s" else " reps"
+                                Text("${it.sets} × ${it.repMin}–${it.repMax}$unit · rest ${it.restSeconds}s", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                        }
+                    }
+                }
+            }
+            PrimaryButton("Save & make it my plan", {
+                actions.run("Plan saved and set as active") { val id = repo.saveGeneratedPlan(d); draft = null; nav(R.plan(id)) }
+            }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Rebuild", { build() }, Modifier.weight(1f), icon = Icons.Default.Refresh)
+                SecondaryButton("Change choices", { draft = null }, Modifier.weight(1f), icon = Icons.Default.Tune)
+            }
+            Disclaimer("You can edit any exercise, set or day after saving. Stop if you feel sharp pain.")
+        }
+    }
+}

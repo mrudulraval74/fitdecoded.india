@@ -68,6 +68,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var custom by remember { mutableStateOf(false) }
     ScreenScaffold("Workout plans", back) {
+        PrimaryButton("Build my plan with AI", { nav(R.PLAN_BUILDER) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         SectionTitle("Your plans")
         if (plans.isEmpty()) Text("No plans yet. Start from a template below or build your own.", color = FD.TextFaint)
         plans.forEach { p ->
@@ -273,7 +274,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
     ScreenScaffold("Next workout", back) {
         val r = rec
-        if (r == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent); return@ScreenScaffold }
+        if (r == null) { InlineLoader(); return@ScreenScaffold }
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(8.dp)); Text(r.title, style = MaterialTheme.typography.headlineSmall) }
             if (r.focus.isNotEmpty()) Text(r.focus.joinToString(" · "), color = FD.TextMuted)

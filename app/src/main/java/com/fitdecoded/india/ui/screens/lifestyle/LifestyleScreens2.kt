@@ -270,7 +270,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit) {
                     }
                 }
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent) }
+            if (busy) item { InlineLoader() }
             if (msgs.size <= 1) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("How much protein did I consume today?", "What should I train tomorrow?", "Am I progressing in weight?", "Which muscle groups have I neglected?",

@@ -220,7 +220,7 @@ fun BackupScreen(back: () -> Unit) {
                 TextButton({ busy = true; actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(restoreUri!!, restorePassword) } finally { busy = false } } }) { Text("Unlock & check backup", color = FD.Accent) }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FD.Accent)
+        if (busy) InlineLoader()
     }
     pendingRestore?.let { ins ->
         ConfirmDialog("Restore this backup?",

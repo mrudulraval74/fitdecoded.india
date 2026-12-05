@@ -81,3 +81,16 @@ suspend fun FitRepository.startFromRecommendation(r: WorkoutRecommender.Recommen
     }
     sid
 }
+
+/** Saves a generated plan (fully editable afterwards) and makes it the active plan. */
+suspend fun FitRepository.saveGeneratedPlan(d: com.fitdecoded.india.domain.PlanBuilder.Draft): Long = db.withTransaction {
+    val planId = planDao.insertPlan(WorkoutPlan(name = d.name, splitType = d.splitType, daysPerWeek = d.days.size))
+    d.days.forEachIndexed { i, day ->
+        val dayId = planDao.insertDay(PlanDay(planId = planId, name = day.name, orderIndex = i))
+        day.items.forEachIndexed { j, it ->
+            planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = it.exercise.id, orderIndex = j, sets = it.sets, repMin = it.repMin, repMax = it.repMax, restSeconds = it.restSeconds))
+        }
+    }
+    planDao.activate(planId)
+    planId
+}

@@ -39,6 +39,9 @@ import com.fitdecoded.india.ui.screens.onboarding.OnboardingScreen
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
 import kotlinx.coroutines.delay
+import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
@@ -56,7 +59,7 @@ class MainActivity : FragmentActivity() {
                 val session by c.auth.session.collectAsStateWithLifecycle()
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
-                LaunchedEffect(Unit) { delay(1200); splashDone = true }
+                LaunchedEffect(Unit) { delay(1500); splashDone = true }
                 // Live sync while the app is on screen.
                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                 LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { c.sync.live() } }
@@ -78,7 +81,10 @@ class MainActivity : FragmentActivity() {
                         !s.onboarded -> 2
                         else -> 3
                     }
-                    AnimatedContent(stage, label = "stage") { st ->
+                    AnimatedContent(stage, label = "stage", transitionSpec = {
+                        (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
+                            (fadeOut(tween(260)) + scaleOut(tween(360), targetScale = 1.08f))
+                    }) { st ->
                         when (st) {
                             0 -> Splash()
                             1 -> LockScreen { authenticate { unlocked = true } }
@@ -109,6 +115,8 @@ class MainActivity : FragmentActivity() {
                             else -> AppNav()
                         }
                     }
+                    val busy by com.fitdecoded.india.ui.components.Busy.count.collectAsStateWithLifecycle()
+                    com.fitdecoded.india.ui.components.LoadingOverlay(busy > 0)
                 } }
             }
         }
@@ -137,7 +145,13 @@ private fun Splash() {
         Wordmark(fontSize = 34)
         Spacer(Modifier.height(8.dp))
         Text(Brand.TAGLINE, style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, textAlign = TextAlign.Center)
-        Spacer(Modifier.weight(1f, fill = false).height(80.dp))
+        Spacer(Modifier.height(28.dp))
+        com.fitdecoded.india.ui.components.BarbellLoader(size = 64.dp)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val quote = remember { com.fitdecoded.india.ui.components.GymQuotes.next(ctx) }
+        Text("“$quote”", style = MaterialTheme.typography.bodyMedium, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            color = FD.TextMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp))
+        Spacer(Modifier.weight(1f, fill = false).height(60.dp))
         Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
     }
 }
