@@ -39,6 +39,7 @@ import com.fitdecoded.india.ui.screens.onboarding.OnboardingScreen
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
 import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
 /** FragmentActivity is required by BiometricPrompt. */
@@ -56,10 +57,16 @@ class MainActivity : FragmentActivity() {
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(Unit) { delay(1200); splashDone = true }
+                // Live sync while the app is on screen.
+                val lifecycle = LocalLifecycleOwner.current.lifecycle
+                LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { c.sync.live() } }
                 // Re-lock when the app goes to the background.
                 val owner = LocalLifecycleOwner.current
                 DisposableEffect(owner) {
-                    val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && !isChangingConfigurations) unlocked = false }
+                    val obs = LifecycleEventObserver { _, e ->
+                        if (e == Lifecycle.Event.ON_STOP && !isChangingConfigurations) { unlocked = false; c.sync.onAppLeft() }
+                        if (e == Lifecycle.Event.ON_START) c.sync.onAppOpened()
+                    }
                     owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
                 }
                 AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding()) {

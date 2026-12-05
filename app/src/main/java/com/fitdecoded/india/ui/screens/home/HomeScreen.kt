@@ -77,6 +77,8 @@ fun HomeScreen(nav: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(Dates.fmtDow(today).uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 Text("Hi ${profile?.name?.split(" ")?.firstOrNull().orEmpty()}", style = MaterialTheme.typography.headlineMedium)
+                if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
+                    modifier = Modifier.padding(top = 2.dp).clickable { nav(R.ACCOUNT) })
             }
             ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
         }

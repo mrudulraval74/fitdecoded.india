@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.room.InvalidationTracker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -23,7 +26,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Automatic encrypted cloud sync (phase 1: whole-dataset sync, one active device at a time).
  *
- * - Any database change marks local data "dirty" and schedules an upload ~30 s later (debounced, network only).
+ * - Live: any database change marks local data "dirty" and uploads ~5 s later (debounced so a burst of edits
+ *   becomes one upload; network only). While the app is open, [live] also checks the cloud every 30 s.
+ * - Pending changes upload as soon as the app is left, and a 15-minute background job (Android's minimum)
+ *   retries failures and notices updates from other devices while the app is closed.
  * - Data is encrypted on the phone with the user's sync passphrase (AES-256-GCM, PBKDF2) before upload;
  *   the server only ever stores ciphertext in the user's private folder.
  * - If the cloud copy changed on another device: with no local changes the update is offered (applying it
@@ -46,7 +52,10 @@ class CloudSync(
     val enabled: Boolean get() = prefs.getBoolean(ENABLED, false) && secure.get(PASSPHRASE) != null && auth.session.value != null
     private var dirty: Boolean
         get() = prefs.getBoolean(DIRTY, false)
-        set(v) { prefs.edit().putBoolean(DIRTY, v).apply() }
+        set(v) { prefs.edit().putBoolean(DIRTY, v).apply(); _pending.value = v }
+    private val _pending = MutableStateFlow(prefs.getBoolean(DIRTY, false))
+    /** True while this phone has changes that haven't reached the cloud yet. */
+    val pending: StateFlow<Boolean> = _pending
     private var cloudStamp: String?
         get() = prefs.getString(STAMP, null)
         set(v) { prefs.edit().putString(STAMP, v).apply() }
@@ -67,19 +76,43 @@ class CloudSync(
 
     @Volatile private var suppressDirty = false
 
-    fun schedule(delaySeconds: Long = 30) {
+    fun schedule(delaySeconds: Long = LIVE_DELAY_S) {
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, req)
     }
+
+    /** Background safety net: every 15 minutes (Android's minimum) when online. */
+    fun schedulePeriodic() {
+        val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /** App came to the foreground: make sure the background job exists (the [live] loop does the checking). */
+    fun onAppOpened() { if (enabled) schedulePeriodic() }
+
+    /** Runs while the app is on screen: syncs now, then every 30 s. Cancel the calling coroutine to stop. */
+    suspend fun live() {
+        while (true) {
+            if (enabled) syncNow(quiet = true)
+            kotlinx.coroutines.delay(LIVE_POLL_MS)
+        }
+    }
+
+    /** App went to the background: upload pending changes right away instead of waiting. */
+    fun onAppLeft() { if (enabled && dirty) schedule(delaySeconds = 0) }
 
     /** Turns sync on with [passphrase] (stored Keystore-encrypted on this device) and runs a first sync. */
     suspend fun enable(passphrase: String): Status {
         if (passphrase.length < 8) throw AuthException("Sync passphrase must be at least 8 characters")
         secure.put(PASSPHRASE, passphrase)
         prefs.edit().putBoolean(ENABLED, true).apply()
+        schedulePeriodic()
         return syncNow()
     }
 
@@ -87,6 +120,7 @@ class CloudSync(
         prefs.edit().putBoolean(ENABLED, false).remove(STAMP).apply()
         secure.put(PASSPHRASE, null)
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         _status.value = Status(State.OFF)
     }
 
@@ -94,9 +128,10 @@ class CloudSync(
      * Reconciles with the cloud. Uploads local changes; never replaces local data by itself:
      * a newer cloud copy is reported as UPDATE_AVAILABLE (or CONFLICT if both sides changed).
      */
-    suspend fun syncNow(): Status = lock.withLock {
+    suspend fun syncNow(quiet: Boolean = false): Status = lock.withLock {
         if (!enabled) return Status(State.OFF).also { _status.value = it }
-        _status.value = _status.value.copy(state = State.SYNCING, message = null)
+        // A quiet check with nothing to upload doesn't flash "Syncing…" every 30 s.
+        if (!quiet || dirty) _status.value = _status.value.copy(state = State.SYNCING, message = null)
         val result = try {
             val info = auth.cloudInfo()
             val cloudChanged = info != null && info.updatedAt != cloudStamp
@@ -105,7 +140,7 @@ class CloudSync(
                 cloudChanged && dirty -> Status(State.CONFLICT, lastAt(), "This phone and another device both changed data.")
                 cloudChanged -> Status(State.UPDATE_AVAILABLE, lastAt(), "Newer data from another device is available.")
                 dirty || info == null -> { upload(); Status(State.IDLE, lastAt()) }
-                else -> Status(State.IDLE, lastAt())
+                else -> { prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply(); Status(State.IDLE, lastAt()) }
             }
         } catch (e: Exception) {
             Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
@@ -128,7 +163,7 @@ class CloudSync(
         val pass = passphrase ?: secure.get(PASSPHRASE) ?: throw AuthException("Enter your sync passphrase")
         val bytes = auth.downloadBackup() ?: throw AuthException("No cloud data found for this account")
         val inspected = try { backup.inspectBytes(bytes, pass) } catch (e: Exception) { throw AuthException(e.message ?: "Couldn't read cloud data") }
-        if (passphrase != null) { secure.put(PASSPHRASE, passphrase); prefs.edit().putBoolean(ENABLED, true).apply() }
+        if (passphrase != null) { secure.put(PASSPHRASE, passphrase); prefs.edit().putBoolean(ENABLED, true).apply(); schedulePeriodic() }
         val stamp = auth.cloudInfo()?.updatedAt
         suppressDirty = true
         backup.restore(inspected)
@@ -152,10 +187,13 @@ class CloudSync(
     private fun lastAt() = prefs.getLong(LAST_AT, 0)
 
     /** Forgets sync state for this device (on sign-out / account deletion). Local data is kept. */
-    fun reset() { prefs.edit().clear().apply(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); _status.value = Status(State.OFF) }
+    fun reset() { prefs.edit().clear().apply(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); _status.value = Status(State.OFF) }
 
     companion object {
         private const val WORK = "fd_cloud_sync"
+        private const val PERIODIC = "fd_cloud_sync_periodic"
+        private const val LIVE_DELAY_S = 5L
+        private const val LIVE_POLL_MS = 30_000L
         private const val ENABLED = "enabled"; private const val DIRTY = "dirty"; private const val STAMP = "cloud_stamp"; private const val LAST_AT = "last_at"
         const val PASSPHRASE = "sync_passphrase"
     }
@@ -164,6 +202,7 @@ class CloudSync(
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val s = applicationContext.container.sync.syncNow()
-        return if (s.state == CloudSync.State.ERROR && runAttemptCount < 3) Result.retry() else Result.success()
+        // Retries with exponential backoff; the 15-minute periodic sync keeps trying after that.
+        return if (s.state == CloudSync.State.ERROR && runAttemptCount < 6) Result.retry() else Result.success()
     }
 }

@@ -331,10 +331,10 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text(when { syncing -> "Syncing…"; status.state == CloudSync.State.ERROR -> "Sync problem"; else -> "Sync is on" }, style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(if (status.lastSyncAt > 0) "Last synced ${Dates.fmtDay(Dates.dayOf(status.lastSyncAt))} at ${Dates.fmtTime(status.lastSyncAt)}" else "Not synced yet",
-                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    SyncStatusLine(modifier = Modifier.padding(top = 2.dp))
                     status.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Error) }
-                    Text("Changes upload automatically about 30 seconds after you log something (when online).", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                    Text(if (status.state == CloudSync.State.ERROR) "It will retry automatically. You don't need to do anything once the problem is fixed."
+                        else "Live: changes upload within seconds, and updates from your other devices show up within 30 seconds while the app is open. When the app is closed, Android lets it check every 15 minutes.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Sync now", { actions.run { sync.syncNow() } }, Modifier.weight(1f), enabled = !syncing, icon = Icons.Default.Sync)
@@ -359,5 +359,41 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
             { actions.run("Signed out") { sync.reset(); auth.signOut() } }, { confirm = null })
         "delete" -> ConfirmDialog("Delete account permanently?", "Your account and its cloud data will be deleted. This can't be undone.", "Delete account",
             { actions.run("Account deleted") { auth.deleteAccount(); sync.reset() } }, { confirm = null }, destructive = true)
+    }
+}
+
+
+/** "just now", "3 min ago", "today 14:05", or a date. */
+fun syncAgo(at: Long, now: Long = System.currentTimeMillis()): String {
+    if (at <= 0) return "not yet"
+    val s = (now - at) / 1000
+    return when {
+        s < 60 -> "just now"
+        s < 3600 -> "${s / 60} min ago"
+        Dates.dayOf(at) == Dates.dayOf(now) -> "today ${Dates.fmtTime(at)}"
+        else -> "${Dates.fmtDay(Dates.dayOf(at))} ${Dates.fmtTime(at)}"
+    }
+}
+
+/** Live sync state; the text refreshes by itself. [compact] is the small badge used on Home. */
+@Composable
+fun SyncStatusLine(compact: Boolean = false, modifier: Modifier = Modifier) {
+    val c = LocalContext.current.container
+    val status by c.sync.status.collectAsStateWithLifecycle()
+    val pending by c.sync.pending.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); now = System.currentTimeMillis() } }
+    val (icon, color, text) = when {
+        status.state == CloudSync.State.OFF -> Triple(Icons.Default.CloudOff, FD.TextFaint, "Sync off")
+        status.state == CloudSync.State.SYNCING -> Triple(Icons.Default.CloudSync, FD.Accent, "Syncing…")
+        status.state == CloudSync.State.ERROR -> Triple(Icons.Default.CloudOff, FD.Error, if (compact) "Sync problem" else "Sync problem · retrying")
+        status.state == CloudSync.State.CONFLICT || status.state == CloudSync.State.UPDATE_AVAILABLE -> Triple(Icons.Default.CloudDownload, FD.Warning, "Needs your choice")
+        pending -> Triple(Icons.Default.CloudUpload, FD.Accent, "Saving changes…")
+        else -> Triple(Icons.Default.CloudDone, FD.Accent, if (compact) "Synced ${syncAgo(status.lastSyncAt, now)}" else "Live · synced ${syncAgo(status.lastSyncAt, now)}")
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(if (compact) 14.dp else 16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall, color = if (compact) FD.TextMuted else color)
     }
 }

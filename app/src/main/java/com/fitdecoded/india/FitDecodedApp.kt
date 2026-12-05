@@ -21,7 +21,7 @@ class FitDecodedApp : Application() {
             flags.edit().putInt("food_seed_version", applied).apply()
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)
-            if (container.sync.enabled) container.sync.schedule(delaySeconds = 5)
+            if (container.sync.enabled) { container.sync.schedulePeriodic(); container.sync.schedule(delaySeconds = 5) }
             // A key supplied at build time (local.properties) is moved into encrypted storage once;
             // the user can replace or remove it in Settings > AI.
             if (BuildConfig.GEMINI_API_KEY.isNotBlank() && container.secure.get(SecureStore.GEMINI_KEY) == null &&

@@ -173,7 +173,7 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
         val req = Request.Builder().url("$baseUrl/storage/v1/object/$BUCKET/$uid/$FILE")
             .header("x-upsert", "true").post(bytes.toRequestBody("application/octet-stream".toMediaType())).bearer(token).build()
         val (code, body) = request(req)
-        if (code == 404 && body.contains("Bucket not found", true)) throw AuthException("Cloud backup isn't set up on the server yet (bucket missing).")
+        if (body.contains("Bucket not found", true)) throw AuthException("Cloud sync isn't set up on the server yet. The developer needs to run the Supabase setup script.")
         if (code !in 200..299) throw AuthException(errorText(body) ?: "Upload failed (error $code)")
     }
 
