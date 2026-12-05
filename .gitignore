@@ -11,3 +11,6 @@
 *.jks
 *.keystore
 keystore.properties
+
+# store screenshots contain real personal data
+/docs/store/screenshots/

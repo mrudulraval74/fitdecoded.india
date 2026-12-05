@@ -5,6 +5,7 @@ import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.ActivityLevel
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.domain.NutritionMath
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.util.Dates
@@ -17,7 +18,7 @@ private fun require(cond: Boolean, msg: String) { if (!cond) throw ValidationExc
 
 /** Single entry point for data access. All writes validate input; multi-table writes are transactional. */
 class FitRepository(val db: AppDatabase, private val images: ImageStore) {
-    val profileDao = db.profileDao(); val weightDao = db.weightDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
+    val profileDao = db.profileDao(); val weightDao = db.weightDao(); val healthDao = db.healthDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
     val recipeDao = db.recipeDao(); val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
     val bodyDao = db.bodyDao(); val lifestyleDao = db.lifestyleDao(); val supplementDao = db.supplementDao(); val habitDao = db.habitDao()
 
@@ -37,10 +38,16 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     /** Onboarding: saves profile, first goal, computed targets and the starting weight in one transaction. */
-    suspend fun completeOnboarding(p: UserProfile, goal: Goal, secondary: Goal?) = db.withTransaction {
+    private fun goalRow(goals: Set<Goal>): FitnessGoal {
+        if (goals.isEmpty()) throw ValidationException("Pick at least one goal")
+        return FitnessGoal(primaryGoal = GoalMix.planGoal(goals).name, secondaryGoal = GoalMix.encode(goals), startEpochDay = Dates.today())
+    }
+
+    suspend fun completeOnboarding(p: UserProfile, goals: Set<Goal>) = db.withTransaction {
         validateProfile(p)
+        val row = goalRow(goals)
         profileDao.upsert(p)
-        profileDao.setGoal(FitnessGoal(primaryGoal = goal.name, secondaryGoal = secondary?.name, startEpochDay = Dates.today()))
+        profileDao.setGoal(row)
         recalculateTargets(force = true)
         if (weightDao.latest() == null) {
             val now = System.currentTimeMillis()
@@ -50,8 +57,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     suspend fun updateProfile(p: UserProfile) { validateProfile(p); profileDao.upsert(p.copy(updatedAt = System.currentTimeMillis())); recalculateTargets(force = false) }
 
-    suspend fun changeGoal(goal: Goal, secondary: Goal?) = db.withTransaction {
-        profileDao.setGoal(FitnessGoal(primaryGoal = goal.name, secondaryGoal = secondary?.name, startEpochDay = Dates.today()))
+    suspend fun changeGoal(goals: Set<Goal>) = db.withTransaction {
+        profileDao.setGoal(goalRow(goals))
         recalculateTargets(force = false)
     }
 
@@ -328,3 +335,6 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
     suspend fun setHabit(day: Long, habit: String, done: Boolean) = habitDao.upsertLog(HabitLog(epochDay = day, habit = habit, done = done))
 }
+
+/** All goals the user selected (several are allowed). */
+val FitnessGoal.goals: Set<Goal> get() = GoalMix.selected(primaryGoal, secondaryGoal)

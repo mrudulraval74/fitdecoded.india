@@ -18,6 +18,8 @@ serialization = "1.8.1"
 coroutines = "1.10.2"
 coil = "2.7.0"
 okhttp = "4.12.0"
+credentials = "1.5.0"
+googleid = "1.1.1"
 exif = "1.4.1"
 junit = "4.13.2"
 
@@ -48,6 +50,9 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exif" }
 junit = { module = "junit:junit", version.ref = "junit" }
 

@@ -9,7 +9,7 @@ Status key:
 |---|---|---|---|
 | 1 | Branding | ✅ | The splash, onboarding footer, About pages, Privacy page and PDF footer all show "Developed by VERIQON TECHNOLOGIES", with a link. The Instagram and Facebook links are on About and on Profile. Theme: #101719, #172222, #1B2929, lime accent. |
 | 2 | Navigation | ✅ | Five tabs (HOME, TRAIN, FUEL, PROGRESS, PROFILE), each with its own nested screens. |
-| 3 | Onboarding and profile | ✅ 🧪 | Five steps. Height is entered once; after that it is only editable in Edit Profile. Targets are calculated or set by you. Goal history is kept. |
+| 3 | Onboarding and profile | ✅ 🧪 | Five steps. Height is entered once; after that it is only editable in Edit Profile. You can pick several goals; combinations resolve to one calorie plan, which the app explains (for example, fat loss with muscle gain means body recomposition). Targets are calculated or set by you. Goal history is kept. |
 | 4 | Dashboard | ✅ | Only real data. Every card has an empty state, with no sample numbers. A workout in progress shows a Resume card. |
 | 5 | Weight | ✅ 🧪 | Manual entry, or a scale photo read on the device that you confirm before it saves. Warns about likely duplicates within 2 minutes. Shows history and a chart. |
 | 6 | Food logging | ✅ 🧪 | Database search with diet filters, portion entry, custom foods, recipes, favourites and recent foods. AI photo estimates can be edited before saving, and are marked as estimates. Barcode lookup needs your consent first. Insights are included. |

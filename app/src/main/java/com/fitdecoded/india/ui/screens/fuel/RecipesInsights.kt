@@ -99,7 +99,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
         }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && s > 0 && ingredients.isNotEmpty())
     }
     if (picking) {
-        AlertDialog({ picking = false }, containerColor = FD.Card, title = { Text("Add ingredient") }, text = {
+        AlertDialog({ picking = false }, containerColor = FD.Panel, title = { Text("Add ingredient") }, text = {
             Column(Modifier.heightIn(max = 420.dp)) {
                 TextInput(query, { query = it }, "Search foods")
                 Column(Modifier.verticalScrollSafe()) {
@@ -133,7 +133,7 @@ fun NutritionInsightsScreen(back: () -> Unit) {
             Text("Logged on ${days.size} of $range days", style = MaterialTheme.typography.titleSmall)
             Text("Averages below use logged days only. Unlogged days are missing data, not zero.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             Spacer(Modifier.height(10.dp))
-            Row { StatTile("Avg calories", avg.kcal.fmt0(), Modifier.weight(1f), "kcal"); StatTile("Avg protein", avg.protein.fmt0(), Modifier.weight(1f), "g"); StatTile("Avg fibre", avg.fibre.fmt0(), Modifier.weight(1f), "g") }
+            KpiRow(3) { StatTile("Avg calories", avg.kcal.fmt0(), Modifier, "kcal"); StatTile("Avg protein", avg.protein.fmt0(), Modifier, "g"); StatTile("Avg fibre", avg.fibre.fmt0(), Modifier, "g") }
         }
         if (t != null) FDCard {
             Text("Target achievement", style = MaterialTheme.typography.titleSmall)

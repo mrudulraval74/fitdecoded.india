@@ -1,0 +1,71 @@
+# FitDecoded — Privacy Policy
+
+**Effective date:** 5 December 2026
+**App:** FitDecoded (Android, package `com.fitdecoded.india`)
+**Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
+
+FitDecoded is a fitness, nutrition and body-progress tracker built to be **local-first**: your data is stored on your phone, and nothing leaves it unless you turn on a feature that needs to, after we tell you what will be sent.
+
+## 1. Data the app stores on your phone
+
+- **Profile:** name, date of birth, gender (optional), height, weight goals, diet preference, training preferences.
+- **Body data:** weight entries, body measurements, progress photos, your profile photo.
+- **Activity and nutrition:** meals and foods, recipes, workouts, sets and personal records, water, sleep, recovery check-ins, supplements, challenges and habits.
+- **Health Connect data**, only if you connect it (see section 4).
+
+This data is kept in the app's private storage. Android's cloud backup and device-to-device transfer are **switched off** for FitDecoded. Photos are re-encoded when imported, which removes hidden metadata such as GPS location.
+
+## 2. Optional account and encrypted cloud sync
+
+An account is optional. If you create one (email and password, or Google sign-in), we store:
+
+- your **email address** and account ID with our authentication provider (Supabase); and
+- if you turn on sync, **one encrypted file** containing your FitDecoded data.
+
+The sync file is encrypted **on your phone** with a passphrase only you know (AES-256-GCM; the key is derived with PBKDF2). We can't read it, and neither can our providers. If you forget the passphrase, the cloud copy can't be recovered.
+
+**Deleting your account:** go to *Profile › Account & sync › Delete account*. This deletes your account and your cloud file. You can also request deletion through the developer website above.
+
+## 3. Optional AI features
+
+AI features (meal-photo estimates, scale reading, body-photo analysis, coach answers) are **off by default**.
+
+- With **Google Gemini**, the photo or question you choose is sent to Google to be processed, and only after you've given consent in Settings › AI. Body-photo analysis asks for confirmation **every time**. We send age, height and recent weight as context, never your name. Google's terms apply to that processing.
+- With **Ollama**, the data goes only to a server you run yourself on your own network.
+- Without AI set up, every feature works offline using built-in rules.
+
+## 4. Health Connect
+
+If you connect Health Connect, FitDecoded:
+
+- **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep and weight. It uses them to show your activity, recovery and progress inside the app.
+- **writes** only the data types you allow: weight, exercise sessions, hydration and nutrition you log in FitDecoded, so your other health apps stay up to date.
+
+Data obtained through Health Connect is used **only to provide these features to you**. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties. It only leaves your phone if you turn on encrypted sync (section 2) or choose an AI analysis (section 3). You can change or revoke access at any time in Health Connect.
+
+## 5. Barcode lookups
+
+When you scan a barcode and agree to online lookups, only the **barcode number** is sent to Open Food Facts to fetch the product's nutrition values.
+
+## 6. What we never do
+
+- No advertising, no analytics or tracking SDKs, no selling of data.
+- No access to your contacts, location or gallery. Photos are picked through Android's photo picker, and you choose each one.
+
+## 7. Security
+
+API keys and your session are encrypted with the Android Keystore. You can add a biometric or device lock. Backups you export can be password-encrypted.
+
+## 8. Children
+
+FitDecoded is intended for adults (18+) and isn't directed at children.
+
+## 9. Your choices and retention
+
+Your data stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, wipe all data in *Settings › Privacy*, or uninstall the app. Cloud data is deleted when you delete your account.
+
+## 10. Changes and contact
+
+We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES via https://veriqon-technologies.onrender.com/.
+
+FitDecoded provides general fitness information, not medical advice.

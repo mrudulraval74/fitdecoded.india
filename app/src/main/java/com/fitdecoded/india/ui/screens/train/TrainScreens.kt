@@ -96,7 +96,7 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
     var query by remember { mutableStateOf("") }
     var muscle by remember { mutableStateOf<String?>(null) }
     val list = all.filter { (muscle == null || it.primaryMuscle == muscle) && (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true)) }
-    Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Bg) { pad ->
+    Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search exercise or equipment") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors())
             Spacer(Modifier.height(8.dp))
@@ -154,9 +154,9 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(e.description, color = FD.TextMuted)
             Spacer(Modifier.height(10.dp))
-            Row { StatTile("Equipment", e.equipment, Modifier.weight(1f)); StatTile("Level", e.difficulty.replaceFirstChar { it.uppercase() }, Modifier.weight(1f)) }
+            KpiRow(2) { StatTile("Equipment", e.equipment, Modifier); StatTile("Level", e.difficulty.replaceFirstChar { it.uppercase() }, Modifier) }
             Spacer(Modifier.height(8.dp))
-            Row { StatTile("Sets", "${e.defaultSets}", Modifier.weight(1f)); StatTile("Reps", "${e.repRangeMin}–${e.repRangeMax}", Modifier.weight(1f), if (e.trackingType == "duration") "s" else ""); StatTile("Rest", "${e.restSeconds}", Modifier.weight(1f), "s") }
+            KpiRow(3) { StatTile("Sets", "${e.defaultSets}", Modifier); StatTile("Reps", "${e.repRangeMin}–${e.repRangeMax}", Modifier, if (e.trackingType == "duration") "s" else ""); StatTile("Rest", "${e.restSeconds}", Modifier, "s") }
         }
         SectionTitle("How to")
         FDCard { e.instructions.split("\n").filter { it.isNotBlank() }.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 3.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }

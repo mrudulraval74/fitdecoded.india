@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -23,12 +24,26 @@ class ImagePicker(val takePhoto: () -> Unit, val pickGallery: () -> Unit)
 @Composable
 fun rememberImagePicker(onImage: (Uri) -> Unit): ImagePicker {
     val ctx = LocalContext.current
-    var pending by remember { mutableStateOf<Uri?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let(onImage) }
+    // Saved across activity recreation: the camera app may cause our activity to be recreated or even the
+    // process to be restarted while it is open.
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        // Some OEM camera apps report "cancelled" even though they wrote the photo, so trust the file itself.
+        val file = pendingPath?.let { java.io.File(it) }
+        val uri = pendingUri
+        if (uri != null && file != null && file.exists() && file.length() > 0) onImage(uri)
+        else if (ok && uri != null) onImage(uri)
+        pendingPath = null; pendingUri = null
+    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onImage) }
     return remember {
         ImagePicker(
-            takePhoto = { val (_, uri) = ctx.container.images.newCaptureUri(); pending = uri; runCatching { camera.launch(uri) } },
+            takePhoto = {
+                val (file, uri) = ctx.container.images.newCaptureUri()
+                pendingPath = file.absolutePath; pendingUri = uri
+                runCatching { camera.launch(uri) }
+            },
             pickGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         )
     }

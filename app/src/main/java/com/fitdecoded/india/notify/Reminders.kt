@@ -96,7 +96,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE)
             val n = NotificationCompat.Builder(applicationContext, Reminders.CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("FitDecoded · ${Reminders.labels[type]}")
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))

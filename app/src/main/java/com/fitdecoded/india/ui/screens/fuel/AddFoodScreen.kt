@@ -60,8 +60,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
         IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
-    } }, containerColor = FD.Bg, bottomBar = {
-        if (basket.isNotEmpty()) Surface(color = FD.BgSecondary) {
+    } }, containerColor = FD.Clear, bottomBar = {
+        if (basket.isNotEmpty()) Surface(color = FD.Panel) {
             Row(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${basket.size} item(s) · ${basket.sumOf { it.kcal }.fmt0()} kcal", style = MaterialTheme.typography.titleSmall)
@@ -103,7 +103,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     portionFor?.let { f -> PortionDialog(f, onDismiss = { portionFor = null }) { item -> basket += item; portionFor = null } }
     recipeServings?.let { r ->
         var s by remember(r.id) { mutableStateOf("1") }
-        AlertDialog({ recipeServings = null }, containerColor = FD.Card, title = { Text(r.name) }, text = { NumberField(s, { s = it }, "Servings eaten") },
+        AlertDialog({ recipeServings = null }, containerColor = FD.Panel, title = { Text(r.name) }, text = { NumberField(s, { s = it }, "Servings eaten") },
             confirmButton = { TextButton({ val n = s.toDoubleOrNull() ?: 0.0; val (type, _) = parseMealKey(mealKey); actions.run("Recipe logged", onDone = { recipeServings = null; back() }) { repo.logRecipe(r, n, day, type) } }) { Text("Log", color = FD.Accent) } },
             dismissButton = { TextButton({ recipeServings = null }) { Text("Cancel") } })
     }
@@ -132,7 +132,7 @@ fun PortionDialog(f: FoodItem, onDismiss: () -> Unit, onAdd: (MealItem) -> Unit)
     var grams by remember { mutableStateOf(f.servingGrams.trimmed()) }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
     val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
-    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text(f.name) }, text = {
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(f.name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ChoiceChips(listOf(false, true), byGrams, { if (it) "Grams" else "Servings" }, { byGrams = it })
             if (byGrams) NumberField(grams, { grams = it }, "Amount", suffix = "g")

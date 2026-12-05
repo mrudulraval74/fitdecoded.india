@@ -14,8 +14,9 @@ import androidx.room.RoomDatabase
         BodyMeasurement::class, ProgressPhoto::class, WaterEntry::class, SleepEntry::class, RecoveryEntry::class,
         ActivityEntry::class, Supplement::class, SupplementPurchase::class, SupplementIntake::class,
         Challenge::class, HabitLog::class, ReminderSetting::class, AiRecommendation::class,
+        HealthMetric::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,15 +32,24 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun lifestyleDao(): LifestyleDao
     abstract fun supplementDao(): SupplementDao
     abstract fun habitDao(): HabitDao
+    abstract fun healthDao(): HealthDao
 
     companion object {
         const val NAME = "fitdecoded.db"
         /** Future schema changes add explicit Migration objects here; destructive fallback is never enabled. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>()
+        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2)
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                 .addMigrations(*MIGRATIONS)
                 .build()
+    }
+}
+
+/** v2: daily health metrics imported from Health Connect (watch data). Additive only; no existing data touched. */
+val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `health_metrics` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `epochDay` INTEGER NOT NULL, `type` TEXT NOT NULL, `value` REAL NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_health_metrics_type_epochDay_source` ON `health_metrics` (`type`, `epochDay`, `source`)")
     }
 }

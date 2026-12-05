@@ -38,7 +38,9 @@ class WorkoutRecommender(private val repo: FitRepository) {
     suspend fun recommend(now: Long = System.currentTimeMillis()): Recommendation {
         val today = Dates.today()
         val profile = repo.profileDao.get()
-        val goal = Goal.of(repo.profileDao.currentGoal()?.primaryGoal)
+        val goalRow = repo.profileDao.currentGoal()
+        val goal = Goal.of(goalRow?.primaryGoal)
+        val selectedGoals = goalRow?.let { GoalMix.selected(it.primaryGoal, it.secondaryGoal) } ?: setOf(goal)
         val history = repo.sessionDao.completedSets(today - 28, today)
         val sessions = repo.sessionDao.completedInRange(today - 28, today)
         val recovery = repo.lifestyleDao.recoveryRange(today - 1, today).lastOrNull()
@@ -115,7 +117,8 @@ class WorkoutRecommender(private val repo: FitRepository) {
         val allEx = repo.exerciseDao.all()
         val equipment = profile?.equipment.orEmpty()
         val picks = muscles.flatMap { m -> pickExercises(allEx, m, equipment, history, if (m == muscles.first()) 2 else 1) }
-        val (sets, rMin, rMax, rest) = repScheme(goal)
+        val (sets, rMin, rMax, rest) = repScheme(goal, selectedGoals)
+        if (GoalMix.strengthAndSize(selectedGoals)) reasons += "You chose strength and size goals together, so sets use a mixed 6–10 rep range with longer rests."
         return Recommendation(name, muscles, false, null,
             picks.map { suggestion(it, sets, rMin, rMax, rest, goal, equipment) }, reasons.joinToString(" "))
     }
@@ -129,7 +132,7 @@ class WorkoutRecommender(private val repo: FitRepository) {
 
     private data class Scheme(val sets: Int, val repMin: Int, val repMax: Int, val rest: Int)
 
-    private fun repScheme(goal: Goal) = when (goal) {
+    private fun repScheme(goal: Goal, selected: Set<Goal>) = if (GoalMix.strengthAndSize(selected)) Scheme(4, 6, 10, 120) else when (goal) {
         Goal.STRENGTH -> Scheme(4, 4, 6, 180)
         Goal.MUSCLE_GAIN, Goal.WEIGHT_GAIN -> Scheme(3, 8, 12, 90)
         Goal.FAT_LOSS, Goal.RECOMPOSITION -> Scheme(3, 10, 15, 75)

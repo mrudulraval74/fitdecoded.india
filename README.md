@@ -2,7 +2,7 @@
 
 **UNDERSTAND YOUR BODY. TRAIN SMARTER.**
 
-FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. There is no account, no ads, no analytics, and no mandatory backend.
+FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. An account is optional: sign in with email or Google to get end-to-end encrypted cloud sync. There are no ads and no analytics.
 
 Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) ·
 [Instagram](https://www.instagram.com/fitdecoded.india?avpt=MWQ1ZGJycDhuYm5jOA%3D%3D) ·
@@ -17,10 +17,12 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) 
 | Home | Today's calories and macros, water, steps, the next workout and weight trend. It only shows your own data; with nothing logged you see empty states, not samples. |
 | Train | Exercise library (~65 exercises, 13 muscle groups), workout plans (5 templates or your own), and live sessions that survive app restarts. Also history, personal records, progressive-overload suggestions (never applied automatically) and an AI next-workout coach you can accept, edit or reject. |
 | Fuel | Meals by type, an Indian-vegetarian-friendly food database (~80 items, each with a source label), custom foods, recipes, barcode lookup (Open Food Facts, only after you agree), AI meal-photo estimates you can edit, and nutrition insights. |
-| Progress | Weight history (manual entry, or a scale photo read on the device that you confirm before it saves), body measurements, private progress photos with side-by-side comparison, and reports exported as PDF or CSV. |
+| Progress | Weight history (manual entry, or a scale photo read on the device that you confirm before it saves), body measurements, and private progress photos. Each photo has a detail page showing weight, BMI and changes since the previous photo, plus optional AI body analysis. Also side-by-side comparison and reports exported as PDF or CSV. |
+| Watch & health | Two-way Health Connect sync. Reads steps, distance, active calories, workouts, heart rate, resting HR, HRV, SpO₂, sleep and weight from your watch app. Writes your weight, workouts, water and meals back. |
+| Account & sync | Optional Supabase account (email or Google). Sync uploads one backup file, encrypted on the phone with your passphrase (PBKDF2 → AES-256-GCM). It shows when the cloud copy has an update or conflicts with this phone, and the account can be deleted in the app. |
 | Lifestyle | Water, sleep, recovery, activity (manual entry plus Health Connect, without counting steps twice), supplements (stock and intake only, no dosing advice), challenges and habits. |
 | Coach | An assistant whose answers are based on your logged data. It works offline with built-in rules; it uses Gemini or Ollama only if you have set one up. |
-| Profile | Profile, goals, nutrition targets (calculated or your own), reminders, backup and restore, privacy settings, biometric lock, and an About page. |
+| Profile | Profile photo, several goals at once (for example muscle gain plus healthy weight gain), nutrition targets (calculated or your own), reminders, backup and restore, privacy settings, biometric lock, and an About page. |
 
 ## Privacy model
 
@@ -42,11 +44,15 @@ Requirements:
 ```bash
 # one-time: local.properties (gitignored)
 sdk.dir=C:/path/to/Android/Sdk
-gemini.api.key=            # optional; leave empty for offline-only builds
+gemini.api.key=            # optional, debug builds only; release builds never embed it
+supabase.url=              # optional; enables accounts and sync
+supabase.key=              # Supabase publishable key
+google.web.client.id=      # optional; shows "Continue with Google"
 
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest      # unit tests
-./gradlew :app:assembleRelease        # minified release (R8)
+./gradlew :app:assembleStaging        # minified (R8), debug-signed, installs next to debug
+./gradlew :app:bundleRelease          # signed AAB for Google Play
 ```
 
 **Release signing.** Create a `keystore.properties` file (gitignored) in the project root:
@@ -74,7 +80,7 @@ Without that file the release APK is built **unsigned**. You need to sign it bef
 
 ## Tech stack
 
-Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (with exported schemas and explicit migrations), DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition and barcode scanning), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
+Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (schema v2, exported schemas and explicit migrations), Credential Manager (Google sign-in), Supabase Auth and Storage over REST, DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition and barcode scanning), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
 
 ## Documentation
 
@@ -82,6 +88,9 @@ Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (with exported schemas and ex
 - [Feature implementation report](docs/FEATURE_REPORT.md)
 - [Test report](docs/TEST_REPORT.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Google Play release kit](docs/PLAY_STORE.md)
+- [Accounts, sync and Google sign-in setup](docs/ACCOUNTS_SETUP.md)
+- [Privacy policy](docs/PRIVACY_POLICY.md)
 
 ## Disclaimer
 

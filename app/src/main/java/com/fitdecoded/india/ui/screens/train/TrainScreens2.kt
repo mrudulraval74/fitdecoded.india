@@ -91,7 +91,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
     if (custom) {
         var name by remember { mutableStateOf("") }; var days by remember { mutableStateOf("4") }
-        AlertDialog({ custom = false }, containerColor = FD.Card, title = { Text("Custom plan") }, text = {
+        AlertDialog({ custom = false }, containerColor = FD.Panel, title = { Text("Custom plan") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { TextInput(name, { name = it }, "Plan name"); NumberField(days, { days = it }, "Training days per week", decimal = false) }
         }, confirmButton = { TextButton({ actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); nav(R.plan(id)) } }) { Text("Create", color = FD.Accent) } },
             dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
@@ -177,7 +177,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
     }
     editing?.let { pe ->
         var s by remember { mutableStateOf("${pe.sets}") }; var a by remember { mutableStateOf("${pe.repMin}") }; var b by remember { mutableStateOf("${pe.repMax}") }; var r by remember { mutableStateOf("${pe.restSeconds}") }
-        AlertDialog({ editing = null }, containerColor = FD.Card, title = { Text(names[pe.exerciseId] ?: "") }, text = {
+        AlertDialog({ editing = null }, containerColor = FD.Panel, title = { Text(names[pe.exerciseId] ?: "") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(s, { s = it }, "Sets", Modifier.weight(1f), decimal = false); NumberField(r, { r = it }, "Rest", Modifier.weight(1f), "s", decimal = false) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(a, { a = it }, "Min reps", Modifier.weight(1f), decimal = false); NumberField(b, { b = it }, "Max reps", Modifier.weight(1f), decimal = false) }
@@ -221,11 +221,11 @@ fun SessionDetailScreen(id: Long, back: () -> Unit) {
         FDCard {
             Text(Dates.fmtDow(s.epochDay) + " · started " + Dates.fmtTime(s.startedAt), color = FD.TextMuted)
             Spacer(Modifier.height(8.dp))
-            Row {
-                StatTile("Duration", Dates.fmtDuration(s.accumulatedActiveMs), Modifier.weight(1f))
-                StatTile("Sets", "${sets.count { !it.isWarmup }}", Modifier.weight(1f))
-                StatTile("Reps", "${TrainingMath.totalReps(sets)}", Modifier.weight(1f))
-                StatTile("Volume", "%.0f".format(TrainingMath.volume(sets)), Modifier.weight(1f), "kg")
+            KpiRow(4) {
+                StatTile("Duration", Dates.fmtDuration(s.accumulatedActiveMs), Modifier)
+                StatTile("Sets", "${sets.count { !it.isWarmup }}", Modifier)
+                StatTile("Reps", "${TrainingMath.totalReps(sets)}", Modifier)
+                StatTile("Volume", "%.0f".format(TrainingMath.volume(sets)), Modifier, "kg")
             }
             Text("Volume = Σ weight × reps of completed weighted sets (bodyweight and cardio listed separately).", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
         }

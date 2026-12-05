@@ -19,6 +19,7 @@ import com.fitdecoded.india.domain.ActivityLevel
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
@@ -34,8 +35,8 @@ class ProfileForm(p: UserProfile? = null) {
     var weight by mutableStateOf(p?.startWeightKg?.let { it.fmt1().removeSuffix(".0") } ?: "")
     var target by mutableStateOf(p?.targetWeightKg?.let { it.fmt1().removeSuffix(".0") } ?: "")
     var units by mutableStateOf(p?.units ?: "metric")
-    var goal by mutableStateOf(Goal.MUSCLE_GAIN)
-    var secondary by mutableStateOf<Goal?>(null)
+    var goals by mutableStateOf(setOf(Goal.MUSCLE_GAIN))
+    val planGoal get() = GoalMix.planGoal(goals)
     var experience by mutableStateOf(p?.experience ?: "beginner")
     var fitnessLevel by mutableStateOf(p?.fitnessLevel ?: "average")
     var location by mutableStateOf(p?.trainingLocation ?: "gym")
@@ -76,13 +77,13 @@ fun OnboardingScreen(onDone: () -> Unit) {
         1 -> form.name.isNotBlank() && (form.heightCm ?: 0.0) in 100.0..250.0 && (form.weightKg ?: 0.0) in 25.0..300.0 && (form.targetKg ?: 0.0) in 25.0..300.0 && Dates.age(form.dob) in 13..100
         else -> true
     }
-    Scaffold(containerColor = FD.Bg, bottomBar = {
+    Scaffold(containerColor = FD.Clear, bottomBar = {
         if (step > 0) Row(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton("Back", { step-- }, Modifier.weight(1f))
             if (step < 4) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
             else PrimaryButton("Start my journey", {
                 actions.run(onDone = onDone) {
-                    repo.completeOnboarding(form.toProfile(), form.goal, form.secondary)
+                    repo.completeOnboarding(form.toProfile(), form.goals)
                     settings.setOnboarded(true)
                 }
             }, Modifier.weight(2f))
@@ -116,7 +117,7 @@ private fun Welcome(onStart: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Lock, null, tint = FD.Accent)
                 Spacer(Modifier.width(10.dp))
-                Text("Private by design. Your data stays on this phone: no account, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
+                Text("Private by design. Your data stays on this phone. An account is optional, and cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }
@@ -165,8 +166,8 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
 fun FitnessStep(form: ProfileForm, showGoal: Boolean = true) {
     Text("Your training", style = MaterialTheme.typography.headlineMedium)
     if (showGoal) {
-        Label("Primary goal"); ChoiceChips(Goal.entries, form.goal, { it.label }, { form.goal = it })
-        Label("Secondary goal (optional)"); ChoiceChips(listOf<Goal?>(null) + Goal.entries.filter { it != form.goal }, form.secondary, { it?.label ?: "None" }, { form.secondary = it })
+        Label("Your goals (pick one or more)")
+        GoalPicker(form.goals) { form.goals = it }
     }
     Label("Training experience"); ChoiceChips(listOf("beginner", "intermediate", "advanced"), form.experience, { it.replaceFirstChar { c -> c.uppercase() } }, { form.experience = it })
     Label("Current fitness level"); ChoiceChips(listOf("low", "average", "good", "excellent"), form.fitnessLevel, { it.replaceFirstChar { c -> c.uppercase() } }, { form.fitnessLevel = it })
@@ -200,14 +201,14 @@ fun NutritionStep(form: ProfileForm) {
 private fun TargetsStep(form: ProfileForm) {
     val w = form.weightKg ?: return; val h = form.heightCm ?: return
     val bmi = BodyCalculator.bmi(w, h)!!
-    val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.goal)
+    val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.planGoal)
     Text("Your starting targets", style = MaterialTheme.typography.headlineMedium)
     FDCard {
-        Row { StatTile("BMI", bmi.fmt1(), Modifier.weight(1f), sub = BodyCalculator.bmiCategory(bmi)); StatTile("Maintenance", "${t.maintenance}", Modifier.weight(1f), "kcal", "estimated") }
+        KpiRow(2) { StatTile("BMI", bmi.fmt1(), Modifier, sub = BodyCalculator.bmiCategory(bmi)); StatTile("Maintenance", "${t.maintenance}", Modifier, "kcal", "estimated") }
         Spacer(Modifier.height(12.dp))
-        Row { StatTile("Daily target", "${t.calories}", Modifier.weight(1f), "kcal", "range ${t.caloriesMin}–${t.caloriesMax}", accent = FD.Accent); StatTile("Water", "${t.waterMl}", Modifier.weight(1f), "ml") }
+        KpiRow(2) { StatTile("Daily target", "${t.calories}", Modifier, "kcal", "range ${t.caloriesMin}–${t.caloriesMax}", accent = FD.Accent); StatTile("Water", "${t.waterMl}", Modifier, "ml") }
         Spacer(Modifier.height(12.dp))
-        Row { StatTile("Protein", "${t.proteinG}", Modifier.weight(1f), "g"); StatTile("Carbs", "${t.carbsG}", Modifier.weight(1f), "g"); StatTile("Fat", "${t.fatG}", Modifier.weight(1f), "g"); StatTile("Fibre", "${t.fibreG}", Modifier.weight(1f), "g") }
+        KpiRow(4) { StatTile("Protein", "${t.proteinG}", Modifier, "g"); StatTile("Carbs", "${t.carbsG}", Modifier, "g"); StatTile("Fat", "${t.fatG}", Modifier, "g"); StatTile("Fibre", "${t.fibreG}", Modifier, "g") }
     }
     Text(t.explanation, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     Disclaimer("BMI and calorie figures are estimates based on population formulas. They are not a medical diagnosis. BMI doesn't distinguish muscle from fat. You can edit every target later in Profile › Nutrition targets. If you have a medical condition, are pregnant, or are under 18, consult a qualified professional.")
@@ -215,3 +216,13 @@ private fun TargetsStep(form: ProfileForm) {
 
 @Composable
 private fun Label(text: String) = Text(text, style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+
+/** Multi-select goal chips. At least one goal stays selected; shows how combined goals are planned. */
+@Composable
+fun GoalPicker(selected: Set<Goal>, onChange: (Set<Goal>) -> Unit) {
+    MultiChips(Goal.entries, selected, { it.label }, { g ->
+        val next = if (g in selected) selected - g else selected + g
+        if (next.isNotEmpty()) onChange(next)
+    })
+    GoalMix.note(selected)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+}

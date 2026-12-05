@@ -132,7 +132,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         Disclaimer("Packaged-food data from Open Food Facts is community-contributed. Always compare with the nutrition label and correct if needed.")
     }
     if (askLookup) {
-        AlertDialog({ askLookup = false }, containerColor = FD.Card, title = { Text("Look up online?") },
+        AlertDialog({ askLookup = false }, containerColor = FD.Panel, title = { Text("Look up online?") },
             text = { Text("FitDecoded can look up this barcode on Open Food Facts. Only the barcode number is sent; no personal data. Allow lookups from now on?", color = FD.TextMuted) },
             confirmButton = { TextButton({ askLookup = false; actions.run { settings.setBarcodeConsent(true) }; code?.let { lookup(it, consented = true) } }) { Text("Allow", color = FD.Accent) } },
             dismissButton = { TextButton({ askLookup = false }) { Text("Enter manually") } })

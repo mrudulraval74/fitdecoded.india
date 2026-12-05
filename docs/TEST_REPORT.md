@@ -9,7 +9,8 @@ Run on 2026-12-05 with JDK 21, Gradle 8.13, AGP 8.10.1, using `./gradlew :app:te
 | BodyCalculatorTest | 12 | 12 | 0 |
 | TrainingMathTest | 15 | 15 | 0 |
 | ParsersAndSafetyTest | 12 | 12 | 0 |
-| **Total** | **39** | **39** | **0** |
+| GoalMixTest | 8 | 8 | 0 |
+| **Total** | **47** | **47** | **0** |
 
 ## What is covered
 
@@ -26,6 +27,7 @@ Run on 2026-12-05 with JDK 21, Gradle 8.13, AGP 8.10.1, using `./gradlew :app:te
   - Choosing the PR (max weight, reps, e1RM, volume) and the session it came from
   - Double progression: upper- and lower-body increments, holding the weight, adding reps, no history
 - **Nutrition maths:** portion scaling, recipe totals and per-serving values, rejecting zero servings, macro split.
+- **Multiple goals:** how combinations resolve to one calorie plan (including contradictory picks), reading the older one-goal format, and the strength-plus-size rep range.
 - **Parsers and safety:**
   - Scale OCR: picking the reading, fixing O/0 and l/1 confusions, rejecting implausible values.
   - AI food JSON: Markdown fences, clamping, items without a name, garbage input.

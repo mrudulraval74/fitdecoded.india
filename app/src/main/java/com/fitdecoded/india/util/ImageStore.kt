@@ -57,7 +57,29 @@ class ImageStore(private val context: Context) {
         return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
     }
 
-    fun delete(path: String?) { if (path != null && path.startsWith(dir.absolutePath)) File(path).delete() }
+    // ---------- Profile photo ----------
+    /** Bumped whenever the profile photo changes, so every avatar on screen refreshes. */
+    val avatarVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val avatarFile: File get() = File(dir, "profile/avatar.jpg")
+
+    /**
+     * Saves the profile photo as a single private file (never a database blob). Capped at 1024 px and
+     * JPEG quality 90: visually lossless on screen yet a 5–12 MB camera photo becomes ~100–200 KB.
+     * Orientation is corrected and EXIF (incl. GPS location) is dropped by re-encoding.
+     */
+    fun saveAvatar(source: Uri): Boolean = runCatching {
+        val bmp = decodeScaled(source, 1024) ?: return false
+        val target = avatarFile.apply { parentFile?.mkdirs() }
+        val tmp = File(target.parentFile, "avatar.tmp")
+        FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+        avatarVersion.value++
+        true
+    }.getOrDefault(false)
+
+    fun removeAvatar() { avatarFile.delete(); avatarVersion.value++ }
+
+    fun delete(path: String?) { if (path != null && path.startsWith(dir.absolutePath)) { File(path).delete(); File("$path.analysis.json").delete() } }
 
     fun clearCaptures() { File(context.cacheDir, "captures").deleteRecursively() }
 

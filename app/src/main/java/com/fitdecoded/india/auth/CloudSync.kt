@@ -1,0 +1,169 @@
+package com.fitdecoded.india.auth
+
+import android.content.Context
+import androidx.room.InvalidationTracker
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.fitdecoded.india.backup.BackupCrypto
+import com.fitdecoded.india.backup.BackupManager
+import com.fitdecoded.india.data.db.AppDatabase
+import com.fitdecoded.india.data.prefs.SecureStore
+import com.fitdecoded.india.container
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.TimeUnit
+
+/**
+ * Automatic encrypted cloud sync (phase 1: whole-dataset sync, one active device at a time).
+ *
+ * - Any database change marks local data "dirty" and schedules an upload ~30 s later (debounced, network only).
+ * - Data is encrypted on the phone with the user's sync passphrase (AES-256-GCM, PBKDF2) before upload;
+ *   the server only ever stores ciphertext in the user's private folder.
+ * - If the cloud copy changed on another device: with no local changes the update is offered (applying it
+ *   restarts the app); with local changes too it's a conflict and the user chooses. Nothing is overwritten silently.
+ */
+class CloudSync(
+    private val context: Context,
+    private val auth: SupabaseAuth,
+    private val backup: BackupManager,
+    private val secure: SecureStore,
+) {
+    enum class State { OFF, IDLE, SYNCING, UPDATE_AVAILABLE, CONFLICT, ERROR }
+    data class Status(val state: State, val lastSyncAt: Long = 0, val message: String? = null)
+
+    private val prefs = context.getSharedPreferences("fd_sync", Context.MODE_PRIVATE)
+    private val lock = Mutex()
+    private val _status = MutableStateFlow(Status(if (enabled) State.IDLE else State.OFF, prefs.getLong(LAST_AT, 0)))
+    val status: StateFlow<Status> = _status
+
+    val enabled: Boolean get() = prefs.getBoolean(ENABLED, false) && secure.get(PASSPHRASE) != null && auth.session.value != null
+    private var dirty: Boolean
+        get() = prefs.getBoolean(DIRTY, false)
+        set(v) { prefs.edit().putBoolean(DIRTY, v).apply() }
+    private var cloudStamp: String?
+        get() = prefs.getString(STAMP, null)
+        set(v) { prefs.edit().putString(STAMP, v).apply() }
+
+    /** Watches every table; any write marks data dirty and schedules a debounced upload. */
+    fun attach(db: AppDatabase) {
+        val tables = db.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata','room_master_table')")
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        if (tables.isEmpty()) return
+        db.invalidationTracker.addObserver(object : InvalidationTracker.Observer(tables.toTypedArray()) {
+            override fun onInvalidated(tables: Set<String>) {
+                if (suppressDirty) return
+                dirty = true
+                if (enabled) schedule()
+            }
+        })
+    }
+
+    @Volatile private var suppressDirty = false
+
+    fun schedule(delaySeconds: Long = 30) {
+        val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** Turns sync on with [passphrase] (stored Keystore-encrypted on this device) and runs a first sync. */
+    suspend fun enable(passphrase: String): Status {
+        if (passphrase.length < 8) throw AuthException("Sync passphrase must be at least 8 characters")
+        secure.put(PASSPHRASE, passphrase)
+        prefs.edit().putBoolean(ENABLED, true).apply()
+        return syncNow()
+    }
+
+    fun disable() {
+        prefs.edit().putBoolean(ENABLED, false).remove(STAMP).apply()
+        secure.put(PASSPHRASE, null)
+        WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        _status.value = Status(State.OFF)
+    }
+
+    /**
+     * Reconciles with the cloud. Uploads local changes; never replaces local data by itself:
+     * a newer cloud copy is reported as UPDATE_AVAILABLE (or CONFLICT if both sides changed).
+     */
+    suspend fun syncNow(): Status = lock.withLock {
+        if (!enabled) return Status(State.OFF).also { _status.value = it }
+        _status.value = _status.value.copy(state = State.SYNCING, message = null)
+        val result = try {
+            val info = auth.cloudInfo()
+            val cloudChanged = info != null && info.updatedAt != cloudStamp
+            when {
+                cloudChanged && cloudStamp == null && !dirty -> Status(State.UPDATE_AVAILABLE, lastAt(), "Your account has data from another device.")
+                cloudChanged && dirty -> Status(State.CONFLICT, lastAt(), "This phone and another device both changed data.")
+                cloudChanged -> Status(State.UPDATE_AVAILABLE, lastAt(), "Newer data from another device is available.")
+                dirty || info == null -> { upload(); Status(State.IDLE, lastAt()) }
+                else -> Status(State.IDLE, lastAt())
+            }
+        } catch (e: Exception) {
+            Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
+        }
+        _status.value = result
+        result
+    }
+
+    /** Resolves a conflict (or first sync) by keeping this phone's data and overwriting the cloud copy. */
+    suspend fun keepThisPhone(): Status = lock.withLock {
+        try { upload(); Status(State.IDLE, lastAt()) } catch (e: Exception) { Status(State.ERROR, lastAt(), e.message) }
+            .also { _status.value = it }
+    }
+
+    /**
+     * Downloads and validates the cloud copy, replaces local data with it (a safety copy is kept) and
+     * returns true. The caller must restart the app afterwards.
+     */
+    suspend fun applyCloud(passphrase: String? = null): Boolean = lock.withLock {
+        val pass = passphrase ?: secure.get(PASSPHRASE) ?: throw AuthException("Enter your sync passphrase")
+        val bytes = auth.downloadBackup() ?: throw AuthException("No cloud data found for this account")
+        val inspected = try { backup.inspectBytes(bytes, pass) } catch (e: Exception) { throw AuthException(e.message ?: "Couldn't read cloud data") }
+        if (passphrase != null) { secure.put(PASSPHRASE, passphrase); prefs.edit().putBoolean(ENABLED, true).apply() }
+        val stamp = auth.cloudInfo()?.updatedAt
+        suppressDirty = true
+        backup.restore(inspected)
+        prefs.edit().putString(STAMP, stamp).putBoolean(DIRTY, false).putLong(LAST_AT, System.currentTimeMillis()).apply()
+        true
+    }
+
+    suspend fun hasCloudData(): Boolean = runCatching { auth.cloudInfo() != null }.getOrDefault(false)
+
+    private suspend fun upload() {
+        val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
+        dirty = false // changes made during the upload re-mark it dirty
+        val zip = try { backup.snapshotBytes() } catch (e: Exception) { dirty = true; throw e }
+        try {
+            auth.uploadBackup(BackupCrypto.encrypt(zip, pass))
+        } catch (e: Exception) { dirty = true; throw e }
+        cloudStamp = auth.cloudInfo()?.updatedAt
+        prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+    }
+
+    private fun lastAt() = prefs.getLong(LAST_AT, 0)
+
+    /** Forgets sync state for this device (on sign-out / account deletion). Local data is kept. */
+    fun reset() { prefs.edit().clear().apply(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); _status.value = Status(State.OFF) }
+
+    companion object {
+        private const val WORK = "fd_cloud_sync"
+        private const val ENABLED = "enabled"; private const val DIRTY = "dirty"; private const val STAMP = "cloud_stamp"; private const val LAST_AT = "last_at"
+        const val PASSPHRASE = "sync_passphrase"
+    }
+}
+
+class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val s = applicationContext.container.sync.syncNow()
+        return if (s.state == CloudSync.State.ERROR && runAttemptCount < 3) Result.retry() else Result.success()
+    }
+}

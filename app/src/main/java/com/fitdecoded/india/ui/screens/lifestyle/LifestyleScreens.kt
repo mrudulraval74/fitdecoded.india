@@ -120,7 +120,7 @@ fun SleepScreen(back: () -> Unit) {
     picking?.let { which ->
         val init = if (which == "bed") bed else wake
         val st = rememberTimePickerState(init.hour, init.minute, true)
-        AlertDialog({ picking = null }, containerColor = FD.Card, text = { TimePicker(st) }, confirmButton = { TextButton({ val t = LocalTime.of(st.hour, st.minute); if (which == "bed") bed = t else wake = t; picking = null }) { Text("OK", color = FD.Accent) } })
+        AlertDialog({ picking = null }, containerColor = FD.Panel, text = { TimePicker(st) }, confirmButton = { TextButton({ val t = LocalTime.of(st.hour, st.minute); if (which == "bed") bed = t else wake = t; picking = null }) { Text("OK", color = FD.Accent) } })
     }
 }
 
@@ -179,7 +179,7 @@ fun ActivityScreen(back: () -> Unit) {
                 !hc.isAvailable() -> Text("Health Connect isn't available on this device. Use manual entry below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 hasPerm -> {
                     Text("Connected (read-only: steps & exercise sessions). Imported days replace earlier imports so nothing is counted twice.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                    Spacer(Modifier.height(8.dp)); SecondaryButton("Sync last 14 days", { actions.run { val n = HealthConnectSync(appContext, repo).sync(); actions.toast("Imported $n record(s)") } }, Modifier.fillMaxWidth(), icon = Icons.Default.Sync)
+                    Spacer(Modifier.height(8.dp)); SecondaryButton("Sync last 14 days", { actions.run { val r = HealthConnectSync(appContext, repo).sync(); actions.toast("Imported ${r.imported}, sent ${r.exported} to Health Connect") } }, Modifier.fillMaxWidth(), icon = Icons.Default.Sync)
                 }
                 else -> {
                     Text("Optionally import steps and exercise sessions from Health Connect. Data stays on your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

@@ -22,7 +22,7 @@ val LocalSnackbar = compositionLocalOf<SnackbarHostState> { error("No snackbar h
 
 /** Centralised error handling: user-facing messages for expected errors, generic text for the rest (never raw stack traces). */
 fun friendlyMessage(t: Throwable): String = when (t) {
-    is ValidationException, is AiException, is BackupException -> t.message ?: "Something went wrong"
+    is ValidationException, is AiException, is BackupException, is com.fitdecoded.india.auth.AuthException -> t.message ?: "Something went wrong"
     is IllegalArgumentException -> t.message ?: "Invalid input"
     is java.io.IOException -> "Storage or network error. Please check space/connection and try again."
     is android.database.sqlite.SQLiteConstraintException -> "That would create a duplicate or break a link between records."

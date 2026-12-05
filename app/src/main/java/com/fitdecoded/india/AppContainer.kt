@@ -2,6 +2,8 @@ package com.fitdecoded.india
 
 import android.content.Context
 import com.fitdecoded.india.ai.AiService
+import com.fitdecoded.india.auth.CloudSync
+import com.fitdecoded.india.auth.SupabaseAuth
 import com.fitdecoded.india.backup.BackupManager
 import com.fitdecoded.india.data.db.AppDatabase
 import com.fitdecoded.india.data.prefs.SecureStore
@@ -23,4 +25,6 @@ class AppContainer(context: Context) {
     val repo: FitRepository by lazy { FitRepository(db, images) }
     val ai: AiService by lazy { AiService(appContext, settings, secure, repo) }
     val backup: BackupManager by lazy { BackupManager(appContext, db, images) }
+    val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }
+    val sync: CloudSync by lazy { CloudSync(appContext, auth, backup, secure) }
 }

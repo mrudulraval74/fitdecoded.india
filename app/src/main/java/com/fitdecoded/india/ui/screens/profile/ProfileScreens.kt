@@ -1,5 +1,8 @@
 package com.fitdecoded.india.ui.screens.profile
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -22,6 +25,9 @@ import com.fitdecoded.india.data.db.NutritionTargets
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.data.repo.goals
+import com.fitdecoded.india.ui.screens.onboarding.GoalPicker
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.screens.onboarding.FitnessStep
@@ -40,22 +46,43 @@ fun ProfileScreen(nav: (String) -> Unit) {
     val p by repo.profile.collectAsStateWithLifecycle(null)
     val goal by repo.goal.collectAsStateWithLifecycle(null)
     val latest by repo.weightDao.observeLatest().collectAsStateWithLifecycle(null)
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val actions = rememberActions()
+    val images = ctx.container.images
+    val avatarVersion by images.avatarVersion.collectAsStateWithLifecycle()
+    val hasAvatar = remember(avatarVersion) { images.avatarFile.exists() }
+    var photoMenu by remember { mutableStateOf(false) }
+    val picker = rememberImagePicker { uri ->
+        photoMenu = false
+        actions.run("Profile photo updated") {
+            if (!images.saveAvatar(uri)) throw com.fitdecoded.india.data.repo.ValidationException("Couldn't read that image. Try another photo.")
+            images.clearCaptures()
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("PROFILE", style = MaterialTheme.typography.headlineMedium)
         p?.let { pr ->
             FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BrandLogo(52.dp); Spacer(Modifier.width(12.dp))
+                    Box(Modifier.clickable { photoMenu = true }) {
+                        ProfileAvatar(pr.name, 72.dp)
+                        Box(Modifier.align(Alignment.BottomEnd).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(4.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(pr.name, style = MaterialTheme.typography.titleLarge)
                         Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${pr.heightCm.fmt0()} cm · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
-                        Text("Goal: ${Goal.of(goal?.primaryGoal).label}", color = FD.Accent, style = MaterialTheme.typography.bodySmall)
+                        Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall)
                     }
                     Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
                 }
                 latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp)) } }
             }
         }
+        val session by ctx.container.auth.session.collectAsStateWithLifecycle()
+        NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
+        NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: heart rate, sleep, steps, SpO₂ · two-way sync") { nav(R.HEALTH) }
         SectionTitle("Goals & nutrition")
         NavRow(Icons.Default.Flag, "Fitness goals", "Change your goal any time; history is kept") { nav(R.GOALS) }
         NavRow(Icons.Default.Restaurant, "Nutrition targets", "Calories, macros, fibre, water") { nav(R.TARGETS) }
@@ -74,6 +101,18 @@ fun ProfileScreen(nav: (String) -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
         }
+    }
+    if (photoMenu) {
+        AlertDialog({ photoMenu = false }, containerColor = FD.Panel,
+            title = { Text(if (hasAvatar) "Change profile photo" else "Add profile photo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ImageSourceButtons(picker)
+                    Text("Saved privately on this phone as a small, high-quality copy (max 1024 px). Location data is removed.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                }
+            },
+            confirmButton = { TextButton({ photoMenu = false }) { Text("Cancel", color = FD.TextMuted) } },
+            dismissButton = { if (hasAvatar) TextButton({ images.removeAvatar(); photoMenu = false }) { Text("Remove photo", color = FD.Error) } })
     }
 }
 
@@ -110,18 +149,16 @@ fun GoalsScreen(back: () -> Unit) {
     val actions = rememberActions()
     val current by repo.goal.collectAsStateWithLifecycle(null)
     var history by remember { mutableStateOf(emptyList<com.fitdecoded.india.data.db.FitnessGoal>()) }
-    var goal by remember(current?.id) { mutableStateOf(Goal.of(current?.primaryGoal)) }
-    var secondary by remember(current?.id) { mutableStateOf(current?.secondaryGoal?.let { Goal.of(it) }) }
+    val saved = current?.goals ?: emptySet()
+    var goals by remember(current?.id) { mutableStateOf(saved.ifEmpty { setOf(Goal.GENERAL_FITNESS) }) }
     LaunchedEffect(current?.id) { history = repo.profileDao.goalHistory() }
     ScreenScaffold("Fitness goals", back) {
-        Text("Primary goal", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(Goal.entries, goal, { it.label }, { goal = it })
-        Text("Secondary goal", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(listOf<Goal?>(null) + Goal.entries.filter { it != goal }, secondary, { it?.label ?: "None" }, { secondary = it })
+        Text("Your goals (pick one or more)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        GoalPicker(goals) { goals = it }
         Disclaimer("Changing goal recalculates your calorie and macro targets (unless you've set custom targets). Previous goals are kept in history.")
-        PrimaryButton("Save goal", { actions.run("Goal updated") { repo.changeGoal(goal, secondary) } }, Modifier.fillMaxWidth(), enabled = goal.name != current?.primaryGoal || secondary?.name != current?.secondaryGoal)
+        PrimaryButton("Save goal", { actions.run("Goal updated") { repo.changeGoal(goals) } }, Modifier.fillMaxWidth(), enabled = goals != saved)
         SectionTitle("Goal history")
-        history.forEach { g -> KeyValue(Dates.fmtDay(g.startEpochDay), Goal.of(g.primaryGoal).label + if (g.active) " (current)" else "") }
+        history.forEach { g -> KeyValue(Dates.fmtDay(g.startEpochDay), GoalMix.label(g.goals) + if (g.active) " (current)" else "") }
     }
 }
 

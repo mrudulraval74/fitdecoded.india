@@ -30,6 +30,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("gemini.api.key", "")}\"")
+        // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
+        buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("supabase.url", "")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${localProps.getProperty("supabase.key", "")}\"")
+        // OAuth "Web application" client ID from Google Cloud; empty hides "Continue with Google".
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("google.web.client.id", "")}\"")
     }
 
     signingConfigs {
@@ -49,6 +54,17 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Never ship a developer API key in a public build: users add their own in Settings › AI.
+            buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+        }
+        // Same code and R8 shrinking as release, but installs next to the debug app (different id, debug-signed)
+        // so the minified build can be smoke-tested on a device without touching real data.
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
     compileOptions {
@@ -92,6 +108,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play)
+    implementation(libs.googleid)
     implementation(libs.exifinterface)
 
     testImplementation(libs.junit)

@@ -62,7 +62,7 @@ class AiService(
         }
     }
 
-    private suspend fun client(vision: Boolean): LlmClient? {
+    internal suspend fun client(vision: Boolean): LlmClient? {
         val s = settings.current()
         if (availability() !is Availability.Ready) return null
         return when (s.aiProvider) {
@@ -76,7 +76,7 @@ class AiService(
         AiProvider.GEMINI -> "gemini"; AiProvider.OLLAMA -> "ollama"; else -> "rules"
     }
 
-    private fun toBase64(bmp: Bitmap): String {
+    internal fun toBase64(bmp: Bitmap): String {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)

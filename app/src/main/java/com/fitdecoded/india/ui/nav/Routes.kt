@@ -33,5 +33,8 @@ object R {
     const val SUPPLEMENTS = "supplements"; const val SUPPLEMENT = "supplement/{id}"; fun supplement(id: Long) = "supplement/$id"
     const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat"
     const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
+    const val PHOTO = "photo/{id}"; fun photo(id: Long) = "photo/$id"
+    const val HEALTH = "health"
+    const val AUTH = "auth"; const val ACCOUNT = "account"
     const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"
 }

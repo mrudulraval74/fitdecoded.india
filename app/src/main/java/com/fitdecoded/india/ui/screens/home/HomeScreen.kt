@@ -1,7 +1,7 @@
 package com.fitdecoded.india.ui.screens.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -20,7 +21,8 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DailyNutrition
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.BodyCalculator
-import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.data.repo.goals
 import com.fitdecoded.india.domain.MealType
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.domain.WorkoutRecommender
@@ -76,7 +78,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 Text(Dates.fmtDow(today).uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 Text("Hi ${profile?.name?.split(" ")?.firstOrNull().orEmpty()}", style = MaterialTheme.typography.headlineMedium)
             }
-            BrandLogo(44.dp)
+            ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
         }
 
         // Resume in-progress workout
@@ -94,18 +96,25 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
 
         // Quick actions
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        run {
             val quick = listOf(
                 Triple("Add weight", Icons.Default.MonitorWeight, R.weightAdd()),
-                Triple("Capture food", Icons.Default.PhotoCamera, R.foodPhoto(MealType.LUNCH.name, today)),
+                Triple("Snap food", Icons.Default.PhotoCamera, R.foodPhoto(MealType.LUNCH.name, today)),
                 Triple("Add meal", Icons.Default.Restaurant, R.foodAdd(defaultMeal().name, today)),
-                Triple("Start workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
-                Triple("Add water", Icons.Default.WaterDrop, R.WATER),
-                Triple("Record sleep", Icons.Default.Bedtime, R.SLEEP),
-                Triple("Measurements", Icons.Default.Straighten, R.MEASUREMENTS),
-                Triple("Ask AI coach", Icons.AutoMirrored.Filled.Chat, R.COACH_CHAT),
+                Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
+                Triple("Water", Icons.Default.WaterDrop, R.WATER),
+                Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
+                Triple("Measure", Icons.Default.Straighten, R.MEASUREMENTS),
+                Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.COACH_CHAT),
             )
-            items(quick) { (label, icon, route) -> QuickAction(label, icon) { nav(route) } }
+            // 4 x 2 grid: every action visible without sideways scrolling.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                quick.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
+                    }
+                }
+            }
         }
 
         // Body overview
@@ -125,12 +134,11 @@ fun HomeScreen(nav: (String) -> Unit) {
                     } }
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row { StatTile("Current", cur.fmt1(), Modifier.weight(1f), "kg"); StatTile("Target", p.targetWeightKg.fmt1(), Modifier.weight(1f), "kg") }
-                        Row { StatTile("Change", (if (change > 0) "+" else "") + change.fmt1(), Modifier.weight(1f), "kg"); StatTile("BMI", bmi?.fmt1() ?: "–", Modifier.weight(1f), sub = "est.") }
+                        KpiRow(4) { StatTile("Current", cur.fmt1(), Modifier, "kg"); StatTile("Target", p.targetWeightKg.fmt1(), Modifier, "kg"); StatTile("Change", (if (change > 0) "+" else "") + change.fmt1(), Modifier, "kg"); StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = "est.") }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Height ${p.heightCm.fmt0()} cm · Goal: ${Goal.of(goal?.primaryGoal).label} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                Text("Height ${p.heightCm.fmt0()} cm · Goals: ${GoalMix.label(goal?.goals ?: emptySet())} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
 
@@ -141,7 +149,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             if (ts != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CheckCircle, null, tint = FD.Success); Spacer(Modifier.width(8.dp)); Text("Completed: ${todaySessions.joinToString { it.name }}", style = MaterialTheme.typography.titleSmall) }
                 Spacer(Modifier.height(10.dp))
-                Row { StatTile("Duration", "${ts.first}", Modifier.weight(1f), "min"); StatTile("Sets", "${ts.second}", Modifier.weight(1f)); StatTile("Volume", ts.third.fmt0(), Modifier.weight(1f), "kg") }
+                KpiRow(3) { StatTile("Duration", "${ts.first}", Modifier, "min"); StatTile("Sets", "${ts.second}", Modifier); StatTile("Volume", ts.third.fmt0(), Modifier, "kg") }
             } else if (tip != null) {
                 val t = tip!!
                 Text(if (t.isRestDay) "Suggested: rest day" else "Suggested: ${t.title}", style = MaterialTheme.typography.titleMedium)
@@ -200,9 +208,9 @@ fun HomeScreen(nav: (String) -> Unit) {
             Text("Weight: last 30 days", style = MaterialTheme.typography.titleSmall)
             LineChart(weightTrend, height = 110.dp, target = profile?.targetWeightKg, unit = "kg", description = "Weight trend")
             Spacer(Modifier.height(8.dp))
-            Row {
-                StatTile("Nutrition logged", "$nutritionDays/7", Modifier.weight(1f), sub = "days this week")
-                StatTile("New PRs", "$recentPrs", Modifier.weight(1f), sub = "last 7 days", accent = if (recentPrs > 0) FD.Accent else FD.Text)
+            KpiRow(2) {
+                StatTile("Nutrition logged", "$nutritionDays/7", Modifier, sub = "days this week")
+                StatTile("New PRs", "$recentPrs", Modifier, sub = "last 7 days", accent = if (recentPrs > 0) FD.Accent else FD.Text)
             }
         }
 
@@ -228,11 +236,11 @@ fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {
 }
 
 @Composable
-private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit) {
-    FDCard(Modifier.width(92.dp), onClick = onClick, padding = 10.dp) {
-        Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2)
+private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FDCard(modifier, onClick = onClick, padding = 8.dp) {
+        Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(22.dp).align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, minLines = 2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 

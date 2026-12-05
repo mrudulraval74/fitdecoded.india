@@ -1,7 +1,15 @@
 package com.fitdecoded.india.ui.screens.progress
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.shadow
+import com.fitdecoded.india.domain.BodyCalculator
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -31,45 +39,280 @@ import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 import java.io.File
 
+private enum class Period(val label: String, val days: Long?) { W("7D", 7), M("30D", 30), Q("90D", 90), Y("1Y", 365), ALL("All", null) }
+
+/**
+ * Progress hub: one place for every tracked detail (weight, body, photos, training, nutrition, lifestyle),
+ * with obvious actions to log weight, upload a photo, measure and compare.
+ */
 @Composable
 fun ProgressScreen(nav: (String) -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val actions = rememberActions()
     val weights by repo.weightDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val measurements by repo.bodyDao.observeMeasurements().collectAsStateWithLifecycle(emptyList())
     val photos by repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     val profile by repo.profile.collectAsStateWithLifecycle(null)
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("PROGRESS", style = MaterialTheme.typography.headlineMedium)
-        SectionTitle("Weight", action = "Open", onAction = { nav(R.WEIGHT) })
-        FDCard(onClick = { nav(R.WEIGHT) }) {
-            val pts = weights.sortedBy { it.timestamp }.takeLast(90).map { ChartPoint(it.epochDay.toDouble(), it.weightKg, Dates.fmtShort(it.epochDay)) }
-            LineChart(pts, target = profile?.targetWeightKg, unit = "kg", description = "Weight trend")
+    val targets by repo.targets.collectAsStateWithLifecycle(null)
+    var period by rememberSaveable { mutableStateOf(Period.M) }
+    var report by remember { mutableStateOf<Analytics.Report?>(null) }
+    var addingPhoto by remember { mutableStateOf(false) }
+    var pose by remember { mutableStateOf("front") }
+
+    val today = Dates.today()
+    val from = period.days?.let { today - it + 1 } ?: (weights.minOfOrNull { it.epochDay } ?: today).coerceAtMost(today - 6)
+    LaunchedEffect(period, weights.size, measurements.size, photos.size) { report = Analytics(repo).report(from, today) }
+
+    val picker = rememberImagePicker { uri: Uri ->
+        actions.run("Photo saved. Tap it to see tracking and analysis") {
+            val path = images.importToPrivate(uri, "progress", maxDim = 2000) ?: throw com.fitdecoded.india.data.repo.ValidationException("Couldn't save the photo")
+            repo.bodyDao.insertPhoto(ProgressPhoto(epochDay = Dates.today(), pose = pose, filePath = path))
+            images.clearCaptures()
         }
-        SectionTitle("Measurements", action = "Open", onAction = { nav(R.MEASUREMENTS) })
-        FDCard(onClick = { nav(R.MEASUREMENTS) }) {
-            if (measurements.isEmpty()) EmptyState(Icons.Default.Straighten, "No measurements yet", "Track chest, waist, arms and more to see changes the scale can't show.")
-            else {
+        addingPhoto = false
+    }
+
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            Text("PROGRESS", style = MaterialTheme.typography.headlineMedium)
+            Text("Every change you've logged, in one place", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        }
+
+        // Quick actions — always visible, so uploading a photo or measuring is one tap away.
+        // 3 x 2 grid: every shortcut visible at once, no scrolling.
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
+                QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
+                QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(Icons.Default.PhotoLibrary, "Photos", Modifier.weight(1f)) { nav(R.PHOTOS) }
+                QuickAction(Icons.Default.Compare, "Compare", Modifier.weight(1f)) { nav(if (photos.size >= 2) R.COMPARE else R.PHOTOS) }
+                QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
+            }
+        }
+
+        // ---------- Photos (near the top, so a new upload is visible straight away) ----------
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("TRANSFORMATION PHOTOS", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    Text("${photos.size} photo${if (photos.size == 1) "" else "s"} · private to this phone", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                }
+                TextButton({ nav(R.PHOTOS) }) { Text("All →", color = FD.Accent) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(96.dp).aspectRatio(0.75f).glass(RoundedCornerShape(16.dp), strong = true).clickable { addingPhoto = true }, contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.AddAPhoto, null, tint = FD.Accent, modifier = Modifier.size(28.dp))
+                        Text("Add photo", style = MaterialTheme.typography.labelSmall, color = FD.Text)
+                    }
+                }
+                photos.take(12).forEach { p ->
+                    Box(Modifier.width(96.dp).aspectRatio(0.75f).clip(RoundedCornerShape(16.dp)).clickable { nav(R.photo(p.id)) }) {
+                        AsyncImage(File(p.filePath), "${p.pose} photo ${Dates.fmtDay(p.epochDay)}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Text("${p.pose} · ${Dates.fmtShort(p.epochDay)}", style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(FD.Bg.copy(alpha = 0.6f)).padding(4.dp))
+                    }
+                }
+            }
+            if (photos.size >= 2) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Before & after comparison", { nav(R.COMPARE) }, Modifier.fillMaxWidth(), icon = Icons.Default.Compare)
+            }
+        }
+
+
+        ChoiceChips(Period.entries, period, { it.label }, { period = it })
+
+        // ---------- Body transformation hero ----------
+        val r = report
+        val current = weights.maxByOrNull { it.timestamp }
+        val start = weights.minByOrNull { it.timestamp }
+        FDCard {
+            Text("BODY TRANSFORMATION", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            Spacer(Modifier.height(10.dp))
+            if (current == null) {
+                EmptyState(Icons.Default.MonitorWeight, "No weigh-ins yet", "Log your weight to see your transformation here.", action = "Log weight", onAction = { nav(R.weightAdd()) })
+            } else {
+                val target = profile?.targetWeightKg
+                val startKg = start?.weightKg ?: current.weightKg
+                val totalNeeded = target?.let { it - startKg }
+                val done = current.weightKg - startKg
+                val pct = if (totalNeeded != null && kotlin.math.abs(totalNeeded) > 0.05) (done / totalNeeded).toFloat().coerceIn(0f, 1f) else 0f
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing(pct, size = 118.dp, stroke = 12.dp) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(current.weightKg.fmt1(), style = MaterialTheme.typography.titleLarge)
+                            Text("kg now", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        KeyValue("Start", "${startKg.fmt1()} kg")
+                        KeyValue("Target", target?.let { "${it.fmt1()} kg" } ?: "Not set")
+                        KeyValue("Change", "${if (done > 0) "+" else ""}${done.fmt1()} kg")
+                        if (target != null) KeyValue("To go", "${kotlin.math.abs(target - current.weightKg).fmt1()} kg")
+                        Text(if (target != null) "${(pct * 100).toInt()}% of the way to your target" else "Set a target in Profile to track %",
+                            style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                val w = r?.weight
+                val bmi = profile?.heightCm?.let { BodyCalculator.bmi(current.weightKg, it) }
+                KpiRow(5) {
+                    StatTile("Weekly rate", w?.weeklyRate?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg/wk", sub = if (w?.weeklyRate == null) "needs 7+ days" else null)
+                    StatTile("Period change", w?.netChange?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg")
+                    StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = bmi?.let { BodyCalculator.bmiCategory(it) })
+                    StatTile("Lowest", w?.lowest?.weightKg?.fmt1() ?: "–", Modifier, "kg")
+                    StatTile("Highest", w?.highest?.weightKg?.fmt1() ?: "–", Modifier, "kg")
+                }
+                Spacer(Modifier.height(12.dp))
+                val pts = (r?.weight?.entries ?: emptyList()).sortedBy { it.timestamp }.map { ChartPoint(it.epochDay.toDouble(), it.weightKg, Dates.fmtShort(it.epochDay)) }
+                LineChart(pts, height = 150.dp, target = target, unit = "kg", description = "Weight trend")
+                TextButton({ nav(R.WEIGHT) }) { Text("All ${weights.size} weigh-ins →", color = FD.Accent) }
+            }
+        }
+
+        // ---------- Body measurements ----------
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("BODY MEASUREMENTS", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    Text(measurements.firstOrNull()?.let { "Latest ${Dates.fmtDay(it.epochDay)} · ${measurements.size} entries" } ?: "Nothing measured yet", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                }
+                TextButton({ nav(R.MEASUREMENTS) }) { Text(if (measurements.isEmpty()) "Measure →" else "Open →", color = FD.Accent) }
+            }
+            if (measurements.isEmpty()) {
+                EmptyState(Icons.Default.Straighten, "Track what the scale can't", "Chest, waist, hips, arms, thighs and more. Changes show up here.", action = "Add measurement", onAction = { nav(R.MEASUREMENTS) })
+            } else {
                 val latest = measurements.first(); val first = measurements.last()
-                Text("Latest: ${Dates.fmtDay(latest.epochDay)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                Analytics.MEASUREMENT_FIELDS.mapNotNull { (l, g) -> g(latest)?.let { v -> Triple(l, v, g(first)) } }.take(6).forEach { (l, v, f) ->
-                    KeyValue(l, "${v.fmt1()} cm" + if (f != null && measurements.size > 1) "  (${(v - f).let { (if (it > 0) "+" else "") + it.fmt1() }})" else "")
+                Analytics.MEASUREMENT_FIELDS.forEach { (label, get) ->
+                    val v = get(latest) ?: measurements.firstNotNullOfOrNull(get) ?: return@forEach
+                    val f = measurements.lastOrNull { get(it) != null }?.let(get)
+                    val d = if (f != null && measurements.size > 1) v - f else null
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("${v.fmt1()} cm", style = MaterialTheme.typography.titleSmall)
+                        if (d != null && kotlin.math.abs(d) >= 0.05) {
+                            Spacer(Modifier.width(8.dp))
+                            Badge((if (d > 0) "▲ +" else "▼ ") + d.fmt1(), if (d > 0) FD.Carbs else FD.Accent)
+                        }
+                    }
+                }
+                if (measurements.size > 1) Text("Change since ${Dates.fmtDay(first.epochDay)}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+            }
+        }
+
+        // ---------- Training ----------
+        r?.workouts?.let { wk ->
+            FDCard(onClick = { nav(R.HISTORY) }) {
+                Text("TRAINING · ${period.label}", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                Spacer(Modifier.height(10.dp))
+                KpiRow(5) {
+                    StatTile("Workouts", "${wk.sessions}", Modifier, accent = FD.Accent)
+                    StatTile("Active time", "${wk.totalMinutes}", Modifier, "min")
+                    StatTile("Volume", wk.totalVolume.fmt0(), Modifier, "kg")
+                    StatTile("Sets · reps", "${wk.totalSets} · ${wk.totalReps}", Modifier)
+                    StatTile("New PRs", "${wk.newRecords.size}", Modifier, accent = if (wk.newRecords.isNotEmpty()) FD.Accent else FD.Text)
+                }
+                if (wk.muscleSets.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Working sets per muscle", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    val max = wk.muscleSets.values.max().toDouble()
+                    wk.muscleSets.entries.take(8).forEach { (m, n) -> Meter(m, n.toDouble(), max, "sets", modifier = Modifier.padding(top = 6.dp)) }
+                } else if (wk.sessions == 0) {
+                    Text("No completed workouts in this period.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp))
+                }
+                if (wk.volumeByWeek.size >= 2) {
+                    Spacer(Modifier.height(10.dp))
+                    BarChart(wk.volumeByWeek.map { (d, v) -> Bar(Dates.fmtShort(d), v) }, height = 120.dp)
                 }
             }
         }
-        SectionTitle("Transformation photos", action = "Open", onAction = { nav(R.PHOTOS) })
-        FDCard(onClick = { nav(R.PHOTOS) }) {
-            if (photos.isEmpty()) EmptyState(Icons.Default.PhotoCamera, "No photos yet", "Photos are stored privately inside the app, never in your gallery.")
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                photos.take(4).forEach { p -> AsyncImage(File(p.filePath), "Progress photo ${p.pose}", Modifier.weight(1f).aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
+
+        // ---------- Nutrition ----------
+        r?.nutrition?.let { n ->
+            FDCard(onClick = { nav(R.NUTRITION_INSIGHTS) }) {
+                Text("NUTRITION · ${period.label}", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                Spacer(Modifier.height(10.dp))
+                KpiRow(4) {
+                    StatTile("Days logged", "${n.daysLogged}", Modifier)
+                    StatTile("Avg calories", n.avgKcal?.fmt0() ?: "–", Modifier, "kcal", sub = targets?.let { "target ${it.calories}" })
+                    StatTile("Calories on target", "${n.calorieTargetDays}", Modifier, "days")
+                    StatTile("Protein hit", "${n.proteinTargetDays}", Modifier, "days")
+                }
+                if (n.daysLogged > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Daily average vs target", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Meter("Protein", n.avgProtein ?: 0.0, targets?.proteinG?.toDouble(), "g", FD.Protein, Modifier.padding(top = 6.dp))
+                    Meter("Carbs", n.avgCarbs ?: 0.0, targets?.carbsG?.toDouble(), "g", FD.Carbs, Modifier.padding(top = 6.dp))
+                    Meter("Fat", n.avgFat ?: 0.0, targets?.fatG?.toDouble(), "g", FD.Fat, Modifier.padding(top = 6.dp))
+                    Meter("Fibre", n.avgFibre ?: 0.0, targets?.fibreG?.toDouble(), "g", FD.Fibre, Modifier.padding(top = 6.dp))
+                } else Text("No meals logged in this period.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        SectionTitle("Reports")
+
+        // ---------- Lifestyle ----------
+        r?.lifestyle?.let { l ->
+            FDCard {
+                Text("LIFESTYLE · ${period.label}", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                Spacer(Modifier.height(10.dp))
+                KpiRow(5) {
+                    StatTile("Avg sleep", l.avgSleepHours?.fmt1() ?: "–", Modifier, "h", sub = "${l.sleepDays} nights")
+                    StatTile("Sleep quality", l.avgSleepQuality?.fmt1() ?: "–", Modifier, "/5")
+                    StatTile("Avg water", l.avgWaterMl?.let { (it / 1000).fmt1() } ?: "–", Modifier, "L", sub = "${l.waterDays} days")
+                    StatTile("Steps", l.totalSteps?.let { "%,d".format(it) } ?: "–", Modifier, sub = "total")
+                    StatTile("Recovery", l.avgRecovery?.fmt1() ?: "–", Modifier, "/5", sub = "${l.recoveryDays} check-ins")
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Sleep", { nav(R.SLEEP) }, Modifier.weight(1f))
+                    SecondaryButton("Water", { nav(R.WATER) }, Modifier.weight(1f))
+                    SecondaryButton("Activity", { nav(R.ACTIVITY) }, Modifier.weight(1f))
+                }
+            }
+        }
+
         FDCard(onClick = { nav(R.REPORTS) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Assessment, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text("Daily, weekly, monthly & yearly reports", style = MaterialTheme.typography.titleSmall); Text("Weight, nutrition, training, lifestyle and body changes, with PDF & CSV export", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                Column(Modifier.weight(1f)) {
+                    Text("Full reports & export", style = MaterialTheme.typography.titleSmall)
+                    Text("Daily to yearly reports, with PDF & CSV export", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
             }
         }
+    }
+
+    if (addingPhoto) {
+        AlertDialog({ addingPhoto = false }, containerColor = FD.Panel,
+            title = { Text("Add progress photo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Which pose?", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    ChoiceChips(POSES, pose, { it.replaceFirstChar { ch -> ch.uppercase() } }, { pose = it })
+                    ImageSourceButtons(picker)
+                    Text("Saved privately inside FitDecoded, not in your gallery. Location data is removed.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                }
+            },
+            confirmButton = { TextButton({ addingPhoto = false }) { Text("Cancel", color = FD.TextMuted) } })
+    }
+}
+
+/** Glass shortcut tile with a raised accent-gradient icon badge. */
+@Composable
+private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(40.dp).shadow(10.dp, CircleShape, ambientColor = FD.Accent, spotColor = FD.Accent).clip(CircleShape).background(AccentBrush), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = FD.OnAccent, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.Text, maxLines = 1)
     }
 }
 
@@ -123,7 +366,7 @@ private fun MeasurementDialog(m: BodyMeasurement, onDismiss: () -> Unit, onSave:
     val keys = Analytics.MEASUREMENT_FIELDS.map { it.first }
     val values = remember { mutableStateMapOf<String, String>().apply { Analytics.MEASUREMENT_FIELDS.forEach { (l, g) -> put(l, g(m)?.fmt1() ?: "") } } }
     var notes by remember { mutableStateOf(m.notes) }
-    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text(if (m.id == 0L) "New measurements" else "Edit measurements") }, text = {
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(if (m.id == 0L) "New measurements" else "Edit measurements") }, text = {
         Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Leave blank anything you didn't measure.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             keys.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { k -> NumberField(values[k] ?: "", { values[k] = it }, k, Modifier.weight(1f), "cm") } } }
@@ -168,7 +411,7 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Box(Modifier.weight(1f)) {
                             AsyncImage(File(p.filePath), "${p.pose} photo ${Dates.fmtDay(p.epochDay)}", Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
                             Surface(Modifier.align(Alignment.BottomStart).padding(4.dp), color = FD.Bg.copy(alpha = 0.7f), shape = RoundedCornerShape(6.dp)) { Text("${p.pose} · ${Dates.fmtShort(p.epochDay)}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(4.dp)) }
-                            Surface(onClick = { viewing = p }, modifier = Modifier.matchParentSize(), color = androidx.compose.ui.graphics.Color.Transparent) {}
+                            Surface(onClick = { nav(R.photo(p.id)) }, modifier = Modifier.matchParentSize(), color = androidx.compose.ui.graphics.Color.Transparent) {}
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -177,7 +420,7 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
     }
     viewing?.let { p ->
-        AlertDialog({ viewing = null }, containerColor = FD.Card, title = { Text("${p.pose.replaceFirstChar { it.uppercase() }} · ${Dates.fmtDay(p.epochDay)}") },
+        AlertDialog({ viewing = null }, containerColor = FD.Panel, title = { Text("${p.pose.replaceFirstChar { it.uppercase() }} · ${Dates.fmtDay(p.epochDay)}") },
             text = { AsyncImage(File(p.filePath), "Progress photo", Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit) },
             confirmButton = { TextButton({ viewing = null }) { Text("Close") } }, dismissButton = { TextButton({ deleting = p; viewing = null }) { Text("Delete", color = FD.Error) } })
     }

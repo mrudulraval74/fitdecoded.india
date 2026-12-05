@@ -173,7 +173,7 @@ fun RemindersScreen(back: () -> Unit) {
 private fun ReminderTimeDialog(r: ReminderSetting, onDismiss: () -> Unit, onSave: (ReminderSetting) -> Unit) {
     val st = rememberTimePickerState(r.hour, r.minute, true)
     var interval by remember { mutableIntStateOf(r.intervalHours.coerceAtLeast(1)) }
-    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text(Reminders.labels[r.type] ?: "") }, text = {
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(Reminders.labels[r.type] ?: "") }, text = {
         Column {
             TimePicker(st)
             if (r.type == "water") { Text("Repeat every $interval h"); Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 1f..6f, steps = 4, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent)) }
@@ -238,6 +238,7 @@ fun PrivacyScreen(back: () -> Unit) {
     val actions = rememberActions()
     var step by remember { mutableIntStateOf(0) }
     ScreenScaffold("Privacy", back) {
+        SecondaryButton("Read the full privacy policy", { ctx.startActivity(android.content.Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Policy)
         FDCard {
             Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
@@ -261,7 +262,7 @@ fun PrivacyScreen(back: () -> Unit) {
     if (step == 1) ConfirmDialog("Delete all data?", "This can't be undone.", "Continue", { step = 2 }, { if (step == 1) step = 0 }, destructive = true)
     if (step == 2) {
         var typed by remember { mutableStateOf("") }
-        AlertDialog({ step = 0 }, containerColor = FD.Card, title = { Text("Type DELETE to confirm") }, text = { TextInput(typed, { typed = it }, "DELETE") },
+        AlertDialog({ step = 0 }, containerColor = FD.Panel, title = { Text("Type DELETE to confirm") }, text = { TextInput(typed, { typed = it }, "DELETE") },
             confirmButton = { TextButton({
                 actions.run {
                     Reminders.cancelAll(appContext)

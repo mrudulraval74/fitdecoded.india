@@ -1,6 +1,19 @@
 package com.fitdecoded.india.ui.nav
 
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import com.fitdecoded.india.container
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import com.fitdecoded.india.ui.components.AccentBrush
+import com.fitdecoded.india.ui.components.glass
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -42,16 +55,17 @@ fun AppNav() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBar = tabs.any { it.route == route }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // Pull fresh watch data each time the app opens (Health Connect reads are foreground-only).
+    LaunchedEffect(Unit) {
+        val c = appCtx.container
+        if (c.settings.current().healthConnectEnabled) runCatching { com.fitdecoded.india.health.HealthConnectSync(appCtx, c.repo).sync(3) }
+    }
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
-        Scaffold(containerColor = FD.Bg, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
+        Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) NavigationBar(containerColor = FD.BgSecondary) {
-                    tabs.forEach { t ->
-                        NavigationBarItem(selected = route == t.route, onClick = {
-                            nav.navigate(t.route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
-                        }, icon = { Icon(t.icon, null) }, label = { Text(t.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = FD.OnAccent, indicatorColor = FD.Accent, selectedTextColor = FD.Accent, unselectedIconColor = FD.TextMuted, unselectedTextColor = FD.TextMuted))
-                    }
+                if (showBar) GlassTabBar(route) { t ->
+                    nav.navigate(t) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
                 }
             }) { pad -> Graph(nav, Modifier.padding(pad)) }
     }
@@ -69,6 +83,10 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.FUEL) { FuelScreen(go) }
         composable(R.PROGRESS) { ProgressScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go) }
+        composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
+        composable(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back) }
+        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onSkip = null) }
+        composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 
         composable(R.WEIGHT) { WeightHistoryScreen(go, back) }
         composable(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
@@ -126,5 +144,35 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.BACKUP) { BackupScreen(back) }
         composable(R.PRIVACY) { PrivacyScreen(back) }
         composable(R.ABOUT) { AboutScreen(back) }
+    }
+}
+
+/** Floating frosted-glass tab bar; the selected tab is a raised accent-gradient pill. */
+@Composable
+private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                                .glass(shape).padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { t ->
+                val sel = route == t.route
+                val pill = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+                Column(
+                    Modifier.weight(1f).clip(pill)
+                        .then(if (sel) Modifier.background(AccentBrush) else Modifier)
+                        .clickable(role = Role.Tab) { onSelect(t.route) }
+                        .semantics { selected = sel }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(t.icon, null, tint = if (sel) FD.OnAccent else FD.TextMuted, modifier = Modifier.size(22.dp))
+                    Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1,
+                        color = if (sel) FD.OnAccent else FD.TextMuted, fontSize = 10.sp)
+                }
+            }
+        }
     }
 }

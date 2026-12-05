@@ -19,6 +19,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.fitdecoded.india.ui.components.LocalSnackbar
+import com.fitdecoded.india.ui.components.AppBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import com.fitdecoded.india.ui.screens.onboarding.OnboardingScreen
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** FragmentActivity is required by BiometricPrompt. */
 class MainActivity : FragmentActivity() {
@@ -48,6 +50,8 @@ class MainActivity : FragmentActivity() {
         setContent {
             FitDecodedTheme {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+                val session by c.auth.session.collectAsStateWithLifecycle()
+                val authScope = rememberCoroutineScope()
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(Unit) { delay(1200); splashDone = true }
@@ -57,11 +61,12 @@ class MainActivity : FragmentActivity() {
                     val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP && !isChangingConfigurations) unlocked = false }
                     owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
                 }
-                Box(Modifier.fillMaxSize().background(FD.Bg).systemBarsPadding()) {
+                AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding()) {
                     val s = settings
                     val stage = when {
                         !splashDone || s == null -> 0
                         s.biometricLock && !unlocked -> 1
+                        c.auth.configured && session == null && !s.authSkipped -> 4
                         !s.onboarded -> 2
                         else -> 3
                     }
@@ -81,10 +86,24 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             }
+                            4 -> {
+                                val host = remember { SnackbarHostState() }
+                                CompositionLocalProvider(LocalSnackbar provides host) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        // Signing in or skipping both continue; "skip" is remembered.
+                                        com.fitdecoded.india.ui.screens.account.AuthScreen(
+                                            onDone = { authScope.launch { c.settings.setAuthSkipped(true) } },
+                                            onSkip = { authScope.launch { c.settings.setAuthSkipped(true) } })
+                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) {
+                                            Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
+                                        }
+                                    }
+                                }
+                            }
                             else -> AppNav()
                         }
                     }
-                }
+                } }
             }
         }
     }

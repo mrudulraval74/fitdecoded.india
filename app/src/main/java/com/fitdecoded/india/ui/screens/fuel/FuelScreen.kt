@@ -80,7 +80,7 @@ fun FuelScreen(nav: (String) -> Unit) {
         var grams by remember(item.id) { mutableStateOf(item.grams.fmt0()) }
         val g = grams.toDoubleOrNull() ?: 0.0
         val f = if (item.grams > 0) g / item.grams else 0.0
-        AlertDialog({ editItem = null }, containerColor = FD.Card, title = { Text(item.name) }, text = {
+        AlertDialog({ editItem = null }, containerColor = FD.Panel, title = { Text(item.name) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField(grams, { grams = it }, "Amount", suffix = "g")
                 Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)
@@ -94,7 +94,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     deleteMeal?.let { m -> ConfirmDialog("Delete meal?", "All items in this meal will be deleted.", "Delete", { actions.run("Meal deleted") { repo.deleteMeal(m) } }, { deleteMeal = null }, destructive = true) }
     customMealName?.let { n ->
         var name by remember { mutableStateOf(n) }
-        AlertDialog({ customMealName = null }, containerColor = FD.Card, title = { Text("Custom meal") }, text = { TextInput(name, { name = it }, "Meal name, e.g. Pre-workout") },
+        AlertDialog({ customMealName = null }, containerColor = FD.Panel, title = { Text("Custom meal") }, text = { TextInput(name, { name = it }, "Meal name, e.g. Pre-workout") },
             confirmButton = { TextButton({ customMealName = null; nav(R.foodAdd("CUSTOM:" + name.trim(), day)) }, enabled = name.isNotBlank()) { Text("Add food", color = FD.Accent) } },
             dismissButton = { TextButton({ customMealName = null }) { Text("Cancel") } })
     }

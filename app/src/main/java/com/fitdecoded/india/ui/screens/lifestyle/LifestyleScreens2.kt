@@ -72,7 +72,7 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
     var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.trimmed() ?: "1") }
     var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
     var reorder by remember { mutableStateOf(existing?.reorderThreshold?.trimmed() ?: "5") }
-    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text(if (existing == null) "Add supplement" else "Edit supplement") }, text = {
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(if (existing == null) "Add supplement" else "Edit supplement") }, text = {
         Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextInput(name, { name = it }, "Product name"); TextInput(brand, { brand = it }, "Brand")
             ChoiceChips(SUPP_CATEGORIES.map { it.first }, cat, { k -> SUPP_CATEGORIES.toMap()[k]!! }, { cat = it })
@@ -103,7 +103,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete") }
     }) {
         FDCard {
-            Row { StatTile("Remaining", remaining.trimmed(), Modifier.weight(1f), sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.trimmed(), Modifier.weight(1f), sup.servingUnit) }
+            KpiRow(2) { StatTile("Remaining", remaining.trimmed(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.trimmed(), Modifier, sup.servingUnit) }
             if (sup.userDirectedDose.isNotBlank()) Text("Directed intake: ${sup.userDirectedDose}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
             purchases.mapNotNull { it.expiryEpochDay }.minOrNull()?.let { exp ->
                 val days = exp - Dates.today()
@@ -131,7 +131,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
     if (deleting) ConfirmDialog("Delete supplement?", "Its purchases and intake history will also be deleted.", "Delete", { actions.run("Deleted", onDone = back) { repo.supplementDao.delete(sup) } }, { deleting = false }, destructive = true)
     if (buying) {
         var qty by remember { mutableStateOf("") }; var cost by remember { mutableStateOf("") }; var expiryMonths by remember { mutableStateOf("12") }
-        AlertDialog({ buying = false }, containerColor = FD.Card, title = { Text("Add purchase") }, text = {
+        AlertDialog({ buying = false }, containerColor = FD.Panel, title = { Text("Add purchase") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField(qty, { qty = it }, "Quantity", Modifier.fillMaxWidth(), sup.servingUnit)
                 NumberField(cost, { cost = it }, "Cost (optional)", Modifier.fillMaxWidth(), "₹")
@@ -191,9 +191,9 @@ fun ChallengesScreen(back: () -> Unit) {
                     IconButton({ deleting = ch }) { Icon(Icons.Default.DeleteOutline, "Delete challenge", tint = FD.TextFaint) }
                 }
                 if (p != null) {
-                    Row(Modifier.padding(vertical = 8.dp)) {
-                        StatTile("Day", "${p.dayNumber}/${ch.durationDays}", Modifier.weight(1f)); StatTile("Completed", "${p.completedDays}", Modifier.weight(1f), "days")
-                        StatTile("Streak", "${p.currentStreak}", Modifier.weight(1f), accent = FD.Accent); StatTile("Best", "${p.bestStreak}", Modifier.weight(1f))
+                    KpiRow(4, Modifier.padding(vertical = 8.dp)) {
+                        StatTile("Day", "${p.dayNumber}/${ch.durationDays}", Modifier); StatTile("Completed", "${p.completedDays}", Modifier, "days")
+                        StatTile("Streak", "${p.currentStreak}", Modifier, accent = FD.Accent); StatTile("Best", "${p.bestStreak}", Modifier)
                     }
                     // Consistency grid: green = all habits done, red = missed, grey = upcoming.
                     p.grid.chunked(15).forEach { row ->
@@ -208,7 +208,7 @@ fun ChallengesScreen(back: () -> Unit) {
     if (creating) {
         var name by remember { mutableStateOf("30-day challenge") }; var days by remember { mutableIntStateOf(30) }
         var habits by remember { mutableStateOf(setOf(HabitType.WORKOUT, HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET)) }
-        AlertDialog({ creating = false }, containerColor = FD.Card, title = { Text("New challenge") }, text = {
+        AlertDialog({ creating = false }, containerColor = FD.Panel, title = { Text("New challenge") }, text = {
             Column(Modifier.verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChips(listOf(30, 60, 100), days, { "$it days" }, { days = it; name = "$it-day ${if (it == 100) "transformation" else "challenge"}" })
                 TextInput(name, { name = it }, "Name")
@@ -245,7 +245,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit) {
             busy = false
         }
     }
-    Scaffold(topBar = { FDTopBar("AI coach", back) { IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") } } }, containerColor = FD.Bg, bottomBar = {
+    Scaffold(topBar = { FDTopBar("AI coach", back) { IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") } } }, containerColor = FD.Clear, bottomBar = {
         Row(Modifier.fillMaxWidth().background(FD.BgSecondary).padding(12.dp).navigationBarsPadding().imePadding(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about your progress…") }, colors = fieldColors(), maxLines = 4)
             IconButton({ ask(input) }, enabled = input.isNotBlank() && !busy) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = FD.Accent) }

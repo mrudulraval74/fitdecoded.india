@@ -12,6 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +51,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.theme.FD
 
 /** Official logo if bundled as res/drawable-nodpi/fitdecoded_logo.png, otherwise the typographic wordmark. */
@@ -63,6 +71,27 @@ fun BrandLogo(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** The user's profile photo (if uploaded), otherwise their initials on an accent gradient. */
+@Composable
+fun ProfileAvatar(name: String?, size: Dp, modifier: Modifier = Modifier) {
+    val images = LocalContext.current.container.images
+    val version by images.avatarVersion.collectAsState()
+    val file = remember(version) { images.avatarFile.takeIf { it.exists() } }
+    Box(modifier.size(size).shadow(10.dp, CircleShape, ambientColor = FD.Accent, spotColor = FD.Accent).clip(CircleShape).background(AccentBrush), contentAlignment = Alignment.Center) {
+        if (file != null) {
+            coil.compose.AsyncImage(
+                model = coil.request.ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey("avatar_$version").diskCacheKey("avatar_$version").build(),
+                contentDescription = "Profile photo", modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else {
+            val initials = name.orEmpty().trim().split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
+            if (initials.isNotEmpty()) Text(initials, color = FD.OnAccent, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.36f).sp)
+            else Icon(androidx.compose.material.icons.Icons.Default.Person, null, tint = FD.OnAccent, modifier = Modifier.size(size * 0.5f))
+        }
+    }
+}
+
 @Composable
 fun Wordmark(modifier: Modifier = Modifier, fontSize: Int = 30) {
     Text(buildAnnotatedString {
@@ -70,13 +99,61 @@ fun Wordmark(modifier: Modifier = Modifier, fontSize: Int = 30) {
     }, modifier = modifier, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, fontSize = fontSize.sp, letterSpacing = 0.5.sp)
 }
 
+// ---------------- Glass design system ----------------
+
+/** Brand backdrop: near-black with one faint accent glow at the top. Kept subtle so content stays crisp. */
+@Composable
+fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.fillMaxSize().background(FD.Bg).drawBehind {
+        val w = size.width
+        drawRect(Brush.radialGradient(listOf(FD.Accent.copy(alpha = 0.07f), Color.Transparent), center = Offset(w * 0.5f, 0f), radius = w * 1.1f))
+    }) {
+        // No Surface sits under screens any more, so set the default text/icon colour here.
+        CompositionLocalProvider(LocalContentColor provides FD.Text) { content() }
+    }
+}
+
+private val cardFill = Brush.verticalGradient(listOf(Color(0xFF182325), Color(0xFF131C1E)))
+private val tileFill = Brush.verticalGradient(listOf(Color(0xFF213032), Color(0xFF1B282A)))
+private val cardEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f)))
+val AccentBrush = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
+
+/**
+ * Raised surface: solid dark gradient with a hairline top-lit edge and a soft drop shadow for depth.
+ * [strong] = an inner tile (lighter, no shadow) used inside cards.
+ */
+fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
+    if (strong) this.clip(shape).background(tileFill, shape)
+    else this.shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Surface(
-        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
-        shape = shape, color = FD.Card, border = BorderStroke(1.dp, FD.Border),
-    ) { Column(Modifier.padding(padding), content = content) }
+    Column(
+        modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(padding),
+        content = content,
+    )
+}
+
+private val LocalKpiWidth = compositionLocalOf<Dp?> { null }
+
+/**
+ * Grid of KPI tiles that always fits the screen (no sideways scrolling): as many columns as fit at
+ * [minTile] width (2 on phones), wrapping to new rows. Every tile in the grid has the same width.
+ */
+@Composable
+fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, content: @Composable RowScope.() -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val gap = 10.dp
+        val cols = ((maxWidth + gap) / (minTile + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
+        val w = (maxWidth - gap * (cols - 1)) / cols
+        CompositionLocalProvider(LocalKpiWidth provides w) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), maxItemsInEachRow = cols) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
@@ -89,10 +166,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", sub: String? = null, accent: Color = FD.Text) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
+    val tileWidth = LocalKpiWidth.current
+    val m = if (tileWidth != null) modifier.width(tileWidth).heightIn(min = 78.dp).glass(RoundedCornerShape(18.dp), strong = true).padding(horizontal = 12.dp, vertical = 10.dp) else modifier
+    Column(m.semantics(mergeDescendants = true) {}) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = accent, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(bottom = 3.dp))
         }
         if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 2)
@@ -106,7 +185,8 @@ fun ProgressRing(progress: Float, modifier: Modifier = Modifier, size: Dp = 96.d
         Canvas(Modifier.fillMaxSize()) {
             val s = stroke.toPx()
             drawArc(FD.Border, 0f, 360f, false, style = Stroke(s), topLeft = Offset(s / 2, s / 2), size = androidx.compose.ui.geometry.Size(this.size.width - s, this.size.height - s))
-            drawArc(color, -90f, 360f * p, false, style = Stroke(s, cap = StrokeCap.Round), topLeft = Offset(s / 2, s / 2), size = androidx.compose.ui.geometry.Size(this.size.width - s, this.size.height - s))
+            val arc = if (color == FD.Accent) Brush.sweepGradient(listOf(FD.Accent2, FD.Accent, FD.Accent2)) else Brush.linearGradient(listOf(color, color))
+            drawArc(arc, -90f, 360f * p, false, style = Stroke(s, cap = StrokeCap.Round), topLeft = Offset(s / 2, s / 2), size = androidx.compose.ui.geometry.Size(this.size.width - s, this.size.height - s))
         }
         center()
     }
@@ -124,7 +204,7 @@ fun Meter(label: String, value: Double, target: Double?, unit: String, color: Co
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(FD.Border)) {
-            Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (frac > 1.1f) FD.Warning else color))
+            Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (frac > 1.1f) Brush.linearGradient(listOf(FD.Warning, FD.Warning)) else if (color == FD.Accent) AccentBrush else Brush.linearGradient(listOf(color.copy(alpha = 0.75f), color))))
         }
     }
 }
@@ -142,8 +222,13 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = FD.Accent, contentColor = FD.OnAccent, disabledContainerColor = FD.Border)) {
+    val shape = RoundedCornerShape(16.dp)
+    // 3D pill: accent gradient, top highlight edge and a soft neon glow underneath.
+    val look = if (enabled) Modifier.shadow(14.dp, shape, ambientColor = FD.Accent, spotColor = FD.Accent).background(AccentBrush, shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)), shape)
+        else Modifier.background(FD.Border, shape)
+    Button(onClick, modifier.heightIn(min = 50.dp).then(look), enabled = enabled, shape = shape,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccent, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text, fontWeight = FontWeight.Bold)
     }
@@ -151,7 +236,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
-    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, FD.Border),
+    OutlinedButton(onClick, modifier.heightIn(min = 50.dp).glass(RoundedCornerShape(16.dp)), enabled = enabled, shape = RoundedCornerShape(16.dp), border = null,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text)
@@ -200,12 +285,13 @@ fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onT
 fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 40.dp),
         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent, containerColor = FD.BgSecondary, labelColor = FD.Text),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.Accent))
+        shape = RoundedCornerShape(14.dp),
+        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = Color.White.copy(alpha = 0.16f), selectedBorderColor = FD.Accent))
 }
 
 @Composable
 fun Disclaimer(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FD.BgSecondary).padding(10.dp), verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.Top) {
         Icon(Icons.Default.Info, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp).padding(top = 2.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
@@ -225,14 +311,14 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Bg, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Clear, scrolledContainerColor = FD.Clear, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
     )
 }
 
 /** Standard screen: top bar + scrollable padded column. */
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Bg) { pad ->
+    Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
@@ -245,7 +331,7 @@ fun Modifier.verticalScrollSafe(): Modifier = this.verticalScroll(androidx.compo
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
-    AlertDialog(onDismissRequest = onDismiss, containerColor = FD.Card,
+    AlertDialog(onDismissRequest = onDismiss, containerColor = FD.Panel,
         title = { Text(title) }, text = { Text(text, color = FD.TextMuted) },
         confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = if (destructive) FD.Error else FD.Accent, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = FD.TextMuted) } })
@@ -257,7 +343,7 @@ fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit, low: String = 
         Row { Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text("$value/5", color = FD.Accent) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             (1..5).forEach { n ->
-                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (n <= value) FD.Accent else FD.BgSecondary)
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).then(if (n <= value) Modifier.background(AccentBrush) else Modifier.glass(RoundedCornerShape(12.dp)))
                     .clickable { onChange(n) }.semantics { contentDescription = "$label $n of 5" }, contentAlignment = Alignment.Center) {
                     Text("$n", color = if (n <= value) FD.OnAccent else FD.TextMuted, fontWeight = FontWeight.Bold)
                 }

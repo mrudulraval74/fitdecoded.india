@@ -56,6 +56,9 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         zipBytes.second
     }
 
+    /** Unencrypted backup ZIP in memory (cloud sync encrypts it before upload). */
+    suspend fun snapshotBytes(): ByteArray = withContext(Dispatchers.IO) { buildZip().first }
+
     /** Internal safety copy taken automatically before a restore. */
     suspend fun createSafetyBackup(): File = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "safety").apply { mkdirs() }

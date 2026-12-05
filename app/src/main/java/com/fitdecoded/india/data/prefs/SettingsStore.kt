@@ -31,6 +31,8 @@ data class Settings(
     val biometricLock: Boolean = false,
     val healthConnectEnabled: Boolean = false,
     val barcodeLookupConsent: Boolean = false,
+    /** User chose "Continue without account" on the welcome screen. */
+    val authSkipped: Boolean = false,
 )
 
 class SettingsStore(private val context: Context) {
@@ -45,6 +47,7 @@ class SettingsStore(private val context: Context) {
         val biometric = booleanPreferencesKey("biometric_lock")
         val health = booleanPreferencesKey("health_connect")
         val barcode = booleanPreferencesKey("barcode_consent")
+        val authSkipped = booleanPreferencesKey("auth_skipped")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -64,6 +67,7 @@ class SettingsStore(private val context: Context) {
         biometricLock = this[K.biometric] ?: false,
         healthConnectEnabled = this[K.health] ?: false,
         barcodeLookupConsent = this[K.barcode] ?: false,
+        authSkipped = this[K.authSkipped] ?: false,
     )
 
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
@@ -76,5 +80,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setBiometric(v: Boolean) = context.dataStore.edit { it[K.biometric] = v }
     suspend fun setHealthConnect(v: Boolean) = context.dataStore.edit { it[K.health] = v }
     suspend fun setBarcodeConsent(v: Boolean) = context.dataStore.edit { it[K.barcode] = v }
+    suspend fun setAuthSkipped(v: Boolean) = context.dataStore.edit { it[K.authSkipped] = v }
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }

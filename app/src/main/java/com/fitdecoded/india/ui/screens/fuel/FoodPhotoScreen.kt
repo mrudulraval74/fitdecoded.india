@@ -117,7 +117,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         }
     }
     if (askConsent) {
-        AlertDialog({ askConsent = false }, containerColor = FD.Card, title = { Text("Send photos to Google Gemini?") }, text = {
+        AlertDialog({ askConsent = false }, containerColor = FD.Panel, title = { Text("Send photos to Google Gemini?") }, text = {
             Text("When you analyse a meal or scale photo, the image (with location data removed) is sent to Google's Gemini API, which processes it under Google's terms. " +
                 "Coach questions send a summary of your relevant fitness data. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Settings › AI.", color = FD.TextMuted)
         }, confirmButton = { TextButton({ actions.run(onDone = { askConsent = false }) { settings.setCloudConsent(true); availability = ai.availability() } }) { Text("I agree", color = FD.Accent) } },

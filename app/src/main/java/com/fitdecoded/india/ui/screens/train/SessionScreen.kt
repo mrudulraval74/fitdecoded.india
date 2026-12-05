@@ -71,7 +71,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     var discarding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
 
-    Scaffold(containerColor = FD.Bg, topBar = {
+    Scaffold(containerColor = FD.Clear, topBar = {
         FDTopBar(s.name, back) {
             IconButton({ renaming = true }) { Icon(Icons.Default.Edit, "Rename workout") }
             if (s.status == "in_progress") IconButton({ actions.run { repo.pauseSession(s) } }) { Icon(Icons.Default.Pause, "Pause") }
@@ -90,10 +90,10 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
             item {
                 val done = sets.filter { it.completed }
                 FDCard {
-                    Row {
-                        StatTile(if (s.status == "paused") "Paused" else "Active time", Dates.fmtDuration(repo.activeMs(s, now)).let { if (repo.activeMs(s, now) < 60_000) "${repo.activeMs(s, now) / 1000}s" else it }, Modifier.weight(1f), accent = if (s.status == "paused") FD.Warning else FD.Accent)
-                        StatTile("Sets done", "${done.size}/${sets.size}", Modifier.weight(1f))
-                        StatTile("Volume", "%.0f".format(done.filter { !it.isWarmup }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }), Modifier.weight(1f), "kg")
+                    KpiRow(3) {
+                        StatTile(if (s.status == "paused") "Paused" else "Active time", Dates.fmtDuration(repo.activeMs(s, now)).let { if (repo.activeMs(s, now) < 60_000) "${repo.activeMs(s, now) / 1000}s" else it }, Modifier, accent = if (s.status == "paused") FD.Warning else FD.Accent)
+                        StatTile("Sets done", "${done.size}/${sets.size}", Modifier)
+                        StatTile("Volume", "%.0f".format(done.filter { !it.isWarmup }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }), Modifier, "kg")
                     }
                 }
             }
@@ -122,7 +122,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     if (discarding) ConfirmDialog("Discard workout?", "All sets logged in this session will be deleted.", "Discard", { actions.run("Workout discarded", onDone = back) { repo.discardSession(s.id) } }, { discarding = false }, destructive = true)
     if (renaming) {
         var name by remember { mutableStateOf(s.name) }
-        AlertDialog({ renaming = false }, containerColor = FD.Card, title = { Text("Workout name") }, text = { TextInput(name, { name = it }, "Name") },
+        AlertDialog({ renaming = false }, containerColor = FD.Panel, title = { Text("Workout name") }, text = { TextInput(name, { name = it }, "Name") },
             confirmButton = { TextButton({ actions.run(onDone = { renaming = false }) { repo.sessionDao.update(s.copy(name = name.ifBlank { s.name })) } }) { Text("Save", color = FD.Accent) } })
     }
 }
@@ -243,7 +243,7 @@ private fun CompactField(value: String, onChange: (String) -> Unit, modifier: Mo
 private fun FinishDialog(s: WorkoutSession, onDismiss: () -> Unit, onFinish: (String, Int?) -> Unit) {
     var notes by remember { mutableStateOf(s.notes) }
     var effort by remember { mutableIntStateOf(0) }
-    AlertDialog(onDismiss, containerColor = FD.Card, title = { Text("Finish workout") }, text = {
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Finish workout") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Unticked sets are dropped; only completed sets are saved.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             Text("How hard was it? (optional)  ${if (effort > 0) "$effort/10" else ""}", style = MaterialTheme.typography.labelMedium)

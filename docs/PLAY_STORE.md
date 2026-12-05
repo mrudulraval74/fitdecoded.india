@@ -1,0 +1,212 @@
+# Google Play release kit: FitDecoded 1.0.0
+
+Everything needed to submit FitDecoded to Google Play: the files to upload, the listing text, and the answers for each Play Console form. Work through it top to bottom.
+
+| Item | Value |
+|---|---|
+| Package | `com.fitdecoded.india` |
+| Version | 1.0.0 (versionCode 1) |
+| Upload file | `app/build/outputs/bundle/release/app-release.aab` (build with `gradle :app:bundleRelease`) |
+| Signing | Upload key `keystore/fitdecoded-upload.jks` (alias `fitdecoded-upload`). Enrol in **Play App Signing**. |
+| Upload key SHA-1 | `D8:51:2F:F8:8A:C1:7C:16:BA:FA:1E:AC:27:30:55:B5:2F:1A:E1:81` |
+| Developer | VERIQON TECHNOLOGIES |
+| Category | Health & Fitness |
+| Min / target SDK | 26 / 36 |
+
+> **Keep the upload key safe.** Back up `keystore/fitdecoded-upload.jks` and `keystore.properties` (which holds its password) somewhere off this PC, for example in a password manager. Neither file is in git. If they're lost, Google can reset the upload key, but that takes days.
+
+---
+
+## 1. Before you submit (blocking)
+
+- [ ] **Play Console developer account.** New personal accounts must run a **closed test with at least 12 testers for 14 continuous days** before they can apply for production access. Organisation accounts are exempt; use a D-U-N-S number for VERIQON TECHNOLOGIES to register as one.
+- [ ] **Public privacy policy URL.** Publish [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) on the VERIQON website (for example `https://veriqon-technologies.onrender.com/fitdecoded/privacy`). It must be a public, non-PDF web page.
+- [ ] **Account-deletion web page.** Play requires a URL where people can ask for their account to be deleted **without installing the app**. A page with the in-app steps plus a contact email is enough (suggested text in section 6).
+- [ ] **Support email** for the store listing, for example `support@…`.
+- [ ] **Supabase.** Run [`SUPABASE_SETUP.sql`](SUPABASE_SETUP.sql), then add your own SMTP provider. See [`ACCOUNTS_SETUP.md`](ACCOUNTS_SETUP.md). Without this, cloud sync and in-app account deletion fail, and reviewers test deletion.
+- [ ] **Rotate the Gemini API key** that was shared during development. Release builds don't contain it; users add their own key in Settings › AI.
+- [ ] Optional: **Google sign-in.** Follow `ACCOUNTS_SETUP.md` §3 and add the **Play app-signing SHA-1** (Play Console › Test and release › App integrity) as an Android OAuth client.
+
+---
+
+## 2. Store listing
+
+**App name** (30 characters max)
+```
+FitDecoded: Fitness Tracker
+```
+
+**Short description** (80 characters max)
+```
+Track workouts, Indian meals, weight & progress photos. Private, offline-first.
+```
+
+**Full description** (4000 characters max)
+```
+UNDERSTAND YOUR BODY. TRAIN SMARTER.
+
+FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone. An account is optional, and there are no ads and no tracking.
+
+TRAIN
+• Exercise library covering 13 muscle groups, with ready-made plans or your own
+• Live workout sessions that survive app restarts
+• Personal records, history and progressive-overload suggestions
+• Plans that fit your goals: choose several at once, such as muscle gain and healthy weight gain
+
+FUEL
+• Meal logging with an Indian- and vegetarian-friendly food database
+• Barcode scanning, custom foods and recipes
+• Calorie, protein, carb, fat and fibre targets calculated for you, or set your own
+• Optional AI meal-photo estimates that you review before saving
+
+PROGRESS
+• Weight trend, BMI and progress towards your target
+• Body measurements with changes over time
+• Private progress photos: each one shows your weight, BMI and changes since your last photo
+• Side-by-side before-and-after comparison
+• Optional AI body analysis (asks for permission every time)
+• PDF and CSV reports
+
+WATCH & HEALTH
+• Health Connect sync with Samsung Health, Fitbit, Pixel Watch, Zepp, Mi Fitness, Noise, Garmin and more
+• Steps, distance, heart rate, resting heart rate, HRV, SpO₂ and sleep from your watch
+• Your weight, workouts, water and meals are written back, so your health app stays up to date
+
+LIFESTYLE
+• Water, sleep, recovery check-ins, supplements, challenges and habits
+• Reminders you control
+
+PRIVATE BY DESIGN
+• Works fully offline, and no account is needed
+• Optional account with end-to-end encrypted cloud sync: only your passphrase can unlock your data
+• Biometric app lock and password-encrypted backups
+• No ads, no analytics SDKs, no data selling
+
+FitDecoded provides general fitness information and is not medical advice.
+
+Developed by VERIQON TECHNOLOGIES.
+```
+
+**Graphics**
+
+| Asset | File |
+|---|---|
+| App icon 512×512 | `docs/store/play_store_icon_512.png` |
+| Feature graphic 1024×500 | `docs/store/feature_graphic_1024x500.png` |
+| Phone screenshots (2–8) | `docs/store/screenshots/` (local only, not in git, because they show real data). For the public listing, retake them with a demo profile. |
+
+**Contact details:** website `https://veriqon-technologies.onrender.com/`, plus your support email.
+
+---
+
+## 3. App content (Policy › App content)
+
+| Form | Answer |
+|---|---|
+| Privacy policy | Your public URL (§1) |
+| Ads | **No, my app does not contain ads** |
+| App access | **All functionality is available without special access.** Sign-in is optional ("Continue without account"). If reviewers ask, give them a test account. |
+| Content rating (IARC) | Category **Reference, News or Educational / Health & Fitness**. Answer *No* to violence, sexuality, language, drugs, gambling and user-to-user communication. Expected rating: **Everyone / 3+**. |
+| Target audience | **18 and over** only. The app is not designed for children. |
+| News app | No |
+| COVID-19 app | No |
+| Data safety | See §4 |
+| Government app | No |
+| Financial features | None |
+| Health apps declaration | Select **Fitness / activity tracking**, **Nutrition / diet** and **Health Connect**. See §5. |
+| Account deletion | In-app: *Profile › Account & sync › Delete account*. Web: your deletion page URL (§1). |
+
+---
+
+## 4. Data safety form
+
+General answers:
+- **Does your app collect or share any of the required user data types?** Yes.
+- **Is all user data encrypted in transit?** Yes (HTTPS/TLS. Plain HTTP is only allowed to a self-hosted Ollama server on the user's own LAN).
+- **Do you provide a way for users to request that their data be deleted?** Yes: in the app and via the web page.
+
+"Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. FitDecoded only sends data off the device for optional features, so mark every type below as **Optional** (the user can choose not to provide it).
+
+| Data type | Collected | Shared | Optional | Purpose | Why |
+|---|---|---|---|---|---|
+| Personal info › **Email address** | Yes | No | Yes | Account management | Optional sign-in (Supabase Auth) |
+| Personal info › **User IDs** | Yes | No | Yes | Account management | Supabase account ID |
+| Personal info › **Name** | Yes | No | Yes | App functionality | Inside the end-to-end encrypted sync file |
+| Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; AI analysis when the user asks |
+| Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file |
+| Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal or body photo sent to Gemini only when the user taps Analyse and confirms |
+| App activity / App info and performance / Location / Contacts / Financial / Messages / Device IDs | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
+
+Notes for the form:
+- **Shared = No.** Google (Gemini) and Supabase act as **service providers** processing on our behalf. Under Play's definitions, sending data to them is not "sharing".
+- **Ephemeral processing:** Gemini requests are processed only to return the result. They aren't stored by FitDecoded.
+- The barcode lookup sends only a product barcode to Open Food Facts, which isn't user data.
+- Health Connect data is never used for ads and never sold. It only leaves the phone inside the user's encrypted sync file or an AI request the user starts.
+
+---
+
+## 5. Health Connect permissions declaration
+
+Play Console › App content › **Health apps** › Health Connect. Declare each permission with this justification.
+
+**Read** (shown in the app's *Watch & health*, *Activity*, *Sleep*, *Recovery* and *Progress* screens):
+
+| Permission | Justification |
+|---|---|
+| READ_STEPS, READ_DISTANCE | Show daily steps and distance from the user's watch on the Activity and Home screens. |
+| READ_ACTIVE_CALORIES_BURNED | Show active energy and adjust the daily calorie balance. |
+| READ_EXERCISE | Import workouts recorded on the watch into training history. |
+| READ_HEART_RATE, READ_RESTING_HEART_RATE, READ_HEART_RATE_VARIABILITY | Show heart-rate trends and a recovery/readiness estimate. |
+| READ_OXYGEN_SATURATION | Show SpO₂ alongside sleep and recovery. |
+| READ_SLEEP | Show sleep duration and feed recovery insights. |
+| READ_WEIGHT | Import weigh-ins from smart scales into the weight trend. |
+
+**Write:**
+
+| Permission | Justification |
+|---|---|
+| WRITE_WEIGHT | Weigh-ins logged in FitDecoded appear in the user's other health apps. |
+| WRITE_EXERCISE | Workouts logged in FitDecoded appear in the user's other health apps. |
+| WRITE_HYDRATION | Water logged in FitDecoded appears in the user's other health apps. |
+| WRITE_NUTRITION | Meals logged in FitDecoded appear in the user's other health apps. |
+
+- Background read: **not requested**. Sync runs while the app is open.
+- The privacy-policy rationale screen (`PrivacyPolicyActivity`) is linked from Health Connect's permission sheet, as required.
+- Limited use: Health Connect data is used only to provide the features above. It isn't used for ads, isn't sold, and isn't used to train AI models.
+
+---
+
+## 6. Suggested account-deletion web page
+
+```
+Delete your FitDecoded account
+
+In the app: open FitDecoded › Profile › Account & sync › Delete account.
+This permanently deletes your account (email and account ID) and your
+encrypted cloud backup. Data stored only on your phone is removed when
+you uninstall the app or use Settings › Privacy › Delete all my data.
+
+Can't access the app? Email <support email> from the address you signed
+up with, with the subject "Delete my FitDecoded account". We delete the
+account and its cloud backup within 30 days. Nothing is kept.
+```
+
+---
+
+## 7. Release steps
+
+1. `gradle :app:bundleRelease`. The output is signed with the upload key.
+2. Play Console › Create app: name *FitDecoded*, language English (India), App, Free.
+3. Fill in sections 2–5.
+4. **Testing › Closed testing**: create a track, add at least 12 testers by email, and upload the `.aab`. The first upload enrols you in Play App Signing.
+5. Copy the **app-signing SHA-1** from *App integrity*. Add it to the Google OAuth Android client if Google sign-in is used.
+6. After 14 days of testing, apply for production access, then promote the release.
+7. For each update, raise `versionCode` (and `versionName`) in `app/build.gradle.kts`.
+
+## 8. Pre-launch checks done
+
+- Release (R8-minified) build installed and run on a real device (Android 16): welcome, onboarding and tabs. No crashes.
+- The v1 to v2 database migration was tested on a device with existing data.
+- 47 of 47 unit tests pass.
+- The release build contains no API keys (`GEMINI_API_KEY` is forced empty). The Supabase publishable key is a public key by design and is protected by row-level security.
+- Progress-photo capture saves, lists and opens the detail page on device.

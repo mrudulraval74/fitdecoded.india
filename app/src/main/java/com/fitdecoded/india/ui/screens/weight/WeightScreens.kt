@@ -48,10 +48,10 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         if (inPeriod.isNotEmpty()) FDCard {
             val change = inPeriod.last().weightKg - inPeriod.first().weightKg
-            Row {
-                StatTile("Change", (if (change > 0) "+" else "") + change.fmt1(), Modifier.weight(1f), "kg", sub = if (inPeriod.size < 2) "need 2+ entries" else null)
-                StatTile("Lowest", inPeriod.minOf { it.weightKg }.fmt1(), Modifier.weight(1f), "kg")
-                StatTile("Highest", inPeriod.maxOf { it.weightKg }.fmt1(), Modifier.weight(1f), "kg")
+            KpiRow(3) {
+                StatTile("Change", (if (change > 0) "+" else "") + change.fmt1(), Modifier, "kg", sub = if (inPeriod.size < 2) "need 2+ entries" else null)
+                StatTile("Lowest", inPeriod.minOf { it.weightKg }.fmt1(), Modifier, "kg")
+                StatTile("Highest", inPeriod.maxOf { it.weightKg }.fmt1(), Modifier, "kg")
             }
             profile?.let { p ->
                 Spacer(Modifier.height(10.dp))
@@ -91,7 +91,7 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     editing?.let { e ->
         var value by remember(e.id) { mutableStateOf(e.weightKg.fmt1()) }
         var notes by remember(e.id) { mutableStateOf(e.notes) }
-        AlertDialog(onDismissRequest = { editing = null }, containerColor = FD.Card, title = { Text("Edit entry") },
+        AlertDialog(onDismissRequest = { editing = null }, containerColor = FD.Panel, title = { Text("Edit entry") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(value, { value = it }, "Weight", suffix = "kg"); TextInput(notes, { notes = it }, "Notes") } },
             confirmButton = { TextButton({ val v = value.toDoubleOrNull(); if (v != null) actions.run("Updated", onDone = { editing = null }) { repo.updateWeight(e.copy(weightKg = v, notes = notes)) } }) { Text("Save", color = FD.Accent) } },
             dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
@@ -177,7 +177,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
     }
     if (showTime) {
         val st = rememberTimePickerState(time.hour, time.minute, true)
-        AlertDialog({ showTime = false }, containerColor = FD.Card, confirmButton = { TextButton({ time = LocalTime.of(st.hour, st.minute); showTime = false }) { Text("OK", color = FD.Accent) } }, text = { TimePicker(st) })
+        AlertDialog({ showTime = false }, containerColor = FD.Panel, confirmButton = { TextButton({ time = LocalTime.of(st.hour, st.minute); showTime = false }) { Text("OK", color = FD.Accent) } }, text = { TimePicker(st) })
     }
     duplicate?.let { d ->
         ConfirmDialog("Possible duplicate", "You recorded ${d.weightKg.fmt1()} kg at ${Dates.fmtTime(d.timestamp)}, less than 2 minutes ago. Save another measurement anyway?", "Save anyway", { save(true) }, { duplicate = null })
