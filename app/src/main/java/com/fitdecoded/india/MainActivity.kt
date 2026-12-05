@@ -15,6 +15,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import com.fitdecoded.india.ui.components.LocalSnackbar
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +69,18 @@ class MainActivity : FragmentActivity() {
                         when (st) {
                             0 -> Splash()
                             1 -> LockScreen { authenticate { unlocked = true } }
-                            2 -> OnboardingScreen(onDone = {})
+                            2 -> {
+                                // Onboarding lives outside AppNav, so it needs its own snackbar host for validation messages.
+                                val host = remember { SnackbarHostState() }
+                                CompositionLocalProvider(LocalSnackbar provides host) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        OnboardingScreen(onDone = {})
+                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) {
+                                            Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
+                                        }
+                                    }
+                                }
+                            }
                             else -> AppNav()
                         }
                     }
