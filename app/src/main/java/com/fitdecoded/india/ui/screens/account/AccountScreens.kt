@@ -154,7 +154,6 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
                 if (!createMode) TextButton({ actions.run("If an account exists, a reset link is on its way. Open it on this phone.") { auth.sendPasswordReset(email) } }, enabled = email.isNotBlank()) {
                     Text("Forgot password?", color = FD.Accent)
                 }
-                if (createMode) Text("We'll email you a confirmation link. Open it, then sign in.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {

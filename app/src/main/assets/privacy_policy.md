@@ -17,7 +17,7 @@ This data is kept in the app's private storage. Android's cloud backup and devic
 
 ## 2. Your account and optional encrypted cloud sync
 
-You need an account (email and password) to use the app. We confirm your email address by sending a link to it. We store:
+You need an account (email and password) to use the app. We store:
 
 - your **email address** and account ID with our authentication provider (Supabase); and
 - if you turn on sync, **one encrypted file** containing your FitDecoded data.

@@ -67,7 +67,7 @@ keyPassword=…
 
 Without that file the release APK is built **unsigned**. You need to sign it before you can install it.
 
-**Email sign-up.** A new account must confirm its email before it can sign in. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
+**Email sign-up.** By default, *Confirm email* is switched off in Supabase (*Authentication › Sign In / Providers › Email*), so a new account is signed in right away and no email is sent. If you switch it on, a new account must confirm its email before it can sign in; the app supports this too. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
 
 1. *Authentication › URL Configuration*: add `fitdecoded://auth-callback` to **Redirect URLs**. Without it, links open the Site URL in a browser instead of the app. The email is still confirmed, but the password reset won't work.
 2. *Authentication › Emails › SMTP Settings*: set up your own SMTP provider (for example Brevo, Resend or Zoho). Supabase's built-in mailer only delivers to members of your Supabase team and sends very few emails per hour, so real users won't get their links without it.
