@@ -94,7 +94,7 @@ fun HealthScreen(back: () -> Unit) {
                 latest("steps").let { StatTile("Steps", it?.value?.let { v -> "%,d".format(v.toLong()) } ?: "–", Modifier, sub = dayLabel(it), accent = FD.Accent) }
                 latest("distance_km").let { StatTile("Distance", it?.value?.fmt1() ?: "–", Modifier, "km", sub = dayLabel(it)) }
                 latest("active_kcal").let { StatTile("Active energy", it?.value?.fmt0() ?: "–", Modifier, "kcal", sub = dayLabel(it)) }
-                latest("resting_hr").let { StatTile("Resting HR", it?.value?.fmt0() ?: "–", Modifier, "bpm", sub = dayLabel(it), accent = FD.Error) }
+                latest("resting_hr").let { StatTile("Resting HR", it?.value?.fmt0() ?: "–", Modifier, "bpm", sub = dayLabel(it)) }
                 latest("avg_hr").let { m -> StatTile("Heart rate", m?.value?.fmt0() ?: "–", Modifier, "bpm avg",
                     sub = m?.let { x -> "${metrics.firstOrNull { it.type == "min_hr" && it.epochDay == x.epochDay }?.value?.fmt0() ?: "–"}–${metrics.firstOrNull { it.type == "max_hr" && it.epochDay == x.epochDay }?.value?.fmt0() ?: "–"} · ${dayLabel(x)}" }) }
                 latest("hrv_ms").let { StatTile("HRV", it?.value?.fmt0() ?: "–", Modifier, "ms", sub = dayLabel(it)) }
