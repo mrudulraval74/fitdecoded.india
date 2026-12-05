@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.profile
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -121,7 +122,9 @@ fun ProfileScreen(nav: (String) -> Unit) {
         NavRow(Icons.Default.Bedtime, "Sleep", "Duration, quality & trends") { nav(R.SLEEP) }
         NavRow(Icons.AutoMirrored.Filled.DirectionsWalk, "Activity", "Steps, cardio, Health Connect") { nav(R.ACTIVITY) }
         NavRow(Icons.Default.EmojiEvents, "Challenges & habits", "30/60/100-day challenges, streaks") { nav(R.CHALLENGES) }
-        NavRow(Icons.AutoMirrored.Filled.Chat, "AI coach", "Ask questions about your data") { nav(R.COACH_CHAT) }
+        NavRow(Icons.Default.Translate, "Language", "English · हिन्दी · ગુજરાતી") { nav(R.SETTINGS) }
+        NavRow(Icons.AutoMirrored.Filled.Chat, "AI coach", "Trainer, dietitian and health helper in one") { nav(R.coachChat()) }
+        NavRow(Icons.Default.LocalHospital, "Health & first aid", "Emergency numbers, first aid and common illnesses") { nav(R.CARE) }
         SectionTitle("App")
         NavRow(Icons.Default.Settings, "Settings", "AI, reminders, privacy, backup, export") { nav(R.SETTINGS) }
         NavRow(Icons.Default.Info, "About FitDecoded", "Developer, social links, version") { nav(R.ABOUT) }

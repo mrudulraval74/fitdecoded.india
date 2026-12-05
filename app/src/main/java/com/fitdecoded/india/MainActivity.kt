@@ -1,5 +1,6 @@
 package com.fitdecoded.india
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost

@@ -28,6 +28,12 @@ object PlanBuilder {
 
     data class Scheme(val sets: Int, val repMin: Int, val repMax: Int, val rest: Int)
 
+    private val curated get() = com.fitdecoded.india.data.seed.Seeder.curatedNames
+
+    /** The list offered to the AI: hand-written exercises first, capped to keep the prompt small. */
+    fun aiCandidates(allowed: List<Exercise>, max: Int = 260): List<Exercise> =
+        allowed.sortedBy { if (it.name.lowercase() in curated) 0 else 1 }.take(max)
+
     private val LEVEL = mapOf("beginner" to 0, "intermediate" to 1, "advanced" to 2)
 
     /** Equipment names in the exercise library that the choices allow. */
@@ -110,7 +116,8 @@ object PlanBuilder {
 
     /** Offline plan: picks the best-fitting exercise for each muscle slot, rotating variety across days. */
     fun rulesPlan(c: Choices, library: List<Exercise>): Draft {
-        val pool = allowedExercises(c, library).filter { it.trackingType != "distance_duration" }
+        // Strength slots: no cardio machines, and timed holds/stretches only for core.
+        val pool = allowedExercises(c, library).filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") }
         val goal = GoalMix.planGoal(c.goals.ifEmpty { setOf(Goal.GENERAL_FITNESS) })
         val (splitType, days) = split(c.daysPerWeek, c.experience)
         val perDay = exercisesPerDay(c.minutes)
@@ -124,6 +131,7 @@ object PlanBuilder {
             slots.forEachIndexed { slotIdx, muscle ->
                 val candidates = pool.filter { it.primaryMuscle == muscle && it !in picked }
                     .sortedWith(compareBy<Exercise>(
+                        { if (it.name.lowercase() in curated) 0 else 1 },        // hand-written coaching first
                         { used[it.id] ?: 0 },                                   // variety across days
                         { if (slotIdx < 2) (if (isCompound(it)) 0 else 1) else 0 }, // compounds first
                         { (it.name.hashCode() + dayIdx * 31).mod(97) },          // stable rotation

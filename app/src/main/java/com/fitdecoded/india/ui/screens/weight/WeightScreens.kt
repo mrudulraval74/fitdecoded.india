@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.weight
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons

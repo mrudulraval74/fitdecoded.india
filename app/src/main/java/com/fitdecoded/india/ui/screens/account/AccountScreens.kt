@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.account
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions

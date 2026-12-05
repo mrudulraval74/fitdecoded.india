@@ -13,11 +13,14 @@ class FitDecodedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        com.fitdecoded.india.ui.i18n.Translator.init(this)
         Reminders.createChannels(this)
         com.fitdecoded.india.notify.Alerts.createChannel(this)
         container.appScope.launch {
             val flags = getSharedPreferences("fd_flags", MODE_PRIVATE)
-            val applied = Seeder.seedIfNeeded(container.db, flags.getInt("food_seed_version", 0))
+            val applied = flags.getInt("food_seed_version", 0).let { v ->
+                Seeder.seedIfNeeded(container.db, v) { com.fitdecoded.india.data.seed.OpenExercises.exercises(this@FitDecodedApp) }
+            }
             flags.edit().putInt("food_seed_version", applied).apply()
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)

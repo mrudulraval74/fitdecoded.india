@@ -2,6 +2,10 @@ package com.fitdecoded.india
 
 import com.fitdecoded.india.data.seed.ExerciseSeed
 import com.fitdecoded.india.data.seed.ExerciseSeedExtra
+import com.fitdecoded.india.data.seed.OpenExercises
+import com.fitdecoded.india.data.seed.Seeder
+import com.fitdecoded.india.domain.Goal
+import com.fitdecoded.india.domain.PlanBuilder
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
 import com.fitdecoded.india.ui.screens.train.youtubeTutorialUrl
 import org.junit.Assert.assertEquals
@@ -9,11 +13,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExerciseLibraryTest {
-    private val all = ExerciseSeed.all + ExerciseSeedExtra.all
+    private val open = OpenExercises.parse(java.io.File("src/main/assets/${OpenExercises.ASSET}").readText())
+    private val all = Seeder.builtInExercises(open.map { it.exercise })
 
     @Test fun namesAreUnique() {
         assertEquals("duplicate exercise names", all.size, all.map { it.name.lowercase() }.toSet().size)
-        assertTrue(all.size >= 120)
+        assertTrue(all.size >= 900)
+    }
+
+    @Test fun openLibraryIsLargeWithCardioAndDemoPhotos() {
+        assertTrue(open.size >= 850)
+        assertTrue(all.count { it.primaryMuscle == "Cardio" } >= 40)
+        assertTrue(open.count { it.images.size == 2 } >= 800)
+        open.flatMap { it.images }.forEach { assertTrue(it, it.startsWith("https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/") && it.endsWith(".jpg")) }
+    }
+
+    @Test fun planBuilderStillPrefersCuratedExercisesWithTheFullLibrary() {
+        val lib = all.mapIndexed { i, e -> e.copy(id = i + 1L) }
+        val c = PlanBuilder.Choices(setOf(Goal.MUSCLE_GAIN), "intermediate", 4, 60, "gym", emptySet())
+        val plan = PlanBuilder.rulesPlan(c, lib)
+        assertEquals(4, plan.days.size)
+        val items = plan.days.flatMap { it.items }
+        assertTrue(items.none { it.exercise.trackingType == "distance_duration" })
+        assertTrue(items.count { it.exercise.name.lowercase() in Seeder.curatedNames } * 10 >= items.size * 8)
+        assertTrue(PlanBuilder.aiCandidates(lib).size <= 260)
     }
 
     @Test fun everyExerciseIsWellFormed() {

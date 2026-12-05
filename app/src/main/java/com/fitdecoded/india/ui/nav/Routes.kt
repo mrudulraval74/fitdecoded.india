@@ -31,7 +31,9 @@ object R {
     const val EDIT_PROFILE = "profile/edit"; const val TARGETS = "profile/targets"; const val GOALS = "profile/goals"
     const val WATER = "water"; const val SLEEP = "sleep"; const val RECOVERY = "recovery"; const val ACTIVITY = "activity"
     const val SUPPLEMENTS = "supplements"; const val SUPPLEMENT = "supplement/{id}"; fun supplement(id: Long) = "supplement/$id"
-    const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat"
+    const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat?q={q}"
+    fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
+    const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"
     const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
     const val PHOTO = "photo/{id}"; fun photo(id: Long) = "photo/$id"
     const val HEALTH = "health"

@@ -1,7 +1,10 @@
 package com.fitdecoded.india.ui.screens.train
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -112,7 +115,8 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
                 FDChip("All", muscle == null) { muscle = null }
                 MUSCLE_GROUPS.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
             }
-            Spacer(Modifier.height(8.dp))
+            Text("${list.size} exercises" + if (muscle != null || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
                 if (list.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.") }
                 items(list, key = { it.id }) { e ->
@@ -164,8 +168,10 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             KpiRow(2) { StatTile("Equipment", e.equipment, Modifier); StatTile("Level", e.difficulty.replaceFirstChar { it.uppercase() }, Modifier) }
             Spacer(Modifier.height(8.dp))
-            KpiRow(3) { StatTile("Sets", "${e.defaultSets}", Modifier); StatTile("Reps", "${e.repRangeMin}–${e.repRangeMax}", Modifier, if (e.trackingType == "duration") "s" else ""); StatTile("Rest", "${e.restSeconds}", Modifier, "s") }
+            val (tLabel, tValue, tUnit) = targetText(e)
+            KpiRow(3) { StatTile("Sets", "${e.defaultSets}", Modifier); StatTile(tLabel, tValue, Modifier, tUnit); StatTile("Rest", "${e.restSeconds}", Modifier, "s") }
         }
+        ExerciseDemo(e.name)
         SectionTitle("How to")
         FDCard { e.instructions.split("\n").filter { it.isNotBlank() }.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 3.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }
         val ctx = LocalContext.current
@@ -190,6 +196,43 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             }
         }
     }
+}
+
+/** "Reps 8–12", "Time 20–40 s" or "Time 20–60 min" for the detail page. */
+fun targetText(e: com.fitdecoded.india.data.db.Exercise): Triple<String, String, String> = when {
+    e.trackingType == "distance_duration" -> Triple("Time", "${e.repRangeMin}–${e.repRangeMax}", "min")
+    e.trackingType == "duration" && e.repRangeMax >= 120 -> Triple("Time", "${e.repRangeMin / 60}–${e.repRangeMax / 60}", "min")
+    e.trackingType == "duration" -> Triple("Time", "${e.repRangeMin}–${e.repRangeMax}", "s")
+    else -> Triple("Reps", "${e.repRangeMin}–${e.repRangeMax}", "")
+}
+
+/**
+ * Demo photos (start and end position) from the open exercise library, shown alternating like a short
+ * clip. Loaded from the internet on demand; nothing is shown when offline or for other exercises.
+ */
+@Composable
+fun ExerciseDemo(name: String) {
+    val ctx = LocalContext.current
+    var images by remember(name) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(name) { images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.fitdecoded.india.data.seed.OpenExercises.images(ctx, name) } }
+    if (images.isEmpty()) return
+    var frame by remember(images) { mutableIntStateOf(0) }
+    var failed by remember(images) { mutableStateOf(false) }
+    LaunchedEffect(images) { while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size } }
+    if (failed) return
+    FDCard(padding = 0.dp) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(androidx.compose.ui.graphics.Color.White)) {
+            androidx.compose.animation.Crossfade(frame, label = "demo") { f ->
+                coil.compose.AsyncImage(images[f], "$name demonstration, step ${f + 1}", Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { failed = true })
+            }
+            Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+            }
+        }
+    }
+    Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
 }
 
 fun setText(r: SetRow): String = when (r.trackingType) {

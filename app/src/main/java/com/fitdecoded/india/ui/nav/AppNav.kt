@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.nav
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -149,7 +150,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.SUPPLEMENTS) { SupplementsScreen(go, back) }
         composable(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType })) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
         composable(R.CHALLENGES) { ChallengesScreen(back) }
-        composable(R.COACH_CHAT) { CoachChatScreen(go, back) }
+        composable(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
+        composable(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
+        composable(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
         composable(R.SETTINGS) { SettingsScreen(go, back) }
         composable(R.AI_SETTINGS) { AiSettingsScreen(back) }
         composable(R.REMINDERS) { RemindersScreen(back) }

@@ -43,9 +43,13 @@ If you connect Health Connect, FitDecoded:
 
 Data obtained through Health Connect is used **only to provide these features to you**. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties. It only leaves your phone if you turn on encrypted sync (section 2) or choose an AI analysis (section 3). You can change or revoke access at any time in Health Connect.
 
-## 5. Barcode lookups
+## 5. Barcode lookups, exercise photos and languages
 
 When you scan a barcode and agree to online lookups, only the **barcode number** is sent to Open Food Facts to fetch the product's nutrition values.
+
+When you open an exercise from the open exercise library, its demonstration photos are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.
+
+If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.
 
 ## 6. What we never do
 

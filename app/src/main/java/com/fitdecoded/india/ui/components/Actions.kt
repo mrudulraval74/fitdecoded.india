@@ -38,13 +38,13 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
             try {
                 container.block()
                 loader.cancel()
-                success?.let { snackbar.showSnackbar(it) }
+                success?.let { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(it)) }
                 onDone()
-            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { loader.cancel(); snackbar.showSnackbar(friendlyMessage(t)) }
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { loader.cancel(); snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(friendlyMessage(t))) }
             finally { loader.cancel() }
         }
     }
-    fun toast(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+    fun toast(msg: String) { scope.launch { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(msg)) } }
 }
 
 @Composable

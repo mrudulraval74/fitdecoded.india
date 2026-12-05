@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.progress
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

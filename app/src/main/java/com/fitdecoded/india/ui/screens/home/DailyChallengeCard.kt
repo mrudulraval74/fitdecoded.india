@@ -1,0 +1,111 @@
+package com.fitdecoded.india.ui.screens.home
+
+import com.fitdecoded.india.ui.i18n.Text
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.HabitLog
+import com.fitdecoded.india.data.repo.FitRepository
+import com.fitdecoded.india.domain.DailyChallenge
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.screens.train.youtubeTutorialUrl
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import kotlinx.coroutines.launch
+
+/** Days on which the daily challenge was completed (latest entry per day wins). */
+fun challengeDays(logs: List<HabitLog>): Set<Long> = logs.filter { it.habit == DailyChallenge.HABIT }
+    .groupBy { it.epochDay }.mapNotNull { (d, l) -> d.takeIf { l.maxBy { it.id }.done } }.toSet()
+
+suspend fun FitRepository.setChallengeDone(day: Long, done: Boolean) {
+    val existing = habitDao.log(day, DailyChallenge.HABIT)
+    habitDao.upsertLog(HabitLog(id = existing?.id ?: 0, epochDay = day, habit = DailyChallenge.HABIT, done = done))
+}
+
+/** Today's challenge with streak, points and badges, and a small celebration when it's completed. */
+@Composable
+fun DailyChallengeCard() {
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
+    val scope = rememberCoroutineScope()
+    val today = remember { Dates.today() }
+    val profile by repo.profile.collectAsStateWithLifecycle(null)
+    val logs by remember { repo.habitDao.observeLogs(today - 730, today) }.collectAsStateWithLifecycle(emptyList())
+    val level = profile?.experience.orEmpty()
+    val ch = remember(level) { DailyChallenge.forDay(today, level) }
+    val days = challengeDays(logs)
+    val done = today in days
+    val streak = DailyChallenge.streak(days, today)
+    val total = days.size
+    val points = days.sumOf { d -> DailyChallenge.forDay(d, level).let { DailyChallenge.points(it.template, level, 0) } }
+
+    // Celebration: the check pops and "+N points" floats up when the user completes it.
+    val pop = remember { Animatable(1f) }
+    val floatUp = remember { Animatable(0f) }
+    var celebrate by remember { mutableStateOf(false) }
+    LaunchedEffect(celebrate) {
+        if (!celebrate) return@LaunchedEffect
+        launch { pop.snapTo(0.4f); pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f)) }
+        floatUp.snapTo(0f); floatUp.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+        celebrate = false
+    }
+
+    FDCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.EmojiEvents, null, tint = FD.Warning)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("DAILY CHALLENGE · ${ch.template.kind.label.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                Text(ch.template.title, style = MaterialTheme.typography.titleMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.LocalFireDepartment, null, tint = if (streak > 0) FD.Warning else FD.TextFaint, modifier = Modifier.size(20.dp))
+                Text("$streak", style = MaterialTheme.typography.titleMedium, color = if (streak > 0) FD.Warning else FD.TextFaint)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box {
+            Column {
+                Text(ch.text, style = MaterialTheme.typography.headlineSmall, color = FD.Accent)
+                Text(ch.template.how, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            if (floatUp.value in 0.01f..0.99f) {
+                Text("+${DailyChallenge.points(ch.template, level, streak)} points", style = MaterialTheme.typography.titleMedium, color = FD.Warning,
+                    modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = -60.dp.toPx() * floatUp.value; alpha = 1f - floatUp.value })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (done) {
+                Surface(shape = CircleShape, color = FD.Accent, modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, "Done", tint = FD.OnAccent) }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Done! Come back tomorrow for a new one.", style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ scope.launch { repo.setChallengeDone(today, false) } }, contentPadding = PaddingValues(0.dp)) { Text("Undo", color = FD.TextFaint) }
+                }
+            } else {
+                PrimaryButton("I did it", { scope.launch { repo.setChallengeDone(today, true); celebrate = true } }, Modifier.weight(1f), icon = Icons.Default.Check)
+                SecondaryButton("How", { openUrl(ctx, youtubeTutorialUrl(ch.template.exercise)) }, icon = Icons.Default.PlayCircle)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val next = DailyChallenge.nextBadge(total)
+        Text(buildString {
+            append("$total done · $points points · best streak ${DailyChallenge.bestStreak(days)}")
+            DailyChallenge.badges(total).lastOrNull()?.let { append(" · 🏅 ${it.name}") }
+            next?.let { append(" · next badge in ${it.need - total}") }
+        }, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    }
+}

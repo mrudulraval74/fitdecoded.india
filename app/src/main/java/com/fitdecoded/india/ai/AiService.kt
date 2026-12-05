@@ -134,7 +134,7 @@ class AiService(
     suspend fun buildPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
         val pb = com.fitdecoded.india.domain.PlanBuilder
         val client = client(vision = false) ?: return pb.rulesPlan(c, library)
-        val allowed = pb.allowedExercises(c, library)
+        val allowed = pb.aiCandidates(pb.allowedExercises(c, library))
         val system = "You are an expert strength and conditioning coach designing a weekly gym plan for a fitness app. " +
             "Use ONLY exercise names copied exactly from the ALLOWED list. Respect the user's limitations: leave out anything that could aggravate them. " +
             "Order each day with big compound lifts first, then accessories, then core. Balance push and pull and train each muscle about twice a week where days allow. " +
@@ -182,16 +182,24 @@ class AiService(
     suspend fun ask(question: String): CoachAnswer {
         val engine = CoachEngine(repo)
         val facts = engine.factSheet()
-        val offline = engine.answer(question)
+        val care = com.fitdecoded.india.domain.CareGuide.match(question)
+        val offline = care?.let { com.fitdecoded.india.domain.CareGuide.format(it) } ?: engine.answer(question)
         val c = client(vision = false) ?: return CoachAnswer(offline, "offline")
-        val system = "You are FitDecoded's fitness coach. Answer ONLY from the DATA provided; never invent records. " +
-            "If data is missing, say so (missing is not zero). Show simple calculations. Mark estimates as estimates. " +
-            "You are not a doctor: do not diagnose; suggest a professional for medical concerns. Respect the user's diet type " +
-            "(never suggest meat/fish/egg to vegetarians). Be concise and practical. Use kg, cm, kcal, g."
+        val system = "You are FitDecoded's personal coach for an Indian user: a personal trainer, a dietitian and a careful first-aid / everyday-health helper in one. " +
+            "For questions about the user's own numbers, answer ONLY from the DATA provided; never invent records, and if data is missing say so (missing is not zero). " +
+            "For general training, nutrition or health questions you may use sound, mainstream evidence-based knowledge. " +
+            "Training: give specific exercises, sets, reps and form cues matched to their goal, level and any pain they mention. " +
+            "Diet: respect the user's diet type strictly (never suggest meat/fish/egg to vegetarians, nor dairy/egg/meat to vegans); prefer Indian foods with grams and protein. " +
+            "Health: you are not a doctor and do not diagnose. Give safe first aid and self-care steps, what to avoid, and clear warning signs for seeing a doctor. " +
+            "If anything suggests an emergency (chest pain, trouble breathing, stroke signs, severe bleeding, unconsciousness, seizure, severe allergic reaction, poisoning, snake bite, thoughts of self-harm) " +
+            "start with: call 112 or 108 now (Tele-MANAS 14416 for mental-health crises). Only mention common over-the-counter medicines such as paracetamol or ORS and say to follow the label; " +
+            "never give prescription drugs, antibiotics or doses beyond the label. Advise no training with fever or chest symptoms. " +
+            "Be warm, concise and practical, with short bullet points. Use kg, cm, kcal, g." + com.fitdecoded.india.ui.i18n.Translator.aiInstruction()
         val prompt = "DATA (from the user's FitDecoded app, today is ${java.time.LocalDate.now()}):\n$facts\n\n" +
-            "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\nQUESTION: $question"
+            (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
+            "QUESTION: $question"
         return runCatching { CoachAnswer(c.generate(system, prompt), providerName()) }
-            .getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message}. Answer computed offline.)", "offline") }
+            .getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message}. Answer from the offline coach.)", "offline") }
     }
 
     /** Generic short text generation for insights; returns null when AI is not available. */

@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.profile
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -44,6 +45,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
         NavRow(Icons.Default.Flag, "Fitness goals", "") { nav(R.GOALS) }
         NavRow(Icons.Default.Restaurant, "Nutrition targets", "") { nav(R.TARGETS) }
         SectionTitle("Preferences")
+        com.fitdecoded.india.ui.i18n.LanguagePicker()
         FDCard(padding = 14.dp) {
             Text("Appearance", style = MaterialTheme.typography.titleSmall)
             Text("Dark keeps the classic FitDecoded look; System follows your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

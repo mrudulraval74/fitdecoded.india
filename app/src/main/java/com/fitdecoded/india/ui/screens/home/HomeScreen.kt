@@ -1,6 +1,10 @@
 package com.fitdecoded.india.ui.screens.home
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -83,6 +87,39 @@ fun HomeScreen(nav: (String) -> Unit) {
             ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
         }
 
+        // Personal coach: one card that says what to do today for training, food and recovery.
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("Your coach today", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton({ nav(R.coachChat()) }) { Text("Ask", color = FD.Accent) }
+            }
+            val t = tip
+            CoachLine(Icons.Default.FitnessCenter, "Trainer", when {
+                todaySessions.isNotEmpty() -> "Workout done today. Nice work: recover well."
+                t == null -> "Build a plan made for you."
+                t.isRestDay -> "Rest or light cardio today. ${t.explanation.take(80)}"
+                else -> "Today: ${t.title}" + (t.focus.takeIf { it.isNotEmpty() }?.let { " · ${it.joinToString()}" } ?: "") +
+                    (t.exercises.takeIf { it.isNotEmpty() }?.let { " · ${it.size} exercises" } ?: "")
+            }) { nav(if (t == null && todaySessions.isEmpty()) R.PLAN_BUILDER else R.COACH_WORKOUT) }
+            val tg = targets
+            CoachLine(Icons.Default.Restaurant, "Dietitian", if (tg == null) "Set your targets to get daily food guidance." else {
+                val left = tg.proteinG - nutrition.protein
+                val kcalLeft = tg.calories - nutrition.kcal
+                if (left > 5) "${left.toInt()} g protein and ${kcalLeft.toInt().coerceAtLeast(0)} kcal to go. Add dal, paneer, curd or soya."
+                else "Protein target reached. ${kcalLeft.toInt().coerceAtLeast(0)} kcal left today."
+            }) { nav(R.FUEL) }
+            CoachLine(Icons.Default.WaterDrop, "Recovery", buildString {
+                val goalMl = targets?.waterMl ?: 3000
+                append(if (water < goalMl) "${goalMl - water} ml water to go" else "Water goal reached")
+                append(if (sleep == null) ". Log last night's sleep." else ".")
+            }) { nav(R.WATER) }
+            CoachLine(Icons.Default.LocalHospital, "Health", "Feeling unwell or hurt? First aid and when to see a doctor.") { nav(R.CARE) }
+        }
+
+        DailyChallengeCard()
+
         // Resume in-progress workout
         openSession?.let { s ->
             FDCard(onClick = { nav(R.SESSION) }) {
@@ -106,8 +143,8 @@ fun HomeScreen(nav: (String) -> Unit) {
                 Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
                 Triple("Water", Icons.Default.WaterDrop, R.WATER),
                 Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
-                Triple("Fasting", Icons.Default.Timer, R.FASTING),
-                Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.COACH_CHAT),
+                Triple("First aid", Icons.Default.LocalHospital, R.CARE),
+                Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.coachChat()),
             )
             // 4 x 2 grid: every action visible without sideways scrolling.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,5 +294,20 @@ fun MiniCard(title: String, value: String, sub: String, icon: ImageVector, modif
         Spacer(Modifier.height(6.dp))
         Text(value, style = MaterialTheme.typography.titleLarge)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CoachLine(icon: ImageVector, role: String, text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = CircleShape, color = FD.Accent.copy(alpha = 0.14f), modifier = Modifier.size(34.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp)) }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(role.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint, modifier = Modifier.size(18.dp))
     }
 }

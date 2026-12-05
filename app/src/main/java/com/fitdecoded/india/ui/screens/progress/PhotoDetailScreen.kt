@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.progress
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons

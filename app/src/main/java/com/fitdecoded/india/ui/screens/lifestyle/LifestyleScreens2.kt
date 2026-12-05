@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -165,6 +166,7 @@ fun ChallengesScreen(back: () -> Unit) {
     ScreenScaffold("Challenges & habits", back, fab = {
         ExtendedFloatingActionButton(onClick = { creating = true }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("New challenge") })
     }) {
+        com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
         SectionTitle("Today's habits")
         FDCard {
             HabitType.entries.forEach { h ->
@@ -225,11 +227,11 @@ fun ChallengesScreen(back: () -> Unit) {
 data class ChatMsg(val fromUser: Boolean, val text: String, val source: String = "")
 
 @Composable
-fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit) {
+fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "") {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
-    val msgs = remember { mutableStateListOf(ChatMsg(false, "Hi! I answer using the data you've logged in FitDecoded. Ask about your protein, weight trend, training balance or what to train next.")) }
-    var input by remember { mutableStateOf("") }
+    val msgs = remember { mutableStateListOf(ChatMsg(false, "Hi! I'm your personal coach: trainer, dietitian and health helper in one. Ask what to train, what to eat for your goal, or how to handle a cold, a sprain or a sore back. I use the data you've logged, and I'll tell you when it's time to see a doctor.")) }
+    var input by remember { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     val listState = rememberLazyListState()
@@ -245,9 +247,9 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit) {
             busy = false
         }
     }
-    Scaffold(topBar = { FDTopBar("AI coach", back) { IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") } } }, containerColor = FD.Clear, bottomBar = {
+    Scaffold(topBar = { FDTopBar("AI coach", back) { IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid", tint = FD.Error) }; IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") } } }, containerColor = FD.Clear, bottomBar = {
         Row(Modifier.fillMaxWidth().background(FD.BgSecondary).padding(12.dp).navigationBarsPadding().imePadding(), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about your progress…") }, colors = fieldColors(), maxLines = 4)
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about training, food or health…") }, colors = fieldColors(), maxLines = 4)
             IconButton({ ask(input) }, enabled = input.isNotBlank() && !busy) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = FD.Accent) }
         }
     }) { pad ->
@@ -273,9 +275,15 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit) {
             if (busy) item { InlineLoader() }
             if (msgs.size <= 1) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("How much protein did I consume today?", "What should I train tomorrow?", "Am I progressing in weight?", "Which muscle groups have I neglected?",
-                        "How much weight have I gained this month?", "Am I meeting my calorie target?", "Suggest a vegetarian high-protein meal.", "Compare my last four weeks of workouts.", "Summarise my fitness progress.")
-                        .forEach { q -> SecondaryButton(q, { ask(q) }, Modifier.fillMaxWidth()) }
+                    listOf(
+                        "Trainer" to listOf("What should I train today?", "Which muscle groups have I neglected?", "Compare my last four weeks of workouts."),
+                        "Dietitian" to listOf("How much protein did I consume today?", "Am I meeting my calorie target?", "Suggest a high-protein meal for my diet."),
+                        "Health" to listOf("I have a cold. Can I work out?", "My lower back hurts after deadlifts. What should I do?", "I have fever and body ache. What should I do?"),
+                        "Progress" to listOf("Am I progressing in weight?", "Summarise my fitness progress."),
+                    ).forEach { (title, qs) ->
+                        Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.Accent, modifier = Modifier.padding(top = 4.dp))
+                        qs.forEach { q -> SecondaryButton(q, { ask(q) }, Modifier.fillMaxWidth()) }
+                    }
                 }
             }
         }

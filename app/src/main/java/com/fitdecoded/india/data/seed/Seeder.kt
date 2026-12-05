@@ -2,6 +2,7 @@ package com.fitdecoded.india.data.seed
 
 import androidx.room.withTransaction
 import com.fitdecoded.india.data.db.AppDatabase
+import com.fitdecoded.india.data.db.Exercise
 import com.fitdecoded.india.data.db.FoodCategory
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.MuscleGroup
@@ -12,12 +13,12 @@ import com.fitdecoded.india.domain.MUSCLE_GROUPS
 object Seeder {
     /**
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
-     * ones once (matched by name). 3 = second exercise batch.
+     * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports.
      */
-    const val FOOD_SEED_VERSION = 3
+    const val FOOD_SEED_VERSION = 4
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
-    suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0): Int = db.withTransaction {
+    suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
         val foodDao = db.foodDao()
         if (foodSeedVersion < FOOD_SEED_VERSION || foodDao.foodCount() == 0) {
         // Reference foods: insert any seed category/food this install doesn't have yet (matched by name),
@@ -35,13 +36,15 @@ object Seeder {
         })
         }
         val exDao = db.exerciseDao()
-        if (exDao.count() == 0) {
+        val empty = exDao.count() == 0
+        val builtIn = if (empty || foodSeedVersion < FOOD_SEED_VERSION) builtInExercises(openLibrary()) else emptyList()
+        if (empty) {
             exDao.insertMuscleGroups(MUSCLE_GROUPS.map { MuscleGroup(name = it) })
-            exDao.insertAll(ExerciseSeed.all + ExerciseSeedExtra.all)
+            exDao.insertAll(builtIn)
         } else if (foodSeedVersion < FOOD_SEED_VERSION) {
             // Top up built-in exercises without touching the user's own or edited ones.
             val have = exDao.all().map { it.name.lowercase() }.toHashSet()
-            exDao.insertAll((ExerciseSeed.all + ExerciseSeedExtra.all).filter { it.name.lowercase() !in have })
+            exDao.insertAll(builtIn.filter { it.name.lowercase() !in have })
         }
         val habitDao = db.habitDao()
         if (habitDao.reminders().isEmpty()) {
@@ -58,4 +61,11 @@ object Seeder {
         }
         FOOD_SEED_VERSION
     }
+
+    /** Curated exercises first, then the open library; one entry per name (case-insensitive). */
+    fun builtInExercises(openLibrary: List<Exercise>): List<Exercise> =
+        (ExerciseSeed.all + ExerciseSeedExtra.all + openLibrary).distinctBy { it.name.trim().lowercase() }
+
+    /** Names of the hand-written exercises, preferred by the plan builder. */
+    val curatedNames: Set<String> by lazy { (ExerciseSeed.all + ExerciseSeedExtra.all).map { it.name.lowercase() }.toSet() }
 }

@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook

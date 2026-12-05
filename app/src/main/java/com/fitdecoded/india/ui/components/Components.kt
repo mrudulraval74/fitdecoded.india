@@ -2,6 +2,7 @@
 
 package com.fitdecoded.india.ui.components
 
+import com.fitdecoded.india.ui.i18n.Text
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -11,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -130,12 +133,46 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = f
 
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.965f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
     Column(
-        modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier.cardEnter().graphicsLayer { scaleX = scale; scaleY = scale }
+            .fillMaxWidth().glass(RoundedCornerShape(24.dp))
+            .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
+}
+
+/**
+ * Cards rise and fade in as a screen appears, in a short cascade: cards composed together form a burst
+ * and each one starts 45 ms after the previous (at most 7 steps), so lists flow in instead of popping.
+ */
+private object CardCascade {
+    private var burstStart = 0L
+    private var count = 0
+    fun nextDelay(): Long {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - burstStart > 650) { burstStart = now; count = 0 }
+        return (count++).coerceAtMost(7) * 45L
+    }
+}
+
+@Composable
+fun Modifier.cardEnter(): Modifier {
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(CardCascade.nextDelay())
+        progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 260f))
+    }
+    return this.graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        translationY = (1f - p) * 28.dp.toPx()
+        val s = 0.97f + 0.03f * p
+        scaleX = s; scaleY = s
+    }
 }
 
 private val LocalKpiWidth = compositionLocalOf<Dp?> { null }

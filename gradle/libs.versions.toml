@@ -14,6 +14,7 @@ biometric = "1.1.0"
 healthConnect = "1.1.0"
 mlkitText = "16.0.1"
 mlkitBarcode = "17.3.0"
+mlkitTranslate = "17.0.3"
 serialization = "1.8.1"
 coroutines = "1.10.2"
 coil = "2.7.0"
@@ -45,6 +46,7 @@ biometric = { module = "androidx.biometric:biometric", version.ref = "biometric"
 health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
 mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
