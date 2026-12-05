@@ -81,7 +81,7 @@ class MainActivity : FragmentActivity() {
                                 CompositionLocalProvider(LocalSnackbar provides host) {
                                     Box(Modifier.fillMaxSize()) {
                                         OnboardingScreen(onDone = {})
-                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) {
+                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
                                     }
@@ -93,7 +93,7 @@ class MainActivity : FragmentActivity() {
                                     Box(Modifier.fillMaxSize()) {
                                         // The session itself moves the app on once signed in.
                                         com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = {}, onSkip = null)
-                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter)) {
+                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
                                     }

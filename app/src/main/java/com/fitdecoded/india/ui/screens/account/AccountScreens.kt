@@ -62,6 +62,9 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
     var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
+    // Errors are shown inside the form: a snackbar at the bottom would be hidden behind the keyboard.
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var offerRestore by remember { mutableStateOf(false) }
     // Address waiting for its confirmation link (shows the "Check your email" step).
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,7 +109,7 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
         FDCard {
-            ChoiceChips(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null })
+            ChoiceChips(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null; error = null })
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(email, { email = it.trim() }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
@@ -120,19 +123,31 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent)
                     }
                 }
+                error?.let {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.ErrorOutline, null, tint = FD.Error, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = FD.Error)
+                    }
+                }
                 PrimaryButton(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", {
-                    if (createMode && password != confirm) { actions.toast("Passwords don't match"); return@PrimaryButton }
+                    focus.clearFocus()
+                    error = null; info = null
+                    if (createMode && password != confirm) { error = "Passwords don't match."; return@PrimaryButton }
                     busy = true
-                    actions.run(onDone = { busy = false }) {
+                    scope.launch {
                         try {
                             if (createMode) {
-                                when (auth.signUp(email, password)) {
+                                when (c.auth.signUp(email, password)) {
                                     SupabaseAuth.SignUpResult.SignedIn -> afterSignIn()
-                                    SupabaseAuth.SignUpResult.ConfirmEmail -> { auth.consumeCallback(); pending = email; password = ""; confirm = "" }
+                                    SupabaseAuth.SignUpResult.ConfirmEmail -> { c.auth.consumeCallback(); pending = email; password = ""; confirm = "" }
                                 }
-                            } else { auth.signIn(email, password); afterSignIn() }
-                        } catch (e: EmailNotConfirmedException) {
-                            pending = email
+                            } else { c.auth.signIn(email, password); afterSignIn() }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                        } catch (e: EmailNotConfirmedException) { pending = email
+                        } catch (e: Exception) {
+                            error = friendlyMessage(e)
+                            if (createMode && e.message.orEmpty().contains("already exists")) createMode = false
                         } finally { busy = false }
                     }
                 }, Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.isNotBlank())
