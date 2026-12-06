@@ -68,7 +68,11 @@ class MainActivity : FragmentActivity() {
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 var cloudCheck by remember(session?.userId, settings?.onboarded) { mutableStateOf<Boolean?>(null) }
-                LaunchedEffect(Unit) { delay(1500); splashDone = true }
+                LaunchedEffect(settings != null) {
+                    val s = settings ?: return@LaunchedEffect
+                    if (!s.onboarded) delay(600)
+                    splashDone = true
+                }
                 LaunchedEffect(session?.userId, settings?.onboarded) {
                     cloudCheck = if (session != null && settings?.onboarded == false) c.sync.hasCloudData() else false
                 }

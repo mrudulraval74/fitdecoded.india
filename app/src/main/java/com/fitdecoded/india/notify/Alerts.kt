@@ -75,11 +75,18 @@ object Alerts {
         showLiveRestNotification(context, end)
     }
 
+    internal fun extendRestEndMs(nowMs: Long, currentEndMs: Long, deltaSec: Int): Long =
+        maxOf(nowMs, currentEndMs) + deltaSec * 1000L
+
     fun extendRest(context: Context, extraSeconds: Int = 15) {
         val cur = _restState.value
-        val base = maxOf(System.currentTimeMillis(), cur.endsAtMs)
-        val end = base + extraSeconds * 1000L
-        _restState.value = RestTimerState(end, cur.totalSec + extraSeconds)
+        val nowMs = System.currentTimeMillis()
+        val end = extendRestEndMs(nowMs, cur.endsAtMs, extraSeconds)
+        if (end <= nowMs) {
+            cancelRest(context)
+            return
+        }
+        _restState.value = RestTimerState(end, (cur.totalSec + extraSeconds).coerceAtLeast(15))
         schedule(context, REST, end, "Rest over", "Time for your next set.")
         showLiveRestNotification(context, end)
     }

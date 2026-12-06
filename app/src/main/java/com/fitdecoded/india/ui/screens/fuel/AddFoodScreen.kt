@@ -129,7 +129,17 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Try another search or create a custom food.",
                         action = "Create custom food") { nav(R.foodEdit()) }
                 }
-                items(visible, key = { it.id }) { f -> FoodRow(f, onClick = { portionFor = f }, onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } }) }
+                items(visible, key = { it.id }) { f ->
+                    FoodRow(
+                        f = f,
+                        onClick = { portionFor = f },
+                        onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } },
+                        onQuickAdd = {
+                            basket += repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}")
+                            actions.toast("Added ${f.name} to basket")
+                        },
+                    )
+                }
             }
         }
     }
@@ -156,7 +166,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
 }
 
 @Composable
-fun FoodRow(f: FoodItem, onClick: () -> Unit, onFav: (() -> Unit)? = null) {
+fun FoodRow(f: FoodItem, onClick: () -> Unit, onFav: (() -> Unit)? = null, onQuickAdd: (() -> Unit)? = null) {
     FDCard(onClick = onClick, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -165,6 +175,7 @@ fun FoodRow(f: FoodItem, onClick: () -> Unit, onFav: (() -> Unit)? = null) {
                 Text(f.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             }
             if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove favourite" else "Add favourite", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
+            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Quick add ${f.servingName}", tint = FD.Accent) }
         }
     }
 }
@@ -181,8 +192,10 @@ fun PortionDialog(f: FoodItem, onDismiss: () -> Unit, onAdd: (MealItem) -> Unit)
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(f.name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ChoiceChips(listOf(false, true), byGrams, { if (it) "Grams" else "Servings" }, { byGrams = it })
-            if (byGrams) NumberField(grams, { grams = it }, "Amount", suffix = "g")
-            else {
+            if (byGrams) {
+                NumberField(grams, { grams = it }, "Amount", suffix = "g")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("50", "100", "150", "200", "250").forEach { v -> FDChip("${v}g", grams == v) { grams = v } } }
+            } else {
                 NumberField(servings, { servings = it }, "Servings", suffix = "× ${f.servingName}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("0.5", "1", "1.5", "2", "3").forEach { v -> FDChip(v, servings == v) { servings = v } } }
             }

@@ -115,7 +115,13 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         }
     }, bottomBar = {
         Column(Modifier.background(FD.BgSecondary).navigationBarsPadding()) {
-            if (restState.endsAtMs > 0 && restLeft > 0) RestBar(restLeft, restState.totalSec, onAdd = { Alerts.extendRest(ctx, 15) }, onSkip = { Alerts.cancelRest(ctx) })
+            if (restState.endsAtMs > 0 && restLeft > 0) RestBar(
+                left = restLeft,
+                total = restState.totalSec,
+                onTrim = { Alerts.extendRest(ctx, -15) },
+                onAdd = { Alerts.extendRest(ctx, 15) },
+                onSkip = { Alerts.cancelRest(ctx) },
+            )
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Discard", { discarding = true }, Modifier.weight(1f), color = FD.Error)
                 PrimaryButton("Finish", { finishing = true }, Modifier.weight(2f), icon = Icons.Default.Flag)
@@ -188,11 +194,12 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
 }
 
 @Composable
-private fun RestBar(left: Int, total: Int, onAdd: () -> Unit, onSkip: () -> Unit) {
+private fun RestBar(left: Int, total: Int, onTrim: () -> Unit, onAdd: () -> Unit, onSkip: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Timer, null, tint = FD.Accent); Spacer(Modifier.width(8.dp))
             Text("Rest  %d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onTrim) { Text("-15s", color = FD.TextMuted) }
             TextButton(onAdd) { Text("+15s", color = FD.Accent) }
             TextButton(onSkip) { Text("Skip", color = FD.TextMuted) }
         }
@@ -287,6 +294,7 @@ private fun ExerciseBlock(
 private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, unitSys: String?, onCompleted: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
+    val haptic = LocalHapticFeedback.current
     var w by remember(set.id, unitSys) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
     var r by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var d by remember(set.id) { mutableStateOf(set.durationSec?.let { if (type == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
@@ -364,7 +372,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                 }
             }
         }
-        IconButton({ val nowDone = !set.completed; save(nowDone); if (nowDone) onCompleted() }, Modifier.size(42.dp)) {
+        IconButton({ val nowDone = !set.completed; save(nowDone); if (nowDone) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onCompleted() } }, Modifier.size(42.dp)) {
             Icon(if (set.completed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, if (set.completed) "Set ${i + 1} done" else "Mark set ${i + 1} done", tint = if (set.completed) FD.Accent else FD.TextMuted)
         }
     }

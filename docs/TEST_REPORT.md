@@ -6,7 +6,7 @@ Run on 2026-12-06 with JDK 21 (`C:\Program Files\Java\jdk-21.0.13.0.3`), Gradle 
 
 | Suite | Tests | Skipped | Failures | Errors |
 |---|---|---|---|---|
-| `AuditFixesTest` | 8 | 0 | 0 | 0 |
+| `AuditFixesTest` | 9 | 0 | 0 | 0 |
 | `BodyCalculatorTest` | 12 | 0 | 0 | 0 |
 | `CoachFeaturesTest` | 6 | 0 | 0 | 0 |
 | `ExerciseLibraryTest` | 5 | 0 | 0 | 0 |
@@ -19,13 +19,13 @@ Run on 2026-12-06 with JDK 21 (`C:\Program Files\Java\jdk-21.0.13.0.3`), Gradle 
 | `RecipeAiTest` | 4 | 0 | 0 | 0 |
 | `RecipeLibraryTest` | 5 | 0 | 0 | 0 |
 | `TrainingMathTest` | 16 | 0 | 0 | 0 |
-| **Total** | **119** | **0** | **0** | **0** |
+| **Total** | **120** | **0** | **0** | **0** |
 
 ## Build & Signing Verification
 
-- `:app:assembleDebug`: **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, `149.35 MB`).
+- `:app:assembleDebug`: **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, `149.41 MB`).
 - `:app:assembleStaging` (R8 minification, resource shrinking, `lintVitalStaging`): **PASSED** (`app/build/outputs/apk/staging/app-staging.apk`, `126.12 MB`).
-- `:app:bundleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/bundle/release/app-release.aab`, `63.69 MB`), `jarsigner -verify` confirmed `jar verified.` (`RSA-4096`, `CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
+- `:app:bundleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/bundle/release/app-release.aab`, `63.70 MB`), `jarsigner -verify` confirmed `jar verified.` (`RSA-4096`, `CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
 - Room schemas exported to `app/schemas/com.fitdecoded.india.data.db.AppDatabase/` (`1.json` through `4.json`).
 - **End-to-end manual device validation (Nothing Phone 2, `924ba8ad`):** See [VALIDATION_PLAN.md](VALIDATION_PLAN.md) (`H-01`–`H-03`, `T-01`–`T-06`, `F-01`–`F-06`, `W-01`–`W-07`, `B-01`–`B-03`, `C-01`, `S-01`, and post-audit verification of Barcode navigation, Share formats & PNG Share Sheet, Imperial unit switching, Staging R8 optional sign-in & Privacy Policy rendering all **PASS**). Both Debug and R8 Staging APKs installed and exercised with zero `AndroidRuntime:E` or `SecurityException` / `IllegalArgumentException` crashes in `logcat`.
 

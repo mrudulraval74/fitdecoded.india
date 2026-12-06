@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flowOf
 fun HomeScreen(nav: (String) -> Unit) {
     val c = LocalContext.current.container
     val repo = c.repo
+    val actions = rememberActions()
     val today = remember { Dates.today() }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val goal by repo.goal.collectAsStateWithLifecycle(null)
@@ -83,6 +84,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     var todayStats by remember { mutableStateOf<Triple<Int, Int, Double>?>(null) }
     var recentPrs by remember { mutableIntStateOf(0) }
     var activeStreak by remember { mutableIntStateOf(0) }
+    var scheduledTodayDay by remember { mutableStateOf<com.fitdecoded.india.data.db.PlanDay?>(null) }
     var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
     LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size, nutrition.kcal) {
         val a = Analytics(repo)
@@ -92,6 +94,15 @@ fun HomeScreen(nav: (String) -> Unit) {
         val activeDays = (repo.mealDao.dailyTotals(today - 30, today).map { it.epochDay } +
             repo.sessionDao.completedInRange(today - 30, today).map { it.epochDay }).toSet()
         activeStreak = computeActiveStreak(today, activeDays)
+        val dow = Dates.date(today).dayOfWeek.value
+        val activePlan = repo.planDao.active()
+        scheduledTodayDay = activePlan?.let { pl ->
+            repo.planDao.days(pl.id).firstOrNull {
+                !it.isRestDay &&
+                    com.fitdecoded.india.ui.screens.train.isScheduledToday(it.weekdays, dow) &&
+                    repo.planDao.dayExercises(it.id).isNotEmpty()
+            }
+        }
         tip = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()
         val sets = repo.sessionDao.completedSets(today, today)
         todayStats = if (todaySessions.isEmpty()) null else Triple(todaySessions.sumOf { (it.accumulatedActiveMs / 60000).toInt() }, sets.count { !TrainingMath.isWarmupRow(it) }, TrainingMath.volume(sets))
@@ -211,10 +222,36 @@ fun HomeScreen(nav: (String) -> Unit) {
                     if (t != null) {
                         Spacer(Modifier.height(10.dp))
                         Meter("Protein", nutrition.protein, t.proteinG.toDouble(), "g", FD.Protein)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            formatRemainingMacrosSummary(
+                                pLeft = (t.proteinG - nutrition.protein).toInt(),
+                                cLeft = (t.carbsG - nutrition.carbs).toInt(),
+                                fLeft = (t.fatG - nutrition.fat).toInt(),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FD.TextFaint,
+                        )
                     }
-                    steps?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            steps?.let { "Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal) } ?: "Hydration",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FD.TextMuted,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val w1 = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
+                        val w2 = if (Units.isImperial(unitSys)) 473 to "+16 oz" else 500 to "+500 ml"
+                        listOf(w1, w2).forEach { (ml, lbl) ->
+                            Surface(
+                                onClick = { actions.run("Logged $lbl") { repo.addWater(ml) } },
+                                shape = RoundedCornerShape(10.dp),
+                                color = FD.Water.copy(alpha = 0.14f),
+                            ) {
+                                Text(lbl, style = MaterialTheme.typography.labelSmall, color = FD.Water, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
                     }
                 }
 
@@ -246,12 +283,22 @@ fun HomeScreen(nav: (String) -> Unit) {
                         TextButton({ nav(R.coachChat()) }) { Text("Ask", color = FD.Accent) }
                     }
                     val t = tip
+                    val sd = scheduledTodayDay
                     CoachLine(Icons.Default.FitnessCenter, "Trainer", when {
                         todaySessions.isNotEmpty() -> "Workout done today. Nice work: recover well."
+                        openSession != null -> "Resume ${openSession!!.name} · in progress"
+                        sd != null -> "Scheduled today: ${sd.name} · tap to start"
                         t == null -> "Build a plan made for you."
                         t.isRestDay -> "Rest or light cardio today. ${t.explanation.take(70)}"
                         else -> "Today: ${t.title}" + (t.focus.takeIf { it.isNotEmpty() }?.let { " · ${it.joinToString()}" } ?: "")
-                    }) { nav(if (t == null && todaySessions.isEmpty()) R.PLAN_BUILDER else R.COACH_WORKOUT) }
+                    }) {
+                        when {
+                            openSession != null -> nav(R.SESSION)
+                            todaySessions.isEmpty() && sd != null -> actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
+                            t == null && todaySessions.isEmpty() -> nav(R.PLAN_BUILDER)
+                            else -> nav(R.COACH_WORKOUT)
+                        }
+                    }
                     val tg = targets
                     val dietCal = effectiveCalTarget ?: tg?.calories ?: 0
                     CoachLine(Icons.Default.Restaurant, "Dietitian", if (tg == null) "Set targets for daily food guidance." else {
@@ -411,6 +458,11 @@ internal fun computeActiveStreak(today: Long, activeDays: Set<Long>): Int {
         cursor--
     }
     return count
+}
+
+internal fun formatRemainingMacrosSummary(pLeft: Int, cLeft: Int, fLeft: Int): String {
+    fun fmt(name: String, v: Int) = if (v >= 0) "$name ${v}g left" else "$name +${-v}g"
+    return listOf(fmt("P", pLeft), fmt("C", cLeft), fmt("F", fLeft)).joinToString(" · ")
 }
 
 @Composable

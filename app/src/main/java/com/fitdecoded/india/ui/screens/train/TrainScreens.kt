@@ -72,12 +72,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
                 } else {
+                    val todayDow = Dates.date(Dates.today()).dayOfWeek.value
                     days.forEach { d ->
                         val exCount = dayExCounts[d.id]
+                        val scheduledToday = !d.isRestDay && isScheduledToday(d.weekdays, todayDow)
                         FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(d.name, style = MaterialTheme.typography.titleSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(d.name, style = MaterialTheme.typography.titleSmall)
+                                        if (scheduledToday) Badge("TODAY", FD.Accent)
+                                    }
                                     val sub = when {
                                         d.isRestDay -> "Rest day"
                                         exCount == 0 -> "No exercises yet · tap to add"
@@ -139,6 +144,9 @@ fun TrainScreen(nav: (String) -> Unit) {
 
 fun weekdayLabel(csv: String): String = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.sorted()
     .joinToString { java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }
+
+internal fun isScheduledToday(weekdaysCsv: String, dayOfWeekValue: Int): Boolean =
+    weekdaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.any { it == dayOfWeekValue }
 
 @Composable
 fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Long) -> Unit, back: () -> Unit) {

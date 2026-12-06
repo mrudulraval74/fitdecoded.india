@@ -6,6 +6,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -111,7 +112,13 @@ fun FuelScreen(nav: (String) -> Unit) {
             FDChip("Combos", false) { nav(R.SAVED_MEALS) }
             FDChip("Fasting", false) { nav(R.FASTING) }
             FDChip("Recipes", false) { nav(R.RECIPE_LIBRARY) }
-            FDChip("Copy day", false) { copyFullDay = true }
+            FDChip("Copy yesterday", false) {
+                actions.run {
+                    val n = repo.copyDay(day - 1, day)
+                    actions.toast(if (n > 0) "Copied $n item(s) from the day before" else "Nothing logged the day before")
+                }
+            }
+            FDChip("Copy date", false) { copyFullDay = true }
         }
 
         FDCard {
@@ -322,7 +329,7 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
         if (expanded) {
             items.forEach { i ->
                 HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onEdit(i) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.name, style = MaterialTheme.typography.bodyMedium)
                         Text(i.servingLabel + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)

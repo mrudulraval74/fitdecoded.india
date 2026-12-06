@@ -7,9 +7,12 @@ import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.health.mapHcMealType
 import com.fitdecoded.india.health.mealEpochMillis
+import com.fitdecoded.india.notify.Alerts
 import com.fitdecoded.india.notify.Reminders
 import com.fitdecoded.india.ui.nav.R as Routes
 import com.fitdecoded.india.ui.screens.home.computeActiveStreak
+import com.fitdecoded.india.ui.screens.home.formatRemainingMacrosSummary
+import com.fitdecoded.india.ui.screens.train.isScheduledToday
 import com.fitdecoded.india.util.Dates
 import org.junit.Assert.*
 import org.junit.Test
@@ -98,5 +101,14 @@ class AuditFixesTest {
         assertTrue(OllamaClient.isAllowedUrl("HTTPS://my-ollama.example.com"))
         assertFalse(OllamaClient.isAllowedUrl("http://evil.example.com:11434"))
         assertFalse(OllamaClient.isAllowedUrl("ftp://192.168.1.2"))
+    }
+
+    @Test fun dailyUsabilityHelpersWorkCleanly() {
+        assertEquals("P 42g left · C +12g · F 8g left", formatRemainingMacrosSummary(42, -12, 8))
+        assertTrue(isScheduledToday("1,3,5", 3))
+        assertFalse(isScheduledToday("1,3,5", 7))
+        assertFalse(isScheduledToday("", 1))
+        assertEquals(115_000L, Alerts.extendRestEndMs(10_000L, 100_000L, 15))
+        assertEquals(85_000L, Alerts.extendRestEndMs(10_000L, 100_000L, -15))
     }
 }
