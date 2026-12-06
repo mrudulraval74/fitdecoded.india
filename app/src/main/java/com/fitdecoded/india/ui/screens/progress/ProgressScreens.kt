@@ -32,6 +32,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.BodyMeasurement
 import com.fitdecoded.india.data.db.ProgressPhoto
 import com.fitdecoded.india.domain.Analytics
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
@@ -56,6 +57,10 @@ fun ProgressScreen(nav: (String) -> Unit) {
     val photos by repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val targets by repo.targets.collectAsStateWithLifecycle(null)
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val wUnit = Units.weightUnit(unitSys)
+    val lUnit = Units.lengthUnit(unitSys)
     var period by rememberSaveable { mutableStateOf(Period.M) }
     var report by remember { mutableStateOf<Analytics.Report?>(null) }
     var addingPhoto by remember { mutableStateOf(false) }
@@ -147,16 +152,16 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ProgressRing(pct, size = 118.dp, stroke = 12.dp) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(current.weightKg.fmt1(), style = MaterialTheme.typography.titleLarge)
-                            Text("kg now", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                            Text(Units.fmtWeight(current.weightKg, unitSys, withUnit = false), style = MaterialTheme.typography.titleLarge)
+                            Text("$wUnit now", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                         }
                     }
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        KeyValue("Start", "${startKg.fmt1()} kg")
-                        KeyValue("Target", target?.let { "${it.fmt1()} kg" } ?: "Not set")
-                        KeyValue("Change", "${if (done > 0) "+" else ""}${done.fmt1()} kg")
-                        if (target != null) KeyValue("To go", "${kotlin.math.abs(target - current.weightKg).fmt1()} kg")
+                        KeyValue("Start", Units.fmtWeight(startKg, unitSys))
+                        KeyValue("Target", target?.let { Units.fmtWeight(it, unitSys) } ?: "Not set")
+                        KeyValue("Change", Units.fmtSignedWeight(done, unitSys))
+                        if (target != null) KeyValue("To go", Units.fmtWeight(kotlin.math.abs(target - current.weightKg), unitSys))
                         Text(if (target != null) "${(pct * 100).toInt()}% of the way to your target" else "Set a target in Profile to track %",
                             style = MaterialTheme.typography.bodySmall, color = FD.Accent)
                     }
@@ -169,19 +174,19 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 val rate = remember(trendPts) { com.fitdecoded.india.domain.BodyTrends.weeklyRate(trendPts) }
                 val eta = if (trendNow != null && target != null) com.fitdecoded.india.domain.BodyTrends.etaDay(trendNow, target, rate, today) else null
                 KpiRow(7) {
-                    StatTile("Trend weight", trendNow?.fmt1() ?: "–", Modifier, "kg", sub = "smoothed, ignores daily swings")
+                    StatTile("Trend weight", trendNow?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit, sub = "smoothed, ignores daily swings")
                     StatTile("Goal date", eta?.let { if (it <= today) "Reached" else Dates.fmtShort(it) } ?: "–", Modifier,
-                        sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week of weigh-ins"; eta == null -> "not heading to target yet"; else -> "at %+.2f kg/wk".format(rate) },
+                        sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week of weigh-ins"; eta == null -> "not heading to target yet"; else -> "at ${Units.fmtSignedWeight(rate, unitSys)}/wk" },
                         accent = if (eta != null) FD.Accent else FD.Text)
-                    StatTile("Weekly rate", w?.weeklyRate?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg/wk", sub = if (w?.weeklyRate == null) "needs 7+ days" else null)
-                    StatTile("Period change", w?.netChange?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg")
+                    StatTile("Weekly rate", w?.weeklyRate?.let { Units.fmtSignedWeight(it, unitSys).substringBefore(' ') } ?: "–", Modifier, "$wUnit/wk", sub = if (w?.weeklyRate == null) "needs 7+ days" else null)
+                    StatTile("Period change", w?.netChange?.let { Units.fmtSignedWeight(it, unitSys).substringBefore(' ') } ?: "–", Modifier, wUnit)
                     StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = bmi?.let { BodyCalculator.bmiCategory(it) })
-                    StatTile("Lowest", w?.lowest?.weightKg?.fmt1() ?: "–", Modifier, "kg")
-                    StatTile("Highest", w?.highest?.weightKg?.fmt1() ?: "–", Modifier, "kg")
+                    StatTile("Lowest", w?.lowest?.weightKg?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit)
+                    StatTile("Highest", w?.highest?.weightKg?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit)
                 }
                 Spacer(Modifier.height(12.dp))
-                val pts = (r?.weight?.entries ?: emptyList()).sortedBy { it.timestamp }.map { ChartPoint(it.epochDay.toDouble(), it.weightKg, Dates.fmtShort(it.epochDay)) }
-                LineChart(pts, height = 150.dp, target = target, unit = "kg", description = "Weight trend")
+                val pts = (r?.weight?.entries ?: emptyList()).sortedBy { it.timestamp }.map { ChartPoint(it.epochDay.toDouble(), Units.kgToDisplay(it.weightKg, unitSys), Dates.fmtShort(it.epochDay)) }
+                LineChart(pts, height = 150.dp, target = target?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend")
                 TextButton({ nav(R.WEIGHT) }) { Text("All ${weights.size} weigh-ins →", color = FD.Accent) }
             }
         }
@@ -205,10 +210,11 @@ fun ProgressScreen(nav: (String) -> Unit) {
                     val d = if (f != null && measurements.size > 1) v - f else null
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text("${v.fmt1()} cm", style = MaterialTheme.typography.titleSmall)
+                        Text(Units.fmtCircumference(v, unitSys), style = MaterialTheme.typography.titleSmall)
                         if (d != null && kotlin.math.abs(d) >= 0.05) {
                             Spacer(Modifier.width(8.dp))
-                            Badge((if (d > 0) "▲ +" else "▼ ") + d.fmt1(), if (d > 0) FD.Carbs else FD.Accent)
+                            val dispD = Units.cmToDisplay(d, unitSys)
+                            Badge((if (dispD > 0) "▲ +" else "▼ ") + dispD.fmt1(), if (d > 0) FD.Carbs else FD.Accent)
                         }
                     }
                 }
@@ -235,7 +241,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 KpiRow(5) {
                     StatTile("Workouts", "${wk.sessions}", Modifier, accent = FD.Accent)
                     StatTile("Active time", "${wk.totalMinutes}", Modifier, "min")
-                    StatTile("Volume", wk.totalVolume.fmt0(), Modifier, "kg")
+                    StatTile("Volume", Units.kgToDisplay(wk.totalVolume, unitSys).fmt0(), Modifier, wUnit)
                     StatTile("Sets · reps", "${wk.totalSets} · ${wk.totalReps}", Modifier)
                     StatTile("New PRs", "${wk.newRecords.size}", Modifier, accent = if (wk.newRecords.isNotEmpty()) FD.Accent else FD.Text)
                 }

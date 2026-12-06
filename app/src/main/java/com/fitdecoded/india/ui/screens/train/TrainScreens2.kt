@@ -1,6 +1,11 @@
 package com.fitdecoded.india.ui.screens.train
 
 import com.fitdecoded.india.ui.i18n.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.fitdecoded.india.backup.ShareCardExporter
+import com.fitdecoded.india.backup.WorkoutImporter
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -193,10 +198,22 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
 
 @Composable
 fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
+    val actions = rememberActions()
     val sessions by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
-    ScreenScaffold("Workout history", back) {
-        if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here.")
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) actions.run {
+            val res = WorkoutImporter(ctx, repo).importUri(uri)
+            actions.toast("Imported ${res.sessionsImported} workouts (${res.setsImported} sets)")
+        }
+    }
+    ScreenScaffold("Workout history", back, actions = {
+        IconButton({ importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) }) {
+            Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV", tint = FD.Accent)
+        }
+    }) {
+        if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here, or import a Strong/Hevy CSV above.")
         val byMonth = sessions.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }
         byMonth.forEach { (m, list) ->
             SectionTitle("${m.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${m.year} · ${list.size} workouts")
@@ -212,20 +229,25 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
 
 @Composable
 fun SessionDetailScreen(id: Long, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
     val actions = rememberActions()
+    val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<WorkoutSession?>(null) }
     var sets by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(id) { session = repo.sessionDao.get(id); sets = repo.sessionDao.sessionSets(id) }
     val s = session ?: return
-    ScreenScaffold(s.name, back, actions = { IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") } }) {
+    ScreenScaffold(s.name, back, actions = {
+        IconButton({ scope.launch { ShareCardExporter(ctx).shareSession(s, sets) } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
+        IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") }
+    }) {
         FDCard {
             Text(Dates.fmtDow(s.epochDay) + " · started " + Dates.fmtTime(s.startedAt), color = FD.TextMuted)
             Spacer(Modifier.height(8.dp))
             KpiRow(4) {
                 StatTile("Duration", Dates.fmtDuration(s.accumulatedActiveMs), Modifier)
-                StatTile("Sets", "${sets.count { !it.isWarmup }}", Modifier)
+                StatTile("Sets", "${sets.count { !it.isWarmup && it.setType != "warmup" }}", Modifier)
                 StatTile("Reps", "${TrainingMath.totalReps(sets)}", Modifier)
                 StatTile("Volume", "%.0f".format(TrainingMath.volume(sets)), Modifier, "kg")
             }
@@ -234,7 +256,16 @@ fun SessionDetailScreen(id: Long, back: () -> Unit) {
         sets.groupBy { it.exerciseId }.forEach { (_, rows) ->
             FDCard(padding = 12.dp) {
                 Text(rows.first().exerciseName, style = MaterialTheme.typography.titleSmall)
-                rows.forEachIndexed { i, r -> Text("Set ${i + 1}: ${setText(r)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                rows.forEachIndexed { i, r ->
+                    val tag = when (r.setType) {
+                        "warmup" -> " [W]"
+                        "dropset" -> " [D]"
+                        "failure" -> " [F]"
+                        else -> if (r.isWarmup) " [W]" else ""
+                    }
+                    val rpeTag = r.rpe?.let { " · RPE ${it.trimmed()}" } ?: ""
+                    Text("Set ${i + 1}$tag: ${setText(r)}$rpeTag", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
             }
         }
         if (s.notes.isNotBlank()) FDCard { Text("Notes", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted); Text(s.notes) }
@@ -266,13 +297,16 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = c.repo
     val actions = rememberActions()
     var rec by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
-    var recId by remember { mutableLongStateOf(0L) }
-    var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reload) {
-        val r = WorkoutRecommender(repo).recommend()
-        rec = r
-        recId = repo.habitDao.insertRecommendation(AiRecommendation(kind = "next_workout", title = r.title, body = r.exercises.joinToString { it.exercise.name }, explanation = r.explanation, source = "rules"))
+    var swapIdx by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { rec = WorkoutRecommender(repo).recommend() }
+
+    suspend fun recordChoice(r: WorkoutRecommender.Recommendation, status: String) {
+        val id = repo.habitDao.insertRecommendation(
+            AiRecommendation(kind = "next_workout", title = r.title, body = r.exercises.joinToString { it.exercise.name }, explanation = r.explanation, source = "rules"),
+        )
+        repo.habitDao.setRecommendationStatus(id, status)
     }
+
     ScreenScaffold("Next workout", back) {
         val r = rec
         if (r == null) { InlineLoader(); return@ScreenScaffold }
@@ -283,22 +317,49 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
             Text("Why", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
             Text(r.explanation, style = MaterialTheme.typography.bodyMedium)
         }
-        r.exercises.forEach { s ->
+        r.exercises.forEachIndexed { idx, s ->
             FDCard(padding = 12.dp, onClick = { nav(R.exercise(s.exercise.id)) }) {
-                Text(s.exercise.name, style = MaterialTheme.typography.titleSmall)
-                Text("${s.sets} sets × ${s.repMin}–${s.repMax} reps" + (s.suggestedWeightKg?.let { " @ ${it.trimmed()} kg" } ?: "") + " · rest ${s.restSeconds}s", color = FD.Accent, style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.exercise.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${s.sets} sets × ${s.repMin}–${s.repMax} reps" + (s.suggestedWeightKg?.let { " @ ${it.trimmed()} kg" } ?: "") + " · rest ${s.restSeconds}s", color = FD.Accent, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (s.alternatives.isNotEmpty()) {
+                        TextButton({ swapIdx = idx }) { Text("Swap", color = FD.Accent2) }
+                    }
+                }
                 Text(s.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 if (s.alternatives.isNotEmpty()) Text("Alternatives: " + s.alternatives.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
         if (!r.isRestDay) {
-            PrimaryButton("Accept & start", { actions.run(onDone = { nav(R.SESSION) }) { repo.habitDao.setRecommendationStatus(recId, "accepted"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayArrow)
-            SecondaryButton("Edit before starting", { actions.run(onDone = { nav(R.SESSION) }) { repo.habitDao.setRecommendationStatus(recId, "edited"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Edit)
+            PrimaryButton("Accept & start", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "accepted"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayArrow)
+            SecondaryButton("Edit before starting", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "edited"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Edit)
         } else {
-            SecondaryButton("Train anyway (empty workout)", { actions.run(onDone = { nav(R.SESSION) }) { repo.habitDao.setRecommendationStatus(recId, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth())
+            SecondaryButton("Train anyway (empty workout)", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth())
             SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
         }
-        TextButton({ actions.run("Suggestion dismissed", onDone = back) { repo.habitDao.setRecommendationStatus(recId, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }
+        TextButton({ actions.run("Suggestion dismissed", onDone = back) { recordChoice(r, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }
         Disclaimer("Suggestions use your logged workouts, recovery check-ins, sleep and plan. Loads are only suggested, never changed automatically. This isn't medical advice: stop if something hurts.")
+    }
+
+    swapIdx?.let { idx ->
+        val r = rec ?: return@let
+        val cur = r.exercises.getOrNull(idx) ?: return@let
+        AlertDialog({ swapIdx = null }, containerColor = FD.Panel, title = { Text("Swap ${cur.exercise.name}") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cur.alternatives.forEach { alt ->
+                    FDCard(onClick = {
+                        val updatedList = r.exercises.toMutableList()
+                        updatedList[idx] = cur.copy(exercise = alt, alternatives = (cur.alternatives - alt) + cur.exercise)
+                        rec = r.copy(exercises = updatedList)
+                        swapIdx = null
+                    }, padding = 12.dp) {
+                        Text(alt.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${alt.primaryMuscle} · ${alt.equipment}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ swapIdx = null }) { Text("Close") } })
     }
 }

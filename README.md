@@ -2,7 +2,7 @@
 
 **UNDERSTAND YOUR BODY. TRAIN SMARTER.**
 
-FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. An account is optional: sign in with email or Google to get end-to-end encrypted cloud sync. There are no ads and no analytics.
+FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. When cloud accounts are configured (`supabase.url` / `supabase.key`), sign-in (email or Google) is required to unlock the app and enable end-to-end encrypted cloud sync. There are no ads and no analytics.
 
 Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) ·
 [Instagram](https://www.instagram.com/fitdecoded.india?avpt=MWQ1ZGJycDhuYm5jOA%3D%3D) ·
@@ -14,15 +14,15 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) 
 
 | Area | What it does |
 |---|---|
-| Home | Today's calories and macros, water, steps, the next workout and weight trend. It only shows your own data; with nothing logged you see empty states, not samples. |
-| Train | Exercise library (~65 exercises, 13 muscle groups), workout plans (5 templates or your own), and live sessions that survive app restarts. Also history, personal records, progressive-overload suggestions (never applied automatically) and an AI next-workout coach you can accept, edit or reject. |
-| Fuel | Meals by type, an Indian-vegetarian-friendly food database (~80 items, each with a source label), custom foods, recipes, barcode lookup (Open Food Facts, only after you agree), AI meal-photo estimates you can edit, and nutrition insights. |
-| Progress | Weight history (manual entry, or a scale photo read on the device that you confirm before it saves), body measurements, and private progress photos. Each photo has a detail page showing weight, BMI and changes since the previous photo, plus optional AI body analysis. Also side-by-side comparison and reports exported as PDF or CSV. |
-| Watch & health | Two-way Health Connect sync. Reads steps, distance, active calories, workouts, heart rate, resting HR, HRV, SpO₂, sleep and weight from your watch app. Writes your weight, workouts, water and meals back. |
-| Account & sync | Optional Supabase account (email or Google). Sync uploads one backup file, encrypted on the phone with your passphrase (PBKDF2 → AES-256-GCM). It shows when the cloud copy has an update or conflicts with this phone, and the account can be deleted in the app. |
-| Lifestyle | Water, sleep, recovery, activity (manual entry plus Health Connect, without counting steps twice), supplements (stock and intake only, no dosing advice), challenges and habits. |
-| Coach | An assistant whose answers are based on your logged data. It works offline with built-in rules; it uses Gemini or Ollama only if you have set one up. |
-| Profile | Profile photo, several goals at once (for example muscle gain plus healthy weight gain), nutrition targets (calculated or your own), reminders, backup and restore, privacy settings, biometric lock, and an About page. |
+| Home | Today's Readiness & Training Strain score (0–100%), calories (including calorie cycling and active burn credit) and macros, water, steps, the next workout and weight trend. Shows only your own data. |
+| Train | Exercise library (filtered by muscle, gear, difficulty & curated picks), workout plans + 4/6/8-week mesocycles with deloads, Strong/Hevy CSV importer, supersets, set types (`W`/`D`/`F`), per-set RPE + e1RM, live persistent rest-timer notification (`+15s` / `Skip`), mid-session swaps, interactive front/back anatomical muscle heatmap, branded PNG share cards, PRs and progression hints. |
+| Fuel | Indian-vegetarian-friendly food DB with 7 key micronutrients + curated backfill, live CameraX barcode scanner (Open Food Facts opt-in), on-device Nutrition-Label OCR, natural-language & voice meal parser, saved meal combos, copy any date / full day, 7-day meal planner with allergy/avoidance filters & grocery checklist, weekly MacroFactor-style adaptive macro check-ins, calorie cycling & active calorie credit. |
+| Progress | Weight history (Metric `kg/cm` or Imperial `lb/ft-in`, EWMA smoothed trend, goal ETA, scale photo OCR), body measurements with RFM/waist-to-height, private EXIF-stripped progress photos & comparison, PDF/CSV exports. |
+| Watch & health | Two-way Health Connect sync: reads steps, distance, active calories, workouts, HR, resting HR, HRV, SpO₂, sleep, weight, Blood Pressure & Blood Glucose; writes weight, workouts, water and meals back. |
+| Wellbeing & Labs | Daily Readiness & Strain score, guided Breathwork & mobility timer with haptics, Vitals & Blood Labs (13 clinical markers + Health Connect BP/glucose), opt-in Cycle & symptom awareness, persistent fasting/water/sleep/recovery/supplements & 30/60/100-day habit challenges. |
+| Account & sync | Supabase account (required when configured; email or Google) with PBKDF2 → AES-256-GCM encrypted cloud backup & conflict resolution. |
+| Coach | Persistent multi-turn AI coach chat grounded in your logged data, with voice input, care/first-aid triage, and one-tap confirmable quick-log actions (Gemini or Ollama optional; works offline). |
+| Platform | Android Home-Screen Widget with `+250 ml` quick water button, Hindi/Gujarati/English i18n, Metric/Imperial units, Dark/Light/System themes, biometric app lock. |
 
 ## Privacy model
 
@@ -86,7 +86,7 @@ Without that file the release APK is built **unsigned**. You need to sign it bef
 
 ## Tech stack
 
-Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (schema v2, exported schemas and explicit migrations), Credential Manager (Google sign-in), Supabase Auth and Storage over REST, DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition and barcode scanning), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
+Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (schema v4, 40 entities, exported schemas and non-destructive migrations v1→v2→v3→v4), CameraX 1.4, Credential Manager (Google sign-in), Supabase Auth and Storage over REST, DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition, barcode scanning, translation), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
 
 ## Documentation
 

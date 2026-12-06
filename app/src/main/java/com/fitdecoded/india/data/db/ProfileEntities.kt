@@ -58,6 +58,7 @@ data class NutritionTargets(
     val maintenanceCalories: Int,
     val isCustom: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
+    val trainingDayBonusKcal: Int = 0,
 )
 
 @Entity(tableName = "weight_entries", indices = [Index("epochDay"), Index("timestamp")])

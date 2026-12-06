@@ -18,20 +18,24 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.HealthMetric
 import com.fitdecoded.india.health.HealthConnectSync
 import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 
-/** Watch & health hub: Health Connect connection, two-way sync, and the imported watch metrics. */
+/** Watch & health hub: Health Connect connection, two-way sync, imported watch metrics, and vitals link. */
 @Composable
-fun HealthScreen(back: () -> Unit) {
+fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
     val hc = remember { HealthConnectSync(ctx.applicationContext, c.repo) }
     val today = Dates.today()
     val metrics by c.repo.healthDao.observeRange(today - 29, today).collectAsStateWithLifecycle(emptyList())
+    val biomarkers by c.repo.habitDao.observeBiomarkers().collectAsStateWithLifecycle(emptyList())
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val stepGoal = settings?.stepGoal ?: 8000
     var granted by remember { mutableStateOf<Set<String>>(emptySet()) }
     var syncing by remember { mutableStateOf(false) }
     var lastResult by remember { mutableStateOf<HealthConnectSync.Result?>(null) }
@@ -40,7 +44,7 @@ fun HealthScreen(back: () -> Unit) {
     fun runSync() {
         syncing = true
         actions.run(onDone = { syncing = false }) {
-            settings.setHealthConnect(true)
+            c.settings.setHealthConnect(true)
             val r = HealthConnectSync(appContext, repo).sync(30); lastResult = r
             actions.toast("Synced: ${r.imported} imported · ${r.exported} sent to Health Connect")
         }
@@ -105,7 +109,7 @@ fun HealthScreen(back: () -> Unit) {
             fun series(type: String) = metrics.filter { it.type == type }.sortedBy { it.epochDay }
             series("steps").takeIf { it.isNotEmpty() }?.let { s ->
                 SectionTitle("Steps · 30 days")
-                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).take(6), it.value) }, height = 150.dp, target = 8000.0) }
+                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).take(6), it.value) }, height = 150.dp, target = stepGoal.toDouble()) }
             }
             series("resting_hr").takeIf { it.size >= 2 }?.let { s ->
                 SectionTitle("Resting heart rate")
@@ -117,6 +121,26 @@ fun HealthScreen(back: () -> Unit) {
             series("sleep_min").takeIf { it.isNotEmpty() }?.let { s ->
                 SectionTitle("Sleep")
                 FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).take(6), it.value / 60, FD.Fibre) }, height = 140.dp, target = 7.5, valueFormat = { "%.1f".format(it) }) }
+            }
+        }
+        val latestBp = biomarkers.firstOrNull { it.type == "blood_pressure" }
+        val latestBg = biomarkers.firstOrNull { it.type == "fasting_glucose" || it.type == "postmeal_glucose" }
+        if (latestBp != null || latestBg != null || nav != null) {
+            SectionTitle("Vitals & lab biomarkers")
+            FDCard(onClick = { nav?.invoke(R.BIOMARKERS) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            listOfNotNull(
+                                latestBp?.let { "BP ${it.value.fmt0()}/${(it.secondaryValue ?: 0.0).fmt0()} mmHg" },
+                                latestBg?.let { "Glucose ${it.value.fmt0()} mg/dL" },
+                            ).joinToString(" · ").ifBlank { "Track Blood Pressure, Glucose, HbA1c, Vitamin D, B12 & lipids" },
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text("Health Connect BP & blood glucose sync into Vitals & lab biomarkers.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    if (nav != null) Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                }
             }
         }
         Disclaimer("FitDecoded only reads the data types you allow, syncs while the app is open, and never shares health data with anyone else. Manage access any time in Health Connect.")

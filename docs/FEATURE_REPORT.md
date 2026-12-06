@@ -10,23 +10,23 @@ Status key:
 | 1 | Branding | ✅ | The splash, onboarding footer, About pages, Privacy page and PDF footer all show "Developed by VERIQON TECHNOLOGIES", with a link. The Instagram and Facebook links are on About and on Profile. Theme: #101719, #172222, #1B2929, lime accent. |
 | 2 | Navigation | ✅ | Five tabs (HOME, TRAIN, FUEL, PROGRESS, PROFILE), each with its own nested screens. |
 | 3 | Onboarding and profile | ✅ 🧪 | Five steps. Height is entered once; after that it is only editable in Edit Profile. You can pick several goals; combinations resolve to one calorie plan, which the app explains (for example, fat loss with muscle gain means body recomposition). Targets are calculated or set by you. Goal history is kept. |
-| 4 | Dashboard | ✅ | Only real data. Every card has an empty state, with no sample numbers. A workout in progress shows a Resume card. |
-| 5 | Weight | ✅ 🧪 | Manual entry, or a scale photo read on the device that you confirm before it saves. Warns about likely duplicates within 2 minutes. Shows history and a chart. |
-| 6 | Food logging | ✅ 🧪 | Database search with diet filters, portion entry, custom foods, recipes, favourites and recent foods. AI photo estimates can be edited before saving, and are marked as estimates. Barcode lookup needs your consent first. Insights are included. |
-| 7 | Workouts | ✅ 🧪 | Library (~65 exercises, with instructions and safety notes), custom exercises, 5 plan templates, plan editor. Sessions save every set straight away and can be resumed after the app is killed. Also history, PRs, and progression suggestions that are never applied automatically. |
-| 8 | AI workout coach | ✅ | Rule-based recommendation with an explanation. You can accept, edit or reject it, and it is stored in `AiRecommendation`. |
-| 9 | Measurements and photos | ✅ | Optional fields; private photos with EXIF removed; side-by-side comparison. |
-| 10 | Water, sleep, recovery | ✅ | Quick-add water, sleep with quality, and recovery ratings that feed workout readiness. |
-| 11 | Supplements | ✅ | Inventory, purchases, intake log, stock left. There is deliberately no dosing advice. |
-| 12 | Activity / Health Connect | ⚠️ 🧪 | Steps and exercise can be entered by hand or imported. Steps are not double-counted. Needs Health Connect on the phone and your permission. |
-| 13 | Challenges and habits | ✅ | Daily habits are filled in automatically from logged data, and challenges track progress. |
-| 14 | AI assistant | ⚠️ | Works offline with CoachEngine, covering the 9 example questions. Gemini or Ollama improve the answers once set up. |
-| 15 | Reports | ✅ | Pick a date range. Exports as PDF (with branding) or a ZIP of CSV files, shared through the share sheet. |
-| 16 | Backup and restore | ✅ 🧪 | Optional encryption; the backup is checked, you confirm, and a safety backup is taken. It never overwrites data without asking. |
-| 17 | Reminders | ✅ | 8 kinds, all off by default. They are skipped when they no longer apply, for example the water reminder once you've hit your goal. |
-| 18 | Settings | ✅ | AI provider and key, consent, Ollama URL and model, Health Connect, biometric lock, wiping all data. |
-| 19 | Privacy and security | ✅ 🧪 | No ads, no analytics, Android cloud backup off, Keystore-encrypted secrets, consent before anything is sent off the phone, HTTPS-only for cloud hosts. |
-| 20 | Logo | ⚠️ | A vector FD monogram stands in for now. The app uses `res/drawable-nodpi/fitdecoded_logo.png` automatically once that file is added. |
+| 4 | Dashboard | ✅ 🧪 | Real data only. Unified Readiness & Training Strain score (`ReadinessEngine` 0–100%), effective calorie target (with cycling + active burn credit), macro rings, step goal, next workout, and resume card. |
+| 5 | Weight | ✅ 🧪 | Manual entry or on-device scale OCR with duplicate check; EWMA smoothed trend, goal ETA, and full Metric (`kg/cm`) / Imperial (`lb/in`) unit support. |
+| 6 | Food logging | ✅ 🧪 | Database with curated micronutrient backfill (`Sodium`, `Sugars`, `Sat. fat`, `Calcium`, `Iron`, `B12`, `Vit D`), live CameraX barcode scanner, on-device FSSAI/international Nutrition Label OCR, offline Natural-Language & voice meal parser (`MealTextParser`), saved meal combos, copy any date / full day, 7-day meal planner with allergy/avoided-food filtering & grocery list, MacroFactor-style weekly adaptive macro check-in, calorie cycling, and active calorie credit. |
+| 7 | Workouts | ✅ 🧪 | Filterable library (muscle, equipment, difficulty, curated picks), plans with 4/6/8-week mesocycle & deloads, Strong/Hevy CSV importer, supersets (`SS #n`), set types (`Normal`/`W`/`D`/`F`), per-set RPE & RPE-adjusted e1RM, mid-session exercise swaps, interactive front/back anatomical `MuscleHeatmap`, ongoing rest-timer notification (`+15s` / `Skip`), live PR badges, and branded PNG Share Card export. |
+| 8 | AI workout coach | ✅ | Rule-based + optional alternative swap directly in the coach preview without spamming DB recommendation rows until acted upon. |
+| 9 | Measurements and photos | ✅ | Optional fields in cm or inches; RFM body-fat & waist-to-height estimates; private EXIF-stripped photos & comparisons. |
+| 10 | Water, sleep, recovery | ✅ 🧪 | Quick-add water (plus Home-Screen Widget `+250 ml` button), sleep logs, recovery check-ins, and unified Readiness / ACWR engine. |
+| 11 | Supplements & Wellbeing | ✅ 🧪 | Supplement stock/intake, guided Breathwork & mobility timer with haptics, Vitals & Blood Labs (`BiomarkerEntry` for 13 clinical tests), and opt-in Menstrual Cycle & phase tracker (`CycleTracker`). |
+| 12 | Activity / Health Connect | ⚠️ 🧪 | Reads steps, distance, active kcal, workouts, HR, resting HR, HRV, SpO₂, sleep, weight, Blood Pressure, and Blood Glucose; writes weight, workouts, water, and meals back (hardware required to test live sync). |
+| 13 | Challenges and habits | ✅ | Automatic daily habit ticks + 30/60/100-day challenges with grid visualization. |
+| 14 | AI assistant & Coach Chat | ⚠️ 🧪 | Persistent multi-turn chat (`coach_messages`) with voice input, Care/First-Aid triage (`CareGuide`), and structured one-tap Confirm quick-log actions (`AiService.CoachAction`). Gemini/Ollama optional; offline engine always works. |
+| 15 | Reports & Widget | ✅ | PDF & CSV export, PNG Workout Share Card, and Android Home-Screen Widget (`FitDecodedWidgetProvider`). |
+| 16 | Backup and restore | ✅ 🧪 | Encrypted ZIP backups with SHA-256 verification and safety backups. |
+| 17 | Reminders & Live Timers | ✅ | 8 scheduled reminders plus ongoing chronometer rest-timer notification with `+15s` / `Skip` actions. |
+| 18 | Settings & Units | ✅ 🧪 | Dark/Light/System theme, Metric/Imperial toggle, English/Hindi/Gujarati translation, calorie cycling & active burn credit controls, biometric lock. |
+| 19 | Privacy and security | ✅ 🧪 | No ads/analytics, `allowBackup=false`, Keystore-encrypted keys, consent before cloud AI or Open Food Facts lookup, non-destructive DB migrations v1→v4. |
+| 20 | Sign-in & Cloud Sync | ✅ | Supabase auth required when configured (`MainActivity`), with Google Credential Manager sign-in and PBKDF2/AES-256-GCM encrypted backup sync. |
 
 ## External services
 
@@ -36,4 +36,4 @@ Status key:
 | Ollama (your own server) | Same as above, kept private | Only when it's set up, and only on a LAN or over HTTPS |
 | Open Food Facts | Barcode lookup | Only after you agree to barcode lookups |
 | Health Connect | Steps and exercise | Only after you turn it on and grant permission |
-| Supabase | **Not integrated.** The app works entirely on the device; a cloud backup is a possible future option. | Never |
+| Supabase | Auth (required when configured) & end-to-end encrypted backup sync across devices | When signing in or syncing encrypted backup blobs |

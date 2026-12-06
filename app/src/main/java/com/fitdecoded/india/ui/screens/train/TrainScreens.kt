@@ -106,16 +106,34 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
     val all by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var query by remember { mutableStateOf("") }
     var muscle by remember { mutableStateOf<String?>(null) }
-    val list = all.filter { (muscle == null || it.primaryMuscle == muscle) && (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true)) }
+    var equipment by remember { mutableStateOf<String?>(null) }
+    var difficulty by remember { mutableStateOf<String?>(null) }
+    var curatedOnly by remember { mutableStateOf(false) }
+    val curatedNames = remember { com.fitdecoded.india.data.seed.Seeder.curatedNames }
+    val equipmentOptions = remember { listOf("Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell") }
+    val difficultyOptions = remember { listOf("beginner", "intermediate", "advanced") }
+    val list = all.filter {
+        (muscle == null || it.primaryMuscle == muscle) &&
+            (equipment == null || it.equipment.contains(equipment!!, ignoreCase = true)) &&
+            (difficulty == null || it.difficulty.equals(difficulty!!, ignoreCase = true)) &&
+            (!curatedOnly || it.isCustom || it.name.lowercase() in curatedNames) &&
+            (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true))
+    }
     Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search exercise or equipment") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors())
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FDChip("All", muscle == null) { muscle = null }
+                FDChip("All muscles", muscle == null) { muscle = null }
                 MUSCLE_GROUPS.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
             }
-            Text("${list.size} exercises" + if (muscle != null || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FDChip("Curated", curatedOnly) { curatedOnly = !curatedOnly }
+                equipmentOptions.forEach { eq -> FDChip(eq, equipment == eq) { equipment = if (equipment == eq) null else eq } }
+                difficultyOptions.forEach { df -> FDChip(df.replaceFirstChar(Char::uppercase), difficulty == df) { difficulty = if (difficulty == df) null else df } }
+            }
+            Text("${list.size} exercises" + if (muscle != null || equipment != null || difficulty != null || curatedOnly || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
                 if (list.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.") }
@@ -274,6 +292,8 @@ private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Un
             Spacer(Modifier.height(6.dp))
             Text("No sets logged yet this week.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         } else {
+            Spacer(Modifier.height(10.dp))
+            MuscleHeatmap(w.muscleSets)
             Spacer(Modifier.height(10.dp))
             Text("Sets per muscle (aim for 10–20 a week for growth)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             w.muscleSets.entries.take(10).forEach { (m, n) ->

@@ -1,5 +1,10 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +28,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.HabitType
+import com.fitdecoded.india.domain.MealTextParser
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
@@ -224,61 +230,150 @@ fun ChallengesScreen(back: () -> Unit) {
     deleting?.let { ch -> ConfirmDialog("Delete challenge?", "\"${ch.name}\" will be removed. Your logged data stays.", "Delete", { actions.run("Deleted") { repo.habitDao.deleteChallenge(ch) } }, { deleting = null }, destructive = true) }
 }
 
-data class ChatMsg(val fromUser: Boolean, val text: String, val source: String = "")
-
 @Composable
 fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "") {
     val c = LocalContext.current.container
+    val actions = rememberActions()
     val scope = rememberCoroutineScope()
-    val msgs = remember { mutableStateListOf(ChatMsg(false, "Hi! I'm your personal coach: trainer, dietitian and health helper in one. Ask what to train, what to eat for your goal, or how to handle a cold, a sprain or a sore back. I use the data you've logged, and I'll tell you when it's time to see a doctor.")) }
+    val savedMsgs by c.repo.habitDao.observeCoachMessages().collectAsStateWithLifecycle(emptyList())
     var input by remember { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
+    var confirmingClear by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) { availability = c.ai.availability() }
-    LaunchedEffect(msgs.size) { listState.animateScrollToItem(msgs.size) }
+    LaunchedEffect(savedMsgs.size) {
+        if (savedMsgs.isNotEmpty()) listState.animateScrollToItem(savedMsgs.size)
+    }
+
     fun ask(q: String) {
         if (q.isBlank() || busy) return
-        msgs += ChatMsg(true, q); input = ""; busy = true
+        val trimmed = q.trim()
+        input = ""
+        busy = true
         scope.launch {
-            val ans = runCatching { c.ai.ask(q) }.getOrElse { AiService.CoachAnswer("Sorry, I couldn't answer that: ${friendlyMessage(it)}", "error") }
-            msgs += ChatMsg(false, ans.text, ans.source)
-            runCatching { c.repo.habitDao.insertRecommendation(AiRecommendation(kind = "coach_answer", title = q.take(80), body = ans.text, explanation = "", source = ans.source)) }
+            c.repo.habitDao.insertCoachMessage(CoachMessage(isUser = true, text = trimmed))
+            val history = c.repo.habitDao.recentCoachMessages(8).reversed()
+            val ans = runCatching { c.ai.ask(trimmed, history) }
+                .getOrElse { AiService.CoachAnswer("Sorry, I couldn't answer that: ${friendlyMessage(it)}", "error") }
+            c.repo.habitDao.insertCoachMessage(
+                CoachMessage(
+                    isUser = false,
+                    text = ans.text,
+                    source = ans.source,
+                    actionJson = ans.action?.encode(),
+                ),
+            )
+            c.repo.habitDao.insertRecommendation(
+                AiRecommendation(kind = "coach_answer", title = trimmed.take(80), body = ans.text, explanation = "", source = ans.source),
+            )
             busy = false
         }
     }
-    Scaffold(topBar = { FDTopBar("AI coach", back) { IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid", tint = FD.Error) }; IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") } } }, containerColor = FD.Clear, bottomBar = {
-        Row(Modifier.fillMaxWidth().background(FD.BgSecondary).padding(12.dp).navigationBarsPadding().imePadding(), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about training, food or health…") }, colors = fieldColors(), maxLines = 4)
-            IconButton({ ask(input) }, enabled = input.isNotBlank() && !busy) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = FD.Accent) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) input = spoken
         }
-    }) { pad ->
+    }
+
+    Scaffold(
+        topBar = {
+            FDTopBar("AI coach", back) {
+                if (savedMsgs.isNotEmpty()) {
+                    IconButton({ confirmingClear = true }) { Icon(Icons.Default.DeleteSweep, "Clear chat", tint = FD.TextMuted) }
+                }
+                IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid", tint = FD.Error) }
+                IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") }
+            }
+        },
+        containerColor = FD.Clear,
+        bottomBar = {
+            Row(Modifier.fillMaxWidth().background(FD.BgSecondary).padding(12.dp).navigationBarsPadding().imePadding(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask your coach…")
+                    }
+                    runCatching { voiceLauncher.launch(intent) }.onFailure { actions.toast("Voice input not available on this phone") }
+                }) { Icon(Icons.Default.Mic, "Voice question", tint = FD.Accent2) }
+                OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about training, food or say 'log 500ml water'…") }, colors = fieldColors(), maxLines = 4)
+                IconButton({ ask(input) }, enabled = input.isNotBlank() && !busy) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = FD.Accent) }
+            }
+        },
+    ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 val note = when (val a = availability) {
-                    is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data."
+                    is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data and recent chat."
                     is AiService.Availability.NeedsConsent -> "Cloud AI needs your consent (Settings › AI). Using the offline coach meanwhile."
-                    else -> "Offline coach: answers common questions from your data. Enable AI in Settings for open-ended questions."
+                    else -> "Offline coach: answers questions from your data and lets you confirm quick logs. Enable AI in Settings for open-ended chat."
                 }
                 Disclaimer("$note Not medical advice.")
             }
-            items(msgs) { m ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (m.fromUser) FD.Accent else FD.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 320.dp)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(m.text, color = if (m.fromUser) FD.OnAccent else FD.Text)
-                            if (!m.fromUser && m.source.isNotBlank()) Text(if (m.source == "offline") "offline coach" else m.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                    Surface(color = FD.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 320.dp)) {
+                        Text(
+                            "Hi! I'm your personal coach: trainer, dietitian and health helper in one. Ask what to train, what to eat, or say e.g. \"log 500ml water\" and confirm to save.",
+                            color = FD.Text,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+            items(savedMsgs, key = { it.id }) { m ->
+                val action = remember(m.actionJson) { AiService.CoachAction.decode(m.actionJson) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.isUser) Arrangement.End else Arrangement.Start) {
+                    Surface(color = if (m.isUser) FD.Accent else FD.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 320.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(m.text, color = if (m.isUser) FD.OnAccent else FD.Text)
+                            if (!m.isUser && action != null) {
+                                if (m.actionApplied) {
+                                    Badge("Applied: ${action.label}", FD.Success)
+                                } else {
+                                    PrimaryButton("Confirm · ${action.label}", {
+                                        actions.run(action.label) {
+                                            when (action.kind) {
+                                                "water" -> repo.addWater(action.amount.toInt())
+                                                "weight" -> repo.addWeight(WeightEntry(weightKg = action.amount, epochDay = Dates.today(), timestamp = System.currentTimeMillis(), source = "manual", notes = "Via AI Coach"))
+                                                "food" -> {
+                                                    val foods = repo.foodDao.allFoods()
+                                                    val parsed = MealTextParser.parse(action.query, foods)
+                                                    if (parsed.matched.isEmpty()) {
+                                                        actions.toast("No food match found; try Fuel Quick Add")
+                                                        return@run
+                                                    }
+                                                    val items = parsed.matched.map { repo.itemFor(it.food, it.grams, it.servingLabel) }
+                                                    repo.addToMeal(Dates.today(), com.fitdecoded.india.ui.screens.home.defaultMeal().name, "", items)
+                                                }
+                                                "nav" -> {
+                                                    repo.habitDao.markCoachActionApplied(m.id)
+                                                    when (action.query) {
+                                                        "breathwork" -> nav(R.BREATHWORK)
+                                                        "biomarkers" -> nav(R.BIOMARKERS)
+                                                    }
+                                                    return@run
+                                                }
+                                            }
+                                            repo.habitDao.markCoachActionApplied(m.id)
+                                        }
+                                    }, Modifier.fillMaxWidth())
+                                }
+                            }
+                            if (!m.isUser && m.source.isNotBlank()) Text(if (m.source == "offline") "offline coach" else m.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                         }
                     }
                 }
             }
             if (busy) item { InlineLoader() }
-            if (msgs.size <= 1) item {
+            if (savedMsgs.isEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         "Trainer" to listOf("What should I train today?", "Which muscle groups have I neglected?", "Compare my last four weeks of workouts."),
                         "Dietitian" to listOf("How much protein did I consume today?", "Am I meeting my calorie target?", "Suggest a high-protein meal for my diet."),
-                        "Health" to listOf("I have a cold. Can I work out?", "My lower back hurts after deadlifts. What should I do?", "I have fever and body ache. What should I do?"),
+                        "Health & Quick Log" to listOf("I have a cold. Can I work out?", "Log 500 ml water", "Start guided breathwork"),
                         "Progress" to listOf("Am I progressing in weight?", "Summarise my fitness progress."),
                     ).forEach { (title, qs) ->
                         Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.Accent, modifier = Modifier.padding(top = 4.dp))
@@ -287,5 +382,10 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                 }
             }
         }
+    }
+    if (confirmingClear) {
+        ConfirmDialog("Clear conversation?", "Removes saved coach chat messages on this device.", "Clear",
+            { actions.run("Chat cleared", onDone = { confirmingClear = false }) { repo.habitDao.clearCoachMessages() } },
+            { confirmingClear = false }, destructive = true)
     }
 }

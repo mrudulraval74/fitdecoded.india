@@ -4,16 +4,20 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
+import com.fitdecoded.india.data.db.CoachMessage
 import com.fitdecoded.india.data.prefs.AiProvider
 import com.fitdecoded.india.data.prefs.SecureStore
 import com.fitdecoded.india.data.prefs.SettingsStore
 import com.fitdecoded.india.data.repo.FitRepository
+import com.fitdecoded.india.domain.Units
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -188,15 +192,72 @@ class AiService(
     }
 
     // ---------------- Coach ----------------
-    data class CoachAnswer(val text: String, val source: String)
+    @Serializable
+    data class CoachAction(
+        val kind: String,     // water | weight | food | nav
+        val label: String,
+        val amount: Double = 0.0,
+        val mealType: String = "EVENING_SNACK",
+        val query: String = "",
+    ) {
+        fun encode(): String = lenientJson.encodeToString(this)
 
-    /** Answers using the user's real data. AI (if enabled) only rephrases from a factual data summary. */
-    suspend fun ask(question: String): CoachAnswer {
+        companion object {
+            fun decode(raw: String?): CoachAction? =
+                raw?.takeIf { it.isNotBlank() }?.let { runCatching { lenientJson.decodeFromString<CoachAction>(it) }.getOrNull() }
+        }
+    }
+
+    data class CoachAnswer(val text: String, val source: String, val action: CoachAction? = null)
+
+    /** Detects safe, user-confirmable logging or navigation intents in natural requests. */
+    internal fun detectAction(question: String): CoachAction? {
+        val q = question.trim()
+        val lower = q.lowercase()
+        Regex("""(?:log|add|drank|drink)\s+(\d+(?:\.\d+)?)\s*(ml|l|liter|litre)s?\b.*water""").find(lower)?.let { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: return@let null
+            val ml = if (m.groupValues[2].startsWith("l")) v * 1000.0 else v
+            if (ml in 50.0..3000.0) return CoachAction("water", "Log ${ml.toInt()} ml water", amount = ml)
+        }
+        Regex("""(?:log|add|drank|drink)\s+(\d+(?:\.\d+)?)\s*ml\b""").find(lower)?.let { m ->
+            val ml = m.groupValues[1].toDoubleOrNull() ?: return@let null
+            if (ml in 50.0..3000.0) return CoachAction("water", "Log ${ml.toInt()} ml water", amount = ml)
+        }
+        Regex("""(?:log|record|weight\s+is)\s+(\d{2,3}(?:\.\d+)?)\s*(kg|lb|lbs)""").find(lower)?.let { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: return@let null
+            val kg = if (m.groupValues[2].startsWith("lb")) Units.displayToKg(v, "imperial") else v
+            if (kg in 25.0..300.0) return CoachAction("weight", "Log ${"%.1f".format(kg)} kg weigh-in", amount = kg)
+        }
+        Regex("""^(?:log|ate|had|i ate)\s+(.{3,80})$""", RegexOption.IGNORE_CASE).find(q)?.let { m ->
+            val foodPart = m.groupValues[1].trim()
+            if (!lower.contains("water") && !lower.contains("weight") && !lower.contains("kg") && !lower.contains("workout")) {
+                return CoachAction("food", "Parse & log \"$foodPart\"", query = foodPart)
+            }
+        }
+        if (lower.contains("breath") || lower.contains("calm down") || lower.contains("4-7-8") || lower.contains("stretch")) {
+            return CoachAction("nav", "Open guided Breathwork & mobility", query = "breathwork")
+        }
+        if (lower.contains("blood pressure") || lower.contains("hba1c") || lower.contains("vitamin d") || lower.contains("b12") || lower.contains("biomarker")) {
+            return CoachAction("nav", "Open Vitals & blood labs", query = "biomarkers")
+        }
+        return null
+    }
+
+    /** Answers using the user's real data + recent conversation history. */
+    suspend fun ask(question: String, history: List<CoachMessage> = emptyList()): CoachAnswer {
+        val action = detectAction(question)
         val engine = CoachEngine(repo)
         val facts = engine.factSheet()
         val care = com.fitdecoded.india.domain.CareGuide.match(question)
-        val offline = care?.let { com.fitdecoded.india.domain.CareGuide.format(it) } ?: engine.answer(question)
-        val c = client(vision = false) ?: return CoachAnswer(offline, "offline")
+        val offline = if (action != null && care == null) {
+            when (action.kind) {
+                "water", "weight", "food" -> "I prepared a quick log entry for you (${action.label}). Tap Confirm below to save it to your log."
+                else -> engine.answer(question)
+            }
+        } else {
+            care?.let { com.fitdecoded.india.domain.CareGuide.format(it) } ?: engine.answer(question)
+        }
+        val c = client(vision = false) ?: return CoachAnswer(offline, "offline", action)
         val system = "You are FitDecoded's personal coach for an Indian user: a personal trainer, a dietitian and a careful first-aid / everyday-health helper in one. " +
             "For questions about the user's own numbers, answer ONLY from the DATA provided; never invent records, and if data is missing say so (missing is not zero). " +
             "For general training, nutrition or health questions you may use sound, mainstream evidence-based knowledge. " +
@@ -207,11 +268,15 @@ class AiService(
             "start with: call 112 or 108 now (Tele-MANAS 14416 for mental-health crises). Only mention common over-the-counter medicines such as paracetamol or ORS and say to follow the label; " +
             "never give prescription drugs, antibiotics or doses beyond the label. Advise no training with fever or chest symptoms. " +
             "Be warm, concise and practical, with short bullet points. Use kg, cm, kcal, g." + com.fitdecoded.india.ui.i18n.Translator.aiInstruction()
+        val recentHistory = history.takeLast(6).joinToString("\n") { m ->
+            "${if (m.isUser) "User" else "Coach"}: ${m.text.take(280)}"
+        }
         val prompt = "DATA (from the user's FitDecoded app, today is ${java.time.LocalDate.now()}):\n$facts\n\n" +
+            (if (recentHistory.isNotBlank()) "RECENT CONVERSATION:\n$recentHistory\n\n" else "") +
             (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
             "QUESTION: $question"
-        return runCatching { CoachAnswer(c.generate(system, prompt), providerName()) }
-            .getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message}. Answer from the offline coach.)", "offline") }
+        return runCatching { CoachAnswer(c.generate(system, prompt), providerName(), action) }
+            .getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message}. Answer from the offline coach.)", "offline", action) }
     }
 
     /** Generic short text generation for insights; returns null when AI is not available. */

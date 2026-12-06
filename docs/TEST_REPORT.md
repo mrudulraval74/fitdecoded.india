@@ -1,55 +1,45 @@
 # Test Report
 
-Run on 2026-12-05 with JDK 21, Gradle 8.13, AGP 8.10.1, using `./gradlew :app:testDebugUnitTest`.
+Run on 2026-12-06 with JDK 21 (`C:\Program Files\Java\jdk-21.0.13.0.3`), Gradle 8.13, AGP 8.10.1, using `./gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleStaging --no-daemon`.
 
 ## Results
 
-| Suite | Tests | Passed | Failed |
-|---|---|---|---|
-| BodyCalculatorTest | 12 | 12 | 0 |
-| TrainingMathTest | 15 | 15 | 0 |
-| ParsersAndSafetyTest | 12 | 12 | 0 |
-| GoalMixTest | 8 | 8 | 0 |
-| **Total** | **47** | **47** | **0** |
+| Suite | Tests | Skipped | Failures | Errors |
+|---|---|---|---|---|
+| `BodyCalculatorTest` | 12 | 0 | 0 | 0 |
+| `CoachFeaturesTest` | 6 | 0 | 0 | 0 |
+| `ExerciseLibraryTest` | 5 | 0 | 0 | 0 |
+| `GoalMixTest` | 8 | 0 | 0 | 0 |
+| `GymQuotesTest` | 3 | 0 | 0 | 0 |
+| `MarketGapV4Test` | 15 | 0 | 0 | 0 |
+| `NewFeaturesTest` | 14 | 0 | 0 | 0 |
+| `ParsersAndSafetyTest` | 12 | 0 | 0 | 0 |
+| `PlanBuilderTest` | 9 | 0 | 0 | 0 |
+| `RecipeAiTest` | 4 | 0 | 0 | 0 |
+| `RecipeLibraryTest` | 5 | 0 | 0 | 0 |
+| `TrainingMathTest` | 15 | 0 | 0 | 0 |
+| **Total** | **108** | **0** | **0** | **0** |
 
-## What is covered
+## What `MarketGapV4Test` covers (v4 additions)
 
-- **Body maths:**
-  - BMR for men and women
-  - TDEE activity factors
-  - BMI and the Asian cut-off categories
-  - Calorie targets for each goal, and the calorie floors
-  - Protein, fat and fibre, and the clamped water target
-  - Input validation edge cases
-- **Training maths:**
-  - Volume, excluding warm-up, bodyweight and cardio sets
-  - Epley e1RM, and its limits
-  - Choosing the PR (max weight, reps, e1RM, volume) and the session it came from
-  - Double progression: upper- and lower-body increments, holding the weight, adding reps, no history
-- **Nutrition maths:** portion scaling, recipe totals and per-serving values, rejecting zero servings, macro split.
-- **Multiple goals:** how combinations resolve to one calorie plan (including contradictory picks), reading the older one-goal format, and the strength-plus-size rep range.
-- **Parsers and safety:**
-  - Scale OCR: picking the reading, fixing O/0 and l/1 confusions, rejecting implausible values.
-  - AI food JSON: Markdown fences, clamping, items without a name, garbage input.
-  - Backup encryption: round-trip, wrong password, tampering detected through the GCM tag.
-  - Ollama URL privacy guard.
-  - Health Connect step de-duplication.
+- **Adaptive macro check-in & calorie cycling:** Bounded ±250 kcal weekly adjustment from observed TDEE, 7-day cadence guard, training-day bonus, and Health Connect active burn credit (`AdaptiveCoach`).
+- **Micronutrients:** Nullable missing values (never shown as `0`) and staple food backfill verification (`Micronutrients`).
+- **Nutrition-Label OCR parser:** FSSAI/international labels including `kJ`-only to `kcal` conversion and `salt` to `sodium` conversion (`NutritionLabelParser`).
+- **Natural-language meal parser:** Mixed Indian + gram/unit parsing (`MealTextParser`).
+- **Meal planning & grocery aggregation:** Allergy/intolerance exclusion (`dairy`, `gluten`) and 7-day grocery list aggregation (`MealPlanner`).
+- **Strength & CSV import:** RPE-adjusted Epley e1RM, `normal`/`warmup`/`dropset`/`failure` cycling (`TrainingMath`), Strong and Hevy CSV workout imports (`WorkoutImporter.parseCsv`).
+- **Readiness, Cycle, Biomarkers & Units:** Sleep/HRV/resting HR/ACWR readiness scoring (`ReadinessEngine`), cycle period detection & phase estimation (`CycleTracker`), Blood Pressure staging (`Biomarkers`), and Metric/Imperial round-trip conversions (`Units`).
 
-## Bug found by testing
+## Bug caught during verification
 
-`parseFoods` failed whenever the model wrapped its JSON in ```` ```json ```` fences. The chained `substringAfter` threw away the body. The parsing now cuts from the first `{` to the last `}`, and the case is covered by `foodJsonAcceptsMarkdownFences`.
+`MarketGapV4Test > parsesPerServingLabelWithKjOnlyAndSaltGrams` caught a regex backtracking bug in `LabelParser.kt`: `"Energy 627 kJ"` matched `62` kcal via `(?:energy|calories)[^\d\n]{0,16}(\d{1,4}(?:\.\d{1,2})?)(?!\s*kj)`. Adding a `\b` boundary after the numeric capture prevented partial-digit backtracking so `kJ`-only labels convert accurately (`627 kJ / 4.184 ≈ 150 kcal`).
 
 ## Build verification
 
-- `:app:assembleDebug`: **successful**. The output is `app/build/outputs/apk/debug/app-debug.apk`.
-- `:app:assembleRelease` (R8 minify and resource shrinking): **successful**. The output is `app/build/outputs/apk/release/app-release-unsigned.apk` (67 MB). It is unsigned because there is no keystore.properties yet, and it has not been tried on a device.
-- The Room schema is exported to `app/schemas/com.fitdecoded.india.data.db.AppDatabase/1.json`.
+- `:app:assembleDebug`: **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, 148.29 MB).
+- `:app:assembleStaging` (R8 minification + resource shrinking + `lintVitalStaging`): **PASSED** (`app/build/outputs/apk/staging/app-staging.apk`, 125.76 MB).
+- Room schemas exported to `app/schemas/com.fitdecoded.india.data.db.AppDatabase/` (`1.json` through `4.json`).
 
-## Not yet tested (stated plainly)
+## Not verified in this environment (needs device/hardware)
 
-- **Running on a device or emulator.** This has not been done in this environment, so no screen has been exercised by hand.
-- **Instrumented tests.** There are none for the DAOs, migrations or Compose UI. They need an emulator, or Robolectric (a large download).
-- **Health Connect, the camera, ML Kit OCR and barcode scanning, biometrics, and WorkManager reminders.** These need real hardware or Play services.
-- **Live Gemini and Ollama calls.** Only the parsing of their responses is unit-tested.
-
-See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the checklist to run by hand.
+- Live device or emulator UI walkthrough, Room on-device `3 -> 4` SQLite execution, CameraX live viewfinder, ML Kit camera/label capture, Android SpeechRecognizer, biometric prompt, home-screen AppWidget pinning, live Health Connect sync, and cloud Gemini/Supabase calls.

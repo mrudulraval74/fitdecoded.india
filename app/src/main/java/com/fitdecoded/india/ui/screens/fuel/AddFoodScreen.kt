@@ -58,16 +58,21 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     var portionFor by remember { mutableStateOf<FoodItem?>(null) }
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
+    val savedMeals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    var saveComboDialog by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
+        IconButton({ nav(R.BARCODE) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
+        IconButton({ nav(R.SAVED_MEALS) }) { Icon(Icons.Default.Bookmarks, "Saved combos", tint = FD.Accent) }
         IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
     } }, containerColor = FD.Clear, bottomBar = {
         if (basket.isNotEmpty()) Surface(color = FD.Panel) {
-            Row(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("${basket.size} item(s) · ${basket.sumOf { it.kcal }.fmt0()} kcal", style = MaterialTheme.typography.titleSmall)
                     Text("P ${basket.sumOf { it.protein }.fmt0()} g · C ${basket.sumOf { it.carbs }.fmt0()} g · F ${basket.sumOf { it.fat }.fmt0()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
+                IconButton({ saveComboDialog = true }) { Icon(Icons.Default.BookmarkAdd, "Save combo", tint = FD.Accent) }
                 PrimaryButton("Add to meal", {
                     val (type, custom) = parseMealKey(mealKey)
                     actions.run(onDone = back) { repo.addToMeal(day, type, custom, basket.toList()) }
@@ -81,11 +86,29 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "Clear") } })
             if (query.isBlank()) {
                 Spacer(Modifier.height(8.dp))
-                ChoiceChips(listOf(0, 1, 2, 3, 4), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes")[it] }, { tab = it; category = null })
+                ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null })
                 if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }) }
             }
             Spacer(Modifier.height(8.dp))
-            if (tab == 4 && query.isBlank()) {
+            if (tab == 5 && query.isBlank()) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (savedMeals.isEmpty()) item { EmptyState(Icons.Default.Bookmarks, "No saved meal combos", "Save any meal basket as a one-tap combo.", action = "Manage combos") { nav(R.SAVED_MEALS) } }
+                    items(savedMeals, key = { it.id }) { m ->
+                        FDCard(onClick = {
+                            val (type, _) = parseMealKey(mealKey)
+                            actions.run("Logged ${m.name}", onDone = back) { repo.logSavedMeal(m.id, day, type) }
+                        }, padding = 12.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(m.name, style = MaterialTheme.typography.titleSmall)
+                                    Text("Tap to log whole combo · ${mealLabel(m.mealType)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                                }
+                                Icon(Icons.Default.Bolt, null, tint = FD.Accent)
+                            }
+                        }
+                    }
+                }
+            } else if (tab == 4 && query.isBlank()) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (recipes.isEmpty()) item { EmptyState(Icons.Default.MenuBook, "No recipes yet", "Create a recipe to log home-cooked meals per serving.", action = "Create recipe") { nav(R.recipeEdit()) } }
                     items(recipes, key = { it.id }) { r -> FDCard(onClick = { recipeServings = r }, padding = 12.dp) { Text(r.name, style = MaterialTheme.typography.titleSmall); Text("${r.servings.trimmed()} servings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
@@ -102,6 +125,18 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }
 
     portionFor?.let { f -> PortionDialog(f, onDismiss = { portionFor = null }) { item -> basket += item; portionFor = null } }
+    if (saveComboDialog) {
+        var comboName by remember { mutableStateOf("") }
+        AlertDialog({ saveComboDialog = false }, containerColor = FD.Panel, title = { Text("Save meal combo") },
+            text = { OutlinedTextField(comboName, { comboName = it }, Modifier.fillMaxWidth(), label = { Text("Combo name") }, placeholder = { Text("e.g. Post-workout shake") }, colors = fieldColors(), singleLine = true) },
+            confirmButton = {
+                TextButton({
+                    val (type, _) = parseMealKey(mealKey)
+                    actions.run("Combo saved", onDone = { saveComboDialog = false }) { repo.saveMealCombo(comboName.trim(), type, basket.toList()) }
+                }, enabled = comboName.isNotBlank()) { Text("Save", color = FD.Accent) }
+            },
+            dismissButton = { TextButton({ saveComboDialog = false }) { Text("Cancel") } })
+    }
     recipeServings?.let { r ->
         var s by remember(r.id) { mutableStateOf("1") }
         AlertDialog({ recipeServings = null }, containerColor = FD.Panel, title = { Text(r.name) }, text = { NumberField(s, { s = it }, "Servings eaten") },

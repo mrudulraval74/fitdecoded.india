@@ -20,6 +20,7 @@ object PlanBuilder {
         val focus: Set<String> = emptySet(),  // muscle groups to emphasise
         val limitations: String = "",    // injuries / movements to avoid (free text)
         val notes: String = "",
+        val mesocycleWeeks: Int = 4,     // 4 | 6 | 8 week block with scheduled deload
     )
 
     data class Item(val exercise: Exercise, val sets: Int, val repMin: Int, val repMax: Int, val restSeconds: Int)
@@ -167,6 +168,7 @@ object PlanBuilder {
         if (c.focus.isNotEmpty()) add("Extra work for ${c.focus.joinToString()} as you asked.")
         if (c.limitations.isNotBlank()) add("Movements that commonly aggravate \"${c.limitations.trim()}\" were left out. Check with a professional if pain persists.")
         add("Add weight or a rep when you hit the top of the rep range on every set.")
+        add("${c.mesocycleWeeks}-week block: train progressively for ${c.mesocycleWeeks - 1} weeks, then take week ${c.mesocycleWeeks} as a deload (~50% fewer sets at ~70% load).")
     }
 
     /**

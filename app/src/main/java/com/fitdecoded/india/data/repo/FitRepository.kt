@@ -19,7 +19,8 @@ private fun require(cond: Boolean, msg: String) { if (!cond) throw ValidationExc
 /** Single entry point for data access. All writes validate input; multi-table writes are transactional. */
 class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     val profileDao = db.profileDao(); val weightDao = db.weightDao(); val healthDao = db.healthDao(); val fastingDao = db.fastingDao(); val foodDao = db.foodDao(); val mealDao = db.mealDao()
-    val recipeDao = db.recipeDao(); val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
+    val recipeDao = db.recipeDao(); val savedMealDao = db.savedMealDao(); val groceryDao = db.groceryDao()
+    val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
     val bodyDao = db.bodyDao(); val lifestyleDao = db.lifestyleDao(); val supplementDao = db.supplementDao(); val habitDao = db.habitDao()
 
     // ---------- Profile & goals ----------
@@ -88,6 +89,22 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         profileDao.upsertTargets(t.copy(isCustom = true, updatedAt = System.currentTimeMillis()))
     }
 
+    /** Applies a MacroFactor-style weekly adaptive check-in update. */
+    suspend fun applyAdaptiveTargets(calories: Int, proteinG: Int, carbsG: Int, fatG: Int, estimatedTdee: Int) {
+        val cur = profileDao.targets() ?: return
+        profileDao.upsertTargets(cur.copy(
+            calories = calories,
+            caloriesMin = (calories * 0.95).toInt(),
+            caloriesMax = (calories * 1.05).toInt(),
+            proteinG = proteinG,
+            carbsG = carbsG,
+            fatG = fatG,
+            maintenanceCalories = estimatedTdee,
+            isCustom = false,
+            updatedAt = System.currentTimeMillis(),
+        ))
+    }
+
     // ---------- Weight ----------
     sealed interface SaveResult { data class Saved(val id: Long) : SaveResult; data class PossibleDuplicate(val existing: WeightEntry) : SaveResult }
 
@@ -115,8 +132,15 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     fun itemFor(food: FoodItem, grams: Double, label: String, mealId: Long = 0): MealItem {
         val m = NutritionMath.forPortion(grams, food.kcalPer100, food.proteinPer100, food.carbsPer100, food.fatPer100, food.fibrePer100)
-        return MealItem(mealId = mealId, foodId = food.id.takeIf { it != 0L }, name = food.name, grams = grams, servingLabel = label,
-            kcal = m.kcal, protein = m.protein, carbs = m.carbs, fat = m.fat, fibre = m.fibre, isEstimate = food.source.contains("estimate", true))
+        val k = grams / 100.0
+        return MealItem(
+            mealId = mealId, foodId = food.id.takeIf { it != 0L }, name = food.name, grams = grams, servingLabel = label,
+            kcal = m.kcal, protein = m.protein, carbs = m.carbs, fat = m.fat, fibre = m.fibre,
+            isEstimate = food.source.contains("estimate", true),
+            sodiumMg = food.sodiumMg?.times(k), sugarG = food.sugarG?.times(k), satFatG = food.satFatG?.times(k),
+            calciumMg = food.calciumMg?.times(k), ironMg = food.ironMg?.times(k),
+            vitB12Mcg = food.vitB12Mcg?.times(k), vitDIu = food.vitDIu?.times(k),
+        )
     }
 
     /** Adds items to the day's meal of the given type (creating it if needed) in one transaction. */
@@ -148,6 +172,59 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         if (items.isEmpty()) return 0
         addToMeal(toDay, type, customName, items)
         return items.size
+    }
+
+    /** Copies every logged meal from [fromDay] into [toDay]. Returns total items copied. */
+    suspend fun copyDay(fromDay: Long, toDay: Long): Int = db.withTransaction {
+        val srcMeals = mealDao.mealsInRange(fromDay, fromDay)
+        var total = 0
+        for (m in srcMeals) {
+            val items = mealDao.items(m.id)
+            if (items.isNotEmpty()) { addToMeal(toDay, m.mealType, m.customName, items); total += items.size }
+        }
+        total
+    }
+
+    /** Saves a reusable meal combo from logged items. */
+    suspend fun saveMealCombo(name: String, mealType: String, items: List<MealItem>): Long {
+        require(name.isNotBlank(), "Combo name is required")
+        require(items.isNotEmpty(), "Add at least one item")
+        return savedMealDao.save(
+            SavedMeal(name = name.trim(), mealType = mealType),
+            items.map {
+                SavedMealItem(
+                    savedMealId = 0, foodId = it.foodId, name = it.name, grams = it.grams, servingLabel = it.servingLabel,
+                    kcal = it.kcal, protein = it.protein, carbs = it.carbs, fat = it.fat, fibre = it.fibre,
+                    sodiumMg = it.sodiumMg, sugarG = it.sugarG, satFatG = it.satFatG,
+                    calciumMg = it.calciumMg, ironMg = it.ironMg, vitB12Mcg = it.vitB12Mcg, vitDIu = it.vitDIu,
+                )
+            },
+        )
+    }
+
+    /** Logs a saved meal combo into [day]/[mealType]. */
+    suspend fun logSavedMeal(savedMealId: Long, day: Long, mealType: String): Long {
+        val items = savedMealDao.items(savedMealId)
+        require(items.isNotEmpty(), "Saved meal has no items")
+        return addToMeal(day, mealType, "", items.map {
+            MealItem(
+                mealId = 0, foodId = it.foodId, name = it.name, grams = it.grams, servingLabel = it.servingLabel,
+                kcal = it.kcal, protein = it.protein, carbs = it.carbs, fat = it.fat, fibre = it.fibre,
+                sodiumMg = it.sodiumMg, sugarG = it.sugarG, satFatG = it.satFatG,
+                calciumMg = it.calciumMg, ironMg = it.ironMg, vitB12Mcg = it.vitB12Mcg, vitDIu = it.vitDIu,
+            )
+        })
+    }
+
+    /** Adds items to the grocery list, merging quantities of unchecked items with matching names. */
+    suspend fun addGroceryItems(entries: List<Pair<String, Double>>, category: String = "Meal plan", source: String = "meal_plan") = db.withTransaction {
+        val existing = groceryDao.all().filter { !it.checked }.associateBy { it.name.lowercase() }
+        for ((name, grams) in entries) {
+            if (name.isBlank() || grams <= 0) continue
+            val cur = existing[name.trim().lowercase()]
+            if (cur != null) groceryDao.update(cur.copy(grams = cur.grams + grams))
+            else groceryDao.insert(GroceryItem(name = name.trim(), grams = grams, category = category, source = source))
+        }
     }
 
     suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); mealDao.updateItem(i) }
@@ -221,6 +298,37 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         if (i < 0 || j !in list.indices) return@withTransaction
         java.util.Collections.swap(list, i, j)
         sessionDao.updateExercises(list.mapIndexed { idx, e -> e.copy(orderIndex = idx) })
+    }
+
+    /** Swaps an exercise mid-session while keeping set slots (uncompleted sets are pre-filled from the new exercise's history). */
+    suspend fun swapSessionExercise(we: WorkoutExercise, newExerciseId: Long) = db.withTransaction {
+        val newEx = exerciseDao.get(newExerciseId) ?: throw ValidationException("Exercise not found")
+        sessionDao.updateExercise(we.copy(exerciseId = newExerciseId, restSeconds = newEx.restSeconds))
+        val last = lastSessionSets(newExerciseId)
+        val currentSets = sessionDao.sets(we.id)
+        currentSets.forEachIndexed { idx, set ->
+            if (!set.completed) {
+                val prev = last.getOrNull(idx) ?: last.lastOrNull()
+                sessionDao.updateSet(set.copy(weightKg = prev?.weightKg, reps = prev?.reps, durationSec = prev?.durationSec, distanceM = prev?.distanceM))
+            }
+        }
+    }
+
+    /** Links or unlinks an exercise with the next exercise in the session as a superset group. */
+    suspend fun toggleSupersetWithNext(sid: Long, weId: Long) = db.withTransaction {
+        val list = sessionDao.exercises(sid)
+        val idx = list.indexOfFirst { it.id == weId }
+        if (idx < 0 || idx >= list.lastIndex) return@withTransaction
+        val a = list[idx]; val b = list[idx + 1]
+        if (a.supersetGroup != null && a.supersetGroup == b.supersetGroup) {
+            val g = a.supersetGroup
+            sessionDao.updateExercise(b.copy(supersetGroup = null))
+            if (list.count { it.supersetGroup == g && it.id != b.id } <= 1) sessionDao.updateExercise(a.copy(supersetGroup = null))
+        } else {
+            val g = a.supersetGroup ?: b.supersetGroup ?: ((list.mapNotNull { it.supersetGroup }.maxOrNull() ?: 0) + 1)
+            sessionDao.updateExercise(a.copy(supersetGroup = g))
+            sessionDao.updateExercise(b.copy(supersetGroup = g))
+        }
     }
 
     suspend fun addSet(weId: Long) {

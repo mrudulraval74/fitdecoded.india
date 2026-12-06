@@ -108,6 +108,7 @@ data class WorkoutExercise(
     val orderIndex: Int,
     val restSeconds: Int = 90,
     val notes: String = "",
+    val supersetGroup: Int? = null,
 )
 
 @Entity(
@@ -126,6 +127,8 @@ data class WorkoutSet(
     val isWarmup: Boolean = false,
     val completed: Boolean = false,
     val completedAt: Long? = null,
+    val setType: String = "normal",     // normal | warmup | dropset | failure
+    val rpe: Double? = null,            // optional 5.0-10.0 Rate of Perceived Exertion
 )
 
 @Entity(

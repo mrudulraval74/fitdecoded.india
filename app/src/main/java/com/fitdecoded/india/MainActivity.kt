@@ -128,6 +128,11 @@ class MainActivity : FragmentActivity() {
         intent.data?.let { container.auth.handleCallback(it) }
     }
 
+    override fun onStop() {
+        super.onStop()
+        com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this)
+    }
+
     private fun authenticate(onSuccess: () -> Unit) {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()

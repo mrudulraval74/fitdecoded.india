@@ -47,6 +47,8 @@ fun ProfileScreen(nav: (String) -> Unit) {
     val p by repo.profile.collectAsStateWithLifecycle(null)
     val goal by repo.goal.collectAsStateWithLifecycle(null)
     val latest by repo.weightDao.observeLatest().collectAsStateWithLifecycle(null)
+    val settings by ctx.container.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
     val actions = rememberActions()
     val images = ctx.container.images
     val avatarVersion by images.avatarVersion.collectAsStateWithLifecycle()
@@ -79,7 +81,7 @@ fun ProfileScreen(nav: (String) -> Unit) {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(pr.name, style = MaterialTheme.typography.titleLarge)
-                        Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${pr.heightCm.fmt0()} cm · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
+                        Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
                         Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall)
                     }
                     Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
@@ -117,6 +119,9 @@ fun ProfileScreen(nav: (String) -> Unit) {
         SectionTitle("Wellbeing")
         NavRow(Icons.Default.Medication, "Supplements", "Stock, intake, expiry & reorder") { nav(R.SUPPLEMENTS) }
         NavRow(Icons.Default.Spa, "Recovery", "Soreness, fatigue, energy check-ins") { nav(R.RECOVERY) }
+        NavRow(Icons.Default.SelfImprovement, "Breathwork & mobility", "Guided 4-4-4-4, 4-7-8, physiological sigh, stretch") { nav(R.BREATHWORK) }
+        NavRow(Icons.Default.MonitorHeart, "Vitals & blood labs", "BP, glucose, HbA1c, Vitamin D, B12 & lipids") { nav(R.BIOMARKERS) }
+        NavRow(Icons.Default.CalendarMonth, "Cycle & symptoms", "Opt-in cycle length, phase & symptom awareness") { nav(R.CYCLE) }
         NavRow(Icons.Default.WaterDrop, "Water", "Daily intake & history") { nav(R.WATER) }
         NavRow(Icons.Default.Timer, "Fasting", "Intermittent fasting timer, streaks & history") { nav(R.FASTING) }
         NavRow(Icons.Default.Bedtime, "Sleep", "Duration, quality & trends") { nav(R.SLEEP) }
@@ -198,9 +203,11 @@ fun GoalsScreen(back: () -> Unit) {
 
 @Composable
 fun TargetsScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val container = LocalContext.current.container
+    val repo = container.repo
     val actions = rememberActions()
     val t by repo.targets.collectAsStateWithLifecycle(null)
+    val settings by container.settings.settings.collectAsStateWithLifecycle(null)
     val cur = t ?: return
     var kcal by remember(cur.updatedAt) { mutableStateOf("${cur.calories}") }; var p by remember(cur.updatedAt) { mutableStateOf("${cur.proteinG}") }
     var c by remember(cur.updatedAt) { mutableStateOf("${cur.carbsG}") }; var f by remember(cur.updatedAt) { mutableStateOf("${cur.fatG}") }
@@ -225,6 +232,29 @@ fun TargetsScreen(back: () -> Unit) {
             actions.run("Targets saved") { repo.saveCustomTargets(cur.copy(calories = k, caloriesMin = (k * 0.95).toInt(), caloriesMax = (k * 1.05).toInt(), proteinG = p.toIntOrNull() ?: 0, carbsG = c.toIntOrNull() ?: 0, fatG = f.toIntOrNull() ?: 0, fibreG = fi.toIntOrNull() ?: 0, waterMl = w.toIntOrNull() ?: 0)) }
         }, Modifier.fillMaxWidth())
         SecondaryButton("Reset to calculated targets", { actions.run("Targets recalculated") { repo.recalculateTargets(force = true) } }, Modifier.fillMaxWidth())
+        SectionTitle("Calorie cycling & activity credit")
+        FDCard {
+            val cyclingOn = settings?.calorieCyclingEnabled == true
+            val bonusKcal = settings?.calorieCyclingBonusKcal ?: 250
+            val creditPct = settings?.activeCalorieCreditPct ?: 0
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Training-day calorie boost", style = MaterialTheme.typography.titleSmall)
+                    Text("Adds extra workout carbs/fuel on days you log a strength or cardio session.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Switch(cyclingOn, { on -> actions.run { container.settings.setCalorieCycling(on, bonusKcal) } })
+            }
+            if (cyclingOn) {
+                Spacer(Modifier.height(8.dp))
+                Text("Boost on training days", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                ChoiceChips(listOf(150, 250, 350, 500), bonusKcal, { "+$it kcal" }, { v -> actions.run { container.settings.setCalorieCycling(true, v) } })
+            }
+            HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 10.dp))
+            Text("Eat back Health Connect active calories", style = MaterialTheme.typography.titleSmall)
+            Text("Keep 0% for steadier deficits, or add 50–100% of active burn on high-activity days.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(6.dp))
+            ChoiceChips(listOf(0, 50, 100), creditPct, { if (it == 0) "Off (0%)" else "$it%" }, { v -> actions.run { container.settings.setActiveCalorieCreditPct(v) } })
+        }
         Disclaimer("Targets are estimates. Avoid very low calories or rapid weight change; aim for gradual, sustainable progress. Consult a professional if you have a medical condition.")
     }
 }

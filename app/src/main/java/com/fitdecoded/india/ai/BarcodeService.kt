@@ -51,11 +51,15 @@ class BarcodeService(private val context: Context) {
                 val name = listOfNotNull(p["brands"]?.jsonPrimitive?.content?.split(",")?.firstOrNull()?.trim(), p["product_name"]?.jsonPrimitive?.content?.trim())
                     .filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Product $code" }
                 val serving = p["serving_quantity"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }
+                val sodiumMg = d("sodium_100g")?.times(1000.0) ?: d("salt_100g")?.times(400.0)
                 FoodItem(name = name.take(80), categoryId = null, kcalPer100 = kcal.coerceIn(0.0, 950.0),
                     proteinPer100 = (d("proteins_100g") ?: 0.0).coerceIn(0.0, 100.0), carbsPer100 = (d("carbohydrates_100g") ?: 0.0).coerceIn(0.0, 100.0),
                     fatPer100 = (d("fat_100g") ?: 0.0).coerceIn(0.0, 100.0), fibrePer100 = (d("fiber_100g") ?: 0.0).coerceIn(0.0, 100.0),
                     servingName = serving?.let { "1 serving (${it.toInt()} g)" } ?: "100 g", servingGrams = serving ?: 100.0,
-                    barcode = code, source = "Open Food Facts (community data, verify with label)", isCustom = true)
+                    barcode = code, source = "Open Food Facts (community data, verify with label)", isCustom = true,
+                    sodiumMg = sodiumMg?.coerceIn(0.0, 15_000.0),
+                    sugarG = d("sugars_100g")?.coerceIn(0.0, 100.0),
+                    satFatG = d("saturated-fat_100g")?.coerceIn(0.0, 100.0))
             }
         } catch (e: java.io.IOException) { throw AiException("Couldn't reach Open Food Facts. Check your connection or enter the label values manually.") }
     }

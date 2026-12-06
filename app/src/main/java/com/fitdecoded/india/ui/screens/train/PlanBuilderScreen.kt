@@ -42,6 +42,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
     var focus by remember { mutableStateOf(setOf<String>()) }
     var limits by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var mesoWeeks by remember { mutableIntStateOf(4) }
     var prefilled by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<PlanBuilder.Draft?>(null) }
     var aiReady by remember { mutableStateOf(false) }
@@ -60,7 +61,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
         notes = p.trainingPreferences
         prefilled = true
     }
-    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes)
+    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes, mesoWeeks)
 
     fun build() {
         actions.run { draft = ai.buildPlan(choices, repo.exerciseDao.all()) }
@@ -86,6 +87,8 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
             ChoiceChips(listOf("beginner", "intermediate", "advanced"), experience, { it.replaceFirstChar(Char::uppercase) }, { experience = it })
             SectionTitle("Days per week")
             ChoiceChips((2..6).toList(), days, { "$it days" }, { days = it })
+            SectionTitle("Mesocycle length (with deload)")
+            ChoiceChips(listOf(4, 6, 8), mesoWeeks, { "$it weeks" }, { mesoWeeks = it })
             SectionTitle("Session length")
             ChoiceChips(listOf(30, 45, 60, 75, 90), minutes, { "$it min" }, { minutes = it })
             SectionTitle("Where do you train?")

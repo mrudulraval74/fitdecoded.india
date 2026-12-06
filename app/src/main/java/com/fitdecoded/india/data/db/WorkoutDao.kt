@@ -24,6 +24,9 @@ data class SetRow(
     val durationSec: Int?,
     val distanceM: Double?,
     val isWarmup: Boolean,
+    val setType: String = "normal",
+    val rpe: Double? = null,
+    val supersetGroup: Int? = null,
 )
 
 @Dao
@@ -95,7 +98,7 @@ interface SessionDao {
     @Delete suspend fun deleteSet(s: WorkoutSet)
 
     @Query("""SELECT s.id sessionId, s.epochDay, s.startedAt, e.id exerciseId, e.name exerciseName, e.primaryMuscle, e.trackingType,
-              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup
+              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup, ws.setType, ws.rpe, we.supersetGroup
               FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
               JOIN workout_sessions s ON we.sessionId = s.id JOIN exercises e ON we.exerciseId = e.id
               WHERE s.status = 'completed' AND ws.completed = 1 AND s.epochDay BETWEEN :from AND :to
@@ -103,7 +106,7 @@ interface SessionDao {
     suspend fun completedSets(from: Long, to: Long): List<SetRow>
 
     @Query("""SELECT s.id sessionId, s.epochDay, s.startedAt, e.id exerciseId, e.name exerciseName, e.primaryMuscle, e.trackingType,
-              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup
+              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup, ws.setType, ws.rpe, we.supersetGroup
               FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
               JOIN workout_sessions s ON we.sessionId = s.id JOIN exercises e ON we.exerciseId = e.id
               WHERE s.status = 'completed' AND ws.completed = 1 AND e.id = :exerciseId
@@ -111,7 +114,7 @@ interface SessionDao {
     suspend fun exerciseHistory(exerciseId: Long): List<SetRow>
 
     @Query("""SELECT s.id sessionId, s.epochDay, s.startedAt, e.id exerciseId, e.name exerciseName, e.primaryMuscle, e.trackingType,
-              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup
+              ws.weightKg, ws.reps, ws.durationSec, ws.distanceM, ws.isWarmup, ws.setType, ws.rpe, we.supersetGroup
               FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
               JOIN workout_sessions s ON we.sessionId = s.id JOIN exercises e ON we.exerciseId = e.id
               WHERE s.id = :sid AND ws.completed = 1 ORDER BY we.orderIndex, ws.setIndex""")

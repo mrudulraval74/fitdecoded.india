@@ -23,12 +23,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DailyNutrition
+import com.fitdecoded.india.domain.AdaptiveCoach
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.data.repo.goals
 import com.fitdecoded.india.domain.MealType
+import com.fitdecoded.india.domain.ReadinessEngine
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.domain.WorkoutRecommender
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -55,7 +58,21 @@ fun HomeScreen(nav: (String) -> Unit) {
     val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
     val todaySessions by repo.sessionDao.observeCompletedOn(today).collectAsStateWithLifecycle(emptyList())
     val supIntake by repo.supplementDao.observeIntakeOn(today).collectAsStateWithLifecycle(emptyList())
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
     val hasNutrition = nutrition.kcal > 0 || nutrition.protein > 0
+
+    val effectiveCalTarget = targets?.let { t ->
+        val activeKcal = activity.firstOrNull { it.type == "active_kcal" }?.activeKcal
+        AdaptiveCoach.effectiveDailyCalories(
+            baseKcal = t.calories,
+            trainedToday = todaySessions.isNotEmpty(),
+            cyclingEnabled = settings?.calorieCyclingEnabled == true,
+            cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
+            activeKcal = activeKcal,
+            activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
+        )
+    }
 
     // Data refreshed whenever today's workouts change.
     var weekly by remember { mutableStateOf<List<Pair<Long, Int>>>(emptyList()) }
@@ -64,15 +81,36 @@ fun HomeScreen(nav: (String) -> Unit) {
     var tip by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var todayStats by remember { mutableStateOf<Triple<Int, Int, Double>?>(null) }
     var recentPrs by remember { mutableIntStateOf(0) }
-    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id) {
+    var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
+    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size) {
         val a = Analytics(repo)
         weekly = a.weeklySessions(6)
         weightTrend = repo.weightDao.range(today - 29, today).map { ChartPoint(it.epochDay.toDouble() + Dates.dateTime(it.timestamp).hour / 24.0, it.weightKg, Dates.fmtShort(it.epochDay)) }
         nutritionDays = repo.mealDao.dailyTotals(today - 6, today).size
         tip = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()
         val sets = repo.sessionDao.completedSets(today, today)
-        todayStats = if (todaySessions.isEmpty()) null else Triple(todaySessions.sumOf { (it.accumulatedActiveMs / 60000).toInt() }, sets.count { !it.isWarmup }, TrainingMath.volume(sets))
+        todayStats = if (todaySessions.isEmpty()) null else Triple(todaySessions.sumOf { (it.accumulatedActiveMs / 60000).toInt() }, sets.count { !TrainingMath.isWarmupRow(it) }, TrainingMath.volume(sets))
         recentPrs = repo.sessionDao.allRecords().count { Dates.dayOf(it.achievedAt) > today - 7 }
+
+        val watchMetrics = repo.healthDao.range(today - 27, today)
+        val rhrSeries = watchMetrics.filter { it.type == "resting_hr" }
+        val hrvSeries = watchMetrics.filter { it.type == "hrv_ms" }
+        val sets28 = repo.sessionDao.completedSets(today - 27, today)
+        val load28 = TrainingMath.volume(sets28)
+        val load7 = TrainingMath.volume(sets28.filter { it.epochDay >= today - 6 })
+        readiness = ReadinessEngine.compute(
+            sleepHours = sleep?.let { (it.sleepEnd - it.sleepStart) / 3_600_000.0 },
+            sleepQuality = sleep?.quality,
+            restingHrToday = rhrSeries.firstOrNull { it.epochDay == today }?.value,
+            restingHrBaseline = rhrSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
+            hrvToday = hrvSeries.firstOrNull { it.epochDay == today }?.value,
+            hrvBaseline = hrvSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
+            subjectiveOverall = recovery?.overall,
+            subjectiveSoreness = recovery?.soreness,
+            subjectiveFatigue = recovery?.fatigue,
+            load7d = load7,
+            load28d = load28,
+        )
     }
 
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -104,9 +142,10 @@ fun HomeScreen(nav: (String) -> Unit) {
                     (t.exercises.takeIf { it.isNotEmpty() }?.let { " · ${it.size} exercises" } ?: "")
             }) { nav(if (t == null && todaySessions.isEmpty()) R.PLAN_BUILDER else R.COACH_WORKOUT) }
             val tg = targets
+            val dietCal = effectiveCalTarget ?: tg?.calories ?: 0
             CoachLine(Icons.Default.Restaurant, "Dietitian", if (tg == null) "Set your targets to get daily food guidance." else {
                 val left = tg.proteinG - nutrition.protein
-                val kcalLeft = tg.calories - nutrition.kcal
+                val kcalLeft = dietCal - nutrition.kcal
                 if (left > 5) "${left.toInt()} g protein and ${kcalLeft.toInt().coerceAtLeast(0)} kcal to go. Add dal, paneer, curd or soya."
                 else "Protein target reached. ${kcalLeft.toInt().coerceAtLeast(0)} kcal left today."
             }) { nav(R.FUEL) }
@@ -116,6 +155,36 @@ fun HomeScreen(nav: (String) -> Unit) {
                 append(if (sleep == null) ". Log last night's sleep." else ".")
             }) { nav(R.WATER) }
             CoachLine(Icons.Default.LocalHospital, "Health", "Feeling unwell or hurt? First aid and when to see a doctor.") { nav(R.CARE) }
+        }
+
+        // Daily Readiness & Strain card (Sleep + HRV/RHR + Recovery check-in + ACWR)
+        readiness?.let { rd ->
+            FDCard(onClick = { nav(R.RECOVERY) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing((rd.score ?: 0) / 100f, size = 72.dp, stroke = 8.dp, color = when {
+                        rd.score == null -> FD.TextFaint
+                        rd.score >= 75 -> FD.Accent
+                        rd.score >= 55 -> FD.Accent2
+                        else -> FD.Warning
+                    }) {
+                        Text(rd.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleMedium, color = FD.Text)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("DAILY READINESS · ${rd.band.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        Text(rd.advice, style = MaterialTheme.typography.bodySmall, color = FD.Text)
+                        if (rd.components.isNotEmpty()) {
+                            Text(rd.components.joinToString(" · ") { "${it.label} ${it.score}%" },
+                                style = MaterialTheme.typography.labelSmall, color = FD.Accent2, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Breathwork", { nav(R.BREATHWORK) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
+                    SecondaryButton("Vitals & labs", { nav(R.BIOMARKERS) }, Modifier.weight(1f), icon = Icons.Default.MonitorHeart)
+                }
+            }
         }
 
         DailyChallengeCard()
@@ -172,12 +241,18 @@ fun HomeScreen(nav: (String) -> Unit) {
                         Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, color = FD.Accent); Text("to goal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                     } }
                     Spacer(Modifier.width(16.dp))
+                    val wUnit = Units.weightUnit(unitSys)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KpiRow(4) { StatTile("Current", cur.fmt1(), Modifier, "kg"); StatTile("Target", p.targetWeightKg.fmt1(), Modifier, "kg"); StatTile("Change", (if (change > 0) "+" else "") + change.fmt1(), Modifier, "kg"); StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = "est.") }
+                        KpiRow(4) {
+                            StatTile("Current", Units.fmtWeight(cur, unitSys, withUnit = false), Modifier, wUnit)
+                            StatTile("Target", Units.fmtWeight(p.targetWeightKg, unitSys, withUnit = false), Modifier, wUnit)
+                            StatTile("Change", Units.fmtSignedWeight(change, unitSys).substringBefore(' '), Modifier, wUnit)
+                            StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = "est.")
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Height ${p.heightCm.fmt0()} cm · Goals: ${GoalMix.label(goal?.goals ?: emptySet())} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                Text("Height ${Units.fmtHeight(p.heightCm, unitSys)} · Goals: ${GoalMix.label(goal?.goals ?: emptySet())} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
 
@@ -188,7 +263,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             if (ts != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CheckCircle, null, tint = FD.Success); Spacer(Modifier.width(8.dp)); Text("Completed: ${todaySessions.joinToString { it.name }}", style = MaterialTheme.typography.titleSmall) }
                 Spacer(Modifier.height(10.dp))
-                KpiRow(3) { StatTile("Duration", "${ts.first}", Modifier, "min"); StatTile("Sets", "${ts.second}", Modifier); StatTile("Volume", ts.third.fmt0(), Modifier, "kg") }
+                KpiRow(3) { StatTile("Duration", "${ts.first}", Modifier, "min"); StatTile("Sets", "${ts.second}", Modifier); StatTile("Volume", Units.kgToDisplay(ts.third, unitSys).fmt0(), Modifier, Units.weightUnit(unitSys)) }
             } else if (tip != null) {
                 val t = tip!!
                 Text(if (t.isRestDay) "Suggested: rest day" else "Suggested: ${t.title}", style = MaterialTheme.typography.titleMedium)
@@ -202,13 +277,14 @@ fun HomeScreen(nav: (String) -> Unit) {
         SectionTitle("Nutrition today", action = "Fuel", onAction = { nav(R.FUEL) })
         FDCard(onClick = { nav(R.FUEL) }) {
             val t = targets
+            val homeCalTarget = effectiveCalTarget ?: t?.calories
             if (!hasNutrition) EmptyState(Icons.Default.Restaurant, "Nothing logged today", "Log your first meal to track calories and protein.", action = "Add meal") { nav(R.foodAdd(defaultMeal().name, today)) }
             else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(if (t != null) (nutrition.kcal / t.calories).toFloat() else 0f, size = 92.dp) {
+                    ProgressRing(if (homeCalTarget != null) (nutrition.kcal / homeCalTarget).toFloat() else 0f, size = 92.dp) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(nutrition.kcal.fmt0(), style = MaterialTheme.typography.titleLarge)
-                            Text(t?.let { "of ${it.calories}" } ?: "kcal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                            Text(homeCalTarget?.let { "of $it" } ?: "kcal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                         }
                     }
                     Spacer(Modifier.width(16.dp))
@@ -219,7 +295,10 @@ fun HomeScreen(nav: (String) -> Unit) {
                         Meter("Fibre", nutrition.fibre, t?.fibreG?.toDouble(), "g", FD.Fibre)
                     }
                 }
-                t?.let { Text("Remaining: ${(it.calories - nutrition.kcal).coerceAtLeast(0.0).fmt0()} kcal · ${(it.proteinG - nutrition.protein).coerceAtLeast(0.0).fmt0()} g protein", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp)) }
+                t?.let {
+                    val calGoal = homeCalTarget ?: it.calories
+                    Text("Remaining: ${(calGoal - nutrition.kcal).coerceAtLeast(0.0).fmt0()} kcal · ${(it.proteinG - nutrition.protein).coerceAtLeast(0.0).fmt0()} g protein", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         }
 

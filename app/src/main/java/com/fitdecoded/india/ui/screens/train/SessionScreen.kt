@@ -2,6 +2,7 @@ package com.fitdecoded.india.ui.screens.train
 
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,24 +56,39 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     }
     val exercises by remember(s.id) { repo.sessionDao.observeExercises(s.id) }.collectAsStateWithLifecycle(emptyList())
     val sets by remember(s.id) { repo.sessionDao.observeSets(s.id) }.collectAsStateWithLifecycle(emptyList())
+    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val prByEx = remember(records) { records.groupBy { it.exerciseId } }
     val library = remember { mutableStateMapOf<Long, Exercise>() }
     val previous = remember { mutableStateMapOf<Long, List<SetRow>>() }
+    var swappingWeId by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(exercises.map { it.exerciseId }) {
         exercises.forEach { we ->
             if (we.exerciseId !in library) repo.exerciseDao.get(we.exerciseId)?.let { library[we.exerciseId] = it }
             if (we.exerciseId !in previous) previous[we.exerciseId] = repo.lastSessionSets(we.exerciseId)
         }
     }
-    LaunchedEffect(pickedExercise) { if (pickedExercise != null) { actions.run { repo.addExerciseToSession(s.id, pickedExercise) }; consumePick() } }
+    LaunchedEffect(pickedExercise) {
+        val picked = pickedExercise ?: return@LaunchedEffect
+        val swapTarget = swappingWeId?.let { sid -> exercises.firstOrNull { it.id == sid } }
+        swappingWeId = null
+        if (swapTarget != null) {
+            actions.run("Exercise swapped") { repo.swapSessionExercise(swapTarget, picked) }
+        } else {
+            actions.run { repo.addExerciseToSession(s.id, picked) }
+        }
+        consumePick()
+    }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
-    var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
-    var restTotal by rememberSaveable { mutableIntStateOf(0) }
-    val restLeft = ((restEndsAt - now) / 1000).toInt()
-    LaunchedEffect(restLeft <= 0 && restEndsAt > 0) { if (restEndsAt > 0 && restLeft <= 0) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); restEndsAt = 0 } }
-    // Rest alert also fires when the app is in the background or the screen is off.
-    fun scheduleRest(at: Long) = Alerts.schedule(ctx, Alerts.REST, at, "Rest over 💪", "Time for your next set.")
+    val restState by Alerts.restState.collectAsStateWithLifecycle()
+    val restLeft = ((restState.endsAtMs - now) / 1000).toInt()
+    LaunchedEffect(restLeft <= 0 && restState.endsAtMs > 0) {
+        if (restState.endsAtMs > 0 && restLeft <= 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            Alerts.cancelRest(ctx)
+        }
+    }
     var finishing by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -85,7 +101,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         }
     }, bottomBar = {
         Column(Modifier.background(FD.BgSecondary).navigationBarsPadding()) {
-            if (restEndsAt > 0 && restLeft > 0) RestBar(restLeft, restTotal, onAdd = { restEndsAt += 15_000; restTotal += 15; scheduleRest(restEndsAt) }, onSkip = { restEndsAt = 0; Alerts.cancel(ctx, Alerts.REST) })
+            if (restState.endsAtMs > 0 && restLeft > 0) RestBar(restLeft, restState.totalSec, onAdd = { Alerts.extendRest(ctx, 15) }, onSkip = { Alerts.cancelRest(ctx) })
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Discard", { discarding = true }, Modifier.weight(1f), color = FD.Error)
                 PrimaryButton("Finish", { finishing = true }, Modifier.weight(2f), icon = Icons.Default.Flag)
@@ -99,18 +115,32 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                     KpiRow(3) {
                         StatTile(if (s.status == "paused") "Paused" else "Active time", Dates.fmtDuration(repo.activeMs(s, now)).let { if (repo.activeMs(s, now) < 60_000) "${repo.activeMs(s, now) / 1000}s" else it }, Modifier, accent = if (s.status == "paused") FD.Warning else FD.Accent)
                         StatTile("Sets done", "${done.size}/${sets.size}", Modifier)
-                        StatTile("Volume", "%.0f".format(done.filter { !it.isWarmup }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }), Modifier, "kg")
+                        StatTile("Volume", "%.0f".format(done.filter { !it.isWarmup && it.setType != "warmup" }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }), Modifier, "kg")
                     }
                 }
             }
             if (exercises.isEmpty()) item { EmptyState(Icons.Default.Add, "No exercises yet", "Add exercises to start logging sets.") }
-            items(exercises, key = { it.id }) { we ->
+            items(exercises.size, key = { exercises[it].id }) { idx ->
+                val we = exercises[idx]
+                val nextWe = exercises.getOrNull(idx + 1)
+                val supersetWithNext = nextWe != null && we.supersetGroup != null && we.supersetGroup == nextWe.supersetGroup
                 val ex = library[we.exerciseId]
-                if (ex != null) ExerciseBlock(we, ex, sets.filter { it.workoutExerciseId == we.id }, previous[we.exerciseId].orEmpty(),
-                    isFirst = we == exercises.first(), isLast = we == exercises.last(), nav = nav,
-                    onSetCompleted = { rest -> if (rest > 0) { restTotal = rest; restEndsAt = System.currentTimeMillis() + rest * 1000L; scheduleRest(restEndsAt) } })
+                if (ex != null) ExerciseBlock(
+                    we = we,
+                    ex = ex,
+                    sets = sets.filter { it.workoutExerciseId == we.id },
+                    previous = previous[we.exerciseId].orEmpty(),
+                    exRecords = prByEx[we.exerciseId].orEmpty(),
+                    isFirst = idx == 0,
+                    isLast = idx == exercises.lastIndex,
+                    supersetWithNext = supersetWithNext,
+                    nav = nav,
+                    onSwap = { swappingWeId = we.id; nav(R.exercises(pick = true)) },
+                    onToggleSuperset = { actions.run { repo.toggleSupersetWithNext(we.sessionId, we.id) } },
+                    onSetCompleted = { rest -> if (rest > 0) Alerts.startRest(ctx, rest) },
+                )
             }
-            item { SecondaryButton("Add exercise", { nav(R.exercises(pick = true)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add) }
+            item { SecondaryButton("Add exercise", { swappingWeId = null; nav(R.exercises(pick = true)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add) }
             item {
                 var notes by remember(s.id) { mutableStateOf(s.notes) }
                 OutlinedTextField(notes, { notes = it; actions.run { repo.sessionDao.update(s.copy(notes = it)) } }, Modifier.fillMaxWidth(), label = { Text("Workout notes") }, colors = fieldColors(), minLines = 2)
@@ -120,13 +150,13 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
 
     if (finishing) FinishDialog(s, onDismiss = { finishing = false }) { notes, effort ->
         actions.run(onDone = { finishing = false }) {
-            Alerts.cancel(ctx, Alerts.REST)
+            Alerts.cancelRest(ctx)
             val prs = repo.finishSession(s.id, notes, effort)
             actions.toast(if (prs > 0) "Workout saved · $prs new personal record${if (prs > 1) "s" else ""}! 🏆" else "Workout saved")
             onFinished(s.id)
         }
     }
-    if (discarding) ConfirmDialog("Discard workout?", "All sets logged in this session will be deleted.", "Discard", { actions.run("Workout discarded", onDone = back) { repo.discardSession(s.id) } }, { discarding = false }, destructive = true)
+    if (discarding) ConfirmDialog("Discard workout?", "All sets logged in this session will be deleted.", "Discard", { actions.run("Workout discarded", onDone = back) { Alerts.cancelRest(ctx); repo.discardSession(s.id) } }, { discarding = false }, destructive = true)
     if (renaming) {
         var name by remember { mutableStateOf(s.name) }
         AlertDialog({ renaming = false }, containerColor = FD.Panel, title = { Text("Workout name") }, text = { TextInput(name, { name = it }, "Name") },
@@ -148,22 +178,47 @@ private fun RestBar(left: Int, total: Int, onAdd: () -> Unit, onSkip: () -> Unit
 }
 
 @Composable
-private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutSet>, previous: List<SetRow>, isFirst: Boolean, isLast: Boolean, nav: (String) -> Unit, onSetCompleted: (Int) -> Unit) {
+private fun ExerciseBlock(
+    we: WorkoutExercise,
+    ex: Exercise,
+    sets: List<WorkoutSet>,
+    previous: List<SetRow>,
+    exRecords: List<com.fitdecoded.india.data.db.PersonalRecord>,
+    isFirst: Boolean,
+    isLast: Boolean,
+    supersetWithNext: Boolean,
+    nav: (String) -> Unit,
+    onSwap: () -> Unit,
+    onToggleSuperset: () -> Unit,
+    onSetCompleted: (Int) -> Unit,
+) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var menu by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(we.notes.isNotBlank()) }
     var plateCalc by remember { mutableStateOf(false) }
     val hint = remember(previous) { TrainingMath.progression(previous, ex.repRangeMin, ex.repRangeMax, ex.primaryMuscle in TrainingMath.LOWER_BODY) }
-    FDCard(padding = 12.dp) {
+    val bestWeight = remember(exRecords) { exRecords.firstOrNull { it.recordType == "max_weight" }?.value ?: 0.0 }
+    val best1Rm = remember(exRecords) { exRecords.firstOrNull { it.recordType == "est_1rm" }?.value ?: 0.0 }
+    val cardMod = if (we.supersetGroup != null) Modifier.border(1.5.dp, FD.Accent2.copy(alpha = 0.55f), RoundedCornerShape(24.dp)) else Modifier
+    FDCard(modifier = cardMod, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                TextButton({ nav(R.exercise(ex.id)) }, contentPadding = PaddingValues(0.dp)) { Text(ex.name, style = MaterialTheme.typography.titleMedium, color = FD.Text) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton({ nav(R.exercise(ex.id)) }, contentPadding = PaddingValues(0.dp)) { Text(ex.name, style = MaterialTheme.typography.titleMedium, color = FD.Text) }
+                    we.supersetGroup?.let { g -> Badge("SS #$g", FD.Accent2) }
+                }
                 Text("${ex.primaryMuscle} · ${ex.equipment} · target ${ex.repRangeMin}–${ex.repRangeMax} reps · rest ${we.restSeconds}s", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Exercise options") }
                 DropdownMenu(menu, { menu = false }, containerColor = FD.CardRaised) {
+                    DropdownMenuItem({ Text("Swap exercise") }, { menu = false; onSwap() }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null) })
+                    if (!isLast) DropdownMenuItem(
+                        { Text(if (supersetWithNext) "Unlink superset" else "Superset with next") },
+                        { menu = false; onToggleSuperset() },
+                        leadingIcon = { Icon(Icons.Default.Link, null) },
+                    )
                     if (!isFirst) DropdownMenuItem({ Text("Move up") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, -1) } }, leadingIcon = { Icon(Icons.Default.ArrowUpward, null) })
                     if (!isLast) DropdownMenuItem({ Text("Move down") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, 1) } }, leadingIcon = { Icon(Icons.Default.ArrowDownward, null) })
                     DropdownMenuItem({ Text("Notes") }, { menu = false; showNotes = true }, leadingIcon = { Icon(Icons.Default.Notes, null) })
@@ -180,19 +235,20 @@ private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutS
         }
         Spacer(Modifier.height(6.dp))
         val type = ex.trackingType
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-            Text("SET", Modifier.width(36.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-            Text("PREVIOUS", Modifier.weight(1.2f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("SET", Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            Text("PREV", Modifier.weight(1.0f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             when (type) {
-                "weight_reps" -> { Text("KG", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
-                "bodyweight_reps" -> { Text("+KG", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
-                "duration" -> Text("SECONDS", Modifier.weight(2f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-                else -> { Text("KM", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "weight_reps" -> { Text("KG", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "bodyweight_reps" -> { Text("+KG", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "duration" -> Text("SECONDS", Modifier.weight(1.75f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                else -> { Text("KM", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
             }
-            Spacer(Modifier.width(48.dp))
+            Text("RPE", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            Spacer(Modifier.width(42.dp))
         }
-        sets.forEachIndexed { i, set -> SetRowUi(i, set, previous.getOrNull(i), type, onCompleted = { onSetCompleted(we.restSeconds) }) }
-        if (sets.isNotEmpty()) Text("Tap a set number to mark it as a warm-up (W). Warm-ups don't count towards volume or PRs.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 2.dp))
+        sets.forEachIndexed { i, set -> SetRowUi(i, set, previous.getOrNull(i), type, bestWeight, best1Rm, onCompleted = { onSetCompleted(we.restSeconds) }) }
+        if (sets.isNotEmpty()) Text("Tap set # to cycle Working / Warm-up (W) / Drop (D) / Failure (F).", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 2.dp))
         if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg) { plateCalc = false }
         Row {
             TextButton({ actions.run { repo.addSet(we.id) } }) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add set", color = FD.Accent) }
@@ -202,13 +258,15 @@ private fun ExerciseBlock(we: WorkoutExercise, ex: Exercise, sets: List<WorkoutS
 }
 
 @Composable
-private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, onCompleted: () -> Unit) {
+private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, onCompleted: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var w by remember(set.id) { mutableStateOf(set.weightKg?.trimmed() ?: "") }
     var r by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var d by remember(set.id) { mutableStateOf(set.durationSec?.let { if (type == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
     var km by remember(set.id) { mutableStateOf(set.distanceM?.let { (it / 1000).trimmed() } ?: "") }
+    var rpeMenu by remember { mutableStateOf(false) }
+
     fun save(completed: Boolean = set.completed) {
         val updated = set.copy(
             weightKg = w.toDoubleOrNull(), reps = r.toIntOrNull(),
@@ -218,27 +276,69 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, onCom
         )
         actions.run { repo.updateSet(updated) }
     }
+    val wVal = w.toDoubleOrNull() ?: 0.0
+    val rVal = r.toIntOrNull() ?: 0
+    val isLivePr = set.completed && set.setType != "warmup" && !set.isWarmup && wVal > 0 && (
+        (bestWeight > 0 && wVal > bestWeight) ||
+            ((TrainingMath.estimated1rmWithRpe(wVal, rVal, set.rpe) ?: 0.0) > best1Rm && best1Rm > 0)
+        )
     val prevText = prev?.let {
         when (type) {
-            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { w -> w > 0 }?.let { w -> "${w.trimmed()}kg" }, it.reps?.let { r -> "×$r" }).joinToString("")
+            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${wt.trimmed()}kg" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
             "duration" -> "${it.durationSec ?: 0}s"
             else -> "${((it.distanceM ?: 0.0) / 1000).trimmed()}km ${(it.durationSec ?: 0) / 60}m"
         }
     } ?: "–"
     val bg = if (set.completed) FD.Accent.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent
+    val typeLabel = when (set.setType) {
+        "warmup" -> "W"
+        "dropset" -> "D"
+        "failure" -> "F"
+        else -> if (set.isWarmup) "W" else "${i + 1}"
+    }
+    val typeColor = when (typeLabel) {
+        "W" -> FD.Warning
+        "D" -> FD.Accent2
+        "F" -> FD.Error
+        else -> FD.Text
+    }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (set.isWarmup) "W" else "${i + 1}", Modifier.width(36.dp).heightIn(min = 40.dp).clickable(onClickLabel = if (set.isWarmup) "Mark as working set" else "Mark as warm-up") {
-            actions.run { repo.updateSet(set.copy(isWarmup = !set.isWarmup)) } }.padding(start = 8.dp, top = 10.dp), fontWeight = FontWeight.Bold, color = if (set.isWarmup) FD.Warning else FD.Text)
-        Text(prevText, Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        Column(
+            Modifier.width(34.dp).heightIn(min = 40.dp).clickable(onClickLabel = "Cycle set type") {
+                val next = TrainingMath.nextSetType(if (set.isWarmup && set.setType == "normal") "warmup" else set.setType)
+                actions.run { repo.updateSet(set.copy(setType = next, isWarmup = next == "warmup")) }
+            }.padding(start = 6.dp, top = 8.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(typeLabel, fontWeight = FontWeight.Bold, color = typeColor)
+            if (isLivePr) Text("PR!", style = MaterialTheme.typography.labelSmall, color = FD.Warning)
+        }
+        Text(prevText, Modifier.weight(1.0f), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         when (type) {
             "weight_reps", "bodyweight_reps" -> {
-                CompactField(w, { w = it; save() }, Modifier.weight(1f))
-                CompactField(r, { r = it; save() }, Modifier.weight(1f), decimal = false)
+                CompactField(w, { w = it; save() }, Modifier.weight(0.9f))
+                CompactField(r, { r = it; save() }, Modifier.weight(0.85f), decimal = false)
             }
-            "duration" -> CompactField(d, { d = it; save() }, Modifier.weight(2f), decimal = false)
-            else -> { CompactField(km, { km = it; save() }, Modifier.weight(1f)); CompactField(d, { d = it; save() }, Modifier.weight(1f), decimal = false) }
+            "duration" -> CompactField(d, { d = it; save() }, Modifier.weight(1.75f), decimal = false)
+            else -> { CompactField(km, { km = it; save() }, Modifier.weight(0.9f)); CompactField(d, { d = it; save() }, Modifier.weight(0.85f), decimal = false) }
         }
-        IconButton({ val nowDone = !set.completed; save(nowDone); if (nowDone) onCompleted() }, Modifier.size(48.dp)) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+            Text(
+                set.rpe?.trimmed() ?: "–",
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { rpeMenu = true }.padding(horizontal = 8.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (set.rpe != null) FD.Accent else FD.TextFaint,
+            )
+            DropdownMenu(rpeMenu, { rpeMenu = false }, containerColor = FD.CardRaised) {
+                listOf<Double?>(null, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0).forEach { v ->
+                    DropdownMenuItem(
+                        { Text(v?.let { "RPE ${it.trimmed()}" } ?: "Clear RPE") },
+                        { rpeMenu = false; actions.run { repo.updateSet(set.copy(rpe = v)) } },
+                    )
+                }
+            }
+        }
+        IconButton({ val nowDone = !set.completed; save(nowDone); if (nowDone) onCompleted() }, Modifier.size(42.dp)) {
             Icon(if (set.completed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, if (set.completed) "Set ${i + 1} done" else "Mark set ${i + 1} done", tint = if (set.completed) FD.Accent else FD.TextMuted)
         }
     }

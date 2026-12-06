@@ -106,4 +106,21 @@ interface HabitDao {
     @Query("SELECT * FROM ai_recommendations ORDER BY createdAt DESC LIMIT 30") fun observeRecommendations(): Flow<List<AiRecommendation>>
     @Insert suspend fun insertRecommendation(r: AiRecommendation): Long
     @Query("UPDATE ai_recommendations SET status = :status WHERE id = :id") suspend fun setRecommendationStatus(id: Long, status: String)
+
+    @Query("SELECT * FROM coach_messages ORDER BY createdAt ASC, id ASC") fun observeCoachMessages(): Flow<List<CoachMessage>>
+    @Query("SELECT * FROM coach_messages ORDER BY createdAt DESC, id DESC LIMIT :limit") suspend fun recentCoachMessages(limit: Int = 12): List<CoachMessage>
+    @Insert suspend fun insertCoachMessage(m: CoachMessage): Long
+    @Query("UPDATE coach_messages SET actionApplied = 1 WHERE id = :id") suspend fun markCoachActionApplied(id: Long)
+    @Query("DELETE FROM coach_messages") suspend fun clearCoachMessages()
+
+    @Query("SELECT * FROM biomarkers ORDER BY epochDay DESC, timestamp DESC") fun observeBiomarkers(): Flow<List<BiomarkerEntry>>
+    @Query("SELECT * FROM biomarkers WHERE type = :type ORDER BY epochDay ASC, timestamp ASC") suspend fun biomarkersByType(type: String): List<BiomarkerEntry>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBiomarker(b: BiomarkerEntry): Long
+    @Delete suspend fun deleteBiomarker(b: BiomarkerEntry)
+
+    @Query("SELECT * FROM cycle_logs ORDER BY epochDay DESC") fun observeCycleLogs(): Flow<List<CycleLog>>
+    @Query("SELECT * FROM cycle_logs ORDER BY epochDay ASC") suspend fun cycleLogs(): List<CycleLog>
+    @Query("SELECT * FROM cycle_logs WHERE epochDay = :day LIMIT 1") suspend fun cycleLogOn(day: Long): CycleLog?
+    @Upsert suspend fun upsertCycleLog(c: CycleLog): Long
+    @Delete suspend fun deleteCycleLog(c: CycleLog)
 }

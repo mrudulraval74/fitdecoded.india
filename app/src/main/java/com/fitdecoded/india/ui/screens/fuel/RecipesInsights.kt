@@ -125,7 +125,12 @@ fun NutritionInsightsScreen(back: () -> Unit) {
     val targets by repo.targets.collectAsStateWithLifecycle(null)
     var range by remember { mutableIntStateOf(7) }
     var days by remember { mutableStateOf<List<DayNutrition>>(emptyList()) }
-    LaunchedEffect(range) { val t = Dates.today(); days = repo.mealDao.dailyTotals(t - range + 1, t) }
+    var itemsInRange by remember { mutableStateOf<List<com.fitdecoded.india.data.db.MealItem>>(emptyList()) }
+    LaunchedEffect(range) {
+        val t = Dates.today()
+        days = repo.mealDao.dailyTotals(t - range + 1, t)
+        itemsInRange = repo.mealDao.itemsInRange(t - range + 1, t)
+    }
     ScreenScaffold("Nutrition insights", back) {
         ChoiceChips(listOf(7, 30, 90), range, { "$it days" }, { range = it })
         if (days.isEmpty()) { EmptyState(Icons.Default.Insights, "No food logged", "Log meals for a few days to see your nutrition trends."); return@ScreenScaffold }
@@ -147,7 +152,26 @@ fun NutritionInsightsScreen(back: () -> Unit) {
             Spacer(Modifier.height(6.dp)); Meter("Protein target hit", proOk.toDouble(), days.size.toDouble(), "days", FD.Protein)
             Spacer(Modifier.height(6.dp)); Meter("Fibre target hit", fibOk.toDouble(), days.size.toDouble(), "days", FD.Fibre)
         }
-        MaintenanceCard(t?.calories)
+        MaintenanceCard(t)
+        FDCard {
+            Text("Key micronutrients (daily avg across logged days)", style = MaterialTheme.typography.titleSmall)
+            Text("Values reflect foods that carry micronutrient estimates; items without data are excluded rather than treated as zero.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+            Spacer(Modifier.height(8.dp))
+            val micros = com.fitdecoded.india.domain.Micronutrients.summarize(itemsInRange, days.size)
+            micros.forEach { m ->
+                val v = m.total
+                if (v == null) {
+                    KeyValue(m.label, "Not tracked yet")
+                } else {
+                    val col = when {
+                        m.isUpperLimit && v > m.dailyRef -> FD.Warning
+                        !m.isUpperLimit && v >= m.dailyRef * 0.8 -> FD.Accent
+                        else -> FD.Accent2
+                    }
+                    Meter("${m.label} (${m.trackedItemsCount}/${m.totalItemsCount} items)", v, m.dailyRef, m.unit, col, Modifier.padding(top = 6.dp))
+                }
+            }
+        }
         FDCard { Text("Average macro split", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.height(8.dp)); MacroDonut(avg.protein, avg.carbs, avg.fat) }
         FDCard {
             Text("Daily calories", style = MaterialTheme.typography.titleSmall)
@@ -164,21 +188,34 @@ fun NutritionInsightsScreen(back: () -> Unit) {
     }
 }
 
-/** MacroFactor-style adaptive maintenance: what you actually burn, from intake vs weight trend over 4 weeks. */
+/** MacroFactor-style adaptive maintenance + weekly coaching check-in. */
 @Composable
-private fun MaintenanceCard(targetKcal: Int?) {
-    val repo = LocalContext.current.container.repo
+private fun MaintenanceCard(targets: com.fitdecoded.india.data.db.NutritionTargets?) {
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val actions = rememberActions()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     var est by remember { mutableStateOf<com.fitdecoded.india.domain.BodyTrends.Tdee?>(null) }
+    var checkIn by remember { mutableStateOf<com.fitdecoded.india.domain.AdaptiveCoach.CheckIn?>(null) }
     var loggedDays by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(targets?.updatedAt, settings?.lastAdaptiveCheckInDay) {
         val to = Dates.today(); val from = to - 27
         val kcal = repo.mealDao.dailyTotals(from, to).associate { it.epochDay to it.kcal }
         loggedDays = kcal.count { it.value > 300 }
         val w = repo.weightDao.range(from - 14, to).map { com.fitdecoded.india.domain.BodyTrends.Point(it.epochDay, it.weightKg) }
-        est = com.fitdecoded.india.domain.BodyTrends.adaptiveTdee(kcal, w, from, to)
+        val tdee = com.fitdecoded.india.domain.BodyTrends.adaptiveTdee(kcal, w, from, to)
+        est = tdee
+        val p = repo.profileDao.get()
+        val g = com.fitdecoded.india.domain.Goal.of(repo.profileDao.currentGoal()?.primaryGoal)
+        val curW = repo.weightDao.latest()?.weightKg ?: p?.startWeightKg ?: 70.0
+        if (targets != null) {
+            checkIn = com.fitdecoded.india.domain.AdaptiveCoach.evaluate(
+                g, p?.gender, curW, targets, tdee, to, settings?.lastAdaptiveCheckInDay ?: 0L,
+            )
+        }
     }
     FDCard {
-        Text("YOUR REAL MAINTENANCE", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        Text("YOUR REAL MAINTENANCE & WEEKLY CHECK-IN", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
         Spacer(Modifier.height(6.dp))
         val e = est
         if (e == null) {
@@ -192,17 +229,23 @@ private fun MaintenanceCard(targetKcal: Int?) {
                 StatTile("Avg intake", "${e.avgIntake}", Modifier, "kcal")
                 StatTile("Trend", "%+.2f".format(e.weeklyChangeKg), Modifier, "kg/wk")
             }
-            Spacer(Modifier.height(6.dp))
-            val advice = targetKcal?.let { t ->
-                val gap = t - e.kcal
-                when {
-                    gap > 150 -> "Your target is ${gap} kcal above maintenance: a surplus, so expect slow weight gain."
-                    gap < -150 -> "Your target is ${-gap} kcal below maintenance: a deficit, so expect weight loss."
-                    else -> "Your target is close to maintenance: expect your weight to stay about the same."
+            checkIn?.let { ci ->
+                Spacer(Modifier.height(8.dp))
+                Text(ci.headline, style = MaterialTheme.typography.titleSmall, color = if (ci.canCheckIn) FD.Accent else FD.Text)
+                Text(ci.rationale, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 2.dp))
+                if (ci.canCheckIn) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Suggested: ${ci.suggestedCalories} kcal · P ${ci.proteinG} g · C ${ci.carbsG} g · F ${ci.fatG} g",
+                        style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton("Apply weekly target update", {
+                        actions.run("Targets updated to ${ci.suggestedCalories} kcal") {
+                            repo.applyAdaptiveTargets(ci.suggestedCalories, ci.proteinG, ci.carbsG, ci.fatG, e.kcal)
+                            c.settings.setLastAdaptiveCheckInDay(Dates.today())
+                        }
+                    }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
                 }
             }
-            Text((advice?.let { "$it " } ?: "") + "Based on ${e.loggedDays} logged days over ${e.spanDays} days. It's an estimate; missed or under-logged meals make it lower.",
-                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
     }
 }

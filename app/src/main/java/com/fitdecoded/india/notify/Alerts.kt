@@ -11,24 +11,43 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * One-shot timer alerts (rest timer finished, fast completed) that fire even when the screen is off.
- * Uses inexact allow-while-idle alarms, so no exact-alarm permission is needed; delivery is usually
- * within seconds while the phone is in use.
+ * Timer alerts (rest timer finished, fast completed) and live ongoing rest-timer notification
+ * with chronometer countdown + interactive +15s / Skip controls.
  */
 object Alerts {
     const val CHANNEL = "fd_timers"
+    const val LIVE_CHANNEL = "fd_rest_live"
     const val REST = 7001
+    const val REST_LIVE = 7003
     const val FAST = 7002
 
+    const val ACTION_REST_ADD = "com.fitdecoded.india.ACTION_REST_ADD"
+    const val ACTION_REST_SKIP = "com.fitdecoded.india.ACTION_REST_SKIP"
+
+    data class RestTimerState(val endsAtMs: Long = 0L, val totalSec: Int = 0)
+
+    private val _restState = MutableStateFlow(RestTimerState())
+    val restState = _restState.asStateFlow()
+
     fun createChannel(context: Context) {
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Timers", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Rest timer and fasting timer alerts"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 300, 150, 300)
-            })
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(LIVE_CHANNEL, "Active Rest Timer", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Live countdown while resting between sets"
+                setShowBadge(false)
+            }
+        )
     }
 
     private fun pending(context: Context, id: Int, title: String = "", text: String = "") = PendingIntent.getBroadcast(
@@ -37,21 +56,88 @@ object Alerts {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    private fun actionPending(context: Context, action: String, reqCode: Int) = PendingIntent.getBroadcast(
+        context, reqCode,
+        Intent(context, AlertReceiver::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     fun schedule(context: Context, id: Int, atMillis: Long, title: String, text: String) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending(context, id, title, text))
     }
 
+    fun startRest(context: Context, seconds: Int) {
+        if (seconds <= 0) return
+        val end = System.currentTimeMillis() + seconds * 1000L
+        _restState.value = RestTimerState(end, seconds)
+        schedule(context, REST, end, "Rest over", "Time for your next set.")
+        showLiveRestNotification(context, end)
+    }
+
+    fun extendRest(context: Context, extraSeconds: Int = 15) {
+        val cur = _restState.value
+        val base = maxOf(System.currentTimeMillis(), cur.endsAtMs)
+        val end = base + extraSeconds * 1000L
+        _restState.value = RestTimerState(end, cur.totalSec + extraSeconds)
+        schedule(context, REST, end, "Rest over", "Time for your next set.")
+        showLiveRestNotification(context, end)
+    }
+
+    fun cancelRest(context: Context) {
+        _restState.value = RestTimerState()
+        cancel(context, REST)
+        NotificationManagerCompat.from(context).cancel(REST_LIVE)
+    }
+
+    fun showLiveRestNotification(context: Context, endsAtMs: Long) {
+        if (!Reminders.canNotify(context)) return
+        val open = PendingIntent.getActivity(
+            context, REST_LIVE,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, LIVE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Resting between sets")
+            .setContentText("Next set countdown")
+            .setWhen(endsAtMs)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(open)
+            .addAction(0, "+15s", actionPending(context, ACTION_REST_ADD, 7101))
+            .addAction(0, "Skip", actionPending(context, ACTION_REST_SKIP, 7102))
+            .build()
+        try { NotificationManagerCompat.from(context).notify(REST_LIVE, n) } catch (_: SecurityException) { }
+    }
+
     fun cancel(context: Context, id: Int) {
         context.getSystemService(AlarmManager::class.java)?.cancel(pending(context, id))
         NotificationManagerCompat.from(context).cancel(id)
+        if (id == REST) NotificationManagerCompat.from(context).cancel(REST_LIVE)
     }
 }
 
 class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Alerts.ACTION_REST_ADD -> {
+                Alerts.extendRest(context, 15)
+                return
+            }
+            Alerts.ACTION_REST_SKIP -> {
+                Alerts.cancelRest(context)
+                return
+            }
+        }
         val id = intent.getIntExtra("id", 0)
         if (id == 0 || !Reminders.canNotify(context)) return
+        if (id == Alerts.REST) {
+            NotificationManagerCompat.from(context).cancel(Alerts.REST_LIVE)
+        }
         val open = PendingIntent.getActivity(context, id,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE)

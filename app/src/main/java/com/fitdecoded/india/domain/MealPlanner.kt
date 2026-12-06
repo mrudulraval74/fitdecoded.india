@@ -92,11 +92,62 @@ object MealPlanner {
         return items.map { it.copy(grams = ((it.grams * f) / 5).roundToInt().coerceAtLeast(1) * 5.0) }
     }
 
+    /** Checks allergies, intolerances and avoided foods against food name (comma-separated terms). */
+    fun fitsPreferences(f: FoodItem, allergies: String = "", intolerances: String = "", foodsToAvoid: String = ""): Boolean {
+        val avoid = listOf(allergies, intolerances, foodsToAvoid).joinToString(",")
+            .split(',').map { it.trim().lowercase() }.filter { it.length >= 2 }
+        if (avoid.isEmpty()) return true
+        val n = f.name.lowercase()
+        return avoid.none { term ->
+            when (term) {
+                "dairy", "lactose", "milk" -> "milk" in n || "paneer" in n || "curd" in n || "dahi" in n || "cheese" in n || "butter" in n || "ghee" in n || "lassi" in n || "chaas" in n || "whey" in n || "yoghurt" in n
+                "gluten", "wheat" -> "roti" in n || "paratha" in n || "bread" in n || "naan" in n || "upma" in n || "dalia" in n || "thepla" in n || "puri" in n || "wheat" in n
+                "nuts", "peanuts" -> "almond" in n || "walnut" in n || "cashew" in n || "peanut" in n
+                "soy", "soya" -> "soy" in n || "tofu" in n
+                else -> term in n
+            }
+        }
+    }
+
     /** [seed] rotates through options so "Shuffle" gives a different day. Meals with no fitting template are skipped. */
-    fun plan(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, seed: Int): List<PlanMeal> =
-        SPLIT.mapNotNull { (type, share) ->
+    fun plan(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, seed: Int, targetProteinG: Int? = null): List<PlanMeal> {
+        val meals = SPLIT.mapNotNull { (type, share) ->
             val opts = options(type, foods, fits)
             if (opts.isEmpty()) null
             else PlanMeal(type, scale(opts[Math.floorMod(seed * 7 + type.ordinal * 3, opts.size)], targetKcal * share))
+        }.toMutableList()
+
+        // If protein falls short of 85% of target, suggest adding a diet-safe high-protein booster to Evening snack or Dinner.
+        if (targetProteinG != null && meals.sumOf { it.protein } < targetProteinG * 0.85) {
+            val boosters = listOf(
+                "Whey protein (generic)" to 30.0,
+                "Plant protein powder (pea)" to 30.0,
+                "Egg white (boiled)" to 100.0,
+                "Hung curd" to 120.0,
+                "Tofu (firm)" to 100.0,
+                "Roasted chana" to 40.0,
+            )
+            val pick = boosters.firstNotNullOfOrNull { (name, g) -> foods[name.lowercase()]?.takeIf(fits)?.let { PlanItem(it, g) } }
+            if (pick != null) {
+                val idx = meals.indexOfFirst { it.type == MealType.EVENING_SNACK }.takeIf { it >= 0 } ?: meals.lastIndex
+                if (idx >= 0 && meals[idx].items.none { it.food.id == pick.food.id }) {
+                    meals[idx] = meals[idx].copy(items = meals[idx].items + pick)
+                }
+            }
         }
+        return meals
+    }
+
+    /** 7-day plan using consecutive seeds. */
+    fun planWeek(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, startSeed: Int, targetProteinG: Int? = null): List<List<PlanMeal>> =
+        (0..6).map { offset -> plan(foods, fits, targetKcal, startSeed + offset, targetProteinG) }
+
+    data class GroceryEntry(val name: String, val grams: Double)
+
+    /** Aggregates all ingredients across one or more planned days into a combined shopping list. */
+    fun groceryList(days: List<List<PlanMeal>>): List<GroceryEntry> =
+        days.flatten().flatMap { it.items }
+            .groupBy { it.food.name }
+            .map { (name, list) -> GroceryEntry(name, list.sumOf { it.grams }) }
+            .sortedBy { it.name }
 }

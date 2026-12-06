@@ -5,13 +5,19 @@ import com.fitdecoded.india.data.db.SetRow
 import kotlin.math.roundToInt
 
 object TrainingMath {
+    const val SET_NORMAL = "normal"
+    const val SET_WARMUP = "warmup"
+    const val SET_DROPSET = "dropset"
+    const val SET_FAILURE = "failure"
+
+    fun isWarmupRow(r: SetRow) = r.isWarmup || r.setType == SET_WARMUP
 
     /** Volume = sum(weight x reps) over completed, non-warm-up, weighted sets. Bodyweight and cardio excluded. */
     fun volume(sets: List<SetRow>): Double =
-        sets.filter { !it.isWarmup && it.trackingType == "weight_reps" }
+        sets.filter { !isWarmupRow(it) && it.trackingType == "weight_reps" }
             .sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }
 
-    fun totalReps(sets: List<SetRow>): Int = sets.filter { !it.isWarmup }.sumOf { it.reps ?: 0 }
+    fun totalReps(sets: List<SetRow>): Int = sets.filter { !isWarmupRow(it) }.sumOf { it.reps ?: 0 }
 
     /** Epley estimated one-rep max; only meaningful for 1-12 reps. */
     fun estimated1rm(weightKg: Double, reps: Int): Double? {
@@ -19,9 +25,24 @@ object TrainingMath {
         return if (reps == 1) weightKg else weightKg * (1 + reps / 30.0)
     }
 
+    /** RPE-adjusted Epley e1RM (adds reps-in-reserve = 10 - RPE when RPE 6..10 is recorded). */
+    fun estimated1rmWithRpe(weightKg: Double, reps: Int, rpe: Double?): Double? {
+        if (rpe == null || rpe !in 6.0..10.0) return estimated1rm(weightKg, reps)
+        val effReps = (reps + (10.0 - rpe)).roundToInt().coerceIn(1, 15)
+        if (weightKg <= 0 || reps <= 0) return null
+        return if (effReps == 1) weightKg else weightKg * (1 + effReps / 30.0)
+    }
+
+    fun nextSetType(current: String): String = when (current) {
+        "normal" -> "warmup"
+        "warmup" -> "dropset"
+        "dropset" -> "failure"
+        else -> "normal"
+    }
+
     /** Recompute all personal records for one exercise from its full completed history. */
     fun personalRecords(exerciseId: Long, history: List<SetRow>): List<PersonalRecord> {
-        val work = history.filter { !it.isWarmup }
+        val work = history.filter { !isWarmupRow(it) }
         if (work.isEmpty()) return emptyList()
         val out = mutableListOf<PersonalRecord>()
         fun rec(type: String, row: SetRow, value: Double) = PersonalRecord(

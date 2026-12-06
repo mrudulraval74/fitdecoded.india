@@ -96,9 +96,14 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.RECIPE_AI) { com.fitdecoded.india.ui.screens.fuel.AiRecipeScreen(back) }
         composable(R.LIBRARY_RECIPE, listOf(navArgument("i") { type = NavType.IntType })) { LibraryRecipeScreen(it.arguments!!.getInt("i"), go, back) }
         composable(R.PLAN_BUILDER) { PlanBuilderScreen(go, back) }
-        composable(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(back) }
+        composable(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(go, back) }
+        composable(R.SAVED_MEALS) { com.fitdecoded.india.ui.screens.fuel.SavedMealsScreen(back) }
+        composable(R.GROCERY) { com.fitdecoded.india.ui.screens.fuel.GroceryScreen(back) }
         composable(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
-        composable(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back) }
+        composable(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back, go) }
+        composable(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
+        composable(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
+        composable(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
         composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onSkip = null) }
         composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 

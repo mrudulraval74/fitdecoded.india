@@ -39,6 +39,14 @@ data class FoodItem(
     val isCustom: Boolean = false,
     val isFavourite: Boolean = false,
     val lastUsedAt: Long? = null,
+    // Optional key micronutrients per 100 g / 100 ml (null = not recorded; missing is never shown as zero).
+    val sodiumMg: Double? = null,
+    val sugarG: Double? = null,
+    val satFatG: Double? = null,
+    val calciumMg: Double? = null,
+    val ironMg: Double? = null,
+    val vitB12Mcg: Double? = null,
+    val vitDIu: Double? = null,
 )
 
 @Entity(tableName = "meals", indices = [Index("epochDay")])
@@ -75,6 +83,13 @@ data class MealItem(
     val fat: Double,
     val fibre: Double,
     val isEstimate: Boolean = false,
+    val sodiumMg: Double? = null,
+    val sugarG: Double? = null,
+    val satFatG: Double? = null,
+    val calciumMg: Double? = null,
+    val ironMg: Double? = null,
+    val vitB12Mcg: Double? = null,
+    val vitDIu: Double? = null,
 )
 
 @Entity(tableName = "recipes")
@@ -106,4 +121,53 @@ data class RecipeIngredient(
     val carbsPer100: Double,
     val fatPer100: Double,
     val fibrePer100: Double,
+)
+
+/** A saved multi-food meal combo (e.g. "My usual breakfast") for one-tap logging. */
+@Entity(tableName = "saved_meals")
+data class SavedMeal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val mealType: String = "BREAKFAST",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "saved_meal_items",
+    foreignKeys = [
+        ForeignKey(SavedMeal::class, ["id"], ["savedMealId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(FoodItem::class, ["id"], ["foodId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("savedMealId"), Index("foodId")],
+)
+data class SavedMealItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val savedMealId: Long,
+    val foodId: Long?,
+    val name: String,
+    val grams: Double,
+    val servingLabel: String,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val fibre: Double,
+    val sodiumMg: Double? = null,
+    val sugarG: Double? = null,
+    val satFatG: Double? = null,
+    val calciumMg: Double? = null,
+    val ironMg: Double? = null,
+    val vitB12Mcg: Double? = null,
+    val vitDIu: Double? = null,
+)
+
+/** Interactive grocery item generated from meal plans, recipes, or added manually. */
+@Entity(tableName = "grocery_items", indices = [Index("checked")])
+data class GroceryItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val grams: Double,
+    val category: String = "Groceries",
+    val checked: Boolean = false,
+    val source: String = "manual",
 )

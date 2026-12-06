@@ -3,16 +3,17 @@
 Package root: `com.fitdecoded.india`. This is a single-module app; the layers are kept apart by package.
 
 ```
-ui/            Compose screens, components, navigation, theme
-domain/        Pure Kotlin logic (no Android imports), unit-tested
-data/db/       Room entities, DAOs, AppDatabase (+ migrations)
+ui/            Compose screens, components (incl. anatomical MuscleHeatmap), i18n, navigation, theme
+domain/        Pure Kotlin logic (AdaptiveCoach, ReadinessEngine, Micronutrients, MealTextParser, CycleTracker, Biomarkers, Breathwork, Units)
+data/db/       Room entities (40 entities, v4), DAOs, AppDatabase (+ non-destructive migrations 1→2→3→4)
 data/repo/     FitRepository — validation, transactions, business rules
-data/prefs/    DataStore settings, Keystore-backed SecureStore
-data/seed/     Idempotent seed data (foods, exercises, reminders)
-ai/            LLM clients (Gemini, Ollama), AiService, CoachEngine, BarcodeService
-health/        Health Connect sync
-backup/        BackupManager (ZIP + manifest + optional encryption), Exporter (PDF/CSV)
-notify/        Reminder channels + WorkManager workers
+data/prefs/    DataStore settings (cycling, units, theme, AI toggles), Keystore-backed SecureStore
+data/seed/     Idempotent seed data (foods + micro backfill, exercises, recipe library, reminders)
+ai/            LLM clients (Gemini, Ollama), AiService (+ coach actions), CoachEngine, BarcodeService, LabelParser
+health/        Health Connect sync (watch vitals, workouts, sleep, nutrition, BP & blood glucose)
+backup/        BackupManager (ZIP + encrypted cloud sync), Exporter (PDF/CSV), WorkoutImporter (Strong/Hevy), ShareCardExporter (PNG)
+notify/        Reminder channels, live ongoing rest-timer notification (+15s/Skip) + WorkManager workers
+widget/        Android AppWidgetProvider (FitDecoded Today +250ml quick action)
 util/          Dates, ImageStore (private files, EXIF stripping)
 ```
 
@@ -36,8 +37,9 @@ Screen ──Actions.run{}──▶ FitRepository ──withTransaction──▶
 
 ## Database
 
-- 32 entities, currently at schema version 1. Schemas are exported to `app/schemas/` (exportSchema = true).
-- `AppDatabase.MIGRATIONS` is the only place migrations live. **There is no `fallbackToDestructiveMigration`.** A missing migration makes the app fail loudly instead of quietly wiping user data.
+- 40 entities at **schema version 4**, exported to `app/schemas/` (`1.json`–`4.json`, `exportSchema = true`).
+- `AppDatabase.MIGRATIONS` holds `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4`. **There is no `fallbackToDestructiveMigration`.** A missing migration makes the app fail loudly instead of quietly wiping user data.
+- v4 additions: 7 micronutrient columns on `food_items`/`meal_items`, `SavedMeal`/`SavedMealItem`/`GroceryItem`, `trainingDayBonusKcal` on `nutrition_targets`, `supersetGroup` on `workout_exercises`, `setType`/`rpe` on `workout_sets`, plus `coach_messages`, `biomarkers`, and `cycle_logs`.
 - Nutrition is saved as a snapshot on each `MealItem`. Editing a food later does not change meals already logged.
 - Time is stored as `epochDay` (local date) and epoch-millisecond timestamps.
 

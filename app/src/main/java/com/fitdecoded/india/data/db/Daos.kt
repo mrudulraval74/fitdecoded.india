@@ -118,3 +118,30 @@ interface RecipeDao {
         return id
     }
 }
+
+@Dao
+interface SavedMealDao {
+    @Query("SELECT * FROM saved_meals ORDER BY name") fun observeAll(): Flow<List<SavedMeal>>
+    @Query("SELECT * FROM saved_meal_items WHERE savedMealId = :id") suspend fun items(id: Long): List<SavedMealItem>
+    @Query("SELECT * FROM saved_meal_items") fun observeAllItems(): Flow<List<SavedMealItem>>
+    @Insert suspend fun insertMeal(m: SavedMeal): Long
+    @Delete suspend fun deleteMeal(m: SavedMeal)
+    @Insert suspend fun insertItems(items: List<SavedMealItem>)
+    @Transaction suspend fun save(m: SavedMeal, items: List<SavedMealItem>): Long {
+        val id = insertMeal(m)
+        insertItems(items.map { it.copy(id = 0, savedMealId = id) })
+        return id
+    }
+}
+
+@Dao
+interface GroceryDao {
+    @Query("SELECT * FROM grocery_items ORDER BY checked ASC, category ASC, name ASC") fun observeAll(): Flow<List<GroceryItem>>
+    @Query("SELECT * FROM grocery_items") suspend fun all(): List<GroceryItem>
+    @Insert suspend fun insertAll(items: List<GroceryItem>)
+    @Insert suspend fun insert(item: GroceryItem): Long
+    @Update suspend fun update(item: GroceryItem)
+    @Delete suspend fun delete(item: GroceryItem)
+    @Query("DELETE FROM grocery_items WHERE checked = 1") suspend fun clearChecked()
+    @Query("DELETE FROM grocery_items") suspend fun clearAll()
+}

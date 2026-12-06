@@ -1,0 +1,434 @@
+package com.fitdecoded.india.ui.screens.lifestyle
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
+import com.fitdecoded.india.data.db.BiomarkerEntry
+import com.fitdecoded.india.data.db.CycleLog
+import com.fitdecoded.india.domain.Biomarkers
+import com.fitdecoded.india.domain.Breathwork
+import com.fitdecoded.india.domain.CycleTracker
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+import com.fitdecoded.india.util.trimmed
+import kotlinx.coroutines.delay
+
+/** Guided breathing & post-workout mobility protocols with animated phase pacing. */
+@Composable
+fun BreathworkScreen(back: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    var selected by remember { mutableStateOf(Breathwork.PROTOCOLS.first()) }
+    var running by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var roundIdx by remember { mutableIntStateOf(0) }
+    var phaseIdx by remember { mutableIntStateOf(0) }
+    var secLeft by remember { mutableIntStateOf(selected.phases.first().seconds) }
+
+    fun reset(proto: Breathwork.Protocol = selected) {
+        running = false
+        done = false
+        roundIdx = 0
+        phaseIdx = 0
+        secLeft = proto.phases.first().seconds
+    }
+
+    LaunchedEffect(running, selected.id) {
+        if (!running) return@LaunchedEffect
+        while (running) {
+            delay(1000)
+            if (secLeft > 1) {
+                secLeft--
+            } else {
+                val nextPhase = phaseIdx + 1
+                if (nextPhase < selected.phases.size) {
+                    phaseIdx = nextPhase
+                    secLeft = selected.phases[nextPhase].seconds
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else {
+                    val nextRound = roundIdx + 1
+                    if (nextRound < selected.rounds) {
+                        roundIdx = nextRound
+                        phaseIdx = 0
+                        secLeft = selected.phases.first().seconds
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else {
+                        running = false
+                        done = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+            }
+        }
+    }
+
+    val currentPhase = selected.phases.getOrNull(phaseIdx) ?: selected.phases.first()
+    val targetScale = when {
+        !running -> 0.72f
+        currentPhase.label.contains("Inhale", ignoreCase = true) ||
+            currentPhase.label.contains("sip", ignoreCase = true) -> 1.0f
+        currentPhase.label.contains("Hold empty", ignoreCase = true) ||
+            currentPhase.label.contains("Exhale", ignoreCase = true) -> 0.56f
+        else -> 0.92f
+    }
+    val animatedScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = tween(durationMillis = if (running) 900 else 300),
+        label = "breathScale",
+    )
+
+    ScreenScaffold("Breathwork & mobility", back) {
+        ChoiceChips(Breathwork.PROTOCOLS, selected, { it.name }, { p ->
+            selected = p
+            reset(p)
+        })
+        FDCard {
+            Text(selected.name, style = MaterialTheme.typography.titleMedium)
+            Text("${selected.subtitle} · ${selected.rounds} rounds (${selected.totalSeconds / 60}m ${selected.totalSeconds % 60}s)",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(185.dp)
+                        .scale(animatedScale)
+                        .clip(CircleShape)
+                        .background(if (done) FD.Success.copy(alpha = 0.22f) else FD.Accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(135.dp)
+                            .clip(CircleShape)
+                            .background(if (done) FD.Success.copy(alpha = 0.30f) else FD.Accent.copy(alpha = 0.28f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                if (done) "Complete!" else currentPhase.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (done) FD.Success else FD.Accent,
+                            )
+                            if (!done) {
+                                Text("${secLeft}s", style = MaterialTheme.typography.headlineLarge, color = FD.Text)
+                                Text("Round ${roundIdx + 1} / ${selected.rounds}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    if (done) "Restart" else if (running) "Pause" else "Start",
+                    {
+                        if (done) reset()
+                        running = !running
+                    },
+                    Modifier.weight(1f),
+                    icon = if (running) Icons.Default.Pause else Icons.Default.PlayArrow,
+                )
+                SecondaryButton("Reset", { reset() }, Modifier.weight(1f), icon = Icons.Default.Refresh)
+            }
+        }
+        SectionTitle("Protocol phases")
+        FDCard {
+            selected.phases.forEachIndexed { idx, ph ->
+                val active = running && idx == phaseIdx
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ph.label, Modifier.weight(1f), color = if (active) FD.Accent else FD.Text, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    Text("${ph.seconds}s", color = if (active) FD.Accent else FD.TextMuted)
+                }
+            }
+        }
+    }
+}
+
+/** Clinical vitals & lab biomarkers (Blood Pressure, Glucose, HbA1c, Vitamin D/B12, Iron, Lipids, Thyroid). */
+@Composable
+fun BiomarkersScreen(back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
+    val entries by repo.habitDao.observeBiomarkers().collectAsStateWithLifecycle(emptyList())
+    var selectedType by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+
+    val filtered = remember(entries, selectedType) {
+        if (selectedType == null) entries else entries.filter { it.type == selectedType }
+    }
+
+    ScreenScaffold("Vitals & lab biomarkers", back, fab = {
+        ExtendedFloatingActionButton(
+            onClick = { adding = true },
+            containerColor = FD.Accent,
+            contentColor = FD.OnAccent,
+            icon = { Icon(Icons.Default.Add, null) },
+            text = { Text("Add result") },
+        )
+    }) {
+        Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
+        ChoiceChips(
+            listOf<String?>(null) + Biomarkers.TYPES.map { it.key },
+            selectedType,
+            { k -> if (k == null) "All" else Biomarkers.byKey(k)?.label ?: k },
+            { selectedType = it },
+        )
+
+        selectedType?.let { key ->
+            val spec = Biomarkers.byKey(key)
+            val series = filtered.sortedBy { it.epochDay }
+            if (spec != null) {
+                FDCard {
+                    Text(spec.label, style = MaterialTheme.typography.titleSmall)
+                    Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
+                    if (series.size >= 2 && key != "blood_pressure") {
+                        Spacer(Modifier.height(10.dp))
+                        LineChart(
+                            series.map { ChartPoint(it.epochDay.toDouble(), it.value, Dates.fmtShort(it.epochDay)) },
+                            height = 140.dp,
+                            target = spec.maxNormal,
+                            unit = spec.unit,
+                            description = spec.label,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            EmptyState(Icons.Default.Biotech, "No biomarker results yet", "Tap Add result to log BP, fasting glucose, HbA1c, Vitamin D/B12, lipids or TSH, or sync BP & glucose from Health Connect.")
+        }
+
+        filtered.forEach { b ->
+            val spec = Biomarkers.byKey(b.type)
+            val status = spec?.let { Biomarkers.status(it, b.value, b.secondaryValue) } ?: ""
+            val inRange = status.contains("typical range", ignoreCase = true)
+            val valStr = if (b.type == "blood_pressure" && b.secondaryValue != null) {
+                "${b.value.trimmed()}/${b.secondaryValue.trimmed()} ${b.unit}"
+            } else {
+                "${b.value.trimmed()} ${b.unit}"
+            }
+            FDCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(spec?.label ?: b.type, style = MaterialTheme.typography.titleSmall)
+                            if (b.source == "health_connect") Badge("Watch/HC", FD.Accent2)
+                        }
+                        Text(valStr, style = MaterialTheme.typography.titleMedium, color = FD.Accent)
+                        Text(
+                            listOfNotNull(
+                                Dates.fmtDow(b.epochDay),
+                                status.takeIf { it.isNotBlank() },
+                                b.notes.takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (inRange || status.isBlank()) FD.TextMuted else FD.Warning,
+                        )
+                    }
+                    IconButton({ actions.run("Removed") { repo.habitDao.deleteBiomarker(b) } }) {
+                        Icon(Icons.Default.DeleteOutline, "Remove", tint = FD.TextFaint)
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        var spec by remember { mutableStateOf(Biomarkers.byKey(selectedType ?: "") ?: Biomarkers.TYPES.first()) }
+        var valStr by remember { mutableStateOf("") }
+        var secStr by remember { mutableStateOf("") }
+        var notes by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            containerColor = FD.Panel,
+            title = { Text("Log biomarker") },
+            text = {
+                Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" })
+                    Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    if (spec.key == "blood_pressure") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NumberField(valStr, { valStr = it }, "Systolic", Modifier.weight(1f), "mmHg", decimal = false)
+                            NumberField(secStr, { secStr = it }, "Diastolic", Modifier.weight(1f), "mmHg", decimal = false)
+                        }
+                    } else {
+                        NumberField(valStr, { valStr = it }, spec.label, Modifier.fillMaxWidth(), spec.unit)
+                    }
+                    TextInput(notes, { notes = it }, "Notes / fasting / lab name (optional)")
+                }
+            },
+            confirmButton = {
+                val primary = valStr.toDoubleOrNull()
+                val secondary = secStr.toDoubleOrNull()
+                val valid = primary != null && primary > 0 && (spec.key != "blood_pressure" || (secondary != null && secondary > 0))
+                TextButton({
+                    if (valid && primary != null) {
+                        actions.run("Saved ${spec.label}", onDone = { adding = false }) {
+                            repo.habitDao.upsertBiomarker(
+                                BiomarkerEntry(
+                                    epochDay = Dates.today(),
+                                    type = spec.key,
+                                    value = primary,
+                                    secondaryValue = if (spec.key == "blood_pressure") secondary else null,
+                                    unit = spec.unit,
+                                    source = "manual",
+                                    notes = notes.trim(),
+                                ),
+                            )
+                        }
+                    }
+                }, enabled = valid) { Text("Save", color = FD.Accent) }
+            },
+            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Opt-in menstrual cycle & symptom tracker stored strictly locally on device. */
+@Composable
+fun CycleScreen(back: () -> Unit) {
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val actions = rememberActions()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val logs by repo.habitDao.observeCycleLogs().collectAsStateWithLifecycle(emptyList())
+    val enabled = settings?.cycleTrackingEnabled == true
+    val today = remember { Dates.today() }
+    val existingToday = logs.firstOrNull { it.epochDay == today }
+
+    var flow by remember(existingToday?.id) { mutableStateOf(existingToday?.flow ?: "none") }
+    var isStart by remember(existingToday?.id) { mutableStateOf(existingToday?.isPeriodStart ?: false) }
+    var symptoms by remember(existingToday?.id) {
+        mutableStateOf(existingToday?.symptoms?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet())
+    }
+    var notes by remember(existingToday?.id) { mutableStateOf(existingToday?.notes ?: "") }
+
+    ScreenScaffold("Cycle & symptoms", back) {
+        if (!enabled) {
+            FDCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Favorite, null, tint = FD.Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Private opt-in cycle tracking", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Track cycle phases, period start days, and symptoms like fatigue or cramps to tailor training effort and recovery. Data stays strictly on this phone unless you enable encrypted cloud sync.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FD.TextMuted,
+                )
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton("Enable cycle tracking", { actions.run { c.settings.setCycleTrackingEnabled(true) } }, Modifier.fillMaxWidth())
+            }
+            return@ScreenScaffold
+        }
+
+        val summary = remember(logs, today) { CycleTracker.summarize(logs, today) }
+        FDCard {
+            val phase = summary.phase
+            if (phase == null) {
+                Text("Log your first Day 1", style = MaterialTheme.typography.titleMedium)
+                Text("Mark \"Period Day 1\" on a bleeding day below to estimate cycle phases and predicted start dates.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("DAY ${summary.currentCycleDay} · ${phase.label.uppercase()} PHASE", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
+                        Text(
+                            summary.daysUntilNext?.let { d ->
+                                when {
+                                    d > 0 -> "Next estimated period in $d day${if (d == 1L) "" else "s"} (~${Dates.fmtShort(summary.nextPeriodDay!!)})"
+                                    d == 0L -> "Estimated period start around today"
+                                    else -> "Avg cycle: ${summary.avgCycleLength} days"
+                                }
+                            } ?: "Avg cycle: ${summary.avgCycleLength} days",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    Badge("${summary.avgCycleLength}d avg", FD.Accent2)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Training guidance", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
+                Text(phase.trainingTip, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Spacer(Modifier.height(6.dp))
+                Text("Nutrition & hydration", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
+                Text(phase.nutritionTip, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
+
+        SectionTitle("Log today (${Dates.fmtShort(today)})")
+        FDCard {
+            Text("Flow", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            ChoiceChips(CycleTracker.FLOWS, flow, { it.replaceFirstChar(Char::uppercase) }, { flow = it })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(isStart, { isStart = it }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent))
+                Text("Period Day 1 (start of cycle)")
+            }
+            Text("Symptoms", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            MultiChips(CycleTracker.SYMPTOMS, symptoms, { it }, { s -> symptoms = if (s in symptoms) symptoms - s else symptoms + s })
+            Spacer(Modifier.height(6.dp))
+            TextInput(notes, { notes = it }, "Notes (optional)")
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save today's log", {
+                actions.run("Cycle log saved") {
+                    repo.habitDao.upsertCycleLog(
+                        CycleLog(
+                            id = existingToday?.id ?: 0,
+                            epochDay = today,
+                            flow = flow,
+                            isPeriodStart = isStart,
+                            symptoms = symptoms.joinToString(", "),
+                            notes = notes.trim(),
+                        ),
+                    )
+                }
+            }, Modifier.fillMaxWidth())
+        }
+
+        if (logs.isNotEmpty()) {
+            SectionTitle("Recent logs")
+            logs.take(24).forEach { l ->
+                FDCard(padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(Dates.fmtDow(l.epochDay), style = MaterialTheme.typography.titleSmall)
+                                if (l.isPeriodStart) Badge("Day 1", FD.Accent)
+                                if (l.flow != "none") Badge(l.flow.replaceFirstChar(Char::uppercase), FD.Warning)
+                            }
+                            if (l.symptoms.isNotBlank()) Text(l.symptoms, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            if (l.notes.isNotBlank()) Text(l.notes, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                        }
+                        IconButton({ actions.run("Removed") { repo.habitDao.deleteCycleLog(l) } }) {
+                            Icon(Icons.Default.DeleteOutline, "Remove", tint = FD.TextFaint)
+                        }
+                    }
+                }
+            }
+        }
+
+        TextButton({ actions.run("Cycle tracking hidden") { c.settings.setCycleTrackingEnabled(false) } }, Modifier.fillMaxWidth()) {
+            Text("Pause / hide cycle tracking", color = FD.TextFaint)
+        }
+        Disclaimer("Phase estimates are general wellness information and assume typical cycles. Do not use for contraception, fertility planning, or medical diagnosis.")
+    }
+}

@@ -16,14 +16,15 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.domain.MealPlanner
 import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.trimmed
 
-/** A ready-made day of Indian meals sized to the calorie target; each meal can be logged with one tap. */
+/** A ready-made 1-day or 7-day Indian meal plan filtered by diet & allergies; supports 1-tap logging & grocery export. */
 @Composable
-fun MealPlanScreen(back: () -> Unit) {
+fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val profile by repo.profile.collectAsStateWithLifecycle(null)
@@ -32,27 +33,47 @@ fun MealPlanScreen(back: () -> Unit) {
     LaunchedEffect(Unit) { foods = repo.foodDao.allFoods().associateBy { it.name.lowercase() } }
     val today = Dates.today()
     var seed by rememberSaveable { mutableIntStateOf(today.toInt()) }
+    var weekly by rememberSaveable { mutableStateOf(false) }
+    var dayIdx by rememberSaveable { mutableIntStateOf(0) }
     val logged by remember { repo.mealDao.observeDay(today) }.collectAsStateWithLifecycle(emptyList())
 
     ScreenScaffold("Meal plan", back, actions = {
+        IconButton({ nav(R.GROCERY) }) { Icon(Icons.Default.ShoppingCart, "Grocery list", tint = FD.Accent) }
         IconButton({ seed++ }) { Icon(Icons.Default.Shuffle, "Shuffle meal plan", tint = FD.Accent) }
     }) {
         val t = targets
         if (t == null || foods.isEmpty()) { EmptyState(Icons.Default.RestaurantMenu, "Preparing your plan", "Set your nutrition targets in Profile to get a meal plan."); return@ScreenScaffold }
-        val plan = remember(foods, seed, t.calories, profile?.dietType) { MealPlanner.plan(foods, { it.fitsDiet(profile) }, t.calories, seed) }
+        val fits: (FoodItem) -> Boolean = { f ->
+            f.fitsDiet(profile) && MealPlanner.fitsPreferences(f, profile?.allergies.orEmpty(), profile?.intolerances.orEmpty(), profile?.foodsToAvoid.orEmpty())
+        }
+        val weekPlans = remember(foods, seed, t.calories, t.proteinG, profile?.dietType, profile?.allergies, profile?.intolerances, profile?.foodsToAvoid) {
+            MealPlanner.planWeek(foods, fits, t.calories, seed, t.proteinG)
+        }
+        ChoiceChips(listOf(false, true), weekly, { if (it) "7-day plan" else "Today's plan" }, { weekly = it; if (!it) dayIdx = 0 })
+        if (weekly) {
+            ChoiceChips((0..6).toList(), dayIdx, { "Day ${it + 1}" }, { dayIdx = it })
+        }
+        val plan = weekPlans[dayIdx.coerceIn(0, 6)]
         val kcal = plan.sumOf { it.kcal }; val protein = plan.sumOf { it.protein }
         FDCard {
-            Text("TODAY'S PLAN", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            Text(if (weekly) "DAY ${dayIdx + 1} PLAN" else "TODAY'S PLAN", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             Spacer(Modifier.height(6.dp))
             KpiRow(2) {
                 StatTile("Calories", kcal.fmt0(), Modifier, "kcal", sub = "target ${t.calories}", accent = FD.Accent)
                 StatTile("Protein", protein.fmt0(), Modifier, "g", sub = "target ${t.proteinG} g", accent = if (protein >= t.proteinG * 0.85) FD.Accent else FD.Warning)
             }
-            if (protein < t.proteinG * 0.85) Text("Short on protein: add a protein shake, extra paneer, tofu, curd or dal, or tap shuffle.", style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
-            Text("Home-style Indian meals that fit your diet, sized to your target. Tap shuffle for a different day.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            if (protein < t.proteinG * 0.85) Text("Short on protein: add extra paneer, tofu, curd, eggs or a shake, or tap shuffle.", style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
+            Text("Home-style Indian meals filtered by your diet and avoided foods, sized to your target.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(if (weekly) "Add 7-day groceries to list" else "Add today's groceries to list", {
+                val gList = MealPlanner.groceryList(if (weekly) weekPlans else listOf(plan))
+                actions.run("Added ${gList.size} ingredients to grocery list", onDone = { nav(R.GROCERY) }) {
+                    repo.addGroceryItems(gList.map { it.name to it.grams }, category = "Meal plan", source = "meal_plan")
+                }
+            }, Modifier.fillMaxWidth(), icon = Icons.Default.ShoppingCart)
         }
         plan.forEach { m ->
-            val done = logged.any { it.mealType == m.type.name }
+            val done = !weekly && logged.any { it.mealType == m.type.name }
             FDCard(padding = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

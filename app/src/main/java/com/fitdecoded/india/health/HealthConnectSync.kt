@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -25,6 +27,7 @@ import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Volume
 import com.fitdecoded.india.data.db.ActivityEntry
+import com.fitdecoded.india.data.db.BiomarkerEntry
 import com.fitdecoded.india.data.db.HealthMetric
 import com.fitdecoded.india.data.db.SleepEntry
 import com.fitdecoded.india.data.db.WeightEntry
@@ -51,7 +54,7 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
     private val readTypes: List<KClass<out Record>> = listOf(
         StepsRecord::class, DistanceRecord::class, ActiveCaloriesBurnedRecord::class, ExerciseSessionRecord::class,
         HeartRateRecord::class, RestingHeartRateRecord::class, HeartRateVariabilityRmssdRecord::class,
-        OxygenSaturationRecord::class, SleepSessionRecord::class, WeightRecord::class,
+        OxygenSaturationRecord::class, SleepSessionRecord::class, BloodPressureRecord::class, BloodGlucoseRecord::class, WeightRecord::class,
     )
     private val writeTypes: List<KClass<out Record>> = listOf(WeightRecord::class, ExerciseSessionRecord::class, HydrationRecord::class, NutritionRecord::class)
 
@@ -140,6 +143,45 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
                 imported++
             }
         }
+
+        // ---- Blood pressure and blood glucose ----
+        if (canRead(BloodPressureRecord::class)) {
+            readAll(client, BloodPressureRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { bp ->
+                val ts = bp.time.toEpochMilli()
+                repo.habitDao.upsertBiomarker(
+                    BiomarkerEntry(
+                        epochDay = Dates.dayOf(ts),
+                        type = "blood_pressure",
+                        value = bp.systolic.inMillimetersOfMercury,
+                        secondaryValue = bp.diastolic.inMillimetersOfMercury,
+                        unit = "mmHg",
+                        source = "health_connect",
+                        externalId = bp.metadata.id,
+                        timestamp = ts,
+                    ),
+                )
+                imported++
+            }
+        } else skipped += "Blood pressure"
+
+        if (canRead(BloodGlucoseRecord::class)) {
+            readAll(client, BloodGlucoseRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { bg ->
+                val ts = bg.time.toEpochMilli()
+                val type = if (bg.relationToMeal == BloodGlucoseRecord.RELATION_TO_MEAL_AFTER_MEAL) "postmeal_glucose" else "fasting_glucose"
+                repo.habitDao.upsertBiomarker(
+                    BiomarkerEntry(
+                        epochDay = Dates.dayOf(ts),
+                        type = type,
+                        value = bg.level.inMilligramsPerDeciliter,
+                        unit = "mg/dL",
+                        source = "health_connect",
+                        externalId = bg.metadata.id,
+                        timestamp = ts,
+                    ),
+                )
+                imported++
+            }
+        } else skipped += "Blood glucose"
 
         // ---- Weight from smart scales / other apps (skip our own writes, skip duplicates) ----
         if (canRead(WeightRecord::class)) {

@@ -15,7 +15,7 @@ object Seeder {
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
      * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports.
      */
-    const val FOOD_SEED_VERSION = 4
+    const val FOOD_SEED_VERSION = 5
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
@@ -25,15 +25,23 @@ object Seeder {
         // so updates add new foods without touching user-created or edited ones.
         (FoodSeed.categories + FoodSeedExtra.categories).forEach { foodDao.insertCategory(FoodCategory(name = it)) }
         val catIds = foodDao.categories().associate { it.name to it.id }
-        val have = foodDao.allFoods().map { it.name.lowercase() }.toHashSet()
+        val existingFoods = foodDao.allFoods()
+        val have = existingFoods.map { it.name.lowercase() }.toHashSet()
         foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods).filter { it.name.lowercase() !in have }.map {
-            FoodItem(
+            com.fitdecoded.india.domain.Micronutrients.applySeedMicros(FoodItem(
                 name = it.name, categoryId = catIds[it.category],
                 kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
                 servingName = it.serving, servingGrams = it.servingGrams,
                 isVegetarian = it.veg, isVegan = it.vegan, containsEgg = it.egg, source = it.source,
-            )
+            ))
         })
+        // Backfill micronutrient estimates onto built-in foods on upgrade to seed v5.
+        if (foodSeedVersion < 5) {
+            existingFoods.filter { !it.isCustom }.forEach { f ->
+                val enriched = com.fitdecoded.india.domain.Micronutrients.applySeedMicros(f)
+                if (enriched !== f) foodDao.updateFood(enriched)
+            }
+        }
         }
         val exDao = db.exerciseDao()
         val empty = exDao.count() == 0

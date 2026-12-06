@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +39,17 @@ data class Settings(
     val stepGoal: Int = 8000,
     /** App appearance: follow the phone, or always light / dark. */
     val themeMode: com.fitdecoded.india.ui.theme.ThemeMode = com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM,
+    /** Opt-in menstrual cycle tracking section. */
+    val cycleTrackingEnabled: Boolean = false,
+    /** MacroFactor-style training-day vs rest-day calorie cycling. */
+    val calorieCyclingEnabled: Boolean = false,
+    val calorieCyclingBonusKcal: Int = 250,
+    /** Percent of Health Connect active calories added to daily calorie target (0, 50, or 100). */
+    val activeCalorieCreditPct: Int = 0,
+    /** Epoch day of last weekly adaptive coaching check-in. */
+    val lastAdaptiveCheckInDay: Long = 0L,
+    /** "metric" (kg, cm, ml, km) or "imperial" (lb, ft/in, fl oz, mi). */
+    val unitSystem: String = "metric",
 )
 
 class SettingsStore(private val context: Context) {
@@ -52,8 +65,14 @@ class SettingsStore(private val context: Context) {
         val health = booleanPreferencesKey("health_connect")
         val barcode = booleanPreferencesKey("barcode_consent")
         val authSkipped = booleanPreferencesKey("auth_skipped")
-        val stepGoal = androidx.datastore.preferences.core.intPreferencesKey("step_goal")
+        val stepGoal = intPreferencesKey("step_goal")
         val themeMode = stringPreferencesKey("theme_mode")
+        val cycleEnabled = booleanPreferencesKey("cycle_tracking_enabled")
+        val calorieCycling = booleanPreferencesKey("calorie_cycling_enabled")
+        val calorieCyclingBonus = intPreferencesKey("calorie_cycling_bonus")
+        val activeCreditPct = intPreferencesKey("active_calorie_credit_pct")
+        val lastCheckInDay = longPreferencesKey("last_adaptive_checkin_day")
+        val unitSystem = stringPreferencesKey("unit_system")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -76,6 +95,12 @@ class SettingsStore(private val context: Context) {
         authSkipped = this[K.authSkipped] ?: false,
         stepGoal = this[K.stepGoal] ?: 8000,
         themeMode = runCatching { com.fitdecoded.india.ui.theme.ThemeMode.valueOf(this[K.themeMode] ?: "SYSTEM") }.getOrDefault(com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM),
+        cycleTrackingEnabled = this[K.cycleEnabled] ?: false,
+        calorieCyclingEnabled = this[K.calorieCycling] ?: false,
+        calorieCyclingBonusKcal = this[K.calorieCyclingBonus] ?: 250,
+        activeCalorieCreditPct = this[K.activeCreditPct] ?: 0,
+        lastAdaptiveCheckInDay = this[K.lastCheckInDay] ?: 0L,
+        unitSystem = this[K.unitSystem] ?: "metric",
     )
 
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
@@ -91,5 +116,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setAuthSkipped(v: Boolean) = context.dataStore.edit { it[K.authSkipped] = v }
     suspend fun setStepGoal(v: Int) = context.dataStore.edit { it[K.stepGoal] = v.coerceIn(1000, 50000) }
     suspend fun setThemeMode(m: com.fitdecoded.india.ui.theme.ThemeMode) = context.dataStore.edit { it[K.themeMode] = m.name }
+    suspend fun setCycleTrackingEnabled(v: Boolean) = context.dataStore.edit { it[K.cycleEnabled] = v }
+    suspend fun setCalorieCycling(enabled: Boolean, bonusKcal: Int = 250) = context.dataStore.edit {
+        it[K.calorieCycling] = enabled; it[K.calorieCyclingBonus] = bonusKcal.coerceIn(50, 800)
+    }
+    suspend fun setActiveCalorieCreditPct(pct: Int) = context.dataStore.edit { it[K.activeCreditPct] = pct.coerceIn(0, 100) }
+    suspend fun setLastAdaptiveCheckInDay(day: Long) = context.dataStore.edit { it[K.lastCheckInDay] = day }
+    suspend fun setUnitSystem(system: String) = context.dataStore.edit { it[K.unitSystem] = if (system == "imperial") "imperial" else "metric" }
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }

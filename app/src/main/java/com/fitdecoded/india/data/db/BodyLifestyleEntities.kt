@@ -179,3 +179,42 @@ data class AiRecommendation(
     val source: String,               // rules | gemini | ollama
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+/** Persistent AI coach chat turn; [actionJson] holds an optional user-confirmable logging action. */
+@Entity(tableName = "coach_messages", indices = [Index("createdAt")])
+data class CoachMessage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val isUser: Boolean,
+    val text: String,
+    val source: String = "",
+    val actionJson: String? = null,
+    val actionApplied: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Lab biomarkers and clinical vitals (BP, glucose, HbA1c, Vitamin D/B12, lipids, thyroid). */
+@Entity(tableName = "biomarkers", indices = [Index("epochDay"), Index("type"), Index(value = ["source", "externalId"], unique = true)])
+data class BiomarkerEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val type: String,                 // blood_pressure | fasting_glucose | postmeal_glucose | hba1c | vit_d | vit_b12 | hemoglobin | ferritin | total_chol | ldl | hdl | triglycerides | tsh
+    val value: Double,
+    val secondaryValue: Double? = null, // diastolic BP when type == blood_pressure
+    val unit: String,
+    val source: String = "manual",    // manual | health_connect
+    val externalId: String? = null,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+/** Opt-in menstrual cycle & symptom tracking. */
+@Entity(tableName = "cycle_logs", indices = [Index("epochDay")])
+data class CycleLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val flow: String = "none",        // none | spotting | light | medium | heavy
+    val isPeriodStart: Boolean = false,
+    val symptoms: String = "",        // comma separated
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
