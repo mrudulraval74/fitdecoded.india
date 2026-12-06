@@ -33,8 +33,6 @@ data class Settings(
     val biometricLock: Boolean = false,
     val healthConnectEnabled: Boolean = false,
     val barcodeLookupConsent: Boolean = false,
-    /** User chose "Continue without account" on the welcome screen. */
-    val authSkipped: Boolean = false,
     /** Daily step goal shown on Home and Activity. */
     val stepGoal: Int = 8000,
     /** App appearance: follow the phone, or always light / dark. */
@@ -64,7 +62,6 @@ class SettingsStore(private val context: Context) {
         val biometric = booleanPreferencesKey("biometric_lock")
         val health = booleanPreferencesKey("health_connect")
         val barcode = booleanPreferencesKey("barcode_consent")
-        val authSkipped = booleanPreferencesKey("auth_skipped")
         val stepGoal = intPreferencesKey("step_goal")
         val themeMode = stringPreferencesKey("theme_mode")
         val cycleEnabled = booleanPreferencesKey("cycle_tracking_enabled")
@@ -92,7 +89,6 @@ class SettingsStore(private val context: Context) {
         biometricLock = this[K.biometric] ?: false,
         healthConnectEnabled = this[K.health] ?: false,
         barcodeLookupConsent = this[K.barcode] ?: false,
-        authSkipped = this[K.authSkipped] ?: false,
         stepGoal = this[K.stepGoal] ?: 8000,
         themeMode = runCatching { com.fitdecoded.india.ui.theme.ThemeMode.valueOf(this[K.themeMode] ?: "SYSTEM") }.getOrDefault(com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM),
         cycleTrackingEnabled = this[K.cycleEnabled] ?: false,
@@ -113,7 +109,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setBiometric(v: Boolean) = context.dataStore.edit { it[K.biometric] = v }
     suspend fun setHealthConnect(v: Boolean) = context.dataStore.edit { it[K.health] = v }
     suspend fun setBarcodeConsent(v: Boolean) = context.dataStore.edit { it[K.barcode] = v }
-    suspend fun setAuthSkipped(v: Boolean) = context.dataStore.edit { it[K.authSkipped] = v }
     suspend fun setStepGoal(v: Int) = context.dataStore.edit { it[K.stepGoal] = v.coerceIn(1000, 50000) }
     suspend fun setThemeMode(m: com.fitdecoded.india.ui.theme.ThemeMode) = context.dataStore.edit { it[K.themeMode] = m.name }
     suspend fun setCycleTrackingEnabled(v: Boolean) = context.dataStore.edit { it[K.cycleEnabled] = v }

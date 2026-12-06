@@ -48,11 +48,11 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, label: Stri
 }
 
 /**
- * Welcome / sign-in / create-account screen. Signing in is required; [onSkip] (when given) continues
- * without one. After signing in, if the account already has synced data, offers to restore it.
+ * Welcome / sign-in / create-account screen. Signing in or registering is required before using
+ * the app. After signing in, if the account already has synced data, offers to restore it.
  */
 @Composable
-fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
+fun AuthScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -166,9 +166,7 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.AccountCircle)
         }
-        if (onSkip != null) TextButton({ c.auth.consumeCallback(); onSkip() }) { Text("Continue without account", color = FD.TextMuted) }
-        Text(if (onSkip != null) "Your fitness data is stored on this phone. Sign in anytime for optional end-to-end encrypted cloud sync."
-            else "Your fitness data is stored on this phone; cloud sync is optional and end-to-end encrypted.",
+        Text("Sign in or create an account to continue. Your fitness data stays private on this phone, with optional end-to-end encrypted cloud sync.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center)
         TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
             Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)

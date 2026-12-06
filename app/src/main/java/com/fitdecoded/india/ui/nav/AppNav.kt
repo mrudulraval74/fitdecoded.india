@@ -113,7 +113,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
         composable(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
         composable(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
-        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onSkip = null) }
+        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back) }
         composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 
         composable(R.WEIGHT) { WeightHistoryScreen(go, back) }

@@ -95,7 +95,7 @@ Developed by VERIQON TECHNOLOGIES.
 |---|---|
 | Privacy policy | Your public URL (§1) |
 | Ads | **No, my app does not contain ads** |
-| App access | **All functionality is available without special access.** Users can tap *Continue without account* for full offline functionality, or sign in for optional cloud sync. Also provide a test email/password in Play Console notes so reviewers can verify cloud sync and in-app deletion (`Profile › Sync settings › Delete account`). |
+| App access | **Login / registration required when accounts are enabled.** Users sign in or register with email, while fitness data stays local with optional encrypted cloud sync. Provide a test email/password in Play Console notes so reviewers can sign in and verify cloud sync and in-app deletion (`Profile › Sync settings › Delete account`). |
 | Content rating (IARC) | Category **Reference, News or Educational / Health & Fitness**. Answer *No* to violence, sexuality, language, drugs, gambling and user-to-user communication. Expected rating: **Everyone / 3+**. |
 | Target audience | **18 and over** only. The app is not designed for children. |
 | News app | No |

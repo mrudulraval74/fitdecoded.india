@@ -16,9 +16,9 @@ FitDecoded is a fitness, nutrition and body-progress tracker built to be **local
 
 This data is kept in the app's private storage. Android's cloud backup and device-to-device transfer are **switched off** for FitDecoded. Photos are re-encoded when imported, which removes hidden metadata such as GPS location.
 
-## 2. Optional account and encrypted cloud sync
+## 2. Account and encrypted cloud sync
 
-When cloud accounts are enabled in a release build, you can use the app offline on this phone without an account, or optionally sign in with email or Google to link your encrypted backup. We store:
+When cloud accounts are enabled in a release build, you sign in or register with email (or Google, when configured) to access the app and optionally link an encrypted cloud backup. We store:
 
 - your **email address** and account ID with our authentication provider (Supabase); and
 - if you turn on sync, **one encrypted file** containing your FitDecoded data.

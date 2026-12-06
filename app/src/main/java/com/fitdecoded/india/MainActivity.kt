@@ -43,7 +43,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.launch
 
 /** FragmentActivity is required by BiometricPrompt. */
 class MainActivity : FragmentActivity() {
@@ -64,7 +63,6 @@ class MainActivity : FragmentActivity() {
                 val session by c.auth.session.collectAsStateWithLifecycle()
                 val callback by c.auth.callback.collectAsStateWithLifecycle()
                 val routeToOpen by pendingRoute.collectAsStateWithLifecycle()
-                val scope = rememberCoroutineScope()
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 var cloudCheck by remember(session?.userId, settings?.onboarded) { mutableStateOf<Boolean?>(null) }
@@ -90,13 +88,15 @@ class MainActivity : FragmentActivity() {
                 }
                 AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding()) {
                     val s = settings
-                    val stage = when {
-                        !splashDone || s == null -> 0
-                        s.biometricLock && !unlocked -> 1
-                        c.auth.configured && session == null && !s.authSkipped && !s.onboarded -> 4
-                        !s.onboarded -> 2
-                        else -> 3
-                    }
+                    val stage = resolveLaunchStage(
+                        splashDone = splashDone,
+                        hasSettings = s != null,
+                        biometricLocked = s?.biometricLock == true,
+                        unlocked = unlocked,
+                        authConfigured = c.auth.configured,
+                        signedIn = session != null,
+                        onboarded = s?.onboarded == true,
+                    )
                     AnimatedContent(stage, label = "stage", transitionSpec = {
                         (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
                             (fadeOut(tween(260)) + scaleOut(tween(360), targetScale = 1.08f))
@@ -126,10 +126,7 @@ class MainActivity : FragmentActivity() {
                                 val host = remember { SnackbarHostState() }
                                 CompositionLocalProvider(LocalSnackbar provides host) {
                                     Box(Modifier.fillMaxSize()) {
-                                        com.fitdecoded.india.ui.screens.account.AuthScreen(
-                                            onDone = {},
-                                            onSkip = { scope.launch { c.settings.setAuthSkipped(true) } },
-                                        )
+                                        com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = {})
                                         SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
@@ -206,4 +203,20 @@ private fun LockScreen(onUnlock: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Unlock", onUnlock)
     }
+}
+
+internal fun resolveLaunchStage(
+    splashDone: Boolean,
+    hasSettings: Boolean,
+    biometricLocked: Boolean,
+    unlocked: Boolean,
+    authConfigured: Boolean,
+    signedIn: Boolean,
+    onboarded: Boolean,
+): Int = when {
+    !splashDone || !hasSettings -> 0
+    biometricLocked && !unlocked -> 1
+    authConfigured && !signedIn -> 4
+    !onboarded -> 2
+    else -> 3
 }

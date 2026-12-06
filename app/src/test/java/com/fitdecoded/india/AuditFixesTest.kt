@@ -111,4 +111,15 @@ class AuditFixesTest {
         assertEquals(115_000L, Alerts.extendRestEndMs(10_000L, 100_000L, 15))
         assertEquals(85_000L, Alerts.extendRestEndMs(10_000L, 100_000L, -15))
     }
+
+    @Test fun launchStageAlwaysRequiresLoginWhenAuthConfigured() {
+        assertEquals(0, resolveLaunchStage(splashDone = false, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = false, onboarded = false))
+        assertEquals(1, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = true, unlocked = false, authConfigured = true, signedIn = false, onboarded = false))
+        // Must always gate on Auth (stage 4) when authConfigured && !signedIn, regardless of onboarded.
+        assertEquals(4, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = false, onboarded = false))
+        assertEquals(4, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = false, onboarded = true))
+        // Once signed in, route to onboarding (2) or Home (3).
+        assertEquals(2, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = false))
+        assertEquals(3, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = true))
+    }
 }
