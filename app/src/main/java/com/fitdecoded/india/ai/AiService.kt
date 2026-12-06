@@ -175,6 +175,18 @@ class AiService(
             "AI coach (${if (provider == "gemini") "Gemini" else "Ollama"})")
     }.getOrNull()
 
+    // ---------------- Recipes ----------------
+    /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
+    suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
+        val c = client(vision = false) ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
+        val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
+        repeat(2) {
+            val raw = runCatching { c.generate(RecipeAi.system(diet), RecipeAi.prompt(request, meal, allowed), json = true) }.getOrNull()
+            raw?.let { RecipeAi.parse(it, allowed, diet, meal) }?.let { return it }
+        }
+        throw AiException("The AI couldn't make a recipe that fits your diet this time. Try again or reword your request.")
+    }
+
     // ---------------- Coach ----------------
     data class CoachAnswer(val text: String, val source: String)
 

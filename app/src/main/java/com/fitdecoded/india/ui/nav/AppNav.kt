@@ -93,6 +93,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.PROFILE) { ProfileScreen(go) }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
         composable(R.RECIPE_LIBRARY) { RecipeLibraryScreen(go, back) }
+        composable(R.RECIPE_AI) { com.fitdecoded.india.ui.screens.fuel.AiRecipeScreen(back) }
         composable(R.LIBRARY_RECIPE, listOf(navArgument("i") { type = NavType.IntType })) { LibraryRecipeScreen(it.arguments!!.getInt("i"), go, back) }
         composable(R.PLAN_BUILDER) { PlanBuilderScreen(go, back) }
         composable(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(back) }

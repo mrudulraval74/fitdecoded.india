@@ -23,7 +23,7 @@ class RecipeLibraryTest {
         val all = RecipeLibrary.all
         assertEquals(all.size, all.map { it.name.lowercase() }.toSet().size)
         all.forEach { assertTrue(it.name, it.meal in RecipeLibrary.MEALS && it.steps.isNotEmpty() && it.minutes > 0) }
-        assertTrue(all.size >= 35)
+        assertTrue(all.size >= 95)
     }
 
     @Test fun everyDietHasPlentyOfRecipes() {
@@ -48,7 +48,7 @@ class RecipeLibraryTest {
     @Test fun recipeNamesMatchTheirDiet() {
         RecipeLibrary.all.forEach { r ->
             val n = r.name.lowercase(); val d = diet(r)
-            if (listOf("chicken", "fish", "prawn").any { it in n }) assertEquals(r.name, Diet.NON_VEG, d)
+            if (listOf("chicken", "fish", "prawn", "mutton").any { it in n }) assertEquals(r.name, Diet.NON_VEG, d)
             if ("egg" in n || "omelette" in n) assertEquals(r.name, Diet.EGG, d)
             if ("vegan" in n || "Vegan" in r.tags) assertEquals(r.name, Diet.VEGAN, d)
         }

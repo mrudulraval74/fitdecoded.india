@@ -14,7 +14,7 @@ object R {
     fun foodEdit(id: Long = 0, barcode: String = "") = "food/edit?id=$id&barcode=$barcode"
     const val BARCODE = "food/barcode?meal={meal}&day={day}"
     fun barcode(meal: String, day: Long) = "food/barcode?meal=$meal&day=$day"
-    const val RECIPES = "recipes"; const val RECIPE_LIBRARY = "recipe-library"; const val LIBRARY_RECIPE = "recipe-library/{i}"; fun libraryRecipe(i: Int) = "recipe-library/$i"; const val RECIPE_EDIT = "recipe/edit?id={id}"
+    const val RECIPES = "recipes"; const val RECIPE_LIBRARY = "recipe-library"; const val RECIPE_AI = "recipe-ai"; const val LIBRARY_RECIPE = "recipe-library/{i}"; fun libraryRecipe(i: Int) = "recipe-library/$i"; const val RECIPE_EDIT = "recipe/edit?id={id}"
     fun recipeEdit(id: Long = 0) = "recipe/edit?id=$id"
     const val NUTRITION_INSIGHTS = "nutrition/insights"
     // Train

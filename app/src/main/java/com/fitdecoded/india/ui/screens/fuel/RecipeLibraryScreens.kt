@@ -73,6 +73,17 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }
         }
+        FDCard(onClick = { nav(R.RECIPE_AI) }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Create a new recipe with AI", style = MaterialTheme.typography.titleSmall)
+                    Text("Tell it what you feel like eating; it sticks to your diet.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+            }
+        }
         TextInput(query, { query = it }, "Search recipes")
         ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "All" }, { meal = it })
         FilterChip(highProtein, { highProtein = !highProtein }, label = { Text("High protein (20 g+)") },

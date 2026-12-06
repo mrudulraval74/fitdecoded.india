@@ -24,7 +24,7 @@ object RecipeLibrary {
     private const val ONION = "Onion"
     private const val TOMATO = "Tomato"
 
-    val all = listOf(
+    private val base = listOf(
         // ---------------- Breakfast ----------------
         LibRecipe("Protein oats bowl", "Breakfast", 10, listOf("High protein", "Quick"),
             listOf("Oats, rolled (dry)" to 50.0, "Milk, toned (3% fat)" to 250.0, "Whey protein (generic)" to 30.0, "Banana" to 100.0, "Almonds" to 10.0),
@@ -194,6 +194,9 @@ object RecipeLibrary {
 
     /** One-serving nutrition from the food database. Missing foods are skipped (they're checked in tests). */
     data class Nutrition(val kcal: Double, val protein: Double, val carbs: Double, val fat: Double, val fibre: Double)
+
+    /** Every library recipe; new batches are appended so existing indices (used in links) never change. */
+    val all: List<LibRecipe> by lazy { base + RecipeLibraryExtra.recipes }
 
     enum class Diet(val label: String) { VEGAN("Vegan"), VEGETARIAN("Vegetarian"), EGG("Contains egg"), NON_VEG("Non-veg") }
 
