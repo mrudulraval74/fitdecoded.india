@@ -20,21 +20,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.health.HealthConnectSync
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt1
 import java.time.LocalTime
+import kotlin.math.roundToInt
 
 @Composable
 fun WaterScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
     val actions = rememberActions()
     val today = Dates.today()
     val entries by repo.lifestyleDao.observeWater(today).collectAsStateWithLifecycle(emptyList())
     val total by repo.lifestyleDao.observeWaterTotal(today).collectAsStateWithLifecycle(0)
     val targets by repo.targets.collectAsStateWithLifecycle(null)
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val wUnit = Units.waterUnit(unitSys)
+    val imperial = Units.isImperial(unitSys)
     var history by remember { mutableStateOf<List<DayAmount>>(emptyList()) }
     var custom by remember { mutableStateOf("") }
     LaunchedEffect(total) { history = repo.lifestyleDao.waterByDay(today - 13, today) }
@@ -43,28 +50,38 @@ fun WaterScreen(back: () -> Unit) {
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProgressRing(total / target.toFloat(), size = 120.dp, color = FD.Water) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("$total", style = MaterialTheme.typography.headlineSmall); Text("of $target ml", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(Units.fmtWater(total, unitSys, withUnit = false), style = MaterialTheme.typography.headlineSmall)
+                        Text("of ${Units.fmtWater(target, unitSys)}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                    }
                 }
                 Spacer(Modifier.width(16.dp))
+                val quickPresets = if (imperial) listOf(237 to "+8 oz", 355 to "+12 oz", 473 to "+16 oz", 710 to "+24 oz")
+                    else listOf(150 to "+150", 250 to "+250", 500 to "+500", 750 to "+750")
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(150, 250).forEach { ml -> PrimaryButton("+$ml", { actions.run { repo.addWater(ml) } }) } }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(500, 750).forEach { ml -> PrimaryButton("+$ml", { actions.run { repo.addWater(ml) } }) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.take(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.drop(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }) } }
                 }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(custom, { custom = it }, "Custom amount", Modifier.weight(1f), "ml", decimal = false)
-                SecondaryButton("Add", { custom.toIntOrNull()?.let { ml -> actions.run(onDone = { custom = "" }) { repo.addWater(ml) } } })
+                NumberField(custom, { custom = it }, "Custom amount", Modifier.weight(1f), wUnit, decimal = imperial)
+                SecondaryButton("Add", {
+                    custom.toDoubleOrNull()?.let { v ->
+                        val ml = Units.displayToMl(v, unitSys).roundToInt()
+                        if (ml > 0) actions.run(onDone = { custom = "" }) { repo.addWater(ml) }
+                    }
+                })
             }
         }
         SectionTitle("Last 14 days")
-        FDCard { BarChart(history.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.amount, FD.Water) }, target = target.toDouble()) }
+        FDCard { BarChart(history.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), Units.mlToDisplay(it.amount.roundToInt(), unitSys), FD.Water) }, target = Units.mlToDisplay(target, unitSys)) }
         SectionTitle("Today")
         if (entries.isEmpty()) Text("Nothing logged today.", color = FD.TextFaint)
         entries.forEach { w ->
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.WaterDrop, null, tint = FD.Water); Spacer(Modifier.width(8.dp))
-                Text("${w.amountMl} ml", Modifier.weight(1f)); Text(Dates.fmtTime(w.timestamp), color = FD.TextMuted)
+                Text(Units.fmtWater(w.amountMl, unitSys), Modifier.weight(1f)); Text(Dates.fmtTime(w.timestamp), color = FD.TextMuted)
                 IconButton({ actions.run { repo.lifestyleDao.deleteWater(w) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
             }
         }
@@ -168,10 +185,12 @@ fun ActivityScreen(back: () -> Unit) {
     val hc = remember { HealthConnectSync(ctx, c.repo) }
     var hasPerm by remember { mutableStateOf(false) }
     val permLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        hasPerm = granted.containsAll(hc.permissions)
+        hasPerm = granted.any { it in hc.permissions }
         if (hasPerm) actions.run("Health Connect connected") { settings.setHealthConnect(true); HealthConnectSync(appContext, repo).sync() } else actions.toast("Permission not granted. Manual entry still works.")
     }
     LaunchedEffect(Unit) { hasPerm = runCatching { hc.hasPermissions() }.getOrDefault(false) }
+    val dUnit = Units.distanceUnit(prefs?.unitSystem)
+    val unitSys = prefs?.unitSystem
     var type by remember { mutableStateOf("walking") }
     var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
     ScreenScaffold("Activity", back) {
@@ -196,7 +215,7 @@ fun ActivityScreen(back: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             if (type == "steps") NumberField(steps, { steps = it }, "Steps", Modifier.fillMaxWidth(), decimal = false)
             else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(min, { min = it }, "Duration", Modifier.weight(1f), "min", decimal = false); NumberField(km, { km = it }, "Distance", Modifier.weight(1f), "km") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(min, { min = it }, "Duration", Modifier.weight(1f), "min", decimal = false); NumberField(km, { km = it }, "Distance", Modifier.weight(1f), dUnit) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(steps, { steps = it }, "Steps (optional)", Modifier.weight(1f), decimal = false); NumberField(kcal, { kcal = it }, "Active kcal (optional)", Modifier.weight(1f)) }
             }
             if (type == "steps" && entries.any { it.epochDay == Dates.today() && it.source == "health_connect" && it.type == "steps" })
@@ -204,7 +223,8 @@ fun ActivityScreen(back: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Save", {
                 actions.run("Activity saved", onDone = { steps = ""; km = ""; min = ""; kcal = "" }) {
-                    repo.saveActivity(ActivityEntry(epochDay = Dates.today(), type = type, steps = steps.toIntOrNull(), distanceKm = km.toDoubleOrNull(), durationMin = min.toIntOrNull(), activeKcal = kcal.toDoubleOrNull()))
+                    val distKm = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) }
+                    repo.saveActivity(ActivityEntry(epochDay = Dates.today(), type = type, steps = steps.toIntOrNull(), distanceKm = distKm, durationMin = min.toIntOrNull(), activeKcal = kcal.toDoubleOrNull()))
                 }
             }, Modifier.fillMaxWidth())
         }
@@ -213,7 +233,7 @@ fun ActivityScreen(back: () -> Unit) {
         entries.take(40).forEach { a ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${it.fmt1()} km" }).joinToString(""))
+                    Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${Units.fmtDistance(it, unitSys)}" }).joinToString(""))
                     Text(Dates.fmtDow(a.epochDay) + if (a.source == "health_connect") " · Health Connect" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 if (a.source == "manual") IconButton({ actions.run { repo.lifestyleDao.deleteActivity(a) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }

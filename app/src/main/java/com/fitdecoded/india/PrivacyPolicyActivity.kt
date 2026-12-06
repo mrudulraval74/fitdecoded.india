@@ -8,13 +8,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.ui.components.AppBackground
 import com.fitdecoded.india.ui.components.verticalScrollSafe
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
+import com.fitdecoded.india.ui.theme.ThemeMode
 
 /**
  * Shows the privacy policy. Opened by Health Connect ("why does this app need access?") and from Settings.
@@ -25,19 +28,22 @@ class PrivacyPolicyActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val text = runCatching { assets.open("privacy_policy.md").bufferedReader().readText() }.getOrDefault("Privacy policy unavailable.")
-        val mode = kotlinx.coroutines.runBlocking { (application as FitDecodedApp).container.settings.current().themeMode }
+        val settingsFlow = (application as FitDecodedApp).container.settings.settings
         setContent {
-            FitDecodedTheme(mode) {
+            val prefs by settingsFlow.collectAsStateWithLifecycle(null)
+            FitDecodedTheme(prefs?.themeMode ?: ThemeMode.DARK) {
                 AppBackground {
                     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScrollSafe().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         text.lines().forEach { raw ->
-                            val line = raw.replace("**", "")
+                            val line = raw.replace("**", "").replace("*", "")
+                            val trimmed = line.trimStart()
+                            val indent = if (line.startsWith("  - ") || line.startsWith("    - ")) 16.dp else 0.dp
                             when {
-                                line.startsWith("# ") -> Text(line.removePrefix("# "), style = MaterialTheme.typography.headlineSmall)
-                                line.startsWith("## ") -> Text(line.removePrefix("## "), style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(top = 10.dp))
-                                line.startsWith("- ") -> Text("•  " + line.removePrefix("- "), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
-                                line.isBlank() -> {}
-                                else -> Text(line, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+                                trimmed.startsWith("# ") -> Text(trimmed.removePrefix("# "), style = MaterialTheme.typography.headlineSmall)
+                                trimmed.startsWith("## ") -> Text(trimmed.removePrefix("## "), style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(top = 10.dp))
+                                trimmed.startsWith("- ") -> Text("•  " + trimmed.removePrefix("- "), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted, modifier = Modifier.padding(start = indent))
+                                trimmed.isBlank() -> {}
+                                else -> Text(trimmed, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
                             }
                         }
                         TextButton({ finish() }) { Text("Close", color = FD.Accent, fontWeight = FontWeight.Bold) }

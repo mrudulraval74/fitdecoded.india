@@ -22,7 +22,9 @@ object Units {
     fun displayToCm(v: Double, units: String?): Double = if (isImperial(units)) v / CM_TO_IN else v
 
     fun mlToDisplay(ml: Int, units: String?): Double = if (isImperial(units)) ml * ML_TO_OZ else ml.toDouble()
+    fun displayToMl(v: Double, units: String?): Double = if (isImperial(units)) v / ML_TO_OZ else v
     fun kmToDisplay(km: Double, units: String?): Double = if (isImperial(units)) km * KM_TO_MI else km
+    fun displayToKm(v: Double, units: String?): Double = if (isImperial(units)) v / KM_TO_MI else v
 
     fun weightUnit(units: String?) = if (isImperial(units)) "lb" else "kg"
     fun lengthUnit(units: String?) = if (isImperial(units)) "in" else "cm"
@@ -49,5 +51,15 @@ object Units {
     fun fmtCircumference(cm: Double, units: String?, withUnit: Boolean = true): String {
         val v = String.format(Locale.US, "%.1f", cmToDisplay(cm, units))
         return if (withUnit) "$v ${lengthUnit(units)}" else v
+    }
+
+    fun fmtWater(ml: Int, units: String?, withUnit: Boolean = true): String {
+        val v = if (isImperial(units)) mlToDisplay(ml, units).roundToInt().toString() else ml.toString()
+        return if (withUnit) "$v ${waterUnit(units)}" else v
+    }
+
+    fun fmtDistance(km: Double, units: String?, withUnit: Boolean = true): String {
+        val v = String.format(Locale.US, "%.1f", kmToDisplay(km, units))
+        return if (withUnit) "$v ${distanceUnit(units)}" else v
     }
 }

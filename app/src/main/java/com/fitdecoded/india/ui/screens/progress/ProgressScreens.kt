@@ -155,7 +155,11 @@ fun ProgressScreen(nav: (String) -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
                     val pts = (r?.weight?.entries ?: emptyList()).sortedBy { it.timestamp }.map { ChartPoint(it.epochDay.toDouble(), Units.kgToDisplay(it.weightKg, unitSys), Dates.fmtShort(it.epochDay)) }
-                    LineChart(pts, height = 140.dp, target = target?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend")
+                    val ewmaChartPts = remember(pts, trendPts, unitSys) {
+                        val minD = pts.firstOrNull()?.x ?: Double.MAX_VALUE
+                        trendPts.filter { it.epochDay.toDouble() >= minD }.map { ChartPoint(it.epochDay.toDouble(), Units.kgToDisplay(it.kg, unitSys), Dates.fmtShort(it.epochDay)) }
+                    }
+                    LineChart(pts, height = 140.dp, target = target?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend", secondaryPoints = ewmaChartPts, secondaryLabel = "Trend")
                     TextButton({ nav(R.WEIGHT) }) { Text("All ${weights.size} weigh-ins →", color = FD.Accent) }
                 }
             }
@@ -351,9 +355,13 @@ private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 @Composable
 fun MeasurementsScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
     val actions = rememberActions()
     val list by repo.bodyDao.observeMeasurements().collectAsStateWithLifecycle(emptyList())
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val lUnit = Units.lengthUnit(unitSys)
     var editing by remember { mutableStateOf<BodyMeasurement?>(null) }
     var deleting by remember { mutableStateOf<BodyMeasurement?>(null) }
     var chartField by remember { mutableStateOf("Waist") }
@@ -364,7 +372,7 @@ fun MeasurementsScreen(back: () -> Unit) {
         ChoiceChips(Analytics.MEASUREMENT_FIELDS.map { it.first }, chartField, { it }, { chartField = it })
         FDCard {
             val getter = Analytics.MEASUREMENT_FIELDS.first { it.first == chartField }.second
-            LineChart(list.sortedBy { it.epochDay }.mapNotNull { m -> getter(m)?.let { ChartPoint(m.epochDay.toDouble(), it, Dates.fmtShort(m.epochDay)) } }, unit = "cm", description = "$chartField trend")
+            LineChart(list.sortedBy { it.epochDay }.mapNotNull { m -> getter(m)?.let { ChartPoint(m.epochDay.toDouble(), Units.cmToDisplay(it, unitSys), Dates.fmtShort(m.epochDay)) } }, unit = lUnit, description = "$chartField trend")
         }
         if (list.size >= 2) {
             SectionTitle("First vs latest")
@@ -373,7 +381,10 @@ fun MeasurementsScreen(back: () -> Unit) {
                 Text("${Dates.fmtDay(first.epochDay)} → ${Dates.fmtDay(last.epochDay)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Analytics.MEASUREMENT_FIELDS.forEach { (l, g) ->
                     val a = g(first); val b = g(last)
-                    if (a != null && b != null) KeyValue(l, "${a.fmt1()} → ${b.fmt1()} cm (${(b - a).let { (if (it > 0) "+" else "") + it.fmt1() }})")
+                    if (a != null && b != null) {
+                        val da = Units.cmToDisplay(a, unitSys); val db = Units.cmToDisplay(b, unitSys); val diff = db - da
+                        KeyValue(l, "${da.fmt1()} → ${db.fmt1()} $lUnit (${(if (diff > 0) "+" else "") + diff.fmt1()})")
+                    }
                 }
             }
         }
@@ -383,30 +394,31 @@ fun MeasurementsScreen(back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Dates.fmtDay(m.epochDay), style = MaterialTheme.typography.titleSmall)
-                        Text(Analytics.MEASUREMENT_FIELDS.mapNotNull { (l, g) -> g(m)?.let { "$l ${it.fmt1()}" } }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Text(Analytics.MEASUREMENT_FIELDS.mapNotNull { (l, g) -> g(m)?.let { "$l ${Units.cmToDisplay(it, unitSys).fmt1()}" } }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                     IconButton({ deleting = m }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
                 }
             }
         }
     }
-    editing?.let { m -> MeasurementDialog(m, { editing = null }) { actions.run("Saved", onDone = { editing = null }) { repo.saveMeasurement(it) } } }
+    editing?.let { m -> MeasurementDialog(m, unitSys, { editing = null }) { actions.run("Saved", onDone = { editing = null }) { repo.saveMeasurement(it) } } }
     deleting?.let { m -> ConfirmDialog("Delete measurement?", "Entry from ${Dates.fmtDay(m.epochDay)} will be deleted.", "Delete", { actions.run("Deleted") { repo.bodyDao.deleteMeasurement(m) } }, { deleting = null }, destructive = true) }
 }
 
 @Composable
-private fun MeasurementDialog(m: BodyMeasurement, onDismiss: () -> Unit, onSave: (BodyMeasurement) -> Unit) {
+private fun MeasurementDialog(m: BodyMeasurement, unitSys: String?, onDismiss: () -> Unit, onSave: (BodyMeasurement) -> Unit) {
+    val lUnit = Units.lengthUnit(unitSys)
     val keys = Analytics.MEASUREMENT_FIELDS.map { it.first }
-    val values = remember { mutableStateMapOf<String, String>().apply { Analytics.MEASUREMENT_FIELDS.forEach { (l, g) -> put(l, g(m)?.fmt1() ?: "") } } }
+    val values = remember(m.id, unitSys) { mutableStateMapOf<String, String>().apply { Analytics.MEASUREMENT_FIELDS.forEach { (l, g) -> put(l, g(m)?.let { Units.cmToDisplay(it, unitSys).fmt1() } ?: "") } } }
     var notes by remember { mutableStateOf(m.notes) }
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(if (m.id == 0L) "New measurements" else "Edit measurements") }, text = {
         Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Leave blank anything you didn't measure.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-            keys.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { k -> NumberField(values[k] ?: "", { values[k] = it }, k, Modifier.weight(1f), "cm") } } }
+            keys.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { k -> NumberField(values[k] ?: "", { values[k] = it }, k, Modifier.weight(1f), lUnit) } } }
             TextInput(notes, { notes = it }, "Notes")
         }
     }, confirmButton = { TextButton({
-        fun v(k: String) = values[k]?.toDoubleOrNull()
+        fun v(k: String) = values[k]?.toDoubleOrNull()?.let { Units.displayToCm(it, unitSys) }
         onSave(m.copy(chest = v("Chest"), waist = v("Waist"), abdomen = v("Abdomen"), shoulders = v("Shoulders"), leftArm = v("Left arm"), rightArm = v("Right arm"),
             leftForearm = v("Left forearm"), rightForearm = v("Right forearm"), leftThigh = v("Left thigh"), rightThigh = v("Right thigh"), leftCalf = v("Left calf"), rightCalf = v("Right calf"), notes = notes))
     }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
@@ -420,7 +432,6 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val photos by c.repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     var pose by remember { mutableStateOf("front") }
-    var viewing by remember { mutableStateOf<ProgressPhoto?>(null) }
     var deleting by remember { mutableStateOf<ProgressPhoto?>(null) }
     val picker = rememberImagePicker { uri: Uri ->
         actions.run("Photo saved privately") {
@@ -452,27 +463,41 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
     }
-    viewing?.let { p ->
-        AlertDialog({ viewing = null }, containerColor = FD.Panel, title = { Text("${p.pose.replaceFirstChar { it.uppercase() }} · ${Dates.fmtDay(p.epochDay)}") },
-            text = { AsyncImage(File(p.filePath), "Progress photo", Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit) },
-            confirmButton = { TextButton({ viewing = null }) { Text("Close") } }, dismissButton = { TextButton({ deleting = p; viewing = null }) { Text("Delete", color = FD.Error) } })
-    }
     deleting?.let { p -> ConfirmDialog("Delete photo?", "The photo file is permanently erased from the device.", "Delete", { actions.run("Photo deleted") { repo.deletePhoto(p) } }, { deleting = null }, destructive = true) }
 }
 
 @Composable
 fun CompareScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
+    val actions = rememberActions()
     val photos by repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     var pose by remember { mutableStateOf("front") }
     val ofPose = photos.filter { it.pose == pose }.sortedBy { it.epochDay }
     var beforeIdx by remember(pose, ofPose.size) { mutableIntStateOf(0) }
     var afterIdx by remember(pose, ofPose.size) { mutableIntStateOf((ofPose.size - 1).coerceAtLeast(0)) }
     var slider by remember { mutableFloatStateOf(0.5f) }
-    ScreenScaffold("Before & after", back) {
+    val canCompare = ofPose.size >= 2
+    val before = ofPose.getOrNull(beforeIdx.coerceIn(0, (ofPose.lastIndex).coerceAtLeast(0)))
+    val after = ofPose.getOrNull(afterIdx.coerceIn(0, (ofPose.lastIndex).coerceAtLeast(0)))
+    ScreenScaffold("Before & after", back, actions = {
+        if (canCompare && before != null && after != null) {
+            IconButton({
+                actions.run {
+                    com.fitdecoded.india.backup.ShareCardExporter(ctx).shareTransformation(
+                        beforePath = before.filePath,
+                        afterPath = after.filePath,
+                        pose = pose,
+                        beforeLabel = Dates.fmtDay(before.epochDay),
+                        afterLabel = Dates.fmtDay(after.epochDay),
+                        daysApart = kotlin.math.abs((after.epochDay - before.epochDay).toInt()),
+                    ).getOrThrow()
+                }
+            }) { Icon(Icons.Default.Share, "Share comparison", tint = FD.Accent) }
+        }
+    }) {
         ChoiceChips(POSES, pose, { it.replaceFirstChar { c -> c.uppercase() } }, { pose = it })
-        if (ofPose.size < 2) { EmptyState(Icons.Default.Compare, "Need two $pose photos", "Take at least two photos with the same pose on different days."); return@ScreenScaffold }
-        val before = ofPose[beforeIdx.coerceIn(0, ofPose.lastIndex)]; val after = ofPose[afterIdx.coerceIn(0, ofPose.lastIndex)]
+        if (!canCompare || before == null || after == null) { EmptyState(Icons.Default.Compare, "Need two $pose photos", "Take at least two photos with the same pose on different days."); return@ScreenScaffold }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(before to "Before", after to "After").forEach { (p, label) ->
                 Column(Modifier.weight(1f)) {
@@ -481,7 +506,7 @@ fun CompareScreen(back: () -> Unit) {
                 }
             }
         }
-        Text("Days apart: ${after.epochDay - before.epochDay}", color = FD.Accent)
+        Text("Days apart: ${kotlin.math.abs(after.epochDay - before.epochDay)}", color = FD.Accent)
         SectionTitle("Overlay")
         Box(Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(12.dp))) {
             AsyncImage(File(before.filePath), "Before", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
@@ -501,6 +526,10 @@ fun ReportsScreen(back: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val wUnit = Units.weightUnit(unitSys)
+    val lUnit = Units.lengthUnit(unitSys)
     var period by remember { mutableStateOf("week") }
     var report by remember { mutableStateOf<Analytics.Report?>(null) }
     LaunchedEffect(period) {
@@ -520,11 +549,11 @@ fun ReportsScreen(back: () -> Unit) {
         }
         SectionTitle("Weight")
         FDCard {
-            r.weight.start?.let { KeyValue("Starting weight", "${it.weightKg.fmt1()} kg (${Dates.fmtShort(it.epochDay)})") }
-            r.weight.current?.let { KeyValue("Current weight", "${it.weightKg.fmt1()} kg") }
-            r.weight.target?.let { KeyValue("Target weight", "${it.fmt1()} kg") }
-            KeyValue("Change in period", r.weight.netChange?.let { (if (it > 0) "+" else "") + it.fmt1() + " kg" } ?: "Not enough entries")
-            r.weight.weeklyRate?.let { KeyValue("Trend", (if (it > 0) "+" else "") + it.fmt1() + " kg/week") }
+            r.weight.start?.let { KeyValue("Starting weight", "${Units.fmtWeight(it.weightKg, unitSys)} (${Dates.fmtShort(it.epochDay)})") }
+            r.weight.current?.let { KeyValue("Current weight", Units.fmtWeight(it.weightKg, unitSys)) }
+            r.weight.target?.let { KeyValue("Target weight", Units.fmtWeight(it, unitSys)) }
+            KeyValue("Change in period", r.weight.netChange?.let { Units.fmtSignedWeight(it, unitSys) } ?: "Not enough entries")
+            r.weight.weeklyRate?.let { KeyValue("Trend", "${Units.fmtSignedWeight(it, unitSys)}/week") }
         }
         SectionTitle("Nutrition")
         FDCard {
@@ -539,14 +568,14 @@ fun ReportsScreen(back: () -> Unit) {
         FDCard {
             if (r.workouts.sessions == 0) Text("No completed workouts in this period.", color = FD.TextFaint) else {
                 KeyValue("Sessions", "${r.workouts.sessions}"); KeyValue("Active time", "${r.workouts.totalMinutes} min")
-                KeyValue("Working sets", "${r.workouts.totalSets}"); KeyValue("Total volume", "${r.workouts.totalVolume.fmt0()} kg"); KeyValue("Personal records", "${r.workouts.newRecords.size}")
+                KeyValue("Working sets", "${r.workouts.totalSets}"); KeyValue("Total volume", "${Units.kgToDisplay(r.workouts.totalVolume, unitSys).fmt0()} $wUnit"); KeyValue("Personal records", "${r.workouts.newRecords.size}")
                 Spacer(Modifier.height(8.dp)); Text("Sets by muscle group", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 BarChart(r.workouts.muscleSets.entries.take(8).map { Bar(it.key.take(5), it.value.toDouble()) }, height = 110.dp)
             }
         }
         SectionTitle("Lifestyle")
         FDCard {
-            KeyValue("Water", r.lifestyle.avgWaterMl?.let { "avg ${it.fmt0()} ml (${r.lifestyle.waterDays} days)" } ?: "No data")
+            KeyValue("Water", r.lifestyle.avgWaterMl?.let { "avg ${Units.fmtWater(it.toInt(), unitSys)} (${r.lifestyle.waterDays} days)" } ?: "No data")
             KeyValue("Sleep", r.lifestyle.avgSleepHours?.let { "avg ${it.fmt1()} h (${r.lifestyle.sleepDays} nights)" } ?: "No data")
             KeyValue("Steps", r.lifestyle.totalSteps?.toString() ?: "No data"); KeyValue("Active minutes", r.lifestyle.activeMinutes?.toString() ?: "No data")
             KeyValue("Recovery", r.lifestyle.avgRecovery?.let { "avg ${it.fmt1()}/5" } ?: "No data")
@@ -554,7 +583,7 @@ fun ReportsScreen(back: () -> Unit) {
         SectionTitle("Transformation")
         FDCard {
             if (r.measurements.isEmpty()) Text("Fewer than two measurement entries in this period.", color = FD.TextFaint)
-            r.measurements.forEach { KeyValue(it.label, "${it.first.fmt1()} → ${it.last.fmt1()} cm") }
+            r.measurements.forEach { KeyValue(it.label, "${Units.cmToDisplay(it.first, unitSys).fmt1()} → ${Units.cmToDisplay(it.last, unitSys).fmt1()} $lUnit") }
             KeyValue("Progress photos", "${r.photoCount}")
         }
     }

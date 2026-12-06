@@ -110,7 +110,7 @@ fun ProfileScreen(nav: (String) -> Unit) {
                 SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.Default.Logout, color = FD.Error)
             }
         }
-        if (confirmSignOut) ConfirmDialog("Sign out?", "You'll need to sign in again to use the app. Your data stays on this phone.", "Sign out",
+        if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
             { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
         FDCard(onClick = { nav(R.FEATURES) }, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,17 +204,20 @@ fun NavRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
 
 @Composable
 fun EditProfileScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
     val actions = rememberActions()
     val p by repo.profile.collectAsStateWithLifecycle(null)
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val existing = p ?: return
-    val form = remember(existing.id) { ProfileForm(existing) }
+    val initialUnits = settings?.unitSystem ?: existing.units
+    val form = remember(existing.id, initialUnits) { ProfileForm(existing, initialUnits) }
     ScreenScaffold("Edit profile", back) {
         PersonalStep(form, showWeight = false)
-        Text("Your starting weight (${existing.startWeightKg.fmt1()} kg) is kept for progress tracking. Record new weights in the Weight log.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        Text("Your starting weight (${com.fitdecoded.india.domain.Units.fmtWeight(existing.startWeightKg, form.units)}) is kept for progress tracking. Record new weights in the Weight log.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         FitnessStep(form, showGoal = false)
         NutritionStep(form)
-        PrimaryButton("Save profile", { actions.run("Profile saved", onDone = back) { repo.updateProfile(form.toProfile(existing)) } }, Modifier.fillMaxWidth())
+        PrimaryButton("Save profile", { actions.run("Profile saved", onDone = back) { repo.updateProfile(form.toProfile(existing)); c.settings.setUnitSystem(form.units) } }, Modifier.fillMaxWidth())
     }
 }
 
@@ -244,10 +247,13 @@ fun TargetsScreen(back: () -> Unit) {
     val actions = rememberActions()
     val t by repo.targets.collectAsStateWithLifecycle(null)
     val settings by container.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val waterUnit = com.fitdecoded.india.domain.Units.waterUnit(unitSys)
     val cur = t ?: return
     var kcal by remember(cur.updatedAt) { mutableStateOf("${cur.calories}") }; var p by remember(cur.updatedAt) { mutableStateOf("${cur.proteinG}") }
     var c by remember(cur.updatedAt) { mutableStateOf("${cur.carbsG}") }; var f by remember(cur.updatedAt) { mutableStateOf("${cur.fatG}") }
-    var fi by remember(cur.updatedAt) { mutableStateOf("${cur.fibreG}") }; var w by remember(cur.updatedAt) { mutableStateOf("${cur.waterMl}") }
+    var fi by remember(cur.updatedAt) { mutableStateOf("${cur.fibreG}") }
+    var w by remember(cur.updatedAt, unitSys) { mutableStateOf(com.fitdecoded.india.domain.Units.fmtWater(cur.waterMl, unitSys, withUnit = false)) }
     var explanation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cur.updatedAt) { repo.profileDao.get()?.let { explanation = repo.computeTargets(it).explanation } }
     ScreenScaffold("Nutrition targets", back) {
@@ -259,13 +265,14 @@ fun TargetsScreen(back: () -> Unit) {
         NumberField(kcal, { kcal = it }, "Daily calories", Modifier.fillMaxWidth(), "kcal", decimal = false)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(p, { p = it }, "Protein", Modifier.weight(1f), "g", decimal = false); NumberField(c, { c = it }, "Carbs", Modifier.weight(1f), "g", decimal = false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(f, { f = it }, "Fat", Modifier.weight(1f), "g", decimal = false); NumberField(fi, { fi = it }, "Fibre", Modifier.weight(1f), "g", decimal = false) }
-        NumberField(w, { w = it }, "Water", Modifier.fillMaxWidth(), "ml", decimal = false)
+        NumberField(w, { w = it }, "Water", Modifier.fillMaxWidth(), waterUnit, decimal = com.fitdecoded.india.domain.Units.isImperial(unitSys))
         val macroKcal = (p.toIntOrNull() ?: 0) * 4 + (c.toIntOrNull() ?: 0) * 4 + (f.toIntOrNull() ?: 0) * 9
         Text("Macros add up to $macroKcal kcal" + (kcal.toIntOrNull()?.let { if (kotlin.math.abs(it - macroKcal) > 100) " (differs from your calorie target by ${kotlin.math.abs(it - macroKcal)} kcal)" else "" } ?: ""),
             style = MaterialTheme.typography.bodySmall, color = if (kcal.toIntOrNull()?.let { kotlin.math.abs(it - macroKcal) > 100 } == true) FD.Warning else FD.TextMuted)
         PrimaryButton("Save custom targets", {
             val k = kcal.toIntOrNull() ?: 0
-            actions.run("Targets saved") { repo.saveCustomTargets(cur.copy(calories = k, caloriesMin = (k * 0.95).toInt(), caloriesMax = (k * 1.05).toInt(), proteinG = p.toIntOrNull() ?: 0, carbsG = c.toIntOrNull() ?: 0, fatG = f.toIntOrNull() ?: 0, fibreG = fi.toIntOrNull() ?: 0, waterMl = w.toIntOrNull() ?: 0)) }
+            val waterMl = w.toDoubleOrNull()?.let { kotlin.math.round(com.fitdecoded.india.domain.Units.displayToMl(it, unitSys)).toInt() } ?: 0
+            actions.run("Targets saved") { repo.saveCustomTargets(cur.copy(calories = k, caloriesMin = (k * 0.95).toInt(), caloriesMax = (k * 1.05).toInt(), proteinG = p.toIntOrNull() ?: 0, carbsG = c.toIntOrNull() ?: 0, fatG = f.toIntOrNull() ?: 0, fibreG = fi.toIntOrNull() ?: 0, waterMl = waterMl)) }
         }, Modifier.fillMaxWidth())
         SecondaryButton("Reset to calculated targets", { actions.run("Targets recalculated") { repo.recalculateTargets(force = true) } }, Modifier.fillMaxWidth())
         SectionTitle("Calorie cycling & activity credit")

@@ -65,6 +65,18 @@ object Reminders {
         wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
+    fun routeForType(type: String): String = when (type) {
+        "water" -> com.fitdecoded.india.ui.nav.R.WATER
+        "workout" -> com.fitdecoded.india.ui.nav.R.TRAIN
+        "meals" -> com.fitdecoded.india.ui.nav.R.FUEL
+        "supplements" -> com.fitdecoded.india.ui.nav.R.SUPPLEMENTS
+        "sleep" -> com.fitdecoded.india.ui.nav.R.SLEEP
+        "weight" -> com.fitdecoded.india.ui.nav.R.WEIGHT
+        "measurements" -> com.fitdecoded.india.ui.nav.R.MEASUREMENTS
+        "challenges" -> com.fitdecoded.india.ui.nav.R.CHALLENGES
+        else -> com.fitdecoded.india.ui.nav.R.HOME
+    }
+
     fun cancelAll(context: Context) = labels.keys.forEach { WorkManager.getInstance(context).cancelUniqueWork("reminder_$it") }
 }
 
@@ -83,7 +95,15 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             "workout" -> if (repo.sessionDao.completedInRange(today, today).isNotEmpty()) null else "Ready to train? Your next workout is waiting in TRAIN."
-            "meals" -> if (repo.mealDao.dailyTotals(today, today).isNotEmpty()) null else "Don't forget to log today's meals in FUEL."
+            "meals" -> {
+                val loggedKcal = repo.mealDao.dailyTotals(today, today).firstOrNull()?.kcal ?: 0.0
+                val calTarget = repo.profileDao.targets()?.calories ?: 1500
+                when {
+                    loggedKcal <= 0 -> "Don't forget to log today's meals in FUEL."
+                    hour >= 17 && loggedKcal < calTarget * 0.4 -> "You've logged ${loggedKcal.toInt()} kcal so far today — remember to log dinner and snacks in FUEL."
+                    else -> null
+                }
+            }
             "supplements" -> if (repo.supplementDao.active().isEmpty()) null else "Supplement check-in: record today's intake."
             "sleep" -> "Wind down for a good night's sleep. Record your sleep in the morning."
             "weight" -> if (repo.weightDao.range(today, today).isNotEmpty()) null else "Morning weigh-in: record your weight before breakfast."
@@ -93,8 +113,10 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         if (message != null && Reminders.canNotify(applicationContext)) {
             val pi = PendingIntent.getActivity(applicationContext, type.hashCode(),
-                Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE)
+                Intent(applicationContext, MainActivity::class.java)
+                    .putExtra("route", Reminders.routeForType(type))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = NotificationCompat.Builder(applicationContext, Reminders.CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("FitDecoded · ${Reminders.labels[type]}")

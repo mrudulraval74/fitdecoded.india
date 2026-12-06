@@ -53,7 +53,12 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
             ChoiceChips(com.fitdecoded.india.ui.theme.ThemeMode.entries, s?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
             Spacer(Modifier.height(10.dp))
             Text("Units", style = MaterialTheme.typography.titleSmall)
-            ChoiceChips(listOf("metric", "imperial"), s?.unitSystem ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u -> actions.run { c.settings.setUnitSystem(u) } })
+            ChoiceChips(listOf("metric", "imperial"), s?.unitSystem ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u ->
+                actions.run {
+                    c.settings.setUnitSystem(u)
+                    repo.profileDao.get()?.let { p -> if (p.units != u) repo.profileDao.upsert(p.copy(units = u)) }
+                }
+            })
         }
         NavRow(Icons.Default.Notifications, "Reminders", "Workout, water, meals, sleep, and more") { nav(R.REMINDERS) }
         NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "") { nav(R.AI_SETTINGS) }

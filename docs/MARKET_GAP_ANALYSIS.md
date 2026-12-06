@@ -18,10 +18,10 @@ This tracks FitDecoded against market leaders across four categories:
 | Supersets & set types (`W`/`D`/`F`) | Hevy, Strong | ✅ Visual `SS #n` superset pairing + cycling Working / Warm-up / Drop / Failure |
 | Per-set RPE + RPE-adjusted e1RM | Hevy, Strong | ✅ Per-set RPE 6.5–10 picker & live PR detection |
 | Mid-session exercise swap | Hevy, Fitbod | ✅ Swap any exercise mid-session from library + Coach preview swap |
-| Interactive anatomical Muscle Heatmap | Hevy, Fitbod | ✅ Custom Compose Canvas Front/Back body map |
+| Interactive anatomical Muscle Heatmap | Hevy, Fitbod | ✅ Interactive Front/Back body map with muscle tap breakdown |
 | Ongoing lockscreen rest timer | Hevy, Strong | ✅ Live ongoing chronometer notification with `+15s` / `Skip` actions |
 | Strong / Hevy CSV importer | Hevy, Strong | ✅ Imports both Strong & Hevy CSV formats with PR recalculation |
-| Branded PNG Workout Share Card | Hevy, Strava | ✅ High-res dark + emerald PNG share sheet card |
+| Branded PNG Workout Share Card | Hevy, Strava | ✅ Poppins-styled `4:5` Card, `9:16` Story, transparent Sticker, PR & Before/After PNG cards |
 | Plate calculator | Hevy, Strong | ✅ Built-in per-side plate breakdown |
 | Exercise videos / animations | Hevy, Fitbod | ✅ On-demand YouTube form tutorial launch per exercise |
 

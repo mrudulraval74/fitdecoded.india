@@ -55,6 +55,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     val sleep by repo.lifestyleDao.observeSleepOn(today).collectAsStateWithLifecycle(null)
     val recovery by repo.lifestyleDao.observeRecoveryOn(today).collectAsStateWithLifecycle(null)
     val activity by repo.lifestyleDao.observeActivityOn(today).collectAsStateWithLifecycle(emptyList())
+    val todayHealth by repo.healthDao.observeRange(today, today).collectAsStateWithLifecycle(emptyList())
     val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
     val todaySessions by repo.sessionDao.observeCompletedOn(today).collectAsStateWithLifecycle(emptyList())
     val supIntake by repo.supplementDao.observeIntakeOn(today).collectAsStateWithLifecycle(emptyList())
@@ -63,7 +64,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     val hasNutrition = nutrition.kcal > 0 || nutrition.protein > 0
 
     val effectiveCalTarget = targets?.let { t ->
-        val activeKcal = activity.firstOrNull { it.type == "active_kcal" }?.activeKcal
+        val activeKcal = todayHealth.firstOrNull { it.type == "active_kcal" }?.value
         AdaptiveCoach.effectiveDailyCalories(
             baseKcal = t.calories,
             trainedToday = todaySessions.isNotEmpty(),
@@ -81,12 +82,16 @@ fun HomeScreen(nav: (String) -> Unit) {
     var tip by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var todayStats by remember { mutableStateOf<Triple<Int, Int, Double>?>(null) }
     var recentPrs by remember { mutableIntStateOf(0) }
+    var activeStreak by remember { mutableIntStateOf(0) }
     var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
-    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size) {
+    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size, nutrition.kcal) {
         val a = Analytics(repo)
         weekly = a.weeklySessions(6)
         weightTrend = repo.weightDao.range(today - 29, today).map { ChartPoint(it.epochDay.toDouble() + Dates.dateTime(it.timestamp).hour / 24.0, it.weightKg, Dates.fmtShort(it.epochDay)) }
         nutritionDays = repo.mealDao.dailyTotals(today - 6, today).size
+        val activeDays = (repo.mealDao.dailyTotals(today - 30, today).map { it.epochDay } +
+            repo.sessionDao.completedInRange(today - 30, today).map { it.epochDay }).toSet()
+        activeStreak = computeActiveStreak(today, activeDays)
         tip = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()
         val sets = repo.sessionDao.completedSets(today, today)
         todayStats = if (todaySessions.isEmpty()) null else Triple(todaySessions.sumOf { (it.accumulatedActiveMs / 60000).toInt() }, sets.count { !TrainingMath.isWarmupRow(it) }, TrainingMath.volume(sets))
@@ -124,6 +129,21 @@ fun HomeScreen(nav: (String) -> Unit) {
                 if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
                     modifier = Modifier.padding(top = 2.dp).clickable { nav(R.ACCOUNT) })
             }
+            if (activeStreak >= 2) {
+                Surface(
+                    onClick = { nav(R.CHALLENGES) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    color = FD.Warning.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        "🔥 ${activeStreak}d",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FD.Warning,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
             Spacer(Modifier.width(4.dp))
             ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
@@ -160,14 +180,19 @@ fun HomeScreen(nav: (String) -> Unit) {
                                 Text(nutrition.kcal.fmt0(), style = MaterialTheme.typography.titleSmall)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(homeCalTarget?.let { "of $it kcal" } ?: "Calories", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                            val calCaption = homeCalTarget?.let {
+                                val rem = (it - nutrition.kcal).toInt()
+                                if (rem >= 0) "$rem left" else "${-rem} over"
+                            } ?: "Calories"
+                            Text(calCaption, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1)
                         }
                         Column(Modifier.weight(1f).clickable { nav(R.RECOVERY) }, horizontalAlignment = Alignment.CenterHorizontally) {
                             ProgressRing((rd?.score ?: 0) / 100f, size = 76.dp, stroke = 8.dp, color = when {
                                 rd?.score == null -> FD.TextFaint
-                                rd.score >= 75 -> FD.Accent
-                                rd.score >= 55 -> FD.Accent2
-                                else -> FD.Warning
+                                rd.score >= 80 -> FD.Accent
+                                rd.score >= 60 -> FD.Accent2
+                                rd.score >= 40 -> FD.Warning
+                                else -> FD.Error
                             }) {
                                 Text(rd?.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleSmall)
                             }
@@ -177,10 +202,10 @@ fun HomeScreen(nav: (String) -> Unit) {
                         Column(Modifier.weight(1f).clickable { nav(R.WATER) }, horizontalAlignment = Alignment.CenterHorizontally) {
                             val wGoal = t?.waterMl ?: 3000
                             ProgressRing(water / wGoal.toFloat(), size = 76.dp, stroke = 8.dp, color = FD.Water) {
-                                Text("$water", style = MaterialTheme.typography.titleSmall)
+                                Text(Units.fmtWater(water, unitSys, withUnit = false), style = MaterialTheme.typography.titleSmall)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("ml water", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                            Text("${Units.waterUnit(unitSys)} water", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                         }
                     }
                     if (t != null) {
@@ -237,6 +262,20 @@ fun HomeScreen(nav: (String) -> Unit) {
                     }) { nav(R.FUEL) }
                     CoachLine(Icons.Default.LocalHospital, "Health & first aid", "Care guides, fever/injury triage & emergency help") { nav(R.CARE) }
                 }
+
+                if ((settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5) {
+                    FDCard(onClick = { nav(R.NUTRITION_INSIGHTS) }, padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Insights, null, tint = FD.Accent2)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Weekly coaching check-in ready", style = MaterialTheme.typography.titleSmall)
+                                Text("Review your 7-day trend & calorie guidance.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                        }
+                    }
+                }
             }
 
             "Lifestyle" -> {
@@ -260,7 +299,13 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
                 DailyChallengeCard()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiniCard("Water", if (water > 0) "$water" else "–", "ml" + (targets?.let { " / ${it.waterMl}" } ?: ""), Icons.Default.WaterDrop, Modifier.weight(1f)) { nav(R.WATER) }
+                    MiniCard(
+                        "Water",
+                        if (water > 0) Units.fmtWater(water, unitSys, withUnit = false) else "–",
+                        Units.waterUnit(unitSys) + (targets?.let { " / ${Units.fmtWater(it.waterMl, unitSys, withUnit = false)}" } ?: ""),
+                        Icons.Default.WaterDrop,
+                        Modifier.weight(1f),
+                    ) { nav(R.WATER) }
                     MiniCard("Sleep", sleep?.let { ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1() } ?: "–", if (sleep != null) "h · ${sleep!!.quality}/5" else "not recorded", Icons.Default.Bedtime, Modifier.weight(1f)) { nav(R.SLEEP) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -352,6 +397,20 @@ fun HomeScreen(nav: (String) -> Unit) {
 
 fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {
     in 4..10 -> MealType.BREAKFAST; in 11..11 -> MealType.MORNING_SNACK; in 12..15 -> MealType.LUNCH; in 16..18 -> MealType.EVENING_SNACK; else -> MealType.DINNER
+}
+
+internal fun computeActiveStreak(today: Long, activeDays: Set<Long>): Int {
+    var cursor = when {
+        today in activeDays -> today
+        (today - 1) in activeDays -> today - 1
+        else -> return 0
+    }
+    var count = 0
+    while (cursor in activeDays) {
+        count++
+        cursor--
+    }
+    return count
 }
 
 @Composable

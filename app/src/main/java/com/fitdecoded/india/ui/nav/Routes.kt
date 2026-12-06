@@ -23,7 +23,7 @@ object R {
     const val EXERCISE = "exercise/{id}"; fun exercise(id: Long) = "exercise/$id"
     const val EXERCISE_EDIT = "exercise/edit?id={id}"; fun exerciseEdit(id: Long = 0) = "exercise/edit?id=$id"
     const val PLAN_BUILDER = "plan-builder"; const val PLANS = "plans"; const val PLAN = "plan/{id}"; fun plan(id: Long) = "plan/$id"
-    const val HISTORY = "history"; const val SESSION_DETAIL = "history/{id}"; fun sessionDetail(id: Long) = "history/$id"
+    const val HISTORY = "history"; const val SESSION_DETAIL = "history/{id}?prs={prs}"; fun sessionDetail(id: Long, prs: Int = 0) = "history/$id?prs=$prs"
     const val COACH_WORKOUT = "coach/workout"; const val RECORDS = "records"
     // Progress
     const val MEASUREMENTS = "measurements"; const val PHOTOS = "photos"; const val COMPARE = "photos/compare"; const val REPORTS = "reports"

@@ -77,9 +77,10 @@ class OllamaClient(private val baseUrl: String, private val model: String) : Llm
         /** Plain HTTP is only acceptable inside the user's own network. */
         fun isAllowedUrl(url: String): Boolean {
             val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
-            if (u.scheme == "https") return true
-            if (u.scheme != "http") return false
-            val h = u.host ?: return false
+            val scheme = u.scheme?.lowercase() ?: return false
+            if (scheme == "https") return true
+            if (scheme != "http") return false
+            val h = u.host?.lowercase() ?: return false
             return h == "localhost" || h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("127.") ||
                 Regex("""^172\.(1[6-9]|2\d|3[01])\.""").containsMatchIn(h) || h.endsWith(".local")
         }

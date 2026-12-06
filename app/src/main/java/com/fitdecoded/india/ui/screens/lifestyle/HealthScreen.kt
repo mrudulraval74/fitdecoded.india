@@ -43,7 +43,7 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
 
     fun runSync() {
         syncing = true
-        actions.run(onDone = { syncing = false }) {
+        actions.run(onFinally = { syncing = false }) {
             c.settings.setHealthConnect(true)
             val r = HealthConnectSync(appContext, repo).sync(30); lastResult = r
             actions.toast("Synced: ${r.imported} imported · ${r.exported} sent to Health Connect")

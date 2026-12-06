@@ -180,29 +180,28 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         actions.run("Added to ${mealLabel(mealKey)}", onDone = back) { repo.addToMeal(day, type, custom, listOf(item)) }
     }
 
+    suspend fun com.fitdecoded.india.AppContainer.resolveBarcode(barcode: String, consented: Boolean) {
+        val local = repo.foodDao.byBarcode(barcode)
+        if (local != null) { found = local; status = "Found in your foods"; return }
+        if (!consented) { askLookup = true; status = "Not in your foods yet"; return }
+        val remote = service.lookupOpenFoodFacts(barcode)
+        if (remote == null) status = "Product not found online. Enter values manually or scan the nutrition label."
+        else { val idNew = repo.saveFood(remote); found = remote.copy(id = idNew); status = "Found on Open Food Facts: check against the label" }
+    }
+
     fun lookup(barcode: String, consented: Boolean = prefs?.barcodeLookupConsent == true) {
         if (busy) return
         busy = true
         liveActive = false
-        actions.run(onDone = { busy = false }) {
-            try {
-                val local = repo.foodDao.byBarcode(barcode)
-                if (local != null) { found = local; status = "Found in your foods"; return@run }
-                if (!consented) { askLookup = true; status = "Not in your foods yet"; return@run }
-                val remote = service.lookupOpenFoodFacts(barcode)
-                if (remote == null) status = "Product not found online. Enter values manually or scan the nutrition label."
-                else { val idNew = repo.saveFood(remote); found = remote.copy(id = idNew); status = "Found on Open Food Facts: check against the label" }
-            } finally { busy = false }
-        }
+        actions.run(onFinally = { busy = false }) { resolveBarcode(barcode, consented) }
     }
     val picker = rememberImagePicker { uri ->
         busy = true; found = null; status = null; liveActive = false
-        actions.run(onDone = { busy = false }) {
-            try {
-                val v = service.scan(uri)
-                code = v
-                if (v == null) status = "No barcode detected. Hold the camera closer with good light." else lookup(v)
-            } finally { busy = false }
+        actions.run(onFinally = { busy = false }) {
+            val v = service.scan(uri)
+            code = v
+            if (v == null) status = "No barcode detected. Hold the camera closer with good light."
+            else resolveBarcode(v, prefs?.barcodeLookupConsent == true)
         }
     }
 
@@ -231,7 +230,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (busy) InlineLoader()
         code?.let { KeyValue("Barcode", it) }
         status?.let { Text(it, color = FD.TextMuted) }
-        found?.let { f -> FoodRow(f, onClick = {}); PortionInline(f, basketAdd) }
+        found?.let { f -> key(f.id) { PortionInline(f, basketAdd) } }
         if (code != null && found == null && !busy) {
             SecondaryButton("Enter / scan nutrition label", { nav(R.foodEdit(barcode = code!!)) }, Modifier.fillMaxWidth(), icon = Icons.Default.DocumentScanner)
         }

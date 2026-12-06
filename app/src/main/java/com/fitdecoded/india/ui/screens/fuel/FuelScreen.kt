@@ -33,6 +33,7 @@ import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
+import com.fitdecoded.india.util.trimmed
 import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
 
@@ -103,6 +104,8 @@ fun FuelScreen(nav: (String) -> Unit) {
             IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FDChip("Snap meal", false) { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }
+            FDChip("Barcode", false) { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }
             FDChip(if (showQuickNl || nlText.isNotBlank()) "Hide type / voice" else "Type or speak meal", showQuickNl || nlText.isNotBlank()) { showQuickNl = !showQuickNl }
             FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
             FDChip("Combos", false) { nav(R.SAVED_MEALS) }
@@ -117,7 +120,11 @@ fun FuelScreen(nav: (String) -> Unit) {
                 ProgressRing(ringTarget?.let { (totals.kcal / it).toFloat() } ?: 0f, size = 100.dp) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(totals.kcal.fmt0(), style = MaterialTheme.typography.titleLarge)
-                        Text(ringTarget?.let { "/ $it kcal" } ?: "kcal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        val calSub = ringTarget?.let {
+                            val rem = (it - totals.kcal).toInt()
+                            if (rem >= 0) "$rem left" else "${-rem} over"
+                        } ?: "kcal"
+                        Text(calSub, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                     }
                 }
                 Spacer(Modifier.width(16.dp))
@@ -208,7 +215,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             TextButton({
                 actions.run(onDone = { editItem = null }) {
                     repo.updateMealItem(item.copy(
-                        grams = g, servingLabel = "${g.fmt0()} g", kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
+                        grams = g, servingLabel = "${g.trimmed()} g", kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
                         fat = item.fat * f, fibre = item.fibre * f,
                         sodiumMg = item.sodiumMg?.times(f), sugarG = item.sugarG?.times(f), satFatG = item.satFatG?.times(f),
                         calciumMg = item.calciumMg?.times(f), ironMg = item.ironMg?.times(f),

@@ -23,6 +23,7 @@ import com.fitdecoded.india.data.db.PersonalRecord
 import com.fitdecoded.india.data.db.SetRow
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
@@ -219,7 +220,11 @@ fun MuscleIcon(muscle: String) {
 
 @Composable
 fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val wUnit = Units.weightUnit(unitSys)
     val ex by repo.exerciseDao.observe(id).collectAsStateWithLifecycle(null)
     var history by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var prs by remember { mutableStateOf<List<PersonalRecord>>(emptyList()) }
@@ -245,18 +250,18 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
         Disclaimer(e.safetyTips.ifBlank { "Use controlled technique and a weight you can handle with good form." } + " Stop if you feel sharp pain. This isn't medical advice.")
         SectionTitle("Personal records")
         if (prs.isEmpty()) Text("No records yet. Complete a set to start tracking.", color = FD.TextFaint)
-        else FDCard { prs.forEach { KeyValue(prLabel(it.recordType), prValue(it) + " · " + Dates.fmtDay(Dates.dayOf(it.achievedAt))) } }
+        else FDCard { prs.forEach { KeyValue(prLabel(it.recordType), prValue(it, unitSys) + " · " + Dates.fmtDay(Dates.dayOf(it.achievedAt))) } }
         if (history.isNotEmpty()) {
             SectionTitle("Progress (best est. 1RM per session)")
             FDCard {
-                val pts = history.groupBy { it.sessionId }.mapNotNull { (_, s) -> s.mapNotNull { r -> TrainingMath.estimated1rm(r.weightKg ?: 0.0, r.reps ?: 0) }.maxOrNull()?.let { v -> ChartPoint(s.first().epochDay.toDouble(), v, Dates.fmtShort(s.first().epochDay)) } }
-                if (pts.size >= 2) LineChart(pts, unit = "kg", description = "Estimated one rep max") else Text("Log this exercise in at least two sessions to see a trend.", color = FD.TextFaint)
+                val pts = history.groupBy { it.sessionId }.mapNotNull { (_, s) -> s.mapNotNull { r -> TrainingMath.estimated1rm(r.weightKg ?: 0.0, r.reps ?: 0) }.maxOrNull()?.let { v -> ChartPoint(s.first().epochDay.toDouble(), Units.kgToDisplay(v, unitSys), Dates.fmtShort(s.first().epochDay)) } }
+                if (pts.size >= 2) LineChart(pts, unit = wUnit, description = "Estimated one rep max") else Text("Log this exercise in at least two sessions to see a trend.", color = FD.TextFaint)
             }
             SectionTitle("History")
             history.groupBy { it.sessionId }.entries.reversed().take(10).forEach { (_, s) ->
                 FDCard(padding = 12.dp) {
                     Text(Dates.fmtDay(s.first().epochDay), style = MaterialTheme.typography.titleSmall)
-                    Text(s.joinToString("  ") { r -> setText(r) }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text(s.joinToString("  ") { r -> setText(r, unitSys) }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
             }
         }
@@ -309,10 +314,10 @@ fun ExerciseDemo(name: String) {
     Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
 }
 
-fun setText(r: SetRow): String = when (r.trackingType) {
+fun setText(r: SetRow, unitSys: String? = null): String = when (r.trackingType) {
     "duration" -> "${r.durationSec ?: 0}s"
-    "distance_duration" -> "${((r.distanceM ?: 0.0) / 1000).trimmed()} km/${(r.durationSec ?: 0) / 60} min"
-    else -> listOfNotNull(r.weightKg?.takeIf { it > 0 }?.let { "${it.trimmed()} kg" }, r.reps?.let { "× $it" }).joinToString(" ")
+    "distance_duration" -> "${Units.kmToDisplay((r.distanceM ?: 0.0) / 1000, unitSys).trimmed()} ${Units.distanceUnit(unitSys)}/${(r.durationSec ?: 0) / 60} min"
+    else -> listOfNotNull(r.weightKg?.takeIf { it > 0 }?.let { "${Units.kgToDisplay(it, unitSys).trimmed()} ${Units.weightUnit(unitSys)}" }, r.reps?.let { "× $it" }).joinToString(" ")
 }
 
 fun prLabel(t: String) = when (t) {
@@ -320,36 +325,59 @@ fun prLabel(t: String) = when (t) {
     "max_volume" -> "Best session volume"; "longest_duration" -> "Longest set"; "longest_distance" -> "Longest distance"; else -> t
 }
 
-fun prValue(r: PersonalRecord) = when (r.recordType) {
-    "max_weight" -> "${r.value.trimmed()} kg" + (r.reps?.let { " × $it" } ?: "")
-    "max_reps" -> "${r.value.toInt()} reps" + (r.weightKg?.takeIf { it > 0 }?.let { " @ ${it.trimmed()} kg" } ?: "")
-    "est_1rm" -> "%.1f kg".format(r.value); "max_volume" -> "%.0f kg".format(r.value)
-    "longest_duration" -> "${r.value.toInt()} s"; "longest_distance" -> "%.2f km".format(r.value / 1000); else -> r.value.trimmed()
+fun prValue(r: PersonalRecord, unitSys: String? = null): String {
+    val wUnit = Units.weightUnit(unitSys)
+    return when (r.recordType) {
+        "max_weight" -> "${Units.kgToDisplay(r.value, unitSys).trimmed()} $wUnit" + (r.reps?.let { " × $it" } ?: "")
+        "max_reps" -> "${r.value.toInt()} reps" + (r.weightKg?.takeIf { it > 0 }?.let { " @ ${Units.kgToDisplay(it, unitSys).trimmed()} $wUnit" } ?: "")
+        "est_1rm" -> "%.1f $wUnit".format(Units.kgToDisplay(r.value, unitSys))
+        "max_volume" -> "%.0f $wUnit".format(Units.kgToDisplay(r.value, unitSys))
+        "longest_duration" -> "${r.value.toInt()} s"
+        "longest_distance" -> "%.2f %s".format(Units.kmToDisplay(r.value / 1000, unitSys), Units.distanceUnit(unitSys))
+        else -> r.value.trimmed()
+    }
 }
 
 /** This week at a glance: workouts vs plan, volume, and hard sets per muscle against the 10–20 set growth range. */
 @Composable
 private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
     val today = Dates.today()
     val weekStart = today - Math.floorMod(today + 3, 7)
     var r by remember { mutableStateOf<com.fitdecoded.india.domain.Analytics.Report?>(null) }
     LaunchedEffect(completedCount) { r = com.fitdecoded.india.domain.Analytics(repo).report(weekStart, today) }
     val w = r?.workouts ?: return
-    FDCard(onClick = { nav(R.HISTORY) }) {
-        Text("THIS WEEK", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        Spacer(Modifier.height(8.dp))
+    var selectedMuscle by remember { mutableStateOf<String?>(null) }
+    FDCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("THIS WEEK", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f))
+            TextButton({ nav(R.HISTORY) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                Text("History →", color = FD.Accent2)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         KpiRow(3) {
             StatTile("Workouts", "${w.sessions}${planDays?.let { "/$it" } ?: ""}", Modifier, accent = if (planDays != null && w.sessions >= planDays) FD.Accent else FD.Text)
             StatTile("Hard sets", "${w.totalSets}", Modifier)
-            StatTile("Volume", "%.0f".format(w.totalVolume), Modifier, "kg")
+            StatTile("Volume", "%.0f".format(Units.kgToDisplay(w.totalVolume, unitSys)), Modifier, Units.weightUnit(unitSys))
         }
         if (w.muscleSets.isEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text("No sets logged yet this week.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         } else {
             Spacer(Modifier.height(10.dp))
-            MuscleHeatmap(w.muscleSets)
+            MuscleHeatmap(w.muscleSets, selectedMuscle = selectedMuscle, onSelectMuscle = { m -> selectedMuscle = if (selectedMuscle == m) null else m })
+            selectedMuscle?.let { m ->
+                val count = w.muscleSets.entries.firstOrNull { it.key.equals(m, ignoreCase = true) }?.value ?: 0
+                val verdict = com.fitdecoded.india.domain.TrainingMath.weeklySetsVerdict(count)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$m · $count sets ($verdict)", style = MaterialTheme.typography.labelMedium, color = FD.Accent, modifier = Modifier.weight(1f))
+                    TextButton({ nav(R.exercises()) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Browse exercises", color = FD.Accent2) }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Text("Sets per muscle (aim for 10–20 a week for growth)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             w.muscleSets.entries.take(10).forEach { (m, n) ->

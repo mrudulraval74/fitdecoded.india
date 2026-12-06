@@ -84,6 +84,12 @@ object Alerts {
         showLiveRestNotification(context, end)
     }
 
+    /** Clears the ongoing notification & UI banner without cancelling a finish alarm that is about to ring. */
+    fun clearRestBanner(context: Context) {
+        _restState.value = RestTimerState()
+        NotificationManagerCompat.from(context).cancel(REST_LIVE)
+    }
+
     fun cancelRest(context: Context) {
         _restState.value = RestTimerState()
         cancel(context, REST)
@@ -94,8 +100,10 @@ object Alerts {
         if (!Reminders.canNotify(context)) return
         val open = PendingIntent.getActivity(
             context, REST_LIVE,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
+            Intent(context, MainActivity::class.java)
+                .putExtra("route", com.fitdecoded.india.ui.nav.R.SESSION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(context, LIVE_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -138,9 +146,12 @@ class AlertReceiver : BroadcastReceiver() {
         if (id == Alerts.REST) {
             NotificationManagerCompat.from(context).cancel(Alerts.REST_LIVE)
         }
+        val targetRoute = if (id == Alerts.REST) com.fitdecoded.india.ui.nav.R.SESSION else com.fitdecoded.india.ui.nav.R.FASTING
         val open = PendingIntent.getActivity(context, id,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE)
+            Intent(context, MainActivity::class.java)
+                .putExtra("route", targetRoute)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, Alerts.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(intent.getStringExtra("title"))

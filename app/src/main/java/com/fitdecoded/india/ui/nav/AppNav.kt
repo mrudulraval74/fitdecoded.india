@@ -53,7 +53,7 @@ private val tabs = listOf(
 private const val PICKED = "picked_exercise"
 
 @Composable
-fun AppNav() {
+fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
@@ -64,6 +64,17 @@ fun AppNav() {
     LaunchedEffect(Unit) {
         val c = appCtx.container
         if (c.settings.current().healthConnectEnabled) runCatching { com.fitdecoded.india.health.HealthConnectSync(appCtx, c.repo).sync(3) }
+    }
+    LaunchedEffect(pendingRoute) {
+        val target = pendingRoute ?: return@LaunchedEffect
+        if (target.isNotBlank() && target != route) {
+            if (tabs.any { it.route == target }) {
+                nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+            } else {
+                nav.navigate(target) { launchSingleTop = true }
+            }
+        }
+        onRouteConsumed()
     }
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
@@ -79,8 +90,6 @@ fun AppNav() {
 private fun Graph(nav: NavHostController, modifier: Modifier) {
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     val back: () -> Unit = { nav.popBackStack() }
-    fun picked(): Long? = nav.currentBackStackEntry?.savedStateHandle?.get<Long>(PICKED)
-    val consume: () -> Unit = { nav.currentBackStackEntry?.savedStateHandle?.remove<Long>(PICKED) }
     NavHost(nav, startDestination = R.HOME, modifier = modifier,
         enterTransition = { if (isTabSwitch()) Motion.tabIn else Motion.pushIn },
         exitTransition = { if (isTabSwitch()) Motion.tabOut else Motion.pushOut },
@@ -124,7 +133,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 
         composable(R.SESSION) { e ->
             val p by e.savedStateHandle.getStateFlow<Long?>(PICKED, null).collectAsState()
-            SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id -> nav.navigate(R.sessionDetail(id)) { popUpTo(R.SESSION) { inclusive = true } } }
+            SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id, prs -> nav.navigate(R.sessionDetail(id, prs)) { popUpTo(R.SESSION) { inclusive = true } } }
         }
         composable(R.EXERCISES, listOf(navArgument("pick") { type = NavType.BoolType; defaultValue = false })) {
             ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); nav.popBackStack() }, back)
@@ -137,7 +146,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             PlanDetailScreen(e.arguments!!.getLong("id"), p, { e.savedStateHandle.remove<Long>(PICKED) }, go, back)
         }
         composable(R.HISTORY) { HistoryScreen(go, back) }
-        composable(R.SESSION_DETAIL, listOf(navArgument("id") { type = NavType.LongType })) { SessionDetailScreen(it.arguments!!.getLong("id"), back) }
+        composable(R.SESSION_DETAIL, listOf(navArgument("id") { type = NavType.LongType }, navArgument("prs") { type = NavType.IntType; defaultValue = 0 })) {
+            SessionDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("prs"), back)
+        }
         composable(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
         composable(R.RECORDS) { RecordsScreen(go, back) }
 

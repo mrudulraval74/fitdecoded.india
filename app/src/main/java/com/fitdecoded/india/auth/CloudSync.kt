@@ -166,7 +166,11 @@ class CloudSync(
         if (passphrase != null) { secure.put(PASSPHRASE, passphrase); prefs.edit().putBoolean(ENABLED, true).apply(); schedulePeriodic() }
         val stamp = auth.cloudInfo()?.updatedAt
         suppressDirty = true
-        backup.restore(inspected)
+        try {
+            backup.restore(inspected)
+        } finally {
+            suppressDirty = false
+        }
         prefs.edit().putString(STAMP, stamp).putBoolean(DIRTY, false).putLong(LAST_AT, System.currentTimeMillis()).apply()
         true
     }
@@ -180,7 +184,7 @@ class CloudSync(
         try {
             auth.uploadBackup(BackupCrypto.encrypt(zip, pass))
         } catch (e: Exception) { dirty = true; throw e }
-        cloudStamp = auth.cloudInfo()?.updatedAt
+        auth.cloudInfo()?.updatedAt?.let { cloudStamp = it }
         prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
     }
 

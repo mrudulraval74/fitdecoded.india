@@ -70,7 +70,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     var saveComboDialog by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
-        IconButton({ nav(R.BARCODE) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
+        IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
+        IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
         IconButton({ nav(R.SAVED_MEALS) }) { Icon(Icons.Default.Bookmarks, "Saved combos", tint = FD.Accent) }
         IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
     } }, containerColor = FD.Clear, bottomBar = {

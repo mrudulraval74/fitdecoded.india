@@ -89,12 +89,13 @@ fun GroceryScreen(back: () -> Unit) {
     val items by repo.groceryDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val profile by repo.profileDao.observe().collectAsStateWithLifecycle(null)
     var adding by remember { mutableStateOf(false) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     ScreenScaffold("Grocery list", back, actions = {
         if (items.any { it.checked }) IconButton({ actions.run("Cleared checked") { repo.groceryDao.clearChecked() } }) {
             Icon(Icons.Default.CleaningServices, "Clear checked", tint = FD.Accent)
         }
-        if (items.isNotEmpty()) IconButton({ actions.run("Cleared all") { repo.groceryDao.clearAll() } }) {
+        if (items.isNotEmpty()) IconButton({ confirmClearAll = true }) {
             Icon(Icons.Default.DeleteSweep, "Clear all", tint = FD.TextMuted)
         }
     }, fab = {
@@ -141,12 +142,14 @@ fun GroceryScreen(back: () -> Unit) {
                 NumberField(grams, { grams = it }, "Amount", suffix = "g")
             }
         }, confirmButton = {
+            val g = grams.toDoubleOrNull() ?: 0.0
             TextButton({
-                val g = grams.toDoubleOrNull() ?: 100.0
                 if (name.isNotBlank() && g > 0) actions.run("Added", onDone = { adding = false }) {
                     repo.addGroceryItems(listOf(name.trim() to g), category = "Manual", source = "manual")
                 }
-            }, enabled = name.isNotBlank()) { Text("Add", color = FD.Accent) }
+            }, enabled = name.isNotBlank() && g > 0) { Text("Add", color = FD.Accent) }
         }, dismissButton = { TextButton({ adding = false }) { Text("Cancel") } })
     }
+    if (confirmClearAll) ConfirmDialog("Clear grocery list?", "All items will be removed from your grocery list.", "Clear all",
+        { actions.run("Cleared all") { repo.groceryDao.clearAll() } }, { confirmClearAll = false }, destructive = true)
 }

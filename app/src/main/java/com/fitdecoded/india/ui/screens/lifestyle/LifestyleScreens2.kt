@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.ai.AiService
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
+import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.MealTextParser
@@ -252,8 +253,8 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
         input = ""
         busy = true
         scope.launch {
-            c.repo.habitDao.insertCoachMessage(CoachMessage(isUser = true, text = trimmed))
             val history = c.repo.habitDao.recentCoachMessages(8).reversed()
+            c.repo.habitDao.insertCoachMessage(CoachMessage(isUser = true, text = trimmed))
             val ans = runCatching { c.ai.ask(trimmed, history) }
                 .getOrElse { AiService.CoachAnswer("Sorry, I couldn't answer that: ${friendlyMessage(it)}", "error") }
             c.repo.habitDao.insertCoachMessage(
@@ -337,7 +338,13 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                         actions.run(action.label) {
                                             when (action.kind) {
                                                 "water" -> repo.addWater(action.amount.toInt())
-                                                "weight" -> repo.addWeight(WeightEntry(weightKg = action.amount, epochDay = Dates.today(), timestamp = System.currentTimeMillis(), source = "manual", notes = "Via AI Coach"))
+                                                "weight" -> {
+                                                    val res = repo.addWeight(WeightEntry(weightKg = action.amount, epochDay = Dates.today(), timestamp = System.currentTimeMillis(), source = "manual", notes = "Via AI Coach"))
+                                                    if (res is FitRepository.SaveResult.PossibleDuplicate) {
+                                                        actions.toast("Close weigh-in already exists today; update it in Weight log")
+                                                        return@run
+                                                    }
+                                                }
                                                 "food" -> {
                                                     val foods = repo.foodDao.allFoods()
                                                     val parsed = MealTextParser.parse(action.query, foods)

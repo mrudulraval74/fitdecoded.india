@@ -1,6 +1,10 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
 import com.fitdecoded.india.ui.i18n.Text
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -15,6 +19,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FastingSession
 import com.fitdecoded.india.domain.Fasting
 import com.fitdecoded.india.notify.Alerts
+import com.fitdecoded.india.notify.Reminders
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
@@ -34,6 +39,17 @@ fun FastingScreen(back: () -> Unit) {
     var ending by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<FastingSession?>(null) }
 
+    fun beginFast() {
+        actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Settings for end alerts)") {
+            val start = System.currentTimeMillis()
+            repo.fastingDao.insert(FastingSession(startAt = start, targetHours = plan))
+            Alerts.schedule(ctx, Alerts.FAST, start + plan * 3_600_000L, "Fast complete 🎉", "You reached your ${plan}h fasting goal. Break it with a balanced, protein-rich meal.")
+        }
+    }
+    val notifyPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        beginFast()
+    }
+
     ScreenScaffold("Fasting", back) {
         val a = active
         FDCard {
@@ -46,11 +62,9 @@ fun FastingScreen(back: () -> Unit) {
                 Text(Fasting.planNote(plan), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Start ${plan}h fast now", {
-                    actions.run("Fast started. We'll notify you at the end") {
-                        val start = System.currentTimeMillis()
-                        repo.fastingDao.insert(FastingSession(startAt = start, targetHours = plan))
-                        Alerts.schedule(ctx, Alerts.FAST, start + plan * 3_600_000L, "Fast complete 🎉", "You reached your ${plan}h fasting goal. Break it with a balanced, protein-rich meal.")
-                    }
+                    if (Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(ctx)) {
+                        notifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else beginFast()
                 }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayArrow)
             } else {
                 val elapsed = now - a.startAt

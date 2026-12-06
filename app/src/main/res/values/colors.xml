@@ -1,4 +1,12 @@
 <resources>
     <color name="fd_bg">#101719</color>
     <color name="fd_accent">#B4FF1A</color>
+    <color name="widget_bg">#F7F9FC</color>
+    <color name="widget_border">#DCE3EC</color>
+    <color name="widget_btn_bg">#E8F7CF</color>
+    <color name="widget_btn_stroke">#A6DF45</color>
+    <color name="widget_accent_text">#3E6B00</color>
+    <color name="widget_text">#0F172A</color>
+    <color name="widget_muted">#526071</color>
+    <color name="widget_water">#0284C7</color>
 </resources>

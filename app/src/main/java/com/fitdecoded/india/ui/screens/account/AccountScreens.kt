@@ -160,15 +160,19 @@ fun AuthScreen(onDone: () -> Unit, onSkip: (() -> Unit)?) {
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
             SecondaryButton("Continue with Google", {
                 busy = true
-                actions.run(onDone = { busy = false }) {
+                actions.run(onFinally = { busy = false }) {
                     val (token, nonce) = GoogleSignIn.idToken(ctx, BuildConfig.GOOGLE_WEB_CLIENT_ID) ?: return@run
                     auth.signInWithGoogle(token, nonce); afterSignIn()
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.AccountCircle)
         }
         if (onSkip != null) TextButton({ c.auth.consumeCallback(); onSkip() }) { Text("Continue without account", color = FD.TextMuted) }
-        Text("Sign in to use FitDecoded. Your fitness data is stored on this phone; cloud sync is optional and end-to-end encrypted.",
+        Text(if (onSkip != null) "Your fitness data is stored on this phone. Sign in anytime for optional end-to-end encrypted cloud sync."
+            else "Your fitness data is stored on this phone; cloud sync is optional and end-to-end encrypted.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center)
+        TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
+            Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+        }
         DeveloperFooter()
     }
 }
@@ -207,7 +211,7 @@ private fun CheckEmailCard(address: String, onSignIn: () -> Unit, onChangeEmail:
 
 /** Opened from a password-reset link: choose a new password, then sign in with it. */
 @Composable
-private fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery) {
+internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     var pw by remember { mutableStateOf("") }
@@ -241,7 +245,7 @@ private fun DeveloperFooter() {
 
 /** Shown after sign-in when the account already holds synced data (e.g. on a new phone). */
 @Composable
-private fun RestoreCard(onSkip: () -> Unit) {
+internal fun RestoreCard(onSkip: () -> Unit) {
     val ctx = LocalContext.current
     val actions = rememberActions()
     var pass by remember { mutableStateOf("") }
@@ -257,7 +261,7 @@ private fun RestoreCard(onSkip: () -> Unit) {
         TextButton(onSkip) { Text("Not now", color = FD.TextMuted) }
     }
     if (confirmReplace) ConfirmDialog("Replace data on this phone?", "Data on this phone will be replaced by your synced data. A safety copy is kept. The app will restart.", "Restore", {
-        actions.run { sync.applyCloud(pass); restartApp(ctx) }
+        actions.run { sync.applyCloud(pass); settings.setOnboarded(true); restartApp(ctx) }
     }, { confirmReplace = false })
 }
 
@@ -356,10 +360,10 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
             { actions.run("Cloud updated") { sync.keepThisPhone() } }, { confirm = null })
         "off" -> ConfirmDialog("Turn off sync?", "Changes will stop uploading. Your cloud copy stays until you delete your account.", "Turn off",
             { c.sync.disable() }, { confirm = null })
-        "signout" -> ConfirmDialog("Sign out?", "You'll need to sign in again to use the app. Your data stays on this phone.", "Sign out",
+        "signout" -> ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
             { actions.run("Signed out") { sync.reset(); auth.signOut() } }, { confirm = null })
         "delete" -> ConfirmDialog("Delete account permanently?", "Your account and its cloud data will be deleted. This can't be undone.", "Delete account",
-            { actions.run("Account deleted") { auth.deleteAccount(); sync.reset() } }, { confirm = null }, destructive = true)
+            { actions.run("Account deleted") { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { auth.deleteAccount(); sync.reset() } } }, { confirm = null }, destructive = true)
     }
 }
 
@@ -388,13 +392,15 @@ fun SyncStatusLine(compact: Boolean = false, modifier: Modifier = Modifier) {
         status.state == CloudSync.State.OFF -> Triple(Icons.Default.CloudOff, FD.TextFaint, "Sync off")
         status.state == CloudSync.State.SYNCING -> Triple(Icons.Default.CloudSync, FD.Accent, "Syncing…")
         status.state == CloudSync.State.ERROR -> Triple(Icons.Default.CloudOff, FD.Error, if (compact) "Sync problem" else "Sync problem · retrying")
-        status.state == CloudSync.State.CONFLICT || status.state == CloudSync.State.UPDATE_AVAILABLE -> Triple(Icons.Default.CloudDownload, FD.Warning, "Needs your choice")
+        status.state == CloudSync.State.CONFLICT -> Triple(Icons.Default.SyncProblem, FD.Warning, "Sync conflict")
+        status.state == CloudSync.State.UPDATE_AVAILABLE -> Triple(Icons.Default.CloudDownload, FD.Warning, "Cloud update")
         pending -> Triple(Icons.Default.CloudUpload, FD.Accent, "Saving changes…")
         else -> Triple(Icons.Default.CloudDone, FD.Accent, if (compact) "Synced ${syncAgo(status.lastSyncAt, now)}" else "Live · synced ${syncAgo(status.lastSyncAt, now)}")
     }
+    val highlight = status.state == CloudSync.State.ERROR || status.state == CloudSync.State.CONFLICT || status.state == CloudSync.State.UPDATE_AVAILABLE
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = color, modifier = Modifier.size(if (compact) 14.dp else 16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(text, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall, color = if (compact) FD.TextMuted else color)
+        Text(text, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall, color = if (compact && !highlight) FD.TextMuted else color)
     }
 }

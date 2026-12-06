@@ -6,6 +6,7 @@ import com.fitdecoded.india.domain.ActivityLevel
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.NutritionMath
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.util.Dates
@@ -44,7 +45,12 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         return FitnessGoal(primaryGoal = GoalMix.planGoal(goals).name, secondaryGoal = GoalMix.encode(goals), startEpochDay = Dates.today())
     }
 
-    suspend fun completeOnboarding(p: UserProfile, goals: Set<Goal>) = db.withTransaction {
+    suspend fun completeOnboarding(
+        p: UserProfile,
+        goals: Set<Goal>,
+        createStarterPlan: Boolean = true,
+        createStarterChallenge: Boolean = true,
+    ) = db.withTransaction {
         validateProfile(p)
         val row = goalRow(goals)
         profileDao.upsert(p)
@@ -53,6 +59,21 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         if (weightDao.latest() == null) {
             val now = System.currentTimeMillis()
             weightDao.insert(WeightEntry(weightKg = p.startWeightKg, epochDay = Dates.today(), timestamp = now, notes = "Starting weight"))
+        }
+        if (createStarterPlan && planDao.active() == null) {
+            val key = starterPlanKey(p.trainingLocation, p.workoutDaysPerWeek)
+            val tpl = PlanTemplates.all.firstOrNull { it.key == key } ?: PlanTemplates.all.first()
+            createPlanFromTemplate(tpl, p.workoutDaysPerWeek)
+        }
+        if (createStarterChallenge && habitDao.activeChallenges().isEmpty()) {
+            habitDao.insertChallenge(
+                Challenge(
+                    name = "30-day consistency challenge",
+                    durationDays = 30,
+                    startEpochDay = Dates.today(),
+                    habits = listOf(HabitType.WORKOUT, HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET).joinToString(",") { it.name },
+                )
+            )
         }
     }
 
@@ -472,6 +493,15 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         require(c.durationDays in 1..365, "Duration must be 1–365 days")
         require(c.habits.isNotBlank(), "Pick at least one habit to track")
         habitDao.insertChallenge(c)
+    }
+
+    companion object {
+        internal fun starterPlanKey(location: String, daysPerWeek: Int): String = when {
+            location.equals("home", ignoreCase = true) -> "home"
+            daysPerWeek <= 3 -> "full_body"
+            daysPerWeek == 4 -> "upper_lower"
+            else -> "ppl"
+        }
     }
     suspend fun setHabit(day: Long, habit: String, done: Boolean) = habitDao.upsertLog(HabitLog(epochDay = day, habit = habit, done = done))
 }

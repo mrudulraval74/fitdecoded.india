@@ -22,6 +22,8 @@ import kotlin.coroutines.resumeWithException
 
 /** On-device barcode reading + optional Open Food Facts lookup (sends only the barcode number). */
 class BarcodeService(private val context: Context) {
+    private val http by lazy { OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build() }
+
     suspend fun scan(image: Uri): String? {
         val input = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, image) }
         val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder()
@@ -35,7 +37,6 @@ class BarcodeService(private val context: Context) {
 
     suspend fun lookupOpenFoodFacts(code: String): FoodItem? = withContext(Dispatchers.IO) {
         require(code.all(Char::isDigit)) { "Invalid barcode" }
-        val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
         val req = Request.Builder()
             .url("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=product_name,brands,nutriments,serving_quantity,serving_size")
             .header("User-Agent", "FitDecoded-Android/1.0").build()

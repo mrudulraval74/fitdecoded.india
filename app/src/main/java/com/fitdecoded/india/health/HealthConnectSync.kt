@@ -221,13 +221,13 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         }
         if (canWrite(NutritionRecord::class)) {
             val recs = repo.healthDao.mealTotals(fromDay, today).filter { it.kcal > 0 }.map { m ->
-                NutritionRecord(startTime = Instant.ofEpochMilli(m.timestamp), startZoneOffset = offset(m.timestamp),
-                    endTime = Instant.ofEpochMilli(m.timestamp + 60_000), endZoneOffset = offset(m.timestamp),
+                val startMs = mealEpochMillis(m.epochDay, m.mealType, m.timestamp)
+                NutritionRecord(startTime = Instant.ofEpochMilli(startMs), startZoneOffset = offset(startMs),
+                    endTime = Instant.ofEpochMilli(startMs + 60_000), endZoneOffset = offset(startMs),
                     energy = Energy.kilocalories(m.kcal), protein = Mass.grams(m.protein), totalCarbohydrate = Mass.grams(m.carbs),
                     totalFat = Mass.grams(m.fat), dietaryFiber = Mass.grams(m.fibre),
-                    name = m.customName.ifBlank { m.mealType.replace('_', ' ').replaceFirstChar { it.uppercase() } },
-                    mealType = when (m.mealType) { "breakfast" -> MealType.MEAL_TYPE_BREAKFAST; "lunch" -> MealType.MEAL_TYPE_LUNCH
-                        "dinner" -> MealType.MEAL_TYPE_DINNER; "morning_snack", "evening_snack" -> MealType.MEAL_TYPE_SNACK; else -> MealType.MEAL_TYPE_UNKNOWN },
+                    name = m.customName.ifBlank { m.mealType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() } },
+                    mealType = mapHcMealType(m.mealType),
                     metadata = Metadata.manualEntry(clientRecordId = "fd-meal-${m.id}"))
             }
             if (recs.isNotEmpty()) { client.insertRecords(recs); exported += recs.size }
@@ -260,4 +260,25 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
             return entries.mapNotNull { it.steps }.takeIf { it.isNotEmpty() }?.sum()
         }
     }
+}
+
+internal fun mapHcMealType(mealType: String): Int = when (mealType.lowercase()) {
+    "breakfast" -> MealType.MEAL_TYPE_BREAKFAST
+    "lunch" -> MealType.MEAL_TYPE_LUNCH
+    "dinner" -> MealType.MEAL_TYPE_DINNER
+    "morning_snack", "evening_snack", "snack" -> MealType.MEAL_TYPE_SNACK
+    else -> MealType.MEAL_TYPE_UNKNOWN
+}
+
+internal fun mealEpochMillis(epochDay: Long, mealType: String, loggedAtMs: Long): Long {
+    if (Dates.dayOf(loggedAtMs) == epochDay) return loggedAtMs
+    val hour = when (mealType.lowercase()) {
+        "breakfast" -> 8
+        "morning_snack" -> 11
+        "lunch" -> 13
+        "evening_snack", "snack" -> 17
+        "dinner" -> 20
+        else -> 12
+    }
+    return Dates.startOfDayMillis(epochDay) + hour * 3_600_000L
 }

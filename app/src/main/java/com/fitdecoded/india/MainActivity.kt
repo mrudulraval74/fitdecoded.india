@@ -47,19 +47,31 @@ import kotlinx.coroutines.launch
 
 /** FragmentActivity is required by BiometricPrompt. */
 class MainActivity : FragmentActivity() {
+    private val pendingRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val c = container
-        if (savedInstanceState == null) intent?.data?.let { c.auth.handleCallback(it) }
+        if (savedInstanceState == null) {
+            intent?.data?.let { c.auth.handleCallback(it) }
+            intent?.getStringExtra("route")?.let { pendingRoute.value = it }
+        }
         setContent {
             val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
             FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
                 val session by c.auth.session.collectAsStateWithLifecycle()
+                val callback by c.auth.callback.collectAsStateWithLifecycle()
+                val routeToOpen by pendingRoute.collectAsStateWithLifecycle()
+                val scope = rememberCoroutineScope()
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
+                var cloudCheck by remember(session?.userId, settings?.onboarded) { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(Unit) { delay(1500); splashDone = true }
+                LaunchedEffect(session?.userId, settings?.onboarded) {
+                    cloudCheck = if (session != null && settings?.onboarded == false) c.sync.hasCloudData() else false
+                }
                 // Live sync while the app is on screen.
                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                 LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { c.sync.live() } }
@@ -77,7 +89,7 @@ class MainActivity : FragmentActivity() {
                     val stage = when {
                         !splashDone || s == null -> 0
                         s.biometricLock && !unlocked -> 1
-                        c.auth.configured && session == null -> 4  // signing in is required
+                        c.auth.configured && session == null && !s.authSkipped && !s.onboarded -> 4
                         !s.onboarded -> 2
                         else -> 3
                     }
@@ -93,7 +105,13 @@ class MainActivity : FragmentActivity() {
                                 val host = remember { SnackbarHostState() }
                                 CompositionLocalProvider(LocalSnackbar provides host) {
                                     Box(Modifier.fillMaxSize()) {
-                                        OnboardingScreen(onDone = {})
+                                        when (cloudCheck) {
+                                            null -> InlineLoader(modifier = Modifier.align(Alignment.Center))
+                                            true -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                                com.fitdecoded.india.ui.screens.account.RestoreCard(onSkip = { cloudCheck = false })
+                                            }
+                                            false -> OnboardingScreen(onDone = {})
+                                        }
                                         SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
@@ -104,16 +122,27 @@ class MainActivity : FragmentActivity() {
                                 val host = remember { SnackbarHostState() }
                                 CompositionLocalProvider(LocalSnackbar provides host) {
                                     Box(Modifier.fillMaxSize()) {
-                                        // The session itself moves the app on once signed in.
-                                        com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = {}, onSkip = null)
+                                        com.fitdecoded.india.ui.screens.account.AuthScreen(
+                                            onDone = {},
+                                            onSkip = { scope.launch { c.settings.setAuthSkipped(true) } },
+                                        )
                                         SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
                                     }
                                 }
                             }
-                            else -> AppNav()
+                            else -> AppNav(pendingRoute = routeToOpen, onRouteConsumed = { pendingRoute.value = null })
                         }
+                    }
+                    val cb = callback
+                    if (stage != 4 && cb is com.fitdecoded.india.auth.SupabaseAuth.Callback.Recovery) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { c.auth.consumeCallback() },
+                            containerColor = FD.Panel,
+                            text = { com.fitdecoded.india.ui.screens.account.NewPasswordCard(cb) },
+                            confirmButton = {},
+                        )
                     }
                     val busy by com.fitdecoded.india.ui.components.Busy.count.collectAsStateWithLifecycle()
                     com.fitdecoded.india.ui.components.LoadingOverlay(busy > 0)
@@ -126,6 +155,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.data?.let { container.auth.handleCallback(it) }
+        intent.getStringExtra("route")?.let { pendingRoute.value = it }
     }
 
     override fun onStop() {

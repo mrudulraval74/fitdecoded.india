@@ -39,6 +39,9 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val photos by c.repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     val profile by c.repo.profile.collectAsStateWithLifecycle(null)
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val wUnit = com.fitdecoded.india.domain.Units.weightUnit(unitSys)
     val photo = photos.firstOrNull { it.id == id }
     var snapshot by remember { mutableStateOf<com.fitdecoded.india.ai.PhotoSnapshot?>(null) }
     var analysis by remember(id) { mutableStateOf<BodyAnalysis?>(null) }
@@ -65,17 +68,21 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             Text("TRACKED ON THIS DAY", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             Spacer(Modifier.height(10.dp))
             KpiRow(4) {
-                StatTile("Weight", s?.weight?.weightKg?.fmt1() ?: "–", Modifier, "kg", sub = s?.weight?.let { if (it.epochDay == photo.epochDay) "same day" else Dates.fmtShort(it.epochDay) } ?: "no weigh-in near")
+                StatTile("Weight", s?.weight?.let { com.fitdecoded.india.domain.Units.fmtWeight(it.weightKg, unitSys, withUnit = false) } ?: "–", Modifier, wUnit, sub = s?.weight?.let { if (it.epochDay == photo.epochDay) "same day" else Dates.fmtShort(it.epochDay) } ?: "no weigh-in near")
                 StatTile("BMI", s?.bmi?.fmt1() ?: "–", Modifier, sub = s?.bmi?.let { BodyCalculator.bmiCategory(it) })
                 StatTile("Since last ${photo.pose}", s?.daysSincePrevious?.toString() ?: "–", Modifier, "days", sub = if (s?.previous == null) "first ${photo.pose} photo" else null)
-                StatTile("Weight change", s?.weightChange?.let { (if (it > 0) "+" else "") + it.fmt1() } ?: "–", Modifier, "kg", sub = "vs previous photo")
+                StatTile("Weight change", s?.weightChange?.let { com.fitdecoded.india.domain.Units.fmtSignedWeight(it, unitSys).substringBefore(' ') } ?: "–", Modifier, wUnit, sub = "vs previous photo")
             }
             s?.measurement?.let { m ->
                 Spacer(Modifier.height(12.dp))
                 Text("Measurements (${Dates.fmtShort(m.epochDay)})", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Analytics.MEASUREMENT_FIELDS.forEach { (l, g) -> g(m)?.let { v ->
                     val ch = s.measurementChanges.firstOrNull { it.first == l }
-                    KeyValue(l, "${v.fmt1()} cm" + (ch?.let { val d = it.third - it.second; if (kotlin.math.abs(d) >= 0.05) "  (${if (d > 0) "+" else ""}${d.fmt1()})" else "" } ?: ""))
+                    val diffStr = ch?.let {
+                        val d = com.fitdecoded.india.domain.Units.cmToDisplay(it.third - it.second, unitSys)
+                        if (kotlin.math.abs(d) >= 0.05) "  (${if (d > 0) "+" else ""}${d.fmt1()})" else ""
+                    } ?: ""
+                    KeyValue(l, "${com.fitdecoded.india.domain.Units.fmtCircumference(v, unitSys)}$diffStr")
                 } }
             } ?: Text("No measurements within a week of this photo. Measure on photo days to track changes together.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 10.dp))
             if (s?.previous != null) {
@@ -138,7 +145,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 " Your name is not included, only age, height and recent weight for context.",
             "Send & analyse", {
                 analysing = true
-                actions.run(onDone = { analysing = false }) {
+                actions.run(onFinally = { analysing = false }) {
                     val p = profile
                     val ctxText = buildString {
                         p?.let { append("age ${Dates.age(it.dateOfBirthEpochDay)}, ${it.gender ?: "gender not given"}, height ${it.heightCm.fmt0()} cm. ") }
@@ -152,7 +159,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             }, { confirmSend = false })
     }
     if (deleting && photo != null) ConfirmDialog("Delete photo?", "The photo and its analysis are permanently removed from this phone.", "Delete",
-        { actions.run("Photo deleted") { repo.deletePhoto(photo); back() } }, { deleting = false }, destructive = true)
+        { actions.run("Photo deleted", onDone = back) { repo.deletePhoto(photo) } }, { deleting = false }, destructive = true)
 }
 
 @Composable

@@ -1,6 +1,10 @@
 package com.fitdecoded.india.ui.screens.train
 
 import com.fitdecoded.india.ui.i18n.Text
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +33,7 @@ import com.fitdecoded.india.data.db.WorkoutExercise
 import com.fitdecoded.india.data.db.WorkoutSession
 import com.fitdecoded.india.data.db.WorkoutSet
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.notify.Alerts
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -38,7 +43,7 @@ import com.fitdecoded.india.util.trimmed
 import kotlinx.coroutines.delay
 
 @Composable
-fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () -> Unit, back: () -> Unit, onFinished: (Long) -> Unit) {
+fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () -> Unit, back: () -> Unit, onFinished: (Long, Int) -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
@@ -84,14 +89,18 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         consumePick()
     }
 
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    var askedNotifyPerm by rememberSaveable { mutableStateOf(false) }
+    val notifyPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
     val restState by Alerts.restState.collectAsStateWithLifecycle()
-    val restLeft = ((restState.endsAtMs - now) / 1000).toInt()
+    val restLeft = if (restState.endsAtMs > 0) kotlin.math.ceil((restState.endsAtMs - now) / 1000.0).toInt().coerceAtLeast(0) else 0
     LaunchedEffect(restLeft <= 0 && restState.endsAtMs > 0) {
         if (restState.endsAtMs > 0 && restLeft <= 0) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            Alerts.cancelRest(ctx)
+            Alerts.clearRestBanner(ctx)
         }
     }
     var finishing by remember { mutableStateOf(false) }
@@ -120,7 +129,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                     KpiRow(3) {
                         StatTile(if (s.status == "paused") "Paused" else "Active time", Dates.fmtDuration(repo.activeMs(s, now)).let { if (repo.activeMs(s, now) < 60_000) "${repo.activeMs(s, now) / 1000}s" else it }, Modifier, accent = if (s.status == "paused") FD.Warning else FD.Accent)
                         StatTile("Sets done", "${done.size}/${sets.size}", Modifier)
-                        StatTile("Volume", "%.0f".format(done.filter { !it.isWarmup && it.setType != "warmup" }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }), Modifier, "kg")
+                        StatTile("Volume", "%.0f".format(Units.kgToDisplay(done.filter { !it.isWarmup && it.setType != "warmup" }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }, unitSys)), Modifier, Units.weightUnit(unitSys))
                     }
                 }
             }
@@ -139,10 +148,19 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                     isFirst = idx == 0,
                     isLast = idx == exercises.lastIndex,
                     supersetWithNext = supersetWithNext,
+                    unitSys = unitSys,
                     nav = nav,
                     onSwap = { swappingWeId = we.id; nav(R.exercises(pick = true)) },
                     onToggleSuperset = { actions.run { repo.toggleSupersetWithNext(we.sessionId, we.id) } },
-                    onSetCompleted = { rest -> if (rest > 0) Alerts.startRest(ctx, rest) },
+                    onSetCompleted = { rest ->
+                        if (rest > 0) {
+                            if (Build.VERSION.SDK_INT >= 33 && !askedNotifyPerm && !com.fitdecoded.india.notify.Reminders.canNotify(ctx)) {
+                                askedNotifyPerm = true
+                                notifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            Alerts.startRest(ctx, rest)
+                        }
+                    },
                 )
             }
             item { SecondaryButton("Add exercise", { swappingWeId = null; nav(R.exercises(pick = true)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add) }
@@ -158,7 +176,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
             Alerts.cancelRest(ctx)
             val prs = repo.finishSession(s.id, notes, effort)
             actions.toast(if (prs > 0) "Workout saved · $prs new personal record${if (prs > 1) "s" else ""}! 🏆" else "Workout saved")
-            onFinished(s.id)
+            onFinished(s.id, prs)
         }
     }
     if (discarding) ConfirmDialog("Discard workout?", "All sets logged in this session will be deleted.", "Discard", { actions.run("Workout discarded", onDone = back) { Alerts.cancelRest(ctx); repo.discardSession(s.id) } }, { discarding = false }, destructive = true)
@@ -192,6 +210,7 @@ private fun ExerciseBlock(
     isFirst: Boolean,
     isLast: Boolean,
     supersetWithNext: Boolean,
+    unitSys: String?,
     nav: (String) -> Unit,
     onSwap: () -> Unit,
     onToggleSuperset: () -> Unit,
@@ -240,21 +259,23 @@ private fun ExerciseBlock(
         }
         Spacer(Modifier.height(6.dp))
         val type = ex.trackingType
+        val wHdr = Units.weightUnit(unitSys).uppercase()
+        val dHdr = Units.distanceUnit(unitSys).uppercase()
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SET", Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Text("PREV", Modifier.weight(1.0f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             when (type) {
-                "weight_reps" -> { Text("KG", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
-                "bodyweight_reps" -> { Text("+KG", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "weight_reps" -> { Text(wHdr, Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "bodyweight_reps" -> { Text("+$wHdr", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "duration" -> Text("SECONDS", Modifier.weight(1.75f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-                else -> { Text("KM", Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                else -> { Text(dHdr, Modifier.weight(0.9f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
             }
             Text("RPE", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Spacer(Modifier.width(42.dp))
         }
-        sets.forEachIndexed { i, set -> SetRowUi(i, set, previous.getOrNull(i), type, bestWeight, best1Rm, onCompleted = { onSetCompleted(we.restSeconds) }) }
+        sets.forEachIndexed { i, set -> SetRowUi(i, set, previous.getOrNull(i), type, bestWeight, best1Rm, unitSys, onCompleted = { onSetCompleted(we.restSeconds) }) }
         if (sets.isNotEmpty()) Text("Tap set # to cycle Working / Warm-up (W) / Drop (D) / Failure (F).", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 2.dp))
-        if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg) { plateCalc = false }
+        if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg, unitSys) { plateCalc = false }
         Row {
             TextButton({ actions.run { repo.addSet(we.id) } }) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add set", color = FD.Accent) }
             if (sets.isNotEmpty()) TextButton({ actions.run { repo.sessionDao.deleteSet(sets.last()) } }) { Text("Remove last set", color = FD.TextFaint) }
@@ -263,25 +284,25 @@ private fun ExerciseBlock(
 }
 
 @Composable
-private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, onCompleted: () -> Unit) {
+private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, unitSys: String?, onCompleted: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
-    var w by remember(set.id) { mutableStateOf(set.weightKg?.trimmed() ?: "") }
+    var w by remember(set.id, unitSys) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
     var r by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var d by remember(set.id) { mutableStateOf(set.durationSec?.let { if (type == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
-    var km by remember(set.id) { mutableStateOf(set.distanceM?.let { (it / 1000).trimmed() } ?: "") }
+    var km by remember(set.id, unitSys) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
     var rpeMenu by remember { mutableStateOf(false) }
 
     fun save(completed: Boolean = set.completed) {
         val updated = set.copy(
-            weightKg = w.toDoubleOrNull(), reps = r.toIntOrNull(),
+            weightKg = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = r.toIntOrNull(),
             durationSec = d.toIntOrNull()?.let { if (type == "distance_duration") it * 60 else it },
-            distanceM = km.toDoubleOrNull()?.let { it * 1000 },
+            distanceM = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 },
             completed = completed, completedAt = if (completed) (set.completedAt ?: System.currentTimeMillis()) else null,
         )
         actions.run { repo.updateSet(updated) }
     }
-    val wVal = w.toDoubleOrNull() ?: 0.0
+    val wVal = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) } ?: 0.0
     val rVal = r.toIntOrNull() ?: 0
     val isLivePr = set.completed && set.setType != "warmup" && !set.isWarmup && wVal > 0 && (
         (bestWeight > 0 && wVal > bestWeight) ||
@@ -289,9 +310,9 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         )
     val prevText = prev?.let {
         when (type) {
-            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${wt.trimmed()}kg" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
+            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${Units.kgToDisplay(wt, unitSys).trimmed()}${Units.weightUnit(unitSys)}" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
             "duration" -> "${it.durationSec ?: 0}s"
-            else -> "${((it.distanceM ?: 0.0) / 1000).trimmed()}km ${(it.durationSec ?: 0) / 60}m"
+            else -> "${Units.kmToDisplay((it.distanceM ?: 0.0) / 1000, unitSys).trimmed()}${Units.distanceUnit(unitSys)} ${(it.durationSec ?: 0) / 60}m"
         }
     } ?: "–"
     val bg = if (set.completed) FD.Accent.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent
@@ -372,26 +393,30 @@ private fun FinishDialog(s: WorkoutSession, onDismiss: () -> Unit, onFinish: (St
 }
 
 @Composable
-private fun PlateCalculatorDialog(initial: Double?, onDismiss: () -> Unit) {
-    var target by remember { mutableStateOf(initial?.trimmed() ?: "60") }
-    var bar by remember { mutableStateOf(20.0) }
+private fun PlateCalculatorDialog(initialKg: Double?, unitSys: String?, onDismiss: () -> Unit) {
+    val imp = Units.isImperial(unitSys)
+    val wUnit = Units.weightUnit(unitSys)
+    val bars = if (imp) listOf(45.0, 35.0, 15.0, 0.0) else listOf(20.0, 15.0, 10.0, 0.0)
+    val platesAvail = if (imp) listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5) else TrainingMath.STANDARD_PLATES
+    var target by remember { mutableStateOf(initialKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: if (imp) "135" else "60") }
+    var bar by remember { mutableStateOf(bars.first()) }
     val t = target.toDoubleOrNull() ?: 0.0
-    val (perSide, achieved) = TrainingMath.plates(t, bar)
+    val (perSide, achieved) = TrainingMath.plates(t, bar, platesAvail)
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Plate calculator") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumberField(target, { target = it }, "Total weight", suffix = "kg")
+            NumberField(target, { target = it }, "Total weight", suffix = wUnit)
             Text("Bar", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-            ChoiceChips(listOf(20.0, 15.0, 10.0, 0.0), bar, { if (it == 0.0) "No bar" else "${it.trimmed()} kg" }, { bar = it })
+            ChoiceChips(bars, bar, { if (it == 0.0) "No bar" else "${it.trimmed()} $wUnit" }, { bar = it })
             if (t > 0) {
                 if (perSide.isEmpty()) Text(if (t <= bar) "Just the bar." else "Too light for standard plates.", color = FD.TextMuted)
                 else {
                     Text("Each side", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        perSide.forEach { p -> Badge("${p.trimmed()} kg", if (p >= 20) FD.Accent else if (p >= 10) FD.Accent2 else FD.Warning) }
+                        perSide.forEach { p -> Badge("${p.trimmed()} $wUnit", if (p >= (if (imp) 45.0 else 20.0)) FD.Accent else if (p >= (if (imp) 25.0 else 10.0)) FD.Accent2 else FD.Warning) }
                     }
                 }
-                if (kotlin.math.abs(achieved - t) > 0.01) Text("Closest you can load: ${achieved.trimmed()} kg", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
-                else Text("Total: ${achieved.trimmed()} kg", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+                if (kotlin.math.abs(achieved - t) > 0.01) Text("Closest you can load: ${achieved.trimmed()} $wUnit", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+                else Text("Total: ${achieved.trimmed()} $wUnit", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
             }
         }
     }, confirmButton = { TextButton(onDismiss) { Text("Done", color = FD.Accent) } })

@@ -1,5 +1,10 @@
 package com.fitdecoded.india.ui.screens.onboarding
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.ClickableText
@@ -21,6 +26,7 @@ import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
@@ -28,14 +34,14 @@ import com.fitdecoded.india.util.fmt1
 import java.time.LocalDate
 
 /** Shared form state for onboarding and profile editing. Strings keep partially typed numbers. */
-class ProfileForm(p: UserProfile? = null) {
+class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "metric") {
     var name by mutableStateOf(p?.name ?: "")
     var dob by mutableStateOf(p?.dateOfBirthEpochDay ?: LocalDate.now().minusYears(25).toEpochDay())
     var gender by mutableStateOf(p?.gender)
-    var height by mutableStateOf(p?.heightCm?.let { it.fmt1().removeSuffix(".0") } ?: "")
-    var weight by mutableStateOf(p?.startWeightKg?.let { it.fmt1().removeSuffix(".0") } ?: "")
-    var target by mutableStateOf(p?.targetWeightKg?.let { it.fmt1().removeSuffix(".0") } ?: "")
-    var units by mutableStateOf(p?.units ?: "metric")
+    var units by mutableStateOf(if (initialUnits == "imperial") "imperial" else "metric")
+    var height by mutableStateOf(p?.heightCm?.let { Units.cmToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
+    var weight by mutableStateOf(p?.startWeightKg?.let { Units.kgToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
+    var target by mutableStateOf(p?.targetWeightKg?.let { Units.kgToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
     var goals by mutableStateOf(setOf(Goal.MUSCLE_GAIN))
     val planGoal get() = GoalMix.planGoal(goals)
     var experience by mutableStateOf(p?.experience ?: "beginner")
@@ -53,9 +59,20 @@ class ProfileForm(p: UserProfile? = null) {
     var avoid by mutableStateOf(p?.foodsToAvoid ?: "")
     var mealPrefs by mutableStateOf(p?.mealPreferences ?: "")
 
-    val heightCm get() = height.toDoubleOrNull()
-    val weightKg get() = weight.toDoubleOrNull()
-    val targetKg get() = target.toDoubleOrNull()
+    val heightCm get() = height.toDoubleOrNull()?.let { Units.displayToCm(it, units) }
+    val weightKg get() = weight.toDoubleOrNull()?.let { Units.displayToKg(it, units) }
+    val targetKg get() = target.toDoubleOrNull()?.let { Units.displayToKg(it, units) }
+
+    fun switchUnits(next: String) {
+        if (next == units) return
+        val hCm = heightCm
+        val wKg = weightKg
+        val tKg = targetKg
+        units = next
+        hCm?.let { height = Units.cmToDisplay(it, next).fmt1().removeSuffix(".0") }
+        wKg?.let { weight = Units.kgToDisplay(it, next).fmt1().removeSuffix(".0") }
+        tKg?.let { target = Units.kgToDisplay(it, next).fmt1().removeSuffix(".0") }
+    }
 
     fun toProfile(existing: UserProfile? = null) = UserProfile(
         name = name.trim(), dateOfBirthEpochDay = dob, gender = gender, heightCm = heightCm ?: 0.0,
@@ -71,9 +88,13 @@ val EQUIPMENT = listOf("Full gym", "Barbell", "Dumbbell", "Machine", "Cable", "K
 
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
+    val ctx = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     val form = remember { ProfileForm() }
     val actions = rememberActions()
+    var createStarterPlan by rememberSaveable { mutableStateOf(true) }
+    var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
+    var enableEveningReminder by rememberSaveable { mutableStateOf(false) }
     val stepValid = when (step) {
         1 -> form.name.isNotBlank() && (form.heightCm ?: 0.0) in 100.0..250.0 && (form.weightKg ?: 0.0) in 25.0..300.0 && (form.targetKg ?: 0.0) in 25.0..300.0 && Dates.age(form.dob) in 13..100
         else -> true
@@ -83,8 +104,25 @@ fun OnboardingScreen(onDone: () -> Unit) {
             SecondaryButton("Back", { step-- }, Modifier.weight(1f))
             if (step < 4) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
             else PrimaryButton("Start my journey", {
+                val reminderWanted = enableEveningReminder
                 actions.run(onDone = onDone) {
-                    repo.completeOnboarding(form.toProfile(), form.goals)
+                    repo.completeOnboarding(
+                        form.toProfile(),
+                        form.goals,
+                        createStarterPlan = createStarterPlan,
+                        createStarterChallenge = createStarterChallenge,
+                    )
+                    settings.setUnitSystem(form.units)
+                    if (reminderWanted) {
+                        val rs = com.fitdecoded.india.data.db.ReminderSetting(
+                            type = "meals",
+                            enabled = true,
+                            hour = 20,
+                            minute = 0,
+                        )
+                        repo.habitDao.upsertReminder(rs)
+                        com.fitdecoded.india.notify.Reminders.schedule(ctx, rs)
+                    }
                     settings.setOnboarded(true)
                 }
             }, Modifier.weight(2f))
@@ -100,7 +138,15 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 1 -> PersonalStep(form)
                 2 -> FitnessStep(form)
                 3 -> NutritionStep(form)
-                4 -> TargetsStep(form)
+                4 -> TargetsStep(
+                    form = form,
+                    createStarterPlan = createStarterPlan,
+                    onStarterPlanChange = { createStarterPlan = it },
+                    createStarterChallenge = createStarterChallenge,
+                    onStarterChallengeChange = { createStarterChallenge = it },
+                    enableEveningReminder = enableEveningReminder,
+                    onEveningReminderChange = { enableEveningReminder = it },
+                )
             }
         }
     }
@@ -123,7 +169,10 @@ private fun Welcome(onStart: () -> Unit) {
             }
         }
         PrimaryButton("Get started", onStart, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(24.dp))
+        TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
+            Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+        }
+        Spacer(Modifier.height(12.dp))
         DeveloperCredit { openUrl(ctx, Brand.DEVELOPER_URL) }
     }
 }
@@ -155,12 +204,14 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
     }
     Text("Gender (optional, improves calorie estimate)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
     ChoiceChips(listOf("male", "female", "other", null), form.gender, { it?.replaceFirstChar { c -> c.uppercase() } ?: "Prefer not to say" }, { form.gender = it })
-    NumberField(form.height, { form.height = it }, "Height", Modifier.fillMaxWidth(), "cm", isError = form.height.isNotEmpty() && (form.heightCm ?: 0.0) !in 100.0..250.0)
+    val lUnit = Units.lengthUnit(form.units)
+    val wUnit = Units.weightUnit(form.units)
+    NumberField(form.height, { form.height = it }, "Height", Modifier.fillMaxWidth(), lUnit, isError = form.height.isNotEmpty() && (form.heightCm ?: 0.0) !in 100.0..250.0)
     Text("Height is entered once and reused across the whole app. You can change it later in Profile.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-    if (showWeight) NumberField(form.weight, { form.weight = it }, "Current weight", Modifier.fillMaxWidth(), "kg", isError = form.weight.isNotEmpty() && (form.weightKg ?: 0.0) !in 25.0..300.0)
-    NumberField(form.target, { form.target = it }, "Target weight", Modifier.fillMaxWidth(), "kg", isError = form.target.isNotEmpty() && (form.targetKg ?: 0.0) !in 25.0..300.0)
+    if (showWeight) NumberField(form.weight, { form.weight = it }, "Current weight", Modifier.fillMaxWidth(), wUnit, isError = form.weight.isNotEmpty() && (form.weightKg ?: 0.0) !in 25.0..300.0)
+    NumberField(form.target, { form.target = it }, "Target weight", Modifier.fillMaxWidth(), wUnit, isError = form.target.isNotEmpty() && (form.targetKg ?: 0.0) !in 25.0..300.0)
     Text("Units", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-    ChoiceChips(listOf("metric"), form.units, { "Metric (kg, cm)" }, { form.units = it })
+    ChoiceChips(listOf("metric", "imperial"), form.units, { if (it == "imperial") "Imperial (lb, in)" else "Metric (kg, cm)" }, { form.switchUnits(it) })
 }
 
 @Composable
@@ -199,17 +250,62 @@ fun NutritionStep(form: ProfileForm) {
 }
 
 @Composable
-private fun TargetsStep(form: ProfileForm) {
+private fun TargetsStep(
+    form: ProfileForm,
+    createStarterPlan: Boolean,
+    onStarterPlanChange: (Boolean) -> Unit,
+    createStarterChallenge: Boolean,
+    onStarterChallengeChange: (Boolean) -> Unit,
+    enableEveningReminder: Boolean,
+    onEveningReminderChange: (Boolean) -> Unit,
+) {
+    val ctx = LocalContext.current
     val w = form.weightKg ?: return; val h = form.heightCm ?: return
     val bmi = BodyCalculator.bmi(w, h)!!
     val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.planGoal)
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onEveningReminderChange(granted)
+    }
     Text("Your starting targets", style = MaterialTheme.typography.headlineMedium)
     FDCard {
         KpiRow(2) { StatTile("BMI", bmi.fmt1(), Modifier, sub = BodyCalculator.bmiCategory(bmi)); StatTile("Maintenance", "${t.maintenance}", Modifier, "kcal", "estimated") }
         Spacer(Modifier.height(12.dp))
-        KpiRow(2) { StatTile("Daily target", "${t.calories}", Modifier, "kcal", "range ${t.caloriesMin}–${t.caloriesMax}", accent = FD.Accent); StatTile("Water", "${t.waterMl}", Modifier, "ml") }
+        KpiRow(2) { StatTile("Daily target", "${t.calories}", Modifier, "kcal", "range ${t.caloriesMin}–${t.caloriesMax}", accent = FD.Accent); StatTile("Water", Units.fmtWater(t.waterMl, form.units, withUnit = false), Modifier, Units.waterUnit(form.units)) }
         Spacer(Modifier.height(12.dp))
         KpiRow(4) { StatTile("Protein", "${t.proteinG}", Modifier, "g"); StatTile("Carbs", "${t.carbsG}", Modifier, "g"); StatTile("Fat", "${t.fatG}", Modifier, "g"); StatTile("Fibre", "${t.fibreG}", Modifier, "g") }
+    }
+    FDCard {
+        Text("Ready on day one", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Create ${form.days}-day starter workout plan", style = MaterialTheme.typography.bodyMedium)
+                Text("Matched to your equipment & training days", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            Switch(createStarterPlan, onStarterPlanChange, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Start 30-day consistency challenge", style = MaterialTheme.typography.bodyMedium)
+                Text("Track workouts, nutrition & water streaks", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            Switch(createStarterChallenge, onStarterChallengeChange, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Evening reminder at 8:00 PM", style = MaterialTheme.typography.bodyMedium)
+                Text("Gentle nudge only if you haven't logged meals", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            Switch(enableEveningReminder, { want ->
+                if (want && Build.VERSION.SDK_INT >= 33 && !com.fitdecoded.india.notify.Reminders.canNotify(ctx)) {
+                    notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    onEveningReminderChange(want)
+                }
+            }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+        }
     }
     Text(t.explanation, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     Disclaimer("BMI and calorie figures are estimates based on population formulas. They are not a medical diagnosis. BMI doesn't distinguish muscle from fat. You can edit every target later in Profile › Nutrition targets. If you have a medical condition, are pregnant, or are under 18, consult a qualified professional.")

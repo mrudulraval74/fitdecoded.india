@@ -1,6 +1,9 @@
 package com.fitdecoded.india.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,13 +16,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.fitdecoded.india.container
 
 class ImagePicker(val takePhoto: () -> Unit, val pickGallery: () -> Unit)
 
 /**
- * Camera uses the system camera app writing into a private FileProvider file (no CAMERA permission needed);
- * gallery uses the Android Photo Picker (no storage permission needed). Only the chosen image is accessed.
+ * Camera uses the system camera app writing into a private FileProvider file (requests CAMERA permission
+ * when declared in the manifest to prevent SecurityException on Android); gallery uses the Photo Picker.
  */
 @Composable
 fun rememberImagePicker(onImage: (Uri) -> Unit): ImagePicker {
@@ -36,13 +40,22 @@ fun rememberImagePicker(onImage: (Uri) -> Unit): ImagePicker {
         else if (ok && uri != null) onImage(uri)
         pendingPath = null; pendingUri = null
     }
+    fun launchCapture() {
+        val (file, uri) = ctx.container.images.newCaptureUri()
+        pendingPath = file.absolutePath; pendingUri = uri
+        runCatching { camera.launch(uri) }
+            .onFailure { Toast.makeText(ctx, "Couldn't open camera.", Toast.LENGTH_SHORT).show() }
+    }
+    val camPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCapture()
+        else Toast.makeText(ctx, "Allow Camera permission to take a photo.", Toast.LENGTH_SHORT).show()
+    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onImage) }
     return remember {
         ImagePicker(
             takePhoto = {
-                val (file, uri) = ctx.container.images.newCaptureUri()
-                pendingPath = file.absolutePath; pendingUri = uri
-                runCatching { camera.launch(uri) }
+                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCapture()
+                else camPermLauncher.launch(Manifest.permission.CAMERA)
             },
             pickGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         )

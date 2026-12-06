@@ -69,6 +69,21 @@ fun DailyChallengeCard() {
                 Text("DAILY CHALLENGE · ${ch.template.kind.label.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                 Text(ch.template.title, style = MaterialTheme.typography.titleMedium)
             }
+            if (done || streak > 0) {
+                IconButton({
+                    scope.launch {
+                        com.fitdecoded.india.backup.ShareCardExporter(ctx).shareStreakMilestone(
+                            title = "Daily Challenge",
+                            headline = ch.template.title,
+                            rows = listOf(
+                                "Today's Challenge" to ch.text,
+                                "Current Streak" to "$streak day${if (streak == 1) "" else "s"}",
+                                "Total Completed" to "$total ($points pts)",
+                            ),
+                        )
+                    }
+                }) { Icon(Icons.Default.Share, "Share streak", tint = FD.Accent, modifier = Modifier.size(18.dp)) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocalFireDepartment, null, tint = if (streak > 0) FD.Warning else FD.TextFaint, modifier = Modifier.size(20.dp))
                 Text("$streak", style = MaterialTheme.typography.titleMedium, color = if (streak > 0) FD.Warning else FD.TextFaint)
