@@ -1,7 +1,7 @@
 package com.fitdecoded.india.ui.nav
 
 object R {
-    const val HOME = "home"; const val TRAIN = "train"; const val FUEL = "fuel"; const val PROGRESS = "progress"; const val PROFILE = "profile"
+    const val HOME = "home"; const val TRAIN = "train"; const val FUEL = "fuel"; const val HEALTH_HUB = "health_hub"; const val PROGRESS = "progress"; const val PROFILE = "profile"
     // Weight
     const val WEIGHT = "weight"; const val WEIGHT_ADD = "weight/add?ocr={ocr}"
     fun weightAdd(ocr: Boolean = false) = "weight/add?ocr=$ocr"
@@ -31,6 +31,8 @@ object R {
     const val EDIT_PROFILE = "profile/edit"; const val TARGETS = "profile/targets"; const val GOALS = "profile/goals"
     const val WATER = "water"; const val SLEEP = "sleep"; const val RECOVERY = "recovery"; const val ACTIVITY = "activity"
     const val SUPPLEMENTS = "supplements"; const val SUPPLEMENT = "supplement/{id}"; fun supplement(id: Long) = "supplement/$id"
+    const val MEDICAL_PROFILE = "medical/profile"; const val MEDICATIONS = "medical/medications"
+    const val MEDICATION = "medical/medication/{id}"; fun medication(id: Long) = "medical/medication/$id"
     const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat?q={q}"
     fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
     const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"

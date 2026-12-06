@@ -15,6 +15,7 @@ class FitDecodedApp : Application() {
         container = AppContainer(this)
         com.fitdecoded.india.ui.i18n.Translator.init(this)
         Reminders.createChannels(this)
+        com.fitdecoded.india.notify.MedReminders.createChannel(this)
         com.fitdecoded.india.notify.Alerts.createChannel(this)
         container.appScope.launch {
             val flags = getSharedPreferences("fd_flags", MODE_PRIVATE)
@@ -25,6 +26,7 @@ class FitDecodedApp : Application() {
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)
             if (container.sync.enabled) { container.sync.schedulePeriodic(); container.sync.schedule(delaySeconds = 5) }
+            runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
             // A key supplied at build time (local.properties) is moved into encrypted storage once;
             // the user can replace or remove it in Settings > AI.
             if (BuildConfig.GEMINI_API_KEY.isNotBlank() && container.secure.get(SecureStore.GEMINI_KEY) == null &&

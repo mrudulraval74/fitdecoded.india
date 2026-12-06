@@ -3,17 +3,27 @@ package com.fitdecoded.india
 import androidx.health.connect.client.records.MealType
 import com.fitdecoded.india.ai.OllamaClient
 import com.fitdecoded.india.backup.ShareCardExporter
+import com.fitdecoded.india.data.db.ItemSchedule
+import com.fitdecoded.india.data.db.Medication
+import com.fitdecoded.india.data.db.MedicationIntake
+import com.fitdecoded.india.data.db.Supplement
+import com.fitdecoded.india.data.db.SupplementIntake
 import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.health.mapHcMealType
 import com.fitdecoded.india.health.mealEpochMillis
 import com.fitdecoded.india.notify.Alerts
+import com.fitdecoded.india.notify.MedReminders
 import com.fitdecoded.india.notify.Reminders
 import com.fitdecoded.india.ui.nav.R as Routes
 import com.fitdecoded.india.ui.screens.home.computeActiveStreak
 import com.fitdecoded.india.ui.screens.home.formatRemainingMacrosSummary
+import com.fitdecoded.india.ui.screens.lifestyle.buildTodayDoseList
+import com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime
 import com.fitdecoded.india.ui.screens.train.isScheduledToday
 import com.fitdecoded.india.util.Dates
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -121,5 +131,34 @@ class AuditFixesTest {
         // Once signed in, route to onboarding (2) or Home (3).
         assertEquals(2, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = false))
         assertEquals(3, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = true))
+    }
+
+    @Test fun medRemindersNextTriggerAndDailyScheduleSortCorrectly() {
+        assertEquals(setOf(1, 3, 5), MedReminders.parseDaysMask("1, 3, 5, 9"))
+        assertEquals("Daily", MedReminders.formatDaysMask("1,2,3,4,5,6,7"))
+        assertEquals("Weekdays", MedReminders.formatDaysMask("1,2,3,4,5"))
+        assertEquals("08:30", formatScheduleTime(8, 30))
+        assertEquals(900_000L, MedReminders.snoozeTriggerMs(0L, 15))
+
+        // Monday 2026-12-07 10:00 AM -> Wed (3) 08:30 trigger should land on 2026-12-09 08:30
+        val now = ZonedDateTime.of(2026, 12, 7, 10, 0, 0, 0, ZoneId.of("UTC"))
+        val nextWed = MedReminders.nextTriggerZdt(8, 30, "3", now)!!
+        assertEquals(9, nextWed.dayOfMonth)
+        assertEquals(8, nextWed.hour)
+
+        val meds = listOf(Medication(id = 1, name = "Metformin", dosage = "500 mg", instructions = "After dinner"))
+        val sups = listOf(Supplement(id = 2, name = "Vitamin D3", category = "vitamins", servingSize = 1.0, servingUnit = "capsule", userDirectedDose = "Morning"))
+        val scheds = listOf(
+            ItemSchedule(id = 10, itemType = "medication", itemId = 1, label = "Night", hour = 21, minute = 0, daysMask = "1,2,3,4,5,6,7"),
+            ItemSchedule(id = 11, itemType = "supplement", itemId = 2, label = "Morning", hour = 8, minute = 30, daysMask = "1,2,3,4,5,6,7"),
+        )
+        val medTakes = listOf(MedicationIntake(id = 1, medicationId = 1, epochDay = 100L, scheduleId = 10, status = "taken", timestamp = 12345L))
+        val todayList = buildTodayDoseList(dayOfWeek = 1, schedules = scheds, meds = meds, sups = sups, medIntakeToday = medTakes, supIntakeToday = emptyList())
+        assertEquals(2, todayList.size)
+        // Sorted chronologically: 08:30 supplement first, 21:00 medication second
+        assertEquals("supplement", todayList[0].itemType)
+        assertNull(todayList[0].takenAtMs)
+        assertEquals("medication", todayList[1].itemType)
+        assertEquals(12345L, todayList[1].takenAtMs)
     }
 }

@@ -8,9 +8,11 @@ import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.NutritionMath
+import com.fitdecoded.india.domain.ReadinessEngine
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.ImageStore
+import com.fitdecoded.india.util.trimmed
 import kotlinx.coroutines.flow.Flow
 
 class ValidationException(message: String) : Exception(message)
@@ -23,6 +25,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     val recipeDao = db.recipeDao(); val savedMealDao = db.savedMealDao(); val groceryDao = db.groceryDao()
     val exerciseDao = db.exerciseDao(); val planDao = db.planDao(); val sessionDao = db.sessionDao()
     val bodyDao = db.bodyDao(); val lifestyleDao = db.lifestyleDao(); val supplementDao = db.supplementDao(); val habitDao = db.habitDao()
+    val medicalDao = db.medicalDao()
 
     // ---------- Profile & goals ----------
     val profile: Flow<UserProfile?> = profileDao.observe()
@@ -486,6 +489,116 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         supplementDao.insertPurchase(p)
     }
     suspend fun logIntake(i: SupplementIntake) { require(i.amount > 0, "Amount must be greater than 0"); supplementDao.insertIntake(i) }
+
+    suspend fun deleteSupplement(s: Supplement) = db.withTransaction {
+        medicalDao.deleteSchedulesFor("supplement", s.id)
+        supplementDao.delete(s)
+    }
+
+    // ---------- Medical Profile, Medications & Schedules ----------
+    val medicalProfile: Flow<MedicalProfile?> = medicalDao.observeProfile()
+    val medications: Flow<List<Medication>> = medicalDao.observeMedications()
+    val itemSchedules: Flow<List<ItemSchedule>> = medicalDao.observeAllSchedules()
+
+    suspend fun saveMedicalProfile(p: MedicalProfile) = medicalDao.upsertProfile(
+        p.copy(
+            id = 1,
+            bloodGroup = p.bloodGroup.trim(),
+            conditions = p.conditions.trim(),
+            drugAllergies = p.drugAllergies.trim(),
+            pastSurgeries = p.pastSurgeries.trim(),
+            vaccinations = p.vaccinations.trim(),
+            doctorName = p.doctorName.trim(),
+            doctorPhone = p.doctorPhone.trim(),
+            emergencyContactName = p.emergencyContactName.trim(),
+            emergencyContactRelation = p.emergencyContactRelation.trim(),
+            emergencyContactPhone = p.emergencyContactPhone.trim(),
+            insuranceInfo = p.insuranceInfo.trim(),
+            notes = p.notes.trim(),
+            updatedAt = System.currentTimeMillis(),
+        ),
+    )
+
+    suspend fun saveMedication(m: Medication): Long {
+        require(m.name.isNotBlank(), "Medication name is required")
+        require(m.dosePerTake > 0, "Dose amount must be greater than 0")
+        m.stockCount?.let { require(it >= 0, "Stock cannot be negative") }
+        val clean = m.copy(
+            name = m.name.trim(),
+            dosage = m.dosage.trim(),
+            instructions = m.instructions.trim(),
+            prescribedBy = m.prescribedBy.trim(),
+            unitLabel = m.unitLabel.trim().ifBlank { "dose" },
+            notes = m.notes.trim(),
+        )
+        return if (clean.id == 0L) medicalDao.insertMedication(clean) else { medicalDao.updateMedication(clean); clean.id }
+    }
+
+    suspend fun deleteMedication(m: Medication) = db.withTransaction {
+        medicalDao.deleteSchedulesFor("medication", m.id)
+        medicalDao.deleteMedication(m)
+    }
+
+    suspend fun logMedicationIntake(
+        medicationId: Long,
+        status: String = "taken",
+        scheduleId: Long? = null,
+        epochDay: Long = Dates.today(),
+    ) = db.withTransaction {
+        val med = medicalDao.getMedication(medicationId) ?: return@withTransaction
+        val doseDesc = listOfNotNull(
+            med.dosage.takeIf { it.isNotBlank() },
+            "${med.dosePerTake.trimmed()} ${med.unitLabel}",
+        ).joinToString(" · ")
+        medicalDao.insertIntake(
+            MedicationIntake(
+                medicationId = med.id,
+                epochDay = epochDay,
+                scheduleId = scheduleId,
+                status = status,
+                doseLabel = doseDesc,
+            ),
+        )
+        if (status == "taken" && med.stockCount != null) {
+            medicalDao.updateMedication(med.copy(stockCount = (med.stockCount - med.dosePerTake).coerceAtLeast(0.0)))
+        }
+    }
+
+    suspend fun saveItemSchedule(s: ItemSchedule): Long {
+        require(s.itemType == "medication" || s.itemType == "supplement", "Invalid schedule type")
+        require(s.hour in 0..23 && s.minute in 0..59, "Invalid reminder time")
+        val clean = s.copy(
+            label = s.label.trim(),
+            daysMask = s.daysMask.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.distinct().sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" },
+        )
+        return if (clean.id == 0L) medicalDao.insertSchedule(clean) else { medicalDao.updateSchedule(clean); clean.id }
+    }
+
+    suspend fun deleteItemSchedule(s: ItemSchedule) = medicalDao.deleteSchedule(s)
+
+    suspend fun computeReadinessToday(today: Long = Dates.today()): ReadinessEngine.Readiness {
+        val sleep = lifestyleDao.sleepRange(today, today).firstOrNull()
+        val recovery = lifestyleDao.recoveryRange(today, today).firstOrNull()
+        val watchMetrics = healthDao.range(today - 27, today)
+        val rhrSeries = watchMetrics.filter { it.type == "resting_hr" }
+        val hrvSeries = watchMetrics.filter { it.type == "hrv_ms" }
+        val sets28 = sessionDao.completedSets(today - 27, today)
+        val load28 = TrainingMath.volume(sets28)
+        val load7 = TrainingMath.volume(sets28.filter { it.epochDay >= today - 6 })
+        return ReadinessEngine.compute(
+            sleepHours = sleep?.let { (it.sleepEnd - it.sleepStart) / 3_600_000.0 },
+            sleepQuality = sleep?.quality,
+            restingHrToday = rhrSeries.firstOrNull { it.epochDay == today }?.value,
+            restingHrBaseline = rhrSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
+            hrvToday = hrvSeries.firstOrNull { it.epochDay == today }?.value,
+            hrvBaseline = hrvSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
+            subjectiveOverall = recovery?.overall,
+            subjectiveSoreness = recovery?.soreness,
+            subjectiveFatigue = recovery?.fatigue,
+            load7d = load7,
+            load28d = load28,
+        )
+    }
 
     // ---------- Challenges & habits ----------
     suspend fun startChallenge(c: Challenge) {

@@ -6,7 +6,7 @@ Run on 2026-12-06 with JDK 21 (`C:\Program Files\Java\jdk-21.0.13.0.3`), Gradle 
 
 | Suite | Tests | Skipped | Failures | Errors |
 |---|---|---|---|---|
-| `AuditFixesTest` | 10 | 0 | 0 | 0 |
+| `AuditFixesTest` | 11 | 0 | 0 | 0 |
 | `BodyCalculatorTest` | 12 | 0 | 0 | 0 |
 | `CoachFeaturesTest` | 6 | 0 | 0 | 0 |
 | `ExerciseLibraryTest` | 5 | 0 | 0 | 0 |
@@ -19,16 +19,16 @@ Run on 2026-12-06 with JDK 21 (`C:\Program Files\Java\jdk-21.0.13.0.3`), Gradle 
 | `RecipeAiTest` | 4 | 0 | 0 | 0 |
 | `RecipeLibraryTest` | 5 | 0 | 0 | 0 |
 | `TrainingMathTest` | 16 | 0 | 0 | 0 |
-| **Total** | **121** | **0** | **0** | **0** |
+| **Total** | **122** | **0** | **0** | **0** |
 
 ## Build & Signing Verification
 
 - `:app:assembleDebug`: **PASSED** (`app/build/outputs/apk/debug/app-debug.apk`, `149.41 MB`).
-- `:app:assembleStaging` (R8 minification, resource shrinking, `lintVitalStaging`): **PASSED** (`app/build/outputs/apk/staging/app-staging.apk`, `126.12 MB`).
-- `:app:assembleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/apk/release/app-release.apk`, copied as `fitdecoded.india.apk`, `126.12 MB`), `apksigner verify` confirmed signed (`CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
-- `:app:bundleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/bundle/release/app-release.aab`, `63.70 MB`), `jarsigner -verify` confirmed `jar verified.` (`RSA-4096`, `CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
-- Room schemas exported to `app/schemas/com.fitdecoded.india.data.db.AppDatabase/` (`1.json` through `4.json`).
-- **End-to-end manual device validation (Nothing Phone 2, `924ba8ad`):** See [VALIDATION_PLAN.md](VALIDATION_PLAN.md) (`H-01`–`H-03`, `T-01`–`T-06`, `F-01`–`F-06`, `W-01`–`W-07`, `B-01`–`B-03`, `C-01`, `S-01`, post-audit verification of Barcode navigation, Share formats & PNG Share Sheet, Imperial unit switching, required Sign-in/Register launch gate on cleared Staging R8 build, Privacy Policy rendering, and daily 1-tap workflows all **PASS**). Both Debug and R8 Staging APKs installed and exercised with zero `AndroidRuntime:E` or `SecurityException` / `IllegalArgumentException` crashes in `logcat`.
+- `:app:assembleStaging` (R8 minification, resource shrinking, `lintVitalStaging`): **PASSED** (`app/build/outputs/apk/staging/app-staging.apk`, `126.17 MB`).
+- `:app:assembleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/apk/release/app-release.apk`, copied as `fitdecoded.india.apk`, `126.17 MB`), `apksigner verify` confirmed signed (`CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
+- `:app:bundleRelease` (R8 minification, `lintVitalRelease`, upload-key signed): **PASSED** (`app/build/outputs/bundle/release/app-release.aab`, `63.88 MB`), `jarsigner -verify` confirmed `jar verified.` (`RSA-4096`, `CN=FitDecoded, O=VERIQON TECHNOLOGIES, C=IN`).
+- Room schemas exported to `app/schemas/com.fitdecoded.india.data.db.AppDatabase/` (`1.json` through `5.json`), with live `MIGRATION_4_5` verified on device `924ba8ad`.
+- **End-to-end manual device validation (Nothing Phone 2, `924ba8ad`):** See [VALIDATION_PLAN.md](VALIDATION_PLAN.md) (`H-01`–`H-03`, `T-01`–`T-06`, `F-01`–`F-06`, `W-01`–`W-07`, `B-01`–`B-03`, `C-01`, `S-01`, post-audit verification of Barcode navigation, Share formats & PNG Share Sheet, Imperial unit switching, required Sign-in/Register launch gate on cleared Staging R8 build, Privacy Policy rendering, daily 1-tap workflows, Medical Profile/ICE, Medications & Per-Item Schedules, and 6-tab `HEALTH` bottom navigation / segmented `PROFILE` & compact `FUEL` screens all **PASS**). Both Debug and R8 Staging APKs installed and exercised with zero `AndroidRuntime:E` or `SecurityException` / `IllegalArgumentException` crashes in `logcat`.
 
 ## Not verified automatically (requires interactive phone testing)
 

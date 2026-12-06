@@ -58,6 +58,17 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         val supps = repo.supplementDao.active().associateBy { it.id }
         files["supplement_intake.csv"] = listOf(csv("date", "supplement", "amount", "unit")) +
             repo.supplementDao.intakeRange(far, now).map { i -> csv(Dates.date(i.epochDay), supps[i.supplementId]?.name ?: i.supplementId, i.amount, supps[i.supplementId]?.servingUnit) }
+        repo.medicalDao.profile()?.let { mp ->
+            files["medical_profile.csv"] = listOf(
+                csv("blood_group", "conditions", "drug_allergies", "vaccinations", "past_surgeries", "doctor_name", "doctor_phone", "ice_name", "ice_relation", "ice_phone", "insurance", "notes"),
+                csv(mp.bloodGroup, mp.conditions, mp.drugAllergies, mp.vaccinations, mp.pastSurgeries, mp.doctorName, mp.doctorPhone, mp.emergencyContactName, mp.emergencyContactRelation, mp.emergencyContactPhone, mp.insuranceInfo, mp.notes),
+            )
+        }
+        val allMeds = repo.medicalDao.activeMedications().associateBy { it.id }
+        files["medications.csv"] = listOf(csv("name", "dosage", "form", "instructions", "prescribed_by", "stock", "unit", "as_needed")) +
+            allMeds.values.map { m -> csv(m.name, m.dosage, m.form, m.instructions, m.prescribedBy, m.stockCount, m.unitLabel, m.isAsNeeded) }
+        files["medication_intake.csv"] = listOf(csv("date", "time", "medication", "status", "dose")) +
+            repo.medicalDao.intakeRange(far, now).map { i -> csv(Dates.date(i.epochDay), Dates.fmtTime(i.timestamp), allMeds[i.medicationId]?.name ?: i.medicationId, i.status, i.doseLabel) }
 
         val out = File(dir, "FitDecoded_export_${Dates.date(now)}.zip")
         ZipOutputStream(out.outputStream()).use { z -> files.forEach { (n, lines) -> z.putNextEntry(ZipEntry(n)); z.write(lines.joinToString("\n").toByteArray()); z.closeEntry() } }

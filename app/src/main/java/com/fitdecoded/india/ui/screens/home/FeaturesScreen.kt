@@ -66,12 +66,15 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
             add(FeatureEntry("Train", "Personal records", "Max weight, reps & RPE e1RM", Icons.Default.EmojiEvents, R.RECORDS))
 
             // Readiness, Watch & Wellness
+            add(FeatureEntry("Wellness", "Health hub", "Today, Meds & ID, Labs & Wellness", Icons.Default.Favorite, R.HEALTH_HUB))
             add(FeatureEntry("Wellness", "Watch & Health Connect", "Two-way sync incl. BP & glucose", Icons.Default.Watch, R.HEALTH))
             add(FeatureEntry("Wellness", "Breathwork & mobility", "4-7-8, box, sigh & stretch timer", Icons.Default.SelfImprovement, R.BREATHWORK))
             add(FeatureEntry("Wellness", "Vitals & blood labs", "13 markers: BP, HbA1c, Vit D/B12", Icons.Default.MonitorHeart, R.BIOMARKERS))
-            add(FeatureEntry("Wellness", "Cycle & symptoms", "Opt-in phase & symptom insights", Icons.Default.EventNote, R.CYCLE))
+            add(FeatureEntry("Wellness", "Medical ID & ICE", "Blood group, conditions, drug allergies, ICE", Icons.Default.MedicalInformation, R.MEDICAL_PROFILE))
+            add(FeatureEntry("Wellness", "Medications & schedule", "Doses, refills & timed reminders", Icons.Default.Vaccines, R.MEDICATIONS))
+            add(FeatureEntry("Wellness", "Cycle & symptoms", "Opt-in phase & symptom insights", Icons.Default.CalendarMonth, R.CYCLE))
             add(FeatureEntry("Wellness", "Recovery check-in", "Soreness, fatigue & readiness", Icons.Default.Spa, R.RECOVERY))
-            add(FeatureEntry("Wellness", "Supplements", "Stock, intake & expiry log", Icons.Default.Medication, R.SUPPLEMENTS))
+            add(FeatureEntry("Wellness", "Supplements", "Stock, intake, expiry & reminders", Icons.Default.Medication, R.SUPPLEMENTS))
             add(FeatureEntry("Wellness", "Sleep", "Duration, quality & 14-day trend", Icons.Default.Bedtime, R.SLEEP))
             add(FeatureEntry("Wellness", "Water", "Daily hydration & quick add", Icons.Default.WaterDrop, R.WATER))
             add(FeatureEntry("Wellness", "Activity & steps", "Daily step ring & cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY))

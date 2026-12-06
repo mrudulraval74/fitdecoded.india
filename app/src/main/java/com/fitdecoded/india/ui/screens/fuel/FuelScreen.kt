@@ -140,11 +140,16 @@ fun FuelScreen(nav: (String) -> Unit) {
             if (ringTarget != null && targets != null && ringTarget != targets!!.calories) {
                 Text("Adjusted target: $ringTarget kcal (base ${targets!!.calories} kcal · cycling/activity)", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            Meter("Protein", totals.protein, targets?.proteinG?.toDouble(), "g", FD.Protein)
-            Spacer(Modifier.height(6.dp)); Meter("Carbs", totals.carbs, targets?.carbsG?.toDouble(), "g", FD.Carbs)
-            Spacer(Modifier.height(6.dp)); Meter("Fat", totals.fat, targets?.fatG?.toDouble(), "g", FD.Fat)
-            Spacer(Modifier.height(6.dp)); Meter("Fibre", totals.fibre, targets?.fibreG?.toDouble(), "g", FD.Fibre)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Meter("Protein", totals.protein, targets?.proteinG?.toDouble(), "g", FD.Protein, Modifier.weight(1f))
+                Meter("Carbs", totals.carbs, targets?.carbsG?.toDouble(), "g", FD.Carbs, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Meter("Fat", totals.fat, targets?.fatG?.toDouble(), "g", FD.Fat, Modifier.weight(1f))
+                Meter("Fibre", totals.fibre, targets?.fibreG?.toDouble(), "g", FD.Fibre, Modifier.weight(1f))
+            }
             if (items.any { it.isEstimate }) { Spacer(Modifier.height(8.dp)); Text("Includes estimated values (AI photo analysis or approximate recipes).", style = MaterialTheme.typography.bodySmall, color = FD.Warning) }
         }
 

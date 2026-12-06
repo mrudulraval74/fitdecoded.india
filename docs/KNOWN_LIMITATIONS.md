@@ -2,8 +2,8 @@
 
 ## Hardware / Environment Verification Gaps
 
-- **Instrumented Compose UI / Migration Tests:** Unit tests (`121` passing across `13` test suites in `app/src/test`) verify domain math, parsers, planners, CSV import, biomarkers, readiness, cycle logic, unit round-trips, Health Connect mapping, reminders, daily workflow helpers, mandatory login launch gating, and share-card helpers; `AppDatabase` schemas `1.json`–`4.json` are exported. End-to-end Compose UI instrumented tests require a real Android device or emulator.
-- **Release Bundle Size:** Bundled offline ML Kit models (OCR, barcode, translation) keep scanning 100% functional without network, yielding a `63.70 MB` AAB (Play App Signing delivers smaller split APKs per device ABI).
+- **Instrumented Compose UI / Migration Tests:** Unit tests (`122` passing across `13` test suites in `app/src/test`) verify domain math, parsers, planners, CSV import, biomarkers, readiness, cycle logic, unit round-trips, Health Connect mapping, reminders, daily workflow helpers, mandatory login launch gating, per-item medication/supplement reminders, and share-card helpers; `AppDatabase` schemas `1.json`–`5.json` are exported. End-to-end Compose UI instrumented tests require a real Android device or emulator.
+- **Release Bundle Size:** Bundled offline ML Kit models (OCR, barcode, translation) keep scanning 100% functional without network, yielding a `63.88 MB` AAB (Play App Signing delivers smaller split APKs per device ABI).
 - **Hardware-Dependent APIs:** CameraX live viewfinder, ML Kit on-device OCR/barcode/translation downloads, Android `SpeechRecognizer`, `BiometricPrompt`, WorkManager reminder alarms, Health Connect live sync, and home-screen widget pinning must be verified interactively on a real phone.
 
 ## Functional Scope & Disclaimers

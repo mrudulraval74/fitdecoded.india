@@ -14,9 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.container
 import com.fitdecoded.india.domain.CareGuide
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.screens.lifestyle.MedicalIdSummaryCard
 import com.fitdecoded.india.ui.theme.FD
 
 /** Opens the dialer with the number filled in (the user presses call; no permission needed). */
@@ -58,10 +61,25 @@ fun EmergencyBar() {
 /** Health & first-aid hub: emergency numbers, search by symptom, and guides grouped by type. */
 @Composable
 fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val repo = LocalContext.current.container.repo
+    val medProfile by repo.medicalProfile.collectAsStateWithLifecycle(null)
+    val userProfile by repo.profile.collectAsStateWithLifecycle(null)
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<CareGuide.Group?>(null) }
     ScreenScaffold("Health & first aid", back) {
         EmergencyBar()
+        MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")
+        FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Vaccines, null, tint = FD.Accent2)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Medications & dose schedule", style = MaterialTheme.typography.titleSmall)
+                    Text("View prescriptions, stock & timed medication reminders.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+            }
+        }
         FDCard(onClick = { nav(R.coachChat("")) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Filled.Chat, null, tint = FD.Accent)

@@ -17,8 +17,9 @@ import androidx.room.RoomDatabase
         HealthMetric::class, FastingSession::class,
         SavedMeal::class, SavedMealItem::class, GroceryItem::class,
         CoachMessage::class, BiomarkerEntry::class, CycleLog::class,
+        MedicalProfile::class, Medication::class, MedicationIntake::class, ItemSchedule::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,11 +39,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
     abstract fun healthDao(): HealthDao
     abstract fun fastingDao(): FastingDao
+    abstract fun medicalDao(): MedicalDao
 
     companion object {
         const val NAME = "fitdecoded.db"
         /** Future schema changes add explicit Migration objects here; destructive fallback is never enabled. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
@@ -97,5 +99,18 @@ val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
 
         db.execSQL("CREATE TABLE IF NOT EXISTS `cycle_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `epochDay` INTEGER NOT NULL, `flow` TEXT NOT NULL, `isPeriodStart` INTEGER NOT NULL, `symptoms` TEXT NOT NULL, `notes` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_cycle_logs_epochDay` ON `cycle_logs` (`epochDay`)")
+    }
+}
+
+/** v5: medical/ICE profile, medications, adherence logs, and per-item medication/supplement schedules. */
+val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `medical_profile` (`id` INTEGER NOT NULL, `bloodGroup` TEXT NOT NULL, `conditions` TEXT NOT NULL, `drugAllergies` TEXT NOT NULL, `pastSurgeries` TEXT NOT NULL, `vaccinations` TEXT NOT NULL, `doctorName` TEXT NOT NULL, `doctorPhone` TEXT NOT NULL, `emergencyContactName` TEXT NOT NULL, `emergencyContactRelation` TEXT NOT NULL, `emergencyContactPhone` TEXT NOT NULL, `insuranceInfo` TEXT NOT NULL, `notes` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `medications` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `dosage` TEXT NOT NULL, `form` TEXT NOT NULL, `instructions` TEXT NOT NULL, `prescribedBy` TEXT NOT NULL, `unitLabel` TEXT NOT NULL, `dosePerTake` REAL NOT NULL, `stockCount` REAL, `refillThreshold` REAL NOT NULL, `isAsNeeded` INTEGER NOT NULL, `isActive` INTEGER NOT NULL, `notes` TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `medication_intake` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `medicationId` INTEGER NOT NULL, `epochDay` INTEGER NOT NULL, `scheduleId` INTEGER, `status` TEXT NOT NULL, `doseLabel` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, FOREIGN KEY(`medicationId`) REFERENCES `medications`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_medication_intake_medicationId` ON `medication_intake` (`medicationId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_medication_intake_epochDay` ON `medication_intake` (`epochDay`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `item_schedules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemType` TEXT NOT NULL, `itemId` INTEGER NOT NULL, `label` TEXT NOT NULL, `hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `daysMask` TEXT NOT NULL, `enabled` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_schedules_itemType_itemId` ON `item_schedules` (`itemType`, `itemId`)")
     }
 }

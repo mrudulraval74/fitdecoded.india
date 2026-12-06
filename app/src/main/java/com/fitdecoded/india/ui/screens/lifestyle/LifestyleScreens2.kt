@@ -42,13 +42,17 @@ val SUPP_CATEGORIES = listOf("whey" to "Whey protein", "creatine" to "Creatine",
 
 @Composable
 fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
     val actions = rememberActions()
     val list by repo.supplementDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val stock by repo.supplementDao.observeStock().collectAsStateWithLifecycle(emptyList())
     val todayIntake by repo.supplementDao.observeIntakeOn(Dates.today()).collectAsStateWithLifecycle(emptyList())
+    val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
-    ScreenScaffold("Supplements", back, fab = {
+    ScreenScaffold("Supplements", back, actions = {
+        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
+    }, fab = {
         ExtendedFloatingActionButton(onClick = { adding = true }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add") })
     }) {
         Disclaimer("FitDecoded doesn't prescribe supplement doses. Record only what your clinician or the manufacturer's label directs. Supplements aren't a substitute for a balanced diet.")
@@ -57,6 +61,8 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
             val st = stock.firstOrNull { it.supplementId == s.id }
             val remaining = st?.let { it.purchased - it.consumed }
             val takenToday = todayIntake.filter { it.supplementId == s.id }.sumOf { it.amount }
+            val remTimes = schedules.filter { it.itemType == "supplement" && it.itemId == s.id && it.enabled }
+                .joinToString(", ") { formatScheduleTime(it.hour, it.minute) }
             FDCard(onClick = { nav(R.supplement(s.id)) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -64,6 +70,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Text(SUPP_CATEGORIES.toMap()[s.category] ?: s.category, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         Text("Remaining: " + (remaining?.let { "${it.trimmed()} ${s.servingUnit}" } ?: "add a purchase") + " · today: ${takenToday.trimmed()} ${s.servingUnit}", style = MaterialTheme.typography.bodySmall,
                             color = if (remaining != null && remaining <= s.reorderThreshold) FD.Warning else FD.TextMuted)
+                        Text(if (remTimes.isNotBlank()) "Reminders: $remTimes" else "No dose reminders · tap to schedule", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                     PrimaryButton("Log", { actions.run("Logged ${s.servingSize.trimmed()} ${s.servingUnit}") { repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = Dates.today(), amount = s.servingSize)) } })
                 }
@@ -96,7 +103,8 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupplementDetailScreen(id: Long, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
+    val repo = ctx.container.repo
     val actions = rememberActions()
     var s by remember { mutableStateOf<Supplement?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -124,6 +132,11 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
             PrimaryButton("Log intake", { actions.run("Logged") { repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = Dates.today(), amount = sup.servingSize)) } }, Modifier.weight(1f))
             SecondaryButton("Add purchase", { buying = true }, Modifier.weight(1f))
         }
+        ItemSchedulesSection(
+            itemType = "supplement",
+            itemId = sup.id,
+            emptyHint = "Add morning, post-workout, or dinner reminder times for ${sup.name}.",
+        )
         SectionTitle("Purchases")
         if (purchases.isEmpty()) Text("Add a purchase to track stock.", color = FD.TextFaint)
         purchases.forEach { p -> KeyValue(Dates.fmtDay(p.purchaseEpochDay), "${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · ₹${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: "")) }
@@ -136,7 +149,13 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         }
     }
     if (editing) SupplementDialog(sup, { editing = false }) { u -> actions.run("Saved", onDone = { editing = false; refresh++ }) { repo.saveSupplement(u) } }
-    if (deleting) ConfirmDialog("Delete supplement?", "Its purchases and intake history will also be deleted.", "Delete", { actions.run("Deleted", onDone = back) { repo.supplementDao.delete(sup) } }, { deleting = false }, destructive = true)
+    if (deleting) ConfirmDialog("Delete supplement?", "Its purchases, intake history, and reminders will also be deleted.", "Delete", {
+        actions.run("Deleted", onDone = back) {
+            repo.medicalDao.enabledSchedules().filter { it.itemType == "supplement" && it.itemId == sup.id }
+                .forEach { com.fitdecoded.india.notify.MedReminders.cancel(ctx, it.id) }
+            repo.deleteSupplement(sup)
+        }
+    }, { deleting = false }, destructive = true)
     if (buying) {
         var qty by remember { mutableStateOf("") }; var cost by remember { mutableStateOf("") }; var expiryMonths by remember { mutableStateOf("12") }
         AlertDialog({ buying = false }, containerColor = FD.Panel, title = { Text("Add purchase") }, text = {

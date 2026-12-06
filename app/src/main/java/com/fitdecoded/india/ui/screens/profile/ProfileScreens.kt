@@ -1,17 +1,20 @@
 package com.fitdecoded.india.ui.screens.profile
 
 import com.fitdecoded.india.ui.i18n.Text
+import androidx.biometric.BiometricManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,6 +58,12 @@ fun ProfileScreen(nav: (String) -> Unit) {
     val avatarVersion by images.avatarVersion.collectAsStateWithLifecycle()
     val hasAvatar = remember(avatarVersion) { images.avatarFile.exists() }
     var photoMenu by remember { mutableStateOf(false) }
+    var profileTab by rememberSaveable { mutableStateOf("Account") }
+    val canBio = remember {
+        BiometricManager.from(ctx).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
     val picker = rememberImagePicker { uri ->
         photoMenu = false
         actions.run("Profile photo updated") {
@@ -65,116 +74,111 @@ fun ProfileScreen(nav: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
             // Quick light/dark switch (Settings › Appearance also offers "System").
             IconButton({ actions.run { ctx.container.settings.setThemeMode(if (FD.isDark) com.fitdecoded.india.ui.theme.ThemeMode.LIGHT else com.fitdecoded.india.ui.theme.ThemeMode.DARK) } }) {
                 Icon(if (FD.isDark) Icons.Default.LightMode else Icons.Default.DarkMode, if (FD.isDark) "Switch to light mode" else "Switch to dark mode", tint = FD.Accent)
             }
         }
-        p?.let { pr ->
-            FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clickable { photoMenu = true }) {
-                        ProfileAvatar(pr.name, 72.dp)
-                        Box(Modifier.align(Alignment.BottomEnd).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(4.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(16.dp))
+        SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
+
+        when (profileTab) {
+            "Account" -> {
+                p?.let { pr ->
+                    FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.clickable { photoMenu = true }) {
+                                ProfileAvatar(pr.name, 64.dp)
+                                Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(3.dp), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(pr.name, style = MaterialTheme.typography.titleLarge)
+                                Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
+                                Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
+                        }
+                        latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp)) } }
+                    }
+                }
+                val session by ctx.container.auth.session.collectAsStateWithLifecycle()
+                var confirmSignOut by remember { mutableStateOf(false) }
+                if (ctx.container.auth.configured) FDCard(padding = 14.dp) {
+                    val sess = session
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (sess != null) Icons.Default.CloudDone else Icons.Default.CloudOff, null, tint = if (sess != null) FD.Accent else FD.TextMuted)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (sess != null) "Signed in" else "Not signed in", style = MaterialTheme.typography.titleSmall)
+                            Text(sess?.email ?: "Sign in to back up and sync your data (encrypted)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(pr.name, style = MaterialTheme.typography.titleLarge)
-                        Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
-                        Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(10.dp))
+                    if (sess == null) PrimaryButton("Sign in / Create account", { nav(R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Login)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("Sync settings", { nav(R.ACCOUNT) }, Modifier.weight(1f), icon = Icons.Default.CloudSync)
+                        SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.Logout, color = FD.Error)
                     }
-                    Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
                 }
-                latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp)) } }
+                if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
+                    { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    com.fitdecoded.india.ui.screens.home.FeatureTile("Fitness goals", "Goal mix & history", Icons.Default.Flag, Modifier.weight(1f)) { nav(R.GOALS) }
+                    com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros & active kcal", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
+                }
+                NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
+                NavRow(Icons.Default.Apps, "All features directory", "Browse & search all 40+ tools") { nav(R.FEATURES) }
             }
-        }
-        val session by ctx.container.auth.session.collectAsStateWithLifecycle()
-        var confirmSignOut by remember { mutableStateOf(false) }
-        // Account: always visible at the top so signing in / out is one tap.
-        if (ctx.container.auth.configured) FDCard(padding = 14.dp) {
-            val sess = session
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (sess != null) Icons.Default.CloudDone else Icons.Default.CloudOff, null, tint = if (sess != null) FD.Accent else FD.TextMuted)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (sess != null) "Signed in" else "Not signed in", style = MaterialTheme.typography.titleSmall)
-                    Text(sess?.email ?: "Sign in to back up and sync your data (encrypted)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+
+            "Settings" -> {
+                com.fitdecoded.india.ui.i18n.LanguagePicker()
+                FDCard(padding = 14.dp) {
+                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    ChoiceChips(com.fitdecoded.india.ui.theme.ThemeMode.entries, settings?.themeMode, { it.label }, { m -> actions.run { ctx.container.settings.setThemeMode(m) } })
+                    Spacer(Modifier.height(10.dp))
+                    Text("Units", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    ChoiceChips(listOf("metric", "imperial"), unitSys ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u ->
+                        actions.run {
+                            ctx.container.settings.setUnitSystem(u)
+                            repo.profileDao.get()?.let { pr -> if (pr.units != u) repo.profileDao.upsert(pr.copy(units = u)) }
+                        }
+                    })
+                }
+                FDCard(padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Fingerprint, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("App lock", style = MaterialTheme.typography.titleSmall)
+                            Text(if (canBio) "Require fingerprint/face or screen lock" else "Enable screen lock in phone settings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Switch(settings?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { ctx.container.settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                    }
+                }
+                NavRow(Icons.Default.Notifications, "Reminders & schedules", "Workout, water, meals, meds & supplements") { nav(R.REMINDERS) }
+                NavRow(Icons.Default.SmartToy, "AI configuration", settings?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
+                NavRow(Icons.Default.Person, "Edit personal profile", "Height, age, activity & diet") { nav(R.EDIT_PROFILE) }
+            }
+
+            else -> {
+                NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
+                NavRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals & meds") {
+                    actions.run { shareFile(appContext, com.fitdecoded.india.backup.Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
+                }
+                NavRow(Icons.Default.Shield, "Privacy & delete data", "Policy & erase local data") { nav(R.PRIVACY) }
+                NavRow(Icons.Default.Info, "About FitDecoded", "Developer details & version") { nav(R.ABOUT) }
+                var resetting by remember { mutableStateOf(false) }
+                NavRow(Icons.Default.RestartAlt, "Reset app", "Erase all local data and start fresh") { resetting = true }
+                if (resetting) ResetAppDialog { resetting = false }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+                    TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            if (sess == null) PrimaryButton("Sign in / Create account", { nav(R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.Default.Login)
-            else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Sync settings", { nav(R.ACCOUNT) }, Modifier.weight(1f), icon = Icons.Default.CloudSync)
-                SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.Default.Logout, color = FD.Error)
-            }
-        }
-        if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
-            { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
-        FDCard(onClick = { nav(R.FEATURES) }, padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Apps, null, tint = FD.Accent)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("All features directory", style = MaterialTheme.typography.titleSmall)
-                    Text("Search & jump to any of 35+ tools in one tap", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-            }
-        }
-        NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
-        SectionTitle("Goals & nutrition")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            com.fitdecoded.india.ui.screens.home.FeatureTile("Fitness goals", "Multi-goal mix & history", Icons.Default.Flag, Modifier.weight(1f)) { nav(R.GOALS) }
-            com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros, kcal & bonus", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
-        }
-        SectionTitle("Wellbeing & labs", action = "All features", onAction = { nav(R.FEATURES) })
-        val tiles = listOf(
-            Triple("Vitals & labs", "BP, glucose, HbA1c, D/B12", Icons.Default.MonitorHeart) to R.BIOMARKERS,
-            Triple("Breathwork", "Box, 4-7-8, stretch timer", Icons.Default.SelfImprovement) to R.BREATHWORK,
-            Triple("Cycle tracker", "Opt-in phase & symptoms", Icons.Default.CalendarMonth) to R.CYCLE,
-            Triple("Recovery", "Soreness & fatigue", Icons.Default.Spa) to R.RECOVERY,
-            Triple("Supplements", "Stock & intake log", Icons.Default.Medication) to R.SUPPLEMENTS,
-            Triple("Water", "Daily intake & goals", Icons.Default.WaterDrop) to R.WATER,
-            Triple("Fasting", "Timer, stages & streaks", Icons.Default.Timer) to R.FASTING,
-            Triple("Sleep", "Duration & quality", Icons.Default.Bedtime) to R.SLEEP,
-            Triple("Activity", "Steps & Health Connect", Icons.AutoMirrored.Filled.DirectionsWalk) to R.ACTIVITY,
-            Triple("Challenges", "30/60/100-day habits", Icons.Default.EmojiEvents) to R.CHALLENGES,
-            Triple("AI coach", "Trainer, diet & triage", Icons.AutoMirrored.Filled.Chat) to R.coachChat(),
-            Triple("First aid", "Care guide & emergency", Icons.Default.LocalHospital) to R.CARE,
-        )
-        tiles.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { (info, route) ->
-                    com.fitdecoded.india.ui.screens.home.FeatureTile(info.first, info.second, info.third, Modifier.weight(1f)) { nav(route) }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        SectionTitle("App")
-        val appTiles = listOf(
-            Triple("Settings", "Theme, units & language", Icons.Default.Settings) to R.SETTINGS,
-            Triple("AI configuration", "Gemini, Ollama or offline", Icons.Default.SmartToy) to R.AI_SETTINGS,
-            Triple("Reminders", "Smart alerts & schedules", Icons.Default.Notifications) to R.REMINDERS,
-            Triple("Backup & restore", "Encrypted ZIP backups", Icons.Default.Backup) to R.BACKUP,
-            Triple("Privacy", "Policy & data controls", Icons.Default.Shield) to R.PRIVACY,
-            Triple("About FitDecoded", "Developer & version", Icons.Default.Info) to R.ABOUT,
-        )
-        appTiles.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { (info, route) ->
-                    com.fitdecoded.india.ui.screens.home.FeatureTile(info.first, info.second, info.third, Modifier.weight(1f)) { nav(route) }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        var resetting by remember { mutableStateOf(false) }
-        NavRow(Icons.Default.RestartAlt, "Reset app", "Full clean-up: erase all data and start fresh") { resetting = true }
-        if (resetting) ResetAppDialog { resetting = false }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
         }
     }
     if (photoMenu) {

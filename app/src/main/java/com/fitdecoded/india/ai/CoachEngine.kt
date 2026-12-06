@@ -192,6 +192,16 @@ class CoachEngine(private val repo: FitRepository) {
             appendLine("Nutrition last 30 days: ${r.nutrition.daysLogged} days logged" + (r.nutrition.avgKcal?.let { ", avg ${it.fmt0()} kcal, avg protein ${r.nutrition.avgProtein!!.fmt0()} g" } ?: ""))
             appendLine("Workouts last 30 days: ${r.workouts.sessions} sessions, ${r.workouts.totalSets} sets, volume ${r.workouts.totalVolume.fmt0()} kg. Sets by muscle: ${r.workouts.muscleSets}. Recent: ${sessions.ifBlank { "none" }}")
             appendLine("Sleep avg: ${r.lifestyle.avgSleepHours?.fmt1() ?: "no data"} h; water avg: ${r.lifestyle.avgWaterMl?.fmt0() ?: "no data"} ml; recovery avg: ${r.lifestyle.avgRecovery?.fmt1() ?: "no data"}/5")
+            repo.medicalDao.profile()?.let { mp ->
+                val details = listOfNotNull(
+                    mp.bloodGroup.takeIf { it.isNotBlank() }?.let { "blood group $it" },
+                    mp.conditions.takeIf { it.isNotBlank() }?.let { "conditions: $it" },
+                    mp.drugAllergies.takeIf { it.isNotBlank() }?.let { "drug allergies: $it" },
+                ).joinToString("; ")
+                if (details.isNotBlank()) appendLine("Medical notes (non-diagnostic): $details")
+            }
+            val meds = repo.medicalDao.activeMedications()
+            if (meds.isNotEmpty()) appendLine("Active medications: " + meds.joinToString { m -> listOfNotNull(m.name, m.dosage.takeIf { it.isNotBlank() }, m.instructions.takeIf { it.isNotBlank() }).joinToString(" ") })
         }
     }
 

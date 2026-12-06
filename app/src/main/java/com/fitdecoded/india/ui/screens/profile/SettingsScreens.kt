@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,46 +40,53 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val s by c.settings.settings.collectAsStateWithLifecycle(null)
     val canBio = remember { BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }
+    var tab by rememberSaveable { mutableStateOf("Preferences") }
     ScreenScaffold("Settings", back) {
-        SectionTitle("Profile")
-        NavRow(Icons.Default.Person, "Personal profile", "Name, height, units, diet") { nav(R.EDIT_PROFILE) }
-        NavRow(Icons.Default.Flag, "Fitness goals", "") { nav(R.GOALS) }
-        NavRow(Icons.Default.Restaurant, "Nutrition targets", "") { nav(R.TARGETS) }
-        SectionTitle("Preferences")
-        com.fitdecoded.india.ui.i18n.LanguagePicker()
-        FDCard(padding = 14.dp) {
-            Text("Appearance", style = MaterialTheme.typography.titleSmall)
-            Text("Dark keeps the classic FitDecoded look; System follows your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            Spacer(Modifier.height(8.dp))
-            ChoiceChips(com.fitdecoded.india.ui.theme.ThemeMode.entries, s?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
-            Spacer(Modifier.height(10.dp))
-            Text("Units", style = MaterialTheme.typography.titleSmall)
-            ChoiceChips(listOf("metric", "imperial"), s?.unitSystem ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u ->
-                actions.run {
-                    c.settings.setUnitSystem(u)
-                    repo.profileDao.get()?.let { p -> if (p.units != u) repo.profileDao.upsert(p.copy(units = u)) }
+        SegmentBar(listOf("Preferences", "AI & Alerts", "Privacy & Data"), tab, { it }, { tab = it })
+        when (tab) {
+            "Preferences" -> {
+                com.fitdecoded.india.ui.i18n.LanguagePicker()
+                FDCard(padding = 14.dp) {
+                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                    Text("Dark keeps the classic FitDecoded look; System follows your phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(8.dp))
+                    ChoiceChips(com.fitdecoded.india.ui.theme.ThemeMode.entries, s?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
+                    Spacer(Modifier.height(10.dp))
+                    Text("Units", style = MaterialTheme.typography.titleSmall)
+                    ChoiceChips(listOf("metric", "imperial"), s?.unitSystem ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u ->
+                        actions.run {
+                            c.settings.setUnitSystem(u)
+                            repo.profileDao.get()?.let { p -> if (p.units != u) repo.profileDao.upsert(p.copy(units = u)) }
+                        }
+                    })
                 }
-            })
-        }
-        NavRow(Icons.Default.Notifications, "Reminders", "Workout, water, meals, sleep, and more") { nav(R.REMINDERS) }
-        NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "") { nav(R.AI_SETTINGS) }
-        SectionTitle("Privacy & data")
-        FDCard(padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Fingerprint, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text("App lock", style = MaterialTheme.typography.titleSmall); Text(if (canBio) "Require fingerprint/face or screen lock to open" else "Set up a screen lock on your phone to enable", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                NavRow(Icons.Default.Person, "Personal profile", "Name, height, units, diet") { nav(R.EDIT_PROFILE) }
+                NavRow(Icons.Default.Flag, "Fitness goals", "Multi-goal mix & history") { nav(R.GOALS) }
+                NavRow(Icons.Default.Restaurant, "Nutrition targets", "Calories, macros & cycling") { nav(R.TARGETS) }
+            }
+            "AI & Alerts" -> {
+                NavRow(Icons.Default.Notifications, "Habit reminders", "Workout, water, meals, sleep, weight") { nav(R.REMINDERS) }
+                NavRow(Icons.Default.Vaccines, "Medication & supplement alerts", "Per-dose timed reminders & schedule") { nav(R.MEDICATIONS) }
+                NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
+                NavRow(Icons.Default.Watch, "Watch & Health Connect", "2-way steps, sleep, HR, BP & glucose") { nav(R.HEALTH) }
+            }
+            else -> {
+                FDCard(padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Fingerprint, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) { Text("App lock", style = MaterialTheme.typography.titleSmall); Text(if (canBio) "Require fingerprint/face or screen lock to open" else "Set up a screen lock on your phone to enable", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                        Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                    }
+                }
+                NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local backups") { nav(R.BACKUP) }
+                NavRow(Icons.Default.TableChart, "Export data (CSV)", "All records as spreadsheet files") {
+                    actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
+                }
+                NavRow(Icons.Default.Shield, "Privacy & delete data", "What leaves your device; erase everything") { nav(R.PRIVACY) }
+                NavRow(Icons.Default.Info, "About FitDecoded", "Developer information & version") { nav(R.ABOUT) }
+                SocialLinks()
             }
         }
-        NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local backups") { nav(R.BACKUP) }
-        NavRow(Icons.Default.TableChart, "Export data (CSV)", "All records as spreadsheet files") {
-            actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
-        }
-        NavRow(Icons.Default.Shield, "Privacy & delete data", "What leaves your device; erase everything") { nav(R.PRIVACY) }
-        SectionTitle("Connect with FitDecoded")
-        SocialLinks()
-        SectionTitle("About")
-        NavRow(Icons.Default.Info, "About FitDecoded", "Developer information & version") { nav(R.ABOUT) }
     }
 }
 

@@ -60,9 +60,18 @@ fun HomeScreen(nav: (String) -> Unit) {
     val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
     val todaySessions by repo.sessionDao.observeCompletedOn(today).collectAsStateWithLifecycle(emptyList())
     val supIntake by repo.supplementDao.observeIntakeOn(today).collectAsStateWithLifecycle(emptyList())
+    val sups by repo.supplementDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val meds by repo.medications.collectAsStateWithLifecycle(emptyList())
+    val medProfile by repo.medicalProfile.collectAsStateWithLifecycle(null)
+    val itemSchedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
+    val medIntakeToday by repo.medicalDao.observeIntakeOn(today).collectAsStateWithLifecycle(emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
     val hasNutrition = nutrition.kcal > 0 || nutrition.protein > 0
+    val dow = remember(today) { Dates.date(today).dayOfWeek.value }
+    val dueDoses = remember(dow, itemSchedules, meds, sups, medIntakeToday, supIntake) {
+        com.fitdecoded.india.ui.screens.lifestyle.buildTodayDoseList(dow, itemSchedules, meds, sups, medIntakeToday, supIntake)
+    }
 
     val effectiveCalTarget = targets?.let { t ->
         val activeKcal = todayHealth.firstOrNull { it.type == "active_kcal" }?.value
@@ -108,25 +117,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         todayStats = if (todaySessions.isEmpty()) null else Triple(todaySessions.sumOf { (it.accumulatedActiveMs / 60000).toInt() }, sets.count { !TrainingMath.isWarmupRow(it) }, TrainingMath.volume(sets))
         recentPrs = repo.sessionDao.allRecords().count { Dates.dayOf(it.achievedAt) > today - 7 }
 
-        val watchMetrics = repo.healthDao.range(today - 27, today)
-        val rhrSeries = watchMetrics.filter { it.type == "resting_hr" }
-        val hrvSeries = watchMetrics.filter { it.type == "hrv_ms" }
-        val sets28 = repo.sessionDao.completedSets(today - 27, today)
-        val load28 = TrainingMath.volume(sets28)
-        val load7 = TrainingMath.volume(sets28.filter { it.epochDay >= today - 6 })
-        readiness = ReadinessEngine.compute(
-            sleepHours = sleep?.let { (it.sleepEnd - it.sleepStart) / 3_600_000.0 },
-            sleepQuality = sleep?.quality,
-            restingHrToday = rhrSeries.firstOrNull { it.epochDay == today }?.value,
-            restingHrBaseline = rhrSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
-            hrvToday = hrvSeries.firstOrNull { it.epochDay == today }?.value,
-            hrvBaseline = hrvSeries.filter { it.epochDay < today }.takeIf { it.size >= 3 }?.map { it.value }?.average(),
-            subjectiveOverall = recovery?.overall,
-            subjectiveSoreness = recovery?.soreness,
-            subjectiveFatigue = recovery?.fatigue,
-            load7d = load7,
-            load28d = load28,
-        )
+        readiness = repo.computeReadinessToday(today)
     }
 
     var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Today") }
@@ -262,7 +253,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     Triple("Add meal", Icons.Default.Restaurant, R.foodAdd(defaultMeal().name, today)),
                     Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
                     Triple("Water", Icons.Default.WaterDrop, R.WATER),
-                    Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
+                    Triple("Meds & ID", Icons.Default.Vaccines, R.MEDICATIONS),
                     Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.coachChat()),
                     Triple("All features", Icons.Default.Apps, R.FEATURES),
                 )
@@ -307,6 +298,16 @@ fun HomeScreen(nav: (String) -> Unit) {
                         if (left > 5) "${left.toInt()} g protein and ${kcalLeft.toInt().coerceAtLeast(0)} kcal to go."
                         else "Protein reached · ${kcalLeft.toInt().coerceAtLeast(0)} kcal left."
                     }) { nav(R.FUEL) }
+                    if (dueDoses.isNotEmpty() || meds.any { it.isActive }) {
+                        val takenCount = dueDoses.count { it.takenAtMs != null }
+                        val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
+                        val medLine = when {
+                            dueDoses.isEmpty() -> "${meds.count { it.isActive }} active medication(s) · tap to log or add reminders"
+                            nextDue == null -> "All ${dueDoses.size} scheduled doses logged today ✔"
+                            else -> "$takenCount / ${dueDoses.size} doses taken · next ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)} (${nextDue.title})"
+                        }
+                        CoachLine(Icons.Default.Vaccines, "Meds & supplements", medLine) { nav(R.MEDICATIONS) }
+                    }
                     CoachLine(Icons.Default.LocalHospital, "Health & first aid", "Care guides, fever/injury triage & emergency help") { nav(R.CARE) }
                 }
 
@@ -362,13 +363,24 @@ fun HomeScreen(nav: (String) -> Unit) {
                     MiniCard("Activity", steps?.let { "%,d".format(it) } ?: cardio?.toString() ?: "–", if (steps != null) "of %,d steps (%d%%)".format(stepGoal, steps * 100 / stepGoal) else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
                     MiniCard("Recovery", recovery?.let { "${it.overall}/5" } ?: "–", recovery?.let { "energy ${it.energy}/5" } ?: "check in", Icons.Default.Spa, Modifier.weight(1f)) { nav(R.RECOVERY) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureTile("Breathwork", "Box, 4-7-8, stretch", Icons.Default.SelfImprovement, Modifier.weight(1f)) { nav(R.BREATHWORK) }
-                    FeatureTile("Vitals & labs", "BP, glucose, labs", Icons.Default.MonitorHeart, Modifier.weight(1f)) { nav(R.BIOMARKERS) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureTile("Supplements", if (supIntake.isEmpty()) "None today" else "${supIntake.size} today", Icons.Default.Medication, Modifier.weight(1f)) { nav(R.SUPPLEMENTS) }
-                    FeatureTile("Cycle tracker", "Opt-in phase tips", Icons.Default.CalendarMonth, Modifier.weight(1f)) { nav(R.CYCLE) }
+                FDCard(onClick = { nav(R.HEALTH_HUB) }, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MonitorHeart, null, tint = FD.Accent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Health, meds & lab tools", style = MaterialTheme.typography.titleSmall)
+                            val activeMeds = meds.count { it.isActive }
+                            val sub = if (medProfile?.bloodGroup?.isNotBlank() == true || activeMeds > 0) {
+                                listOfNotNull(
+                                    medProfile?.bloodGroup?.takeIf { it.isNotBlank() }?.let { "Blood $it" },
+                                    if (activeMeds > 0) "$activeMeds active med(s)" else null,
+                                    "Labs, supplements & first aid",
+                                ).joinToString(" · ")
+                            } else "Medications, Medical ID, supplements, labs & breathwork"
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
                 }
             }
 

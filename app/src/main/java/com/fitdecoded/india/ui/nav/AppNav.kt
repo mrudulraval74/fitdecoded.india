@@ -19,6 +19,7 @@ import com.fitdecoded.india.ui.components.AccentBrush
 import com.fitdecoded.india.ui.components.glass
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,8 +47,12 @@ import com.fitdecoded.india.ui.theme.FD
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
-    Tab(R.HOME, "HOME", Icons.Default.Home), Tab(R.TRAIN, "TRAIN", Icons.Default.FitnessCenter), Tab(R.FUEL, "FUEL", Icons.Default.Restaurant),
-    Tab(R.PROGRESS, "PROGRESS", Icons.Default.ShowChart), Tab(R.PROFILE, "PROFILE", Icons.Default.Person),
+    Tab(R.HOME, "HOME", Icons.Default.Home),
+    Tab(R.TRAIN, "TRAIN", Icons.Default.FitnessCenter),
+    Tab(R.FUEL, "FUEL", Icons.Default.Restaurant),
+    Tab(R.HEALTH_HUB, "HEALTH", Icons.Default.MonitorHeart),
+    Tab(R.PROGRESS, "PROGRESS", Icons.AutoMirrored.Filled.ShowChart),
+    Tab(R.PROFILE, "PROFILE", Icons.Default.Person),
 )
 
 private const val PICKED = "picked_exercise"
@@ -98,6 +103,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
+        composable(R.HEALTH_HUB) { HealthHubScreen(go) }
         composable(R.PROGRESS) { ProgressScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go) }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
@@ -166,6 +172,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.ACTIVITY) { ActivityScreen(back) }
         composable(R.SUPPLEMENTS) { SupplementsScreen(go, back) }
         composable(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType })) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
+        composable(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
+        composable(R.MEDICATIONS) { MedicationsScreen(go, back) }
+        composable(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
         composable(R.CHALLENGES) { ChallengesScreen(back) }
         composable(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         composable(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
@@ -184,26 +193,34 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 @Composable
 private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                                .glass(shape).padding(6.dp),
+                                .glass(shape).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { t ->
                 val sel = route == t.route
-                val pill = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+                val pill = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
                 Column(
                     Modifier.weight(1f).clip(pill)
                         .then(if (sel) Modifier.background(AccentBrush) else Modifier)
                         .clickable(role = Role.Tab) { onSelect(t.route) }
                         .semantics { selected = sel }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 7.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(t.icon, null, tint = if (sel) FD.OnAccent else FD.TextMuted, modifier = Modifier.size(22.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1,
-                        color = if (sel) FD.OnAccent else FD.TextMuted, fontSize = 10.sp)
+                    Icon(t.icon, null, tint = if (sel) FD.OnAccent else FD.TextMuted, modifier = Modifier.size(20.dp))
+                    Text(
+                        t.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        color = if (sel) FD.OnAccent else FD.TextMuted,
+                        fontSize = 9.sp,
+                    )
                 }
             }
         }
