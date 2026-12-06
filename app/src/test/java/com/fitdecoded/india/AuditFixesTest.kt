@@ -2,6 +2,7 @@ package com.fitdecoded.india
 
 import androidx.health.connect.client.records.MealType
 import com.fitdecoded.india.ai.OllamaClient
+import com.fitdecoded.india.auth.CloudSync
 import com.fitdecoded.india.backup.ShareCardExporter
 import com.fitdecoded.india.data.db.ItemSchedule
 import com.fitdecoded.india.data.db.Medication
@@ -9,6 +10,7 @@ import com.fitdecoded.india.data.db.MedicationIntake
 import com.fitdecoded.india.data.db.Supplement
 import com.fitdecoded.india.data.db.SupplementIntake
 import com.fitdecoded.india.data.repo.FitRepository
+import com.fitdecoded.india.domain.PlanBuilder
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.health.mapHcMealType
 import com.fitdecoded.india.health.mealEpochMillis
@@ -160,5 +162,34 @@ class AuditFixesTest {
         assertNull(todayList[0].takenAtMs)
         assertEquals("medication", todayList[1].itemType)
         assertEquals(12345L, todayList[1].takenAtMs)
+    }
+
+    @Test
+    fun syncReconcileAndPlanAutoFillSlotsWorkCleanly() {
+        assertEquals(
+            CloudSync.State.CONFLICT,
+            CloudSync.reconcileDecision(cloudChanged = true, hasCloudInfo = true, isDirty = true),
+        )
+        assertEquals(
+            CloudSync.State.UPDATE_AVAILABLE,
+            CloudSync.reconcileDecision(cloudChanged = true, hasCloudInfo = true, isDirty = false),
+        )
+        assertEquals(
+            CloudSync.State.SYNCING,
+            CloudSync.reconcileDecision(cloudChanged = false, hasCloudInfo = true, isDirty = true),
+        )
+        assertEquals(
+            CloudSync.State.SYNCING,
+            CloudSync.reconcileDecision(cloudChanged = false, hasCloudInfo = false, isDirty = false),
+        )
+        assertEquals(
+            CloudSync.State.IDLE,
+            CloudSync.reconcileDecision(cloudChanged = false, hasCloudInfo = true, isDirty = false),
+        )
+
+        assertTrue(PlanBuilder.slotsForDayName("Push A").containsAll(listOf("Chest", "Shoulders", "Triceps")))
+        assertTrue(PlanBuilder.slotsForDayName("Pull B").containsAll(listOf("Back", "Biceps")))
+        assertTrue(PlanBuilder.slotsForDayName("Legs A").containsAll(listOf("Quadriceps", "Hamstrings", "Glutes")))
+        assertTrue(PlanBuilder.slotsForDayName("Upper").containsAll(listOf("Chest", "Back", "Shoulders")))
     }
 }

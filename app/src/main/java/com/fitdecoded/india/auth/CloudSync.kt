@@ -134,13 +134,22 @@ class CloudSync(
         if (!quiet || dirty) _status.value = _status.value.copy(state = State.SYNCING, message = null)
         val result = try {
             val info = auth.cloudInfo()
-            val cloudChanged = info != null && info.updatedAt != cloudStamp
-            when {
-                cloudChanged && cloudStamp == null && !dirty -> Status(State.UPDATE_AVAILABLE, lastAt(), "Your account has data from another device.")
-                cloudChanged && dirty -> Status(State.CONFLICT, lastAt(), "This phone and another device both changed data.")
-                cloudChanged -> Status(State.UPDATE_AVAILABLE, lastAt(), "Newer data from another device is available.")
-                dirty || info == null -> { upload(); Status(State.IDLE, lastAt()) }
-                else -> { prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply(); Status(State.IDLE, lastAt()) }
+            val cloudChanged = info != null && info.updatedAt.isNotBlank() && info.updatedAt != cloudStamp
+            when (reconcileDecision(cloudChanged, hasCloudInfo = info != null, isDirty = dirty)) {
+                State.UPDATE_AVAILABLE -> Status(
+                    State.UPDATE_AVAILABLE,
+                    lastAt(),
+                    if (cloudStamp == null) "Your account has data from another device." else "Newer data from another device is available.",
+                )
+                State.CONFLICT -> Status(State.CONFLICT, lastAt(), "This phone and another device both changed data.")
+                State.SYNCING -> {
+                    upload()
+                    Status(State.IDLE, lastAt())
+                }
+                else -> {
+                    prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+                    Status(State.IDLE, lastAt())
+                }
             }
         } catch (e: Exception) {
             Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
@@ -151,8 +160,12 @@ class CloudSync(
 
     /** Resolves a conflict (or first sync) by keeping this phone's data and overwriting the cloud copy. */
     suspend fun keepThisPhone(): Status = lock.withLock {
-        try { upload(); Status(State.IDLE, lastAt()) } catch (e: Exception) { Status(State.ERROR, lastAt(), e.message) }
-            .also { _status.value = it }
+        try {
+            upload(clearDirtyAfter = true)
+            Status(State.IDLE, lastAt())
+        } catch (e: Exception) {
+            Status(State.ERROR, lastAt(), e.message)
+        }.also { _status.value = it }
     }
 
     /**
@@ -177,14 +190,26 @@ class CloudSync(
 
     suspend fun hasCloudData(): Boolean = runCatching { auth.cloudInfo() != null }.getOrDefault(false)
 
-    private suspend fun upload() {
+    private suspend fun upload(clearDirtyAfter: Boolean = false) {
         val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
+        val prevStamp = cloudStamp
         dirty = false // changes made during the upload re-mark it dirty
         val zip = try { backup.snapshotBytes() } catch (e: Exception) { dirty = true; throw e }
         try {
             auth.uploadBackup(BackupCrypto.encrypt(zip, pass))
         } catch (e: Exception) { dirty = true; throw e }
-        auth.cloudInfo()?.updatedAt?.let { cloudStamp = it }
+        // Poll briefly so Supabase Storage's updated_at settles; avoids self-conflict on the next 30s check.
+        var freshStamp: String? = null
+        for (attempt in 0..2) {
+            val stamp = runCatching { auth.cloudInfo()?.updatedAt }.getOrNull()
+            if (!stamp.isNullOrBlank() && (stamp != prevStamp || attempt == 2)) {
+                freshStamp = stamp
+                break
+            }
+            if (attempt < 2) kotlinx.coroutines.delay(250)
+        }
+        if (freshStamp != null) cloudStamp = freshStamp
+        if (clearDirtyAfter) dirty = false
         prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
     }
 
@@ -200,6 +225,14 @@ class CloudSync(
         private const val LIVE_POLL_MS = 30_000L
         private const val ENABLED = "enabled"; private const val DIRTY = "dirty"; private const val STAMP = "cloud_stamp"; private const val LAST_AT = "last_at"
         const val PASSPHRASE = "sync_passphrase"
+
+        /** Determines sync reconciliation action. Returns [State.SYNCING] when an upload should run. */
+        internal fun reconcileDecision(cloudChanged: Boolean, hasCloudInfo: Boolean, isDirty: Boolean): State = when {
+            cloudChanged && isDirty -> State.CONFLICT
+            cloudChanged -> State.UPDATE_AVAILABLE
+            isDirty || !hasCloudInfo -> State.SYNCING
+            else -> State.IDLE
+        }
     }
 }
 

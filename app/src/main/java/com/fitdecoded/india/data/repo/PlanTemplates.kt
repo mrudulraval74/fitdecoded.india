@@ -94,3 +94,76 @@ suspend fun FitRepository.saveGeneratedPlan(d: com.fitdecoded.india.domain.PlanB
     planDao.activate(planId)
     planId
 }
+
+/** Populates empty / accidentally rest-marked named workout days using the user's profile and [PlanBuilder] rules. */
+suspend fun FitRepository.autoFillEmptyPlan(planId: Long): Int = db.withTransaction {
+    val plan = planDao.get(planId) ?: return@withTransaction 0
+    val days = planDao.days(planId)
+    if (days.isEmpty()) return@withTransaction 0
+
+    val p = profileDao.get()
+    val goalSet = profileDao.currentGoal()?.goals?.ifEmpty { setOf(com.fitdecoded.india.domain.Goal.GENERAL_FITNESS) }
+        ?: setOf(com.fitdecoded.india.domain.Goal.GENERAL_FITNESS)
+    val choices = com.fitdecoded.india.domain.PlanBuilder.Choices(
+        goals = goalSet,
+        experience = p?.experience?.ifBlank { "beginner" } ?: "beginner",
+        daysPerWeek = plan.daysPerWeek.coerceIn(2, 6),
+        minutes = p?.preferredWorkoutMinutes?.coerceIn(20, 120) ?: 50,
+        location = if (p?.trainingLocation == "home") "home" else "gym",
+        equipment = p?.equipment?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+    )
+    val pool = com.fitdecoded.india.domain.PlanBuilder.allowedExercises(choices, exerciseDao.all())
+        .filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") }
+    val perDay = com.fitdecoded.india.domain.PlanBuilder.exercisesPerDay(choices.minutes)
+    val goal = com.fitdecoded.india.domain.GoalMix.planGoal(goalSet)
+    val used = mutableMapOf<Long, Int>()
+    var filled = 0
+
+    days.forEachIndexed { idx, d ->
+        val existing = planDao.dayExercises(d.id)
+        if (existing.isNotEmpty()) return@forEachIndexed
+        // Remove blank overflow days (e.g., empty "Day 7" beyond daysPerWeek) so the split stays tidy.
+        val genericBlank = d.name.trim().lowercase().startsWith("day ") && d.orderIndex >= plan.daysPerWeek
+        if (genericBlank) {
+            planDao.deleteDay(d)
+            return@forEachIndexed
+        }
+        if (d.name.contains("rest", ignoreCase = true)) return@forEachIndexed
+
+        val slots = com.fitdecoded.india.domain.PlanBuilder.slotsForDayName(d.name).take(perDay)
+        val picked = mutableListOf<com.fitdecoded.india.data.db.Exercise>()
+        slots.forEachIndexed { slotIdx, muscle ->
+            val cand = pool.filter { it.primaryMuscle == muscle && it !in picked }
+                .sortedWith(
+                    compareBy<com.fitdecoded.india.data.db.Exercise>(
+                        { if (it.name.lowercase() in com.fitdecoded.india.data.seed.Seeder.curatedNames) 0 else 1 },
+                        { used[it.id] ?: 0 },
+                        { if (slotIdx < 2 && (it.equipment == "Barbell" || it.secondaryMuscles.count { ch -> ch == ',' } >= 1)) 0 else 1 },
+                        { (it.name.hashCode() + idx * 31).mod(97) },
+                    ),
+                )
+            cand.firstOrNull()?.let { picked += it; used[it.id] = (used[it.id] ?: 0) + 1 }
+        }
+        if (picked.isNotEmpty()) {
+            if (d.isRestDay) planDao.updateDay(d.copy(isRestDay = false))
+            picked.forEachIndexed { j, ex ->
+                val compound = ex.equipment == "Barbell" || ex.secondaryMuscles.count { ch -> ch == ',' } >= 1
+                val s = com.fitdecoded.india.domain.PlanBuilder.scheme(goal, compound, choices.experience)
+                val timed = ex.trackingType == "duration"
+                planDao.insertDayExercise(
+                    PlanDayExercise(
+                        planDayId = d.id,
+                        exerciseId = ex.id,
+                        orderIndex = j,
+                        sets = s.sets,
+                        repMin = if (timed) ex.repRangeMin else s.repMin,
+                        repMax = if (timed) ex.repRangeMax else s.repMax,
+                        restSeconds = s.rest,
+                    ),
+                )
+            }
+            filled++
+        }
+    }
+    filled
+}

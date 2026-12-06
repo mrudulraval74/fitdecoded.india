@@ -21,6 +21,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
 import com.fitdecoded.india.data.db.PersonalRecord
 import com.fitdecoded.india.data.db.SetRow
+import com.fitdecoded.india.data.repo.autoFillEmptyPlan
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.domain.Units
@@ -39,8 +40,12 @@ fun TrainScreen(nav: (String) -> Unit) {
     val days by remember(plan?.id) { plan?.let { repo.planDao.observeDays(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val recent by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
     val dayExCounts = remember { mutableStateMapOf<Long, Int>() }
-    LaunchedEffect(days) {
+    var coachTip by remember { mutableStateOf<com.fitdecoded.india.domain.WorkoutRecommender.Recommendation?>(null) }
+    var showRestDays by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var planRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(days, planRefresh, recent.size, open?.id) {
         days.forEach { d -> dayExCounts[d.id] = repo.planDao.dayExercises(d.id).size }
+        coachTip = runCatching { com.fitdecoded.india.domain.WorkoutRecommender(repo).recommend() }.getOrNull()
     }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Overview") }
     fun start(name: String, dayId: Long?) = actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
@@ -64,18 +69,81 @@ fun TrainScreen(nav: (String) -> Unit) {
 
         when (section) {
             "Overview" -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton(if (open != null) "Resume" else "Empty workout", { if (open != null) nav(R.SESSION) else start("Workout", null) }, Modifier.weight(1f), icon = Icons.Default.Add)
-                    SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                val todayDow = Dates.date(Dates.today()).dayOfWeek.value
+                val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
+                val restOrEmptyDays = days.filter { it !in trainingDays }
+                val todayDay = trainingDays.firstOrNull { isScheduledToday(it.weekdays, todayDow) }
+                val nextUp = todayDay ?: trainingDays.firstOrNull()
+
+                // Hero card: one unmistakable primary action (Resume -> Scheduled -> Coach Pick) + Quick Start options.
+                FDCard(padding = 14.dp) {
+                    Text(
+                        when {
+                            open != null -> "IN PROGRESS"
+                            todayDay != null -> "SCHEDULED FOR TODAY"
+                            nextUp != null -> "NEXT IN YOUR PLAN"
+                            coachTip?.isRestDay == true -> "RECOVERY RECOMMENDED"
+                            else -> "SUGGESTED WORKOUT"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FD.Accent,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        when {
+                            open != null -> open!!.name
+                            nextUp != null -> nextUp.name
+                            coachTip != null -> coachTip!!.title
+                            else -> "Ready to train"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    val heroSub = when {
+                        open != null -> if (open!!.status == "paused") "Paused workout · tap Resume to continue" else "Active session · tap Resume to continue"
+                        nextUp != null -> "${dayExCounts[nextUp.id] ?: 0} exercises ready"
+                        coachTip?.isRestDay == true -> coachTip!!.explanation
+                        coachTip != null -> coachTip!!.focus.joinToString().ifBlank { coachTip!!.explanation }
+                        else -> "Pick a plan workout, Coach suggestion, or empty session."
+                    }
+                    Text(heroSub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 2.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            open != null -> PrimaryButton("Resume workout", { nav(R.SESSION) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
+                            nextUp != null -> PrimaryButton("Start ${nextUp.name}", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
+                            else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                        }
+                        SecondaryButton("Empty", { if (open != null) nav(R.SESSION) else start("Workout", null) }, icon = Icons.Default.Add)
+                    }
                 }
+
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
+                } else if (trainingDays.isEmpty()) {
+                    FDCard(padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, null, tint = FD.Warning)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("This plan has no workout exercises yet", style = MaterialTheme.typography.titleSmall)
+                                Text("All ${days.size} day(s) are set to Rest or empty. Auto-fill matching exercises or switch to a ready split.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton("Auto-fill exercises", {
+                                actions.run("Plan populated with exercises", onDone = { planRefresh++ }) {
+                                    repo.autoFillEmptyPlan(plan!!.id)
+                                }
+                            }, Modifier.weight(1f), icon = Icons.Default.AutoFixHigh)
+                            SecondaryButton("Switch plan", { nav(R.PLANS) }, Modifier.weight(1f))
+                        }
+                    }
                 } else {
-                    val todayDow = Dates.date(Dates.today()).dayOfWeek.value
-                    days.forEach { d ->
-                        val exCount = dayExCounts[d.id]
-                        val scheduledToday = !d.isRestDay && isScheduledToday(d.weekdays, todayDow)
+                    trainingDays.forEach { d ->
+                        val exCount = dayExCounts[d.id] ?: 0
+                        val scheduledToday = isScheduledToday(d.weekdays, todayDow)
                         FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -83,20 +151,37 @@ fun TrainScreen(nav: (String) -> Unit) {
                                         Text(d.name, style = MaterialTheme.typography.titleSmall)
                                         if (scheduledToday) Badge("TODAY", FD.Accent)
                                     }
-                                    val sub = when {
-                                        d.isRestDay -> "Rest day"
-                                        exCount == 0 -> "No exercises yet · tap to add"
-                                        else -> listOfNotNull(
-                                            weekdayLabel(d.weekdays).takeIf { it.isNotBlank() },
-                                            exCount?.let { "$it exercises" },
-                                        ).joinToString(" · ").ifBlank { "Tap to view exercises" }
-                                    }
+                                    val sub = listOfNotNull(
+                                        weekdayLabel(d.weekdays).takeIf { it.isNotBlank() },
+                                        "$exCount exercises",
+                                    ).joinToString(" · ")
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
-                                if (!d.isRestDay && (exCount == null || exCount > 0)) {
-                                    PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
-                                } else if (!d.isRestDay && exCount == 0) {
-                                    TextButton({ nav(R.plan(d.planId)) }) { Text("Add", color = FD.Accent) }
+                                PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                            }
+                        }
+                    }
+                    if (restOrEmptyDays.isNotEmpty()) {
+                        FDCard(onClick = { showRestDays = !showRestDays }, padding = 12.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${restOrEmptyDays.size} rest / unscheduled day${if (restOrEmptyDays.size > 1) "s" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = FD.TextMuted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(if (showRestDays) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = FD.Accent)
+                            }
+                            if (showRestDays) {
+                                Spacer(Modifier.height(6.dp))
+                                restOrEmptyDays.forEach { d ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(d.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        Text(if (d.isRestDay) "Rest day" else "No exercises", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                                    }
+                                }
+                                TextButton({ nav(R.plan(plan!!.id)) }, contentPadding = PaddingValues(0.dp)) {
+                                    Text("Edit days in plan →", color = FD.Accent)
                                 }
                             }
                         }
@@ -106,8 +191,13 @@ fun TrainScreen(nav: (String) -> Unit) {
                 if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
                 recent.take(3).forEach { s ->
                     FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
-                        Text(s.name, style = MaterialTheme.typography.titleSmall)
-                        Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.name, style = MaterialTheme.typography.titleSmall)
+                                Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                        }
                     }
                 }
             }

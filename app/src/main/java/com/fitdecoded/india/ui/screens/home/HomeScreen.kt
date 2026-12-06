@@ -153,6 +153,36 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         SegmentBar(listOf("Today", "Lifestyle", "Trends"), homeTab, { it }, { homeTab = it })
 
+        // One-tap sync conflict / update resolution banner when cloud and phone diverge.
+        val syncStatus by c.sync.status.collectAsStateWithLifecycle()
+        val ctx = LocalContext.current
+        if (c.auth.configured && (syncStatus.state == com.fitdecoded.india.auth.CloudSync.State.CONFLICT || syncStatus.state == com.fitdecoded.india.auth.CloudSync.State.UPDATE_AVAILABLE)) {
+            val isConflict = syncStatus.state == com.fitdecoded.india.auth.CloudSync.State.CONFLICT
+            FDCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (isConflict) Icons.Default.SyncProblem else Icons.Default.CloudDownload, null, tint = FD.Warning)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (isConflict) "Sync conflict" else "Cloud update available", style = MaterialTheme.typography.titleSmall, color = FD.Warning)
+                        Text(syncStatus.message ?: "Choose which copy to keep.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    TextButton({ nav(R.ACCOUNT) }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Details", color = FD.Accent2) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Keep this phone", {
+                        actions.run("Cloud updated with this phone's data") { sync.keepThisPhone() }
+                    }, Modifier.weight(1f))
+                    SecondaryButton("Use cloud", {
+                        actions.run {
+                            sync.applyCloud()
+                            com.fitdecoded.india.ui.screens.account.restartApp(ctx)
+                        }
+                    }, Modifier.weight(1f))
+                }
+            }
+        }
+
         // Resume in-progress workout (always pinned when active)
         openSession?.let { s ->
             FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {

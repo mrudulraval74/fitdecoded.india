@@ -91,6 +91,21 @@ object PlanBuilder {
         }
     }
 
+    fun slotsForDayName(name: String): List<String> {
+        val t = name.lowercase()
+        return when {
+            "push" in t -> listOf("Chest", "Chest", "Shoulders", "Shoulders", "Triceps", "Abs")
+            "pull" in t -> listOf("Back", "Back", "Back", "Shoulders", "Biceps", "Forearms")
+            "leg" in t || "lower" in t -> listOf("Quadriceps", "Hamstrings", "Glutes", "Quadriceps", "Calves", "Abs")
+            "upper" in t -> listOf("Chest", "Back", "Shoulders", "Back", "Biceps", "Triceps")
+            "chest" in t -> listOf("Chest", "Chest", "Shoulders", "Triceps")
+            "back" in t -> listOf("Back", "Back", "Biceps", "Forearms")
+            "shoulder" in t -> listOf("Shoulders", "Shoulders", "Triceps", "Abs")
+            "arm" in t -> listOf("Biceps", "Triceps", "Biceps", "Triceps", "Forearms")
+            else -> listOf("Quadriceps", "Chest", "Back", "Hamstrings", "Shoulders", "Abs")
+        }
+    }
+
     /** Training split for the number of days and experience. */
     fun split(days: Int, experience: String): Pair<String, List<Pair<String, List<String>>>> {
         val push = listOf("Chest", "Chest", "Shoulders", "Shoulders", "Triceps", "Abs")
