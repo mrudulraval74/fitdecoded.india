@@ -157,7 +157,9 @@ class AiService(
             appendLine("ALLOWED exercises (name | muscle | equipment | level):")
             allowed.forEach { appendLine("${it.name} | ${it.primaryMuscle} | ${it.equipment} | ${it.difficulty}") }
         }
-        val raw = try { client.generate(system, prompt, json = true) } catch (e: Exception) {
+        val raw = try {
+            kotlinx.coroutines.withTimeout(20_000L) { client.generate(system, prompt, json = true) }
+        } catch (e: Exception) {
             return pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
         }
         return parsePlan(c, raw, allowed, providerName()) ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
@@ -184,9 +186,12 @@ class AiService(
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
         val c = client(vision = false) ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
-        repeat(2) {
-            val raw = runCatching { c.generate(RecipeAi.system(diet), RecipeAi.prompt(request, meal, allowed), json = true) }.getOrNull()
-            raw?.let { RecipeAi.parse(it, allowed, diet, meal) }?.let { return it }
+        val deadline = System.currentTimeMillis() + 20_000L
+        for (attempt in 0..1) {
+            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1_000L)
+            val raw = runCatching { kotlinx.coroutines.withTimeout(remaining) { c.generate(RecipeAi.system(diet), RecipeAi.prompt(request, meal, allowed), json = true) } }.getOrNull()
+                ?: break // Network timeout or transport error — avoid stacking another blocking call
+            RecipeAi.parse(raw, allowed, diet, meal)?.let { return it }
         }
         throw AiException("The AI couldn't make a recipe that fits your diet this time. Try again or reword your request.")
     }
@@ -275,8 +280,9 @@ class AiService(
             (if (recentHistory.isNotBlank()) "RECENT CONVERSATION:\n$recentHistory\n\n" else "") +
             (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
             "QUESTION: $question"
-        return runCatching { CoachAnswer(c.generate(system, prompt), providerName(), action) }
-            .getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message}. Answer from the offline coach.)", "offline", action) }
+        return runCatching {
+            kotlinx.coroutines.withTimeout(15_000L) { CoachAnswer(c.generate(system, prompt), providerName(), action) }
+        }.getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message ?: "timed out"}. Answer from the offline coach.)", "offline", action) }
     }
 
     /** Generic short text generation for insights; returns null when AI is not available. */

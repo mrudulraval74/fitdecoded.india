@@ -265,7 +265,7 @@ fun BiomarkersScreen(back: () -> Unit) {
             title = { Text("Log biomarker") },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" })
+                    ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" }, scrollable = true)
                     Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     if (spec.key == "blood_pressure") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

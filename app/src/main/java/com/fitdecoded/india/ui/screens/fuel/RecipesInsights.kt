@@ -78,12 +78,14 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
         SectionTitle("Ingredients", action = "Add", onAction = { picking = true })
         if (ingredients.isEmpty()) Text("Add ingredients from your food list with their raw/cooked weight.", color = FD.TextFaint, style = MaterialTheme.typography.bodySmall)
         ingredients.forEachIndexed { i, ing ->
-            FDCard(padding = 10.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(ing.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    var g by remember(ing.id, i) { mutableStateOf(ing.grams.trimmed()) }
-                    NumberField(g, { g = it; it.toDoubleOrNull()?.let { v -> ingredients[i] = ing.copy(grams = v) } }, "g", Modifier.width(96.dp))
-                    IconButton({ ingredients.removeAt(i) }) { Icon(Icons.Default.Close, "Remove ${ing.name}", tint = FD.TextFaint) }
+            key(ing.foodId, ing.name, i) {
+                FDCard(padding = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(ing.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        var g by remember(ing.foodId, ing.name) { mutableStateOf(ing.grams.trimmed()) }
+                        NumberField(g, { g = it; it.toDoubleOrNull()?.let { v -> ingredients[i] = ing.copy(grams = v) } }, "g", Modifier.width(96.dp))
+                        IconButton({ ingredients.removeAt(i) }) { Icon(Icons.Default.Close, "Remove ${ing.name}", tint = FD.TextFaint) }
+                    }
                 }
             }
         }

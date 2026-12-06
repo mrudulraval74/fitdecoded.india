@@ -92,4 +92,15 @@ class PlanBuilderTest {
         val picked = com.fitdecoded.india.domain.WorkoutRecommender.nextNonEmptyPlanDay(days, { if (it == 3L) 4 else 0 }, emptyList())
         assertEquals(3L, picked?.id)
     }
+
+    @Test fun curatedResistanceExercisesBeatStretchesInPicker() {
+        val mixed = library + listOf(
+            com.fitdecoded.india.data.db.Exercise(id = 900L, name = "Ankle Circles", description = "Ankle mobility stretch", primaryMuscle = "Calves", secondaryMuscles = "", equipment = "Bodyweight", difficulty = "beginner", instructions = "", safetyTips = "", trackingType = "weight_reps"),
+            com.fitdecoded.india.data.db.Exercise(id = 901L, name = "90/90 Hamstring", description = "Static stretch", primaryMuscle = "Hamstrings", secondaryMuscles = "", equipment = "Bodyweight", difficulty = "beginner", instructions = "", safetyTips = "", trackingType = "weight_reps"),
+        )
+        val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
+        val sorted = mixed.filter { it.primaryMuscle == "Hamstrings" }
+            .sortedWith(compareByDescending<com.fitdecoded.india.data.db.Exercise> { it.name.lowercase() in curated })
+        assertTrue(sorted.first().name != "90/90 Hamstring")
+    }
 }

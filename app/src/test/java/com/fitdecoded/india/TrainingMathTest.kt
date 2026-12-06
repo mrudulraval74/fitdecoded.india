@@ -1,9 +1,12 @@
 package com.fitdecoded.india
 
 import com.fitdecoded.india.data.db.SetRow
+import com.fitdecoded.india.data.db.WorkoutSet
+import com.fitdecoded.india.data.repo.hasRecordedSetData
 import com.fitdecoded.india.domain.NutritionMath
 import com.fitdecoded.india.domain.TrainingMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,5 +107,14 @@ class TrainingMathTest {
         val (p, c, f) = NutritionMath.macroSplit(NutritionMath.Macros(500.0, 25.0, 50.0, 20.0, 5.0))
         assertEquals(1.0, p + c + f, 0.0001)
         assertEquals(100.0 / 480.0, p, 0.0001)
+    }
+
+    @Test fun recordedSetDataRejectsBlankSets() {
+        assertFalse(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, completed = true)))
+        assertFalse(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, weightKg = 0.0, reps = 0, completed = true)))
+        assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, weightKg = 60.0, reps = 10, completed = true)))
+        assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, reps = 15, completed = true)))
+        assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, durationSec = 45, completed = true)))
+        assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, distanceM = 500.0, completed = true)))
     }
 }

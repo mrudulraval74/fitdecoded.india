@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,11 +42,19 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
     var sets by remember { mutableStateOf("3") }; var rmin by remember { mutableStateOf("8") }; var rmax by remember { mutableStateOf("12") }; var rest by remember { mutableStateOf("90") }
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(id) { if (id != 0L) repo.exerciseDao.get(id)?.let { e = it; sets = "${it.defaultSets}"; rmin = "${it.repRangeMin}"; rmax = "${it.repRangeMax}"; rest = "${it.restSeconds}" } }
-    ScreenScaffold(if (id == 0L) "Custom exercise" else "Edit exercise", back, actions = { if (e.isCustom && id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete exercise") } }) {
+    fun save() {
+        actions.run("Saved", onDone = back) {
+            repo.saveExercise(e.copy(defaultSets = sets.toIntOrNull() ?: 3, repRangeMin = rmin.toIntOrNull() ?: 8, repRangeMax = rmax.toIntOrNull() ?: 12, restSeconds = rest.toIntOrNull() ?: 90))
+        }
+    }
+    ScreenScaffold(if (id == 0L) "Custom exercise" else "Edit exercise", back, actions = {
+        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) FD.Accent else FD.TextFaint) }
+        if (e.isCustom && id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete exercise") }
+    }) {
         TextInput(e.name, { e = e.copy(name = it) }, "Name")
         TextInput(e.description, { e = e.copy(description = it) }, "Description", singleLine = false)
         Text("Primary muscle", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(MUSCLE_GROUPS, e.primaryMuscle, { it }, { e = e.copy(primaryMuscle = it) })
+        ChoiceChips(MUSCLE_GROUPS, e.primaryMuscle, { it }, { e = e.copy(primaryMuscle = it) }, scrollable = true)
         TextInput(e.secondaryMuscles, { e = e.copy(secondaryMuscles = it) }, "Secondary muscles (comma separated)")
         TextInput(e.equipment, { e = e.copy(equipment = it) }, "Equipment")
         Text("Difficulty", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
@@ -59,9 +68,7 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
         }
         TextInput(e.instructions, { e = e.copy(instructions = it) }, "Instructions (one step per line)", singleLine = false, minLines = 3)
         TextInput(e.safetyTips, { e = e.copy(safetyTips = it) }, "Safety tips", singleLine = false)
-        PrimaryButton("Save exercise", {
-            actions.run("Saved", onDone = back) { repo.saveExercise(e.copy(defaultSets = sets.toIntOrNull() ?: 3, repRangeMin = rmin.toIntOrNull() ?: 8, repRangeMax = rmax.toIntOrNull() ?: 12, restSeconds = rest.toIntOrNull() ?: 90)) }
-        }, Modifier.fillMaxWidth(), enabled = e.name.isNotBlank())
+        PrimaryButton("Save exercise", { save() }, Modifier.fillMaxWidth(), enabled = e.name.isNotBlank())
     }
     if (deleting) ConfirmDialog("Delete exercise?", "Custom exercises that appear in your history can't be deleted.", "Delete", { actions.run("Deleted", onDone = back) { repo.deleteExercise(e) } }, { deleting = false }, destructive = true)
 }
@@ -111,16 +118,24 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     val actions = rememberActions()
     var plan by remember { mutableStateOf<WorkoutPlan?>(null) }
     val days by repo.planDao.observeDays(id).collectAsStateWithLifecycle(emptyList())
-    var addingToDay by remember { mutableStateOf<Long?>(null) }
+    var addingToDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(id, refresh) { plan = repo.planDao.get(id) }
     LaunchedEffect(pickedExercise) {
         val dayId = addingToDay
         if (pickedExercise != null && dayId != null) {
-            actions.run {
+            actions.run("Exercise added to day") {
                 val ex = repo.exerciseDao.get(pickedExercise)!!
-                repo.planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = ex.id, orderIndex = repo.planDao.dayExercises(dayId).size, sets = ex.defaultSets, repMin = ex.repRangeMin, repMax = ex.repRangeMax, restSeconds = ex.restSeconds))
+                repo.planDao.insertDayExercise(PlanDayExercise(
+                    planDayId = dayId,
+                    exerciseId = ex.id,
+                    orderIndex = repo.planDao.dayExercises(dayId).size,
+                    sets = ex.defaultSets.coerceAtLeast(1),
+                    repMin = ex.repRangeMin.coerceAtLeast(1),
+                    repMax = ex.repRangeMax.coerceAtLeast(ex.repRangeMin.coerceAtLeast(1)),
+                    restSeconds = ex.restSeconds.coerceAtLeast(0),
+                ))
             }
             addingToDay = null; consumePick()
         }
@@ -128,11 +143,11 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     val p = plan ?: return
     ScreenScaffold(p.name, back, actions = { IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete plan") } }) {
         var name by remember(p.id) { mutableStateOf(p.name) }
-        OutlinedTextField(name, { name = it; if (it.isNotBlank()) actions.run { repo.planDao.updatePlan(p.copy(name = it)) } }, Modifier.fillMaxWidth(), label = { Text("Plan name") }, colors = fieldColors())
+        OutlinedTextField(name, { name = it; if (it.isNotBlank()) actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(name = it)) } }, Modifier.fillMaxWidth(), label = { Text("Plan name") }, colors = fieldColors())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Days per week: ${p.daysPerWeek}", Modifier.weight(1f))
-            IconButton({ actions.run { repo.planDao.updatePlan(p.copy(daysPerWeek = (p.daysPerWeek - 1).coerceAtLeast(1))); refresh++ } }) { Icon(Icons.Default.Remove, "Fewer days") }
-            IconButton({ actions.run { repo.planDao.updatePlan(p.copy(daysPerWeek = (p.daysPerWeek + 1).coerceAtMost(7))); refresh++ } }) { Icon(Icons.Default.Add, "More days") }
+            IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek - 1).coerceAtLeast(1))); refresh++ } }) { Icon(Icons.Default.Remove, "Fewer days") }
+            IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek + 1).coerceAtMost(7))); refresh++ } }) { Icon(Icons.Default.Add, "More days") }
         }
         if (!p.isActive) PrimaryButton("Make this my active plan", { actions.run("Activated") { repo.planDao.activate(p.id); refresh++ } }, Modifier.fillMaxWidth())
         days.forEach { d -> PlanDayCard(d, onAddExercise = { addingToDay = d.id; nav(R.exercises(pick = true)) }) }
@@ -152,19 +167,25 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
     FDCard(padding = 12.dp) {
         var name by remember(d.id) { mutableStateOf(d.name) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(name, { name = it; actions.run { repo.planDao.updateDay(d.copy(name = it)) } }, Modifier.weight(1f), singleLine = true, colors = fieldColors())
+            OutlinedTextField(name, { name = it; actions.run { val cur = repo.planDao.day(d.id) ?: d; repo.planDao.updateDay(cur.copy(name = it)) } }, Modifier.weight(1f), singleLine = true, colors = fieldColors())
             IconButton({ actions.run { repo.planDao.deleteDay(d) } }) { Icon(Icons.Default.Close, "Remove day", tint = FD.TextFaint) }
         }
         Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val sel = d.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
             (1..7).forEach { wd ->
                 val label = java.time.DayOfWeek.of(wd).getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())
-                FilterChip(wd in sel, { actions.run { repo.planDao.updateDay(d.copy(weekdays = (if (wd in sel) sel - wd else sel + wd).sorted().joinToString(","))) } }, label = { Text(label) },
+                FilterChip(wd in sel, {
+                    actions.run {
+                        val cur = repo.planDao.day(d.id) ?: d
+                        val curSel = cur.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+                        repo.planDao.updateDay(cur.copy(weekdays = (if (wd in curSel) curSel - wd else curSel + wd).sorted().joinToString(",")))
+                    }
+                }, label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(d.isRestDay, { actions.run { repo.planDao.updateDay(d.copy(isRestDay = it)) } }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent))
+            Checkbox(d.isRestDay, { v -> actions.run { val cur = repo.planDao.day(d.id) ?: d; repo.planDao.updateDay(cur.copy(isRestDay = v)) } }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent))
             Text("Planned rest day")
         }
         if (!d.isRestDay) {
@@ -217,7 +238,7 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here, or import a Strong/Hevy CSV above.")
         val byMonth = sessions.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }
         byMonth.forEach { (m, list) ->
-            SectionTitle("${m.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${m.year} · ${list.size} workouts")
+            SectionTitle("${m.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${m.year} · ${list.size} ${if (list.size == 1) "workout" else "workouts"}")
             list.forEach { s ->
                 FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
                     Text(s.name, style = MaterialTheme.typography.titleSmall)

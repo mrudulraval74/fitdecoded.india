@@ -150,18 +150,36 @@ class WorkoutRecommender(private val repo: FitRepository) {
         return e.equipment in setOf("Bodyweight", "None") || have.contains(e.equipment.lowercase()) || have.contains("full gym")
     }
 
-    /** Prefers exercises the user has done before (so loads can be suggested), then compounds by difficulty. */
-    private fun pickExercises(all: List<Exercise>, muscle: String, equipment: String, history: List<SetRow>, n: Int): List<Exercise> {
+    /** Prefers exercises the user has done before, then curated strength exercises over stretches/mobility. */
+    internal fun pickExercises(all: List<Exercise>, muscle: String, equipment: String, history: List<SetRow>, n: Int): List<Exercise> {
         val done = history.map { it.exerciseId }.toSet()
+        val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
         return all.filter { it.primaryMuscle == muscle && equipmentOk(it, equipment) }
-            .sortedWith(compareByDescending<Exercise> { it.id in done }.thenBy { it.difficulty == "advanced" })
+            .sortedWith(
+                compareByDescending<Exercise> { it.id in done }
+                    .thenByDescending { it.name.lowercase() in curated }
+                    .thenByDescending { it.trackingType in setOf("weight_reps", "bodyweight_reps") }
+                    .thenBy { isStretchOrMobility(it) }
+                    .thenBy { it.difficulty == "advanced" },
+            )
             .take(n)
+    }
+
+    private fun isStretchOrMobility(e: Exercise): Boolean {
+        val n = e.name.lowercase()
+        val d = e.description.lowercase()
+        return d.contains("stretch") || d.contains("mobility") ||
+            listOf("stretch", "circles", "rollout", "smr", "foam", "cat ", "windmill", "warm-up").any { it in n }
     }
 
     private suspend fun suggestion(e: Exercise, sets: Int, rMin: Int, rMax: Int, rest: Int, goal: Goal, equipment: String?): ExerciseSuggestion {
         val last = repo.lastSessionSets(e.id)
         val prog = TrainingMath.progression(last, rMin, rMax, e.primaryMuscle in TrainingMath.LOWER_BODY)
-        val alts = repo.exerciseDao.all().filter { it.primaryMuscle == e.primaryMuscle && it.id != e.id && equipmentOk(it, equipment.orEmpty()) }.take(3)
+        val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
+        val alts = repo.exerciseDao.all()
+            .filter { it.primaryMuscle == e.primaryMuscle && it.id != e.id && equipmentOk(it, equipment.orEmpty()) }
+            .sortedWith(compareByDescending<Exercise> { it.name.lowercase() in curated }.thenBy { isStretchOrMobility(it) })
+            .take(3)
         return ExerciseSuggestion(
             exercise = e, sets = sets, repMin = prog?.suggestedReps?.first ?: rMin, repMax = prog?.suggestedReps?.last ?: rMax,
             restSeconds = rest, suggestedWeightKg = prog?.suggestedWeightKg,

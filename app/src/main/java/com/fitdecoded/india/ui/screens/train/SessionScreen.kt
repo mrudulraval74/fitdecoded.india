@@ -67,14 +67,19 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
             if (we.exerciseId !in previous) previous[we.exerciseId] = repo.lastSessionSets(we.exerciseId)
         }
     }
-    LaunchedEffect(pickedExercise) {
+    LaunchedEffect(pickedExercise, s.id) {
         val picked = pickedExercise ?: return@LaunchedEffect
-        val swapTarget = swappingWeId?.let { sid -> exercises.firstOrNull { it.id == sid } }
+        val swapId = swappingWeId
         swappingWeId = null
-        if (swapTarget != null) {
-            actions.run("Exercise swapped") { repo.swapSessionExercise(swapTarget, picked) }
-        } else {
-            actions.run { repo.addExerciseToSession(s.id, picked) }
+        actions.run {
+            val swapTarget = swapId?.let { sid -> repo.sessionDao.exercises(s.id).firstOrNull { it.id == sid } }
+            if (swapTarget != null) {
+                repo.swapSessionExercise(swapTarget, picked)
+                actions.toast("Exercise swapped")
+            } else {
+                repo.addExerciseToSession(s.id, picked)
+                actions.toast("Exercise added")
+            }
         }
         consumePick()
     }

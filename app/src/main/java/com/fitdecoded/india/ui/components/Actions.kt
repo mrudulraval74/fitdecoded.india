@@ -30,7 +30,7 @@ fun friendlyMessage(t: Throwable): String = when (t) {
 }
 
 class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val container: AppContainer) {
-    /** Runs [block], reports failures in the snackbar, and optionally shows [success]. */
+    /** Runs [block], completes [onDone] immediately without waiting on snackbar duration, and shows [success] / errors. */
     fun run(success: String? = null, onDone: () -> Unit = {}, block: suspend AppContainer.() -> Unit) {
         scope.launch {
             // Slow work (over ~0.7 s) shows the app-wide loading screen; quick actions never flash it.
@@ -38,13 +38,22 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
             try {
                 container.block()
                 loader.cancel()
-                success?.let { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(it)) }
                 onDone()
-            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { loader.cancel(); snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(friendlyMessage(t))) }
-            finally { loader.cancel() }
+                success?.let { toast(it) }
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) {
+                loader.cancel()
+                toast(friendlyMessage(t))
+            } finally { loader.cancel() }
         }
     }
-    fun toast(msg: String) { scope.launch { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(msg)) } }
+    fun toast(msg: String) {
+        toastScope.launch { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(msg)) }
+    }
+
+    private companion object {
+        // Survives screen pops so "Saved" toasts finish after onDone = back navigates immediately.
+        val toastScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    }
 }
 
 @Composable

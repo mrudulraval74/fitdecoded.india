@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,6 +87,7 @@ fun GroceryScreen(back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val items by repo.groceryDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val profile by repo.profileDao.observe().collectAsStateWithLifecycle(null)
     var adding by remember { mutableStateOf(false) }
 
     ScreenScaffold("Grocery list", back, actions = {
@@ -95,8 +98,14 @@ fun GroceryScreen(back: () -> Unit) {
             Icon(Icons.Default.DeleteSweep, "Clear all", tint = FD.TextMuted)
         }
     }, fab = {
-        ExtendedFloatingActionButton(onClick = { adding = true }, containerColor = FD.Accent, contentColor = FD.OnAccent,
-            icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add item") })
+        ExtendedFloatingActionButton(
+            onClick = { adding = true },
+            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Add item" },
+            containerColor = FD.Accent,
+            contentColor = FD.OnAccent,
+            icon = { Icon(Icons.Default.Add, null) },
+            text = { Text("Add item") },
+        )
     }) {
         if (items.isEmpty()) {
             EmptyState(Icons.Default.ShoppingCart, "Your grocery list is empty", "Generate items from Meal Plan or Recipe Library, or tap Add item below.")
@@ -127,7 +136,8 @@ fun GroceryScreen(back: () -> Unit) {
         var grams by remember { mutableStateOf("250") }
         AlertDialog({ adding = false }, containerColor = FD.Panel, title = { Text("Add grocery item") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextInput(name, { name = it }, "Item name, e.g. Paneer")
+                val sampleItem = if (profile?.dietType == "vegan") "Tofu" else "Paneer"
+                TextInput(name, { name = it }, "Item name, e.g. $sampleItem")
                 NumberField(grams, { grams = it }, "Amount", suffix = "g")
             }
         }, confirmButton = {

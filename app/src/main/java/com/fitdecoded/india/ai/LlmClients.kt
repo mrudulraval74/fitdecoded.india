@@ -26,7 +26,7 @@ interface LlmClient {
 }
 
 private val http = OkHttpClient.Builder()
-    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
+    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS)
     .build()
 private val JSON_MT = "application/json".toMediaType()
 internal val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }

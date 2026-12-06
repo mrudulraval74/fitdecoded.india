@@ -140,7 +140,7 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
                     barcode = code.ifBlank { null }, source = if (existing?.isCustom == false) "${existing!!.source}, edited" else existing?.source ?: "User",
                     sodiumMg = nOpt(na), sugarG = nOpt(sug), satFatG = nOpt(sf), calciumMg = nOpt(ca), ironMg = nOpt(fe)))
             }
-        }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && kcal.isNotBlank())
+        }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && kcal.isNotBlank() && (servingGrams.toDoubleOrNull() ?: 0.0) > 0)
     }
     if (scanDialog) {
         AlertDialog({ scanDialog = false }, containerColor = FD.Panel, title = { Text("Scan nutrition label") }, text = {

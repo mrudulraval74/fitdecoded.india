@@ -157,7 +157,11 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             (difficulty == null || it.difficulty.equals(difficulty!!, ignoreCase = true)) &&
             (!curatedOnly || it.isCustom || it.name.lowercase() in curatedNames) &&
             (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true))
-    }
+    }.sortedWith(
+        compareByDescending<Exercise> { it.isCustom }
+            .thenByDescending { it.name.lowercase() in curatedNames }
+            .thenBy { it.name },
+    )
     Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search exercise or equipment") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors())
@@ -175,7 +179,11 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             Text("${list.size} exercises" + if (muscle != null || equipment != null || difficulty != null || curatedOnly || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
-                if (list.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.") }
+                if (list.isEmpty()) item {
+                    EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.", action = "Create custom exercise") {
+                        nav(R.exerciseEdit())
+                    }
+                }
                 items(list, key = { it.id }) { e ->
                     FDCard(padding = 12.dp, onClick = { if (pickMode) onPick(e.id) else nav(R.exercise(e.id)) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

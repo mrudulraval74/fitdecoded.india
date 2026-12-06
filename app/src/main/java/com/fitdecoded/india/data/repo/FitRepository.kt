@@ -359,15 +359,16 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     fun activeMs(s: WorkoutSession, now: Long = System.currentTimeMillis()): Long =
         s.accumulatedActiveMs + if (s.status == "in_progress") now - (s.lastResumedAt ?: now) else 0
 
-    /** Completes a session: drops empty sets, stamps duration, and recomputes PRs for affected exercises. Returns new PR count. */
+    /** Completes a session: drops empty or unlogged sets, stamps duration, and recomputes PRs for affected exercises. Returns new PR count. */
     suspend fun finishSession(sid: Long, notes: String, effort: Int?): Int = db.withTransaction {
         val s = sessionDao.get(sid) ?: throw ValidationException("Session not found")
         val exercises = sessionDao.exercises(sid)
         var anyCompleted = false
         for (we in exercises) {
             val sets = sessionDao.sets(we.id)
-            sets.filter { !it.completed }.forEach { sessionDao.deleteSet(it) }
-            if (sets.none { it.completed }) sessionDao.deleteExercise(we) else anyCompleted = true
+            val validDone = sets.filter { it.completed && hasRecordedSetData(it) }
+            sets.filter { it !in validDone }.forEach { sessionDao.deleteSet(it) }
+            if (validDone.isEmpty()) sessionDao.deleteExercise(we) else anyCompleted = true
         }
         if (!anyCompleted) throw ValidationException("Complete at least one set before finishing (or discard the workout)")
         val now = System.currentTimeMillis()
@@ -392,10 +393,23 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     suspend fun saveExercise(e: Exercise): Long {
-        require(e.name.isNotBlank(), "Exercise name is required")
-        require(e.repRangeMin in 1..e.repRangeMax.coerceAtLeast(1), "Rep range minimum must be ≤ maximum")
-        require(e.defaultSets in 1..20, "Sets must be 1–20")
-        return if (e.id == 0L) exerciseDao.insert(e).also { require(it != -1L, "An exercise with this name already exists") } else { exerciseDao.update(e); e.id }
+        val clean = e.copy(
+            name = e.name.trim(),
+            description = e.description.trim(),
+            equipment = e.equipment.trim().ifBlank { "Bodyweight" },
+            instructions = e.instructions.trim(),
+            safetyTips = e.safetyTips.trim(),
+        )
+        require(clean.name.isNotBlank(), "Exercise name is required")
+        require(clean.repRangeMin in 1..clean.repRangeMax.coerceAtLeast(1), "Rep range minimum must be ≤ maximum")
+        require(clean.defaultSets in 1..20, "Sets must be 1–20")
+        return if (clean.id == 0L) {
+            if (exerciseDao.byName(clean.name) != null) throw ValidationException("An exercise with this name already exists")
+            exerciseDao.insert(clean).also { require(it != -1L, "An exercise with this name already exists") }
+        } else {
+            exerciseDao.update(clean)
+            clean.id
+        }
     }
 
     suspend fun deleteExercise(e: Exercise) {
@@ -461,6 +475,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
     suspend fun setHabit(day: Long, habit: String, done: Boolean) = habitDao.upsertLog(HabitLog(epochDay = day, habit = habit, done = done))
 }
+
+internal fun hasRecordedSetData(s: WorkoutSet): Boolean =
+    (s.weightKg ?: 0.0) > 0.0 || (s.reps ?: 0) > 0 || (s.durationSec ?: 0) > 0 || (s.distanceM ?: 0.0) > 0.0
 
 /** All goals the user selected (several are allowed). */
 val FitnessGoal.goals: Set<Goal> get() = GoalMix.selected(primaryGoal, secondaryGoal)

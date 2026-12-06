@@ -81,7 +81,7 @@ fun BarChart(bars: List<Bar>, modifier: Modifier = Modifier, height: Dp = 140.dp
     Column(modifier.fillMaxWidth().semantics { contentDescription = "Bar chart: " + bars.joinToString { "${it.label} ${valueFormat(it.value)}" } }) {
         Canvas(Modifier.fillMaxWidth().height(height)) {
             val slot = size.width / bars.size
-            val bw = slot * 0.6f
+            val bw = (slot * 0.6f).coerceAtMost(36.dp.toPx())
             bars.forEachIndexed { i, b ->
                 val bh = (b.value / max * size.height).toFloat()
                 drawRoundRect(b.color, Offset(i * slot + (slot - bw) / 2, size.height - bh), Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
