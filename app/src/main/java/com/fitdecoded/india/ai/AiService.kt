@@ -34,6 +34,8 @@ data class DetectedFood(
 
 data class ScaleReading(val weightKg: Double, val confidence: Double, val rawText: String, val method: String)
 
+data class ScaleReadResult(val reading: ScaleReading?, val hint: String? = null)
+
 /**
  * Orchestrates AI features with privacy rules:
  *  - Provider NONE: no network AI. OCR runs on-device (ML Kit). Coach uses the offline engine.
@@ -101,32 +103,110 @@ class AiService(
 
     internal fun parseFoods(raw: String): List<DetectedFood> = FoodJson.parse(raw)
 
-    // ---------------- Weighing-scale OCR (on-device) ----------------
-    /** Reads a scale display on-device with ML Kit. Never auto-saved: the user confirms or corrects. */
-    suspend fun readScale(image: Uri): ScaleReading? {
-        val input = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, image) }
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val result = try {
-            suspendCancellableCoroutine { cont ->
-                recognizer.process(input).addOnSuccessListener { cont.resume(it) }.addOnFailureListener { cont.resumeWithException(it) }
+    // ---------------- Weighing-scale OCR (on-device 7-seg + multi-pass ML Kit) ----------------
+    /** Reads a scale display on-device with 7-segment vision + multi-pass ML Kit. Never auto-saved: user confirms. */
+    suspend fun readScale(image: Uri): ScaleReading? = readScaleDetailed(image).reading
+
+    suspend fun readScaleDetailed(image: Uri): ScaleReadResult {
+        val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
+        val segReading = bmp?.let { withContext(Dispatchers.Default) { SevenSegmentScaleReader.read(it) } }
+
+        val ocrCandidates = mutableListOf<Pair<String, Int>>()
+        val ocrTexts = mutableListOf<String>()
+
+        suspend fun runMlKit(input: InputImage) {
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val result = try {
+                suspendCancellableCoroutine { cont ->
+                    recognizer.process(input).addOnSuccessListener { cont.resume(it) }.addOnFailureListener { cont.resumeWithException(it) }
+                }
+            } finally {
+                recognizer.close()
             }
-        } finally { recognizer.close() }
-        val candidates = result.textBlocks.flatMap { b -> b.lines.flatMap { l -> l.elements.map { it.text to (it.boundingBox?.height() ?: 0) } } }
-        val local = ScaleParser.best(candidates)
-        if (local != null) return local.copy(rawText = result.text.take(200))
-        // Optional AI fallback (only with consent / local server). Seven-segment digits often defeat OCR.
-        val c = client(vision = true) ?: return null
-        val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) } ?: return null
-        val raw = runCatching {
-            c.generate("Read the number on a digital bathroom scale display. Return ONLY JSON {\"weight\":number|null,\"unit\":\"kg\"|\"lb\",\"confidence\":number 0-1}.",
-                "What weight does the scale show?", toBase64(bmp), json = true)
-        }.getOrNull() ?: return null
-        return runCatching {
-            val o = lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject
-            val w = o["weight"]?.jsonPrimitive?.doubleOrNull ?: return null
-            val kg = if (o["unit"]?.jsonPrimitive?.content == "lb") w * 0.453592 else w
-            if (kg !in 25.0..300.0) null else ScaleReading(kg, (o["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.5).coerceIn(0.0, 1.0), raw.take(200), "ai")
-        }.getOrNull()
+            if (result.text.isNotBlank()) ocrTexts += result.text
+            result.textBlocks.forEach { b ->
+                b.lines.forEach { l ->
+                    val lh = l.boundingBox?.height() ?: 0
+                    if (l.text.isNotBlank()) ocrCandidates += l.text to lh
+                    l.elements.forEach { e ->
+                        if (e.text.isNotBlank()) ocrCandidates += e.text to (e.boundingBox?.height() ?: lh)
+                    }
+                }
+            }
+        }
+
+        if (bmp != null) {
+            runCatching { runMlKit(InputImage.fromBitmap(bmp, 0)) }
+            val preMl = ScaleParser.best(ocrCandidates, ocrTexts.joinToString(" "))
+            if (preMl == null || preMl.confidence < 0.80) {
+                val dilated = withContext(Dispatchers.Default) { SevenSegmentScaleReader.createDilatedBwBitmap(bmp, brightForeground = true) }
+                try {
+                    runCatching { runMlKit(InputImage.fromBitmap(dilated, 0)) }
+                } finally {
+                    dilated.recycle()
+                }
+            }
+        } else {
+            val input = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, image) }
+            runCatching { runMlKit(input) }
+        }
+
+        val fullText = ocrTexts.joinToString(" ")
+        val mlReading = ScaleParser.best(ocrCandidates, fullText)?.copy(rawText = fullText.take(200))
+
+        // Prefer 7-segment or ML Kit directly; boost confidence when both agree within 0.06 kg.
+        val localBest = when {
+            segReading != null && mlReading != null -> {
+                if (kotlin.math.abs(segReading.weightKg - mlReading.weightKg) <= 0.06) {
+                    val chosen = if (mlReading.rawText.contains('.')) mlReading else segReading
+                    chosen.copy(confidence = maxOf(segReading.confidence, mlReading.confidence, 0.94))
+                } else if (segReading.confidence >= mlReading.confidence) segReading else mlReading
+            }
+            segReading != null -> segReading
+            mlReading != null -> mlReading
+            else -> null
+        }
+        if (localBest != null) return ScaleReadResult(localBest)
+
+        // Optional AI fallback when local computer vision could not extract digits.
+        return when (val avail = availability()) {
+            Availability.Offline -> ScaleReadResult(
+                null,
+                "Couldn't read a weight on-device. Fill the frame with just the display and avoid glare, or enter manually.",
+            )
+            is Availability.NeedsKey -> ScaleReadResult(
+                null,
+                "Couldn't read a weight on-device. Add a Gemini API key in Settings › AI for AI fallback, or enter manually.",
+            )
+            is Availability.NeedsConsent -> ScaleReadResult(
+                null,
+                "Couldn't read a weight on-device. Turn on 'Allow sending data to Google' in Settings › AI for AI fallback, or enter manually.",
+            )
+            is Availability.Ready -> {
+                val aiBmp = bmp ?: withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) }
+                    ?: return ScaleReadResult(null, "Couldn't decode image for AI reading.")
+                val c = client(vision = true) ?: return ScaleReadResult(null)
+                val raw = try {
+                    c.generate(
+                        "Read the exact weight number shown on a digital bathroom scale display (including both decimal digits if shown, e.g. 76.65). " +
+                            "Return ONLY JSON {\"weight\":number|null,\"unit\":\"kg\"|\"lb\",\"confidence\":number 0-1}.",
+                        "What exact weight does the scale show?",
+                        toBase64(aiBmp),
+                        json = true,
+                    )
+                } catch (e: Exception) {
+                    return ScaleReadResult(null, "On-device scan missed and AI fallback failed (${e.message ?: "error"}). Enter weight manually.")
+                }
+                val parsed = runCatching {
+                    val o = lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject
+                    val w = o["weight"]?.jsonPrimitive?.doubleOrNull ?: return@runCatching null
+                    val kg = if (o["unit"]?.jsonPrimitive?.content == "lb") w * 0.453592 else w
+                    if (kg !in 25.0..300.0) null else ScaleReading(kg, (o["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.5).coerceIn(0.0, 1.0), raw.take(200), "ai")
+                }.getOrNull()
+                if (parsed != null) ScaleReadResult(parsed)
+                else ScaleReadResult(null, "Couldn't find a valid weight reading in this photo. Enter manually.")
+            }
+        }
     }
 
     // ---------------- Workout plan builder ----------------
@@ -289,23 +369,51 @@ class AiService(
     suspend fun summarise(system: String, prompt: String): String? = client(vision = false)?.let { runCatching { it.generate(system, prompt) }.getOrNull() }
 }
 
-/** Picks the most plausible body weight from OCR tokens: a 25–300 number with decimals, preferring the tallest text. */
+/** Picks the most plausible body weight from OCR tokens: 1–2 decimal places, spaced decimals, or lb conversion. */
 object ScaleParser {
-    private val num = Regex("""(\d{2,3})(?:[.,](\d))?""")
+    private val num = Regex("""(\d{2,3})(?:[.,](\d{1,2}))?""")
+    private val fourDigitImplied = Regex("""\b([2-9]\d{3}|1\d{3}|2\d{3})\b""")
 
-    fun best(tokens: List<Pair<String, Int>>): ScaleReading? {
+    fun best(tokens: List<Pair<String, Int>>, contextText: String = ""): ScaleReading? {
+        val combinedContext = (contextText + " " + tokens.joinToString(" ") { it.first }).lowercase()
+        val isLb = Regex("""\b(lb|lbs)\b""").containsMatchIn(combinedContext) &&
+            !Regex("""\bkg\b""").containsMatchIn(combinedContext)
+
+        fun normalizeToken(t: String): String {
+            if (t.none { it.isDigit() } && !t.any { it in "OoIlSBZ" && t.any { ch -> ch == '.' || ch == ',' } }) {
+                return t
+            }
+            return t
+                .replace('O', '0').replace('o', '0')
+                .replace('l', '1').replace('I', '1').replace('|', '1')
+                .replace('S', '5').replace('B', '8')
+                .replace(Regex("""(\d)\s*[.,]\s*(\d)"""), "$1.$2")
+                .replace(Regex("""(?<=\d)\s+(?=\d)"""), "")
+        }
+
         val parsed = tokens.flatMap { (t, h) ->
-            val cleaned = t.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('S', '5')
-            num.findAll(cleaned).mapNotNull { m ->
-                val v = (m.groupValues[1] + (m.groupValues[2].takeIf { it.isNotEmpty() }?.let { ".$it" } ?: "")).toDoubleOrNull()
-                if (v != null && v in 25.0..300.0) Triple(v, h, m.groupValues[2].isNotEmpty()) else null
+            val cleaned = normalizeToken(t)
+            val explicit = num.findAll(cleaned).mapNotNull { m ->
+                val dec = m.groupValues[2]
+                val rawNum = (m.groupValues[1] + (dec.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: "")).toDoubleOrNull()
+                    ?: return@mapNotNull null
+                val kg = if (isLb) rawNum * 0.453592 else rawNum
+                if (kg in 25.0..300.0) Triple(kg, h, dec.isNotEmpty()) else null
             }.toList()
+            val implied = if (explicit.any { it.third }) emptyList() else {
+                fourDigitImplied.findAll(cleaned).mapNotNull { m ->
+                    val raw = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                    val kg = (if (isLb) (raw / 100.0) * 0.453592 else (raw / 100.0))
+                    if (kg in 25.0..99.99) Triple(kg, h - 1, true) else null
+                }.toList()
+            }
+            explicit + implied
         }
         if (parsed.isEmpty()) return null
         val maxH = parsed.maxOf { it.second }.coerceAtLeast(1)
         val top = parsed.maxBy { it.second * 10 + (if (it.third) 5 else 0) }
-        var conf = 0.5 + (if (top.third) 0.2 else 0.0) + (if (top.second >= maxH) 0.15 else 0.0)
-        if (parsed.map { it.first }.distinct().size > 2) conf -= 0.2
+        var conf = 0.52 + (if (top.third) 0.22 else 0.0) + (if (top.second >= maxH) 0.14 else 0.0)
+        if (parsed.map { kotlin.math.round(it.first * 10) }.distinct().size > 2) conf -= 0.18
         return ScaleReading(top.first, conf.coerceIn(0.1, 0.95), "", "ocr")
     }
 }

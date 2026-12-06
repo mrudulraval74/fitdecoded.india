@@ -4,6 +4,7 @@ import com.fitdecoded.india.ai.AiException
 import com.fitdecoded.india.ai.FoodJson
 import com.fitdecoded.india.ai.OllamaClient
 import com.fitdecoded.india.ai.ScaleParser
+import com.fitdecoded.india.ai.SevenSegmentScaleReader
 import com.fitdecoded.india.backup.BackupCrypto
 import com.fitdecoded.india.backup.BackupException
 import com.fitdecoded.india.data.db.ActivityEntry
@@ -31,6 +32,51 @@ class ParsersAndSafetyTest {
     @Test fun scaleRejectsImplausibleValues() {
         assertNull(ScaleParser.best(listOf("12" to 100, "999" to 90)))
         assertNull(ScaleParser.best(emptyList()))
+    }
+
+    @Test fun scaleSupportsTwoDecimalsSpacedDotsImpliedAndLbs() {
+        assertEquals(76.65, ScaleParser.best(listOf("76.65" to 100))!!.weightKg, 0.001)
+        assertEquals(76.55, ScaleParser.best(listOf("76 . 55 kg" to 100))!!.weightKg, 0.001)
+        assertEquals(76.65, ScaleParser.best(listOf("7665" to 100))!!.weightKg, 0.001)
+        assertEquals(168.4 * 0.453592, ScaleParser.best(listOf("168.4" to 100), "168.4 lb")!!.weightKg, 0.05)
+    }
+
+    @Test fun sevenSegmentReaderDecodesBrightLedAndDarkLcdDigits() {
+        fun drawSegs(mask: IntArray, w: Int, x: Int, y: Int, dw: Int, dh: Int, segBits: Int, fg: Int) {
+            val t = maxOf(3, dh / 11)
+            val gap = 1
+            fun fill(x0: Int, y0: Int, x1: Int, y1: Int) {
+                for (yy in y0..y1) for (xx in x0..x1) mask[yy * w + xx] = fg
+            }
+            if ((segBits and 1) != 0) fill(x + t, y, x + dw - t, y + t - 1)                 // a
+            if ((segBits and 2) != 0) fill(x + dw - t + 1, y + t + gap, x + dw, y + dh / 2 - gap) // b
+            if ((segBits and 4) != 0) fill(x + dw - t + 1, y + dh / 2 + gap, x + dw, y + dh - t)   // c
+            if ((segBits and 8) != 0) fill(x + t, y + dh - t + 1, x + dw - t, y + dh)              // d
+            if ((segBits and 16) != 0) fill(x, y + dh / 2 + gap, x + t - 1, y + dh - t)            // e
+            if ((segBits and 32) != 0) fill(x, y + t + gap, x + t - 1, y + dh / 2 - gap)           // f
+            if ((segBits and 64) != 0) fill(x + t, y + dh / 2 - t / 2, x + dw - t, y + dh / 2 + t / 2) // g
+        }
+        val w = 320; val h = 140
+        // Pass 1: Glowing LED white-on-blue showing "76.55" (using 4-segment hooked '7': 0b0100111)
+        val led = IntArray(w * h) { 0xFF0A1E60.toInt() }
+        val white = 0xFFFFFFFF.toInt()
+        drawSegs(led, w, 30, 20, 44, 90, 0b0100111, white)   // 7 (hooked)
+        drawSegs(led, w, 92, 20, 44, 90, 0b1111101, white)   // 6
+        for (yy in 102..110) for (xx in 144..152) led[yy * w + xx] = white // '.'
+        drawSegs(led, w, 162, 20, 44, 90, 0b1101101, white)  // 5
+        drawSegs(led, w, 224, 20, 44, 90, 0b1101101, white)  // 5
+        val ledRes = SevenSegmentScaleReader.decodePixels(led, w, h, brightForeground = true)!!
+        assertEquals(76.55, ledRes.weightKg, 0.001)
+
+        // Pass 2: Dark LCD black-on-grey showing "76.5"
+        val lcd = IntArray(w * h) { 0xFFD0D8CC.toInt() }
+        val black = 0xFF101010.toInt()
+        drawSegs(lcd, w, 40, 20, 44, 90, 0b0000111, black)   // 7
+        drawSegs(lcd, w, 102, 20, 44, 90, 0b1111101, black)  // 6
+        for (yy in 102..110) for (xx in 154..162) lcd[yy * w + xx] = black // '.'
+        drawSegs(lcd, w, 172, 20, 44, 90, 0b1101101, black)  // 5
+        val lcdRes = SevenSegmentScaleReader.decodePixels(lcd, w, h, brightForeground = false)!!
+        assertEquals(76.5, lcdRes.weightKg, 0.001)
     }
 
     // ---- AI food JSON ----

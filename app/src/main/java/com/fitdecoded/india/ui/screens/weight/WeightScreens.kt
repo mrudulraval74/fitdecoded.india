@@ -129,9 +129,13 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
         photo = uri; scanning = true; ocrNote = null; reading = null
         actions.run(onDone = { scanning = false }) {
             try {
-                val r = ai.readScale(uri)
-                reading = r
-                if (r != null) value = Units.fmtWeight(r.weightKg, unitSys, withUnit = false) else ocrNote = "Couldn't read a weight from this photo. Enter it manually. (Tip: fill the frame with the display and avoid glare.)"
+                val res = ai.readScaleDetailed(uri)
+                reading = res.reading
+                if (res.reading != null) {
+                    value = fmtScaleWeight(Units.kgToDisplay(res.reading.weightKg, unitSys))
+                } else {
+                    ocrNote = res.hint ?: "Couldn't read a weight from this photo. Enter it manually. (Tip: fill the frame with the display and avoid glare.)"
+                }
             } finally { scanning = false }
         }
     }
@@ -158,14 +162,14 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
             ImageSourceButtons(picker)
             photo?.let {
                 Spacer(Modifier.height(10.dp))
-                AsyncImage(it, "Scale photo", Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(it, "Scale photo", Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             }
             if (scanning) { Spacer(Modifier.height(8.dp)); InlineLoader() }
             reading?.let { r ->
                 Spacer(Modifier.height(8.dp))
                 val pct = (r.confidence * 100).toInt()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Badge("Detected ${Units.fmtWeight(r.weightKg, unitSys)}", FD.Accent); Spacer(Modifier.width(8.dp))
+                    Badge("Detected ${fmtScaleWeight(Units.kgToDisplay(r.weightKg, unitSys))} $wUnit", FD.Accent); Spacer(Modifier.width(8.dp))
                     Badge("Confidence $pct%", if (pct >= 70) FD.Success else FD.Warning)
                 }
                 Text("Check the number below matches your scale and correct it if needed before saving.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
@@ -192,5 +196,14 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
     }
     duplicate?.let { d ->
         ConfirmDialog("Possible duplicate", "You recorded ${Units.fmtWeight(d.weightKg, unitSys)} at ${Dates.fmtTime(d.timestamp)}, less than 2 minutes ago. Save another measurement anyway?", "Save anyway", { save(true) }, { duplicate = null })
+    }
+}
+
+private fun fmtScaleWeight(v: Double): String {
+    val hundredths = kotlin.math.round(v * 100.0).toLong()
+    return when {
+        hundredths % 100L == 0L -> (hundredths / 100L).toString()
+        hundredths % 10L == 0L -> String.format(java.util.Locale.US, "%.1f", hundredths / 100.0)
+        else -> String.format(java.util.Locale.US, "%.2f", hundredths / 100.0)
     }
 }
