@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.BuildConfig
@@ -82,7 +83,7 @@ fun ProfileScreen(nav: (String) -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(pr.name, style = MaterialTheme.typography.titleLarge)
                         Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
-                        Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall)
+                        Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
                 }
@@ -122,7 +123,6 @@ fun ProfileScreen(nav: (String) -> Unit) {
                 Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
             }
         }
-        if (ctx.container.auth.configured) NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
         NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
         SectionTitle("Goals & nutrition")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -153,8 +153,22 @@ fun ProfileScreen(nav: (String) -> Unit) {
             }
         }
         SectionTitle("App")
-        NavRow(Icons.Default.Settings, "Settings", "AI, reminders, privacy, backup, export") { nav(R.SETTINGS) }
-        NavRow(Icons.Default.Info, "About FitDecoded", "Developer, social links, version") { nav(R.ABOUT) }
+        val appTiles = listOf(
+            Triple("Settings", "Theme, units & language", Icons.Default.Settings) to R.SETTINGS,
+            Triple("AI configuration", "Gemini, Ollama or offline", Icons.Default.SmartToy) to R.AI_SETTINGS,
+            Triple("Reminders", "Smart alerts & schedules", Icons.Default.Notifications) to R.REMINDERS,
+            Triple("Backup & restore", "Encrypted ZIP backups", Icons.Default.Backup) to R.BACKUP,
+            Triple("Privacy", "Policy & data controls", Icons.Default.Shield) to R.PRIVACY,
+            Triple("About FitDecoded", "Developer & version", Icons.Default.Info) to R.ABOUT,
+        )
+        appTiles.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (info, route) ->
+                    com.fitdecoded.india.ui.screens.home.FeatureTile(info.first, info.second, info.third, Modifier.weight(1f)) { nav(route) }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
         var resetting by remember { mutableStateOf(false) }
         NavRow(Icons.Default.RestartAlt, "Reset app", "Full clean-up: erase all data and start fresh") { resetting = true }
         if (resetting) ResetAppDialog { resetting = false }
@@ -301,19 +315,19 @@ fun AboutScreen(back: () -> Unit) {
             Text(Brand.DEVELOPER_URL, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         }
         SectionTitle("Connect with FitDecoded")
-        SocialLinks()
+        SocialLinks(includeDeveloper = false)
         SectionTitle("App information")
         FDCard {
             KeyValue("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             KeyValue("Package", BuildConfig.APPLICATION_ID)
-            KeyValue("Data storage", "On this device only")
+            KeyValue("Data storage", "On-device DB (optional sync)")
         }
         Disclaimer("FitDecoded provides general fitness information, estimates and tracking tools. It is not a medical device and does not provide medical advice, diagnosis or treatment.")
     }
 }
 
 @Composable
-fun SocialLinks() {
+fun SocialLinks(includeDeveloper: Boolean = true) {
     val ctx = LocalContext.current
     FDCard(onClick = { openUrl(ctx, Brand.INSTAGRAM) }, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Follow us on Instagram", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
@@ -321,7 +335,9 @@ fun SocialLinks() {
     FDCard(onClick = { openUrl(ctx, Brand.FACEBOOK) }, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.ThumbUp, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Follow us on Facebook", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
     }
-    FDCard(onClick = { openUrl(ctx, Brand.DEVELOPER_URL) }, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Language, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Developed by ${Brand.DEVELOPER}", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
+    if (includeDeveloper) {
+        FDCard(onClick = { openUrl(ctx, Brand.DEVELOPER_URL) }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Language, null, tint = FD.Accent); Spacer(Modifier.width(12.dp)); Text("Developed by ${Brand.DEVELOPER}", Modifier.weight(1f)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = FD.TextFaint) }
+        }
     }
 }

@@ -183,10 +183,11 @@ private val LocalKpiWidth = compositionLocalOf<Dp?> { null }
  */
 @Composable
 fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, content: @Composable RowScope.() -> Unit) {
+    val effectiveMin = if (count == 3 && minTile == 140.dp) 96.dp else minTile
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val gap = 10.dp
-        val cols = ((maxWidth + gap) / (minTile + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
-        val w = (maxWidth - gap * (cols - 1)) / cols
+        val cols = ((maxWidth + gap) / (effectiveMin + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
+        val w = ((maxWidth - gap * (cols - 1) - 1.dp) / cols).coerceAtLeast(1.dp)
         CompositionLocalProvider(LocalKpiWidth provides w) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), maxItemsInEachRow = cols) {
                 content()
@@ -307,9 +308,15 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-fun <T> ChoiceChips(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o -> FDChip(label(o), o == selected) { onSelect(o) } }
+fun <T> ChoiceChips(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, scrollable: Boolean = false) {
+    if (scrollable) {
+        Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { o -> FDChip(label(o), o == selected) { onSelect(o) } }
+        }
+    } else {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { o -> FDChip(label(o), o == selected) { onSelect(o) } }
+        }
     }
 }
 

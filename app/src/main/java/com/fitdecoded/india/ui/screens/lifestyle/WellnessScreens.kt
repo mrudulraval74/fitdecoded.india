@@ -191,6 +191,7 @@ fun BiomarkersScreen(back: () -> Unit) {
             selectedType,
             { k -> if (k == null) "All" else Biomarkers.byKey(k)?.label ?: k },
             { selectedType = it },
+            scrollable = true,
         )
 
         selectedType?.let { key ->

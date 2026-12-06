@@ -168,6 +168,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
             Text("Planned rest day")
         }
         if (!d.isRestDay) {
+            if (items.isEmpty()) Text("No exercises yet — tap Add exercise below before starting this day.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(vertical = 4.dp))
             items.forEachIndexed { i, pe ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -332,7 +333,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
                 if (s.alternatives.isNotEmpty()) Text("Alternatives: " + s.alternatives.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
         }
-        if (!r.isRestDay) {
+        if (!r.isRestDay && r.exercises.isNotEmpty()) {
             PrimaryButton("Accept & start", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "accepted"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayArrow)
             SecondaryButton("Edit before starting", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "edited"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Edit)
         } else {

@@ -40,9 +40,17 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     val actions = rememberActions()
     var query by remember { mutableStateOf("") }
     var tab by remember { mutableIntStateOf(0) }
+    var autoSwitched by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<Long?>(null) }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
+    val recentFoods by remember { repo.foodDao.recent() }.collectAsStateWithLifecycle<List<FoodItem>?>(null)
+    LaunchedEffect(recentFoods, profile) {
+        if (!autoSwitched && recentFoods != null) {
+            autoSwitched = true
+            if (recentFoods!!.none { it.fitsDiet(profile) }) tab = 3
+        }
+    }
     val list by remember(query, tab, category) {
         when {
             query.isNotBlank() -> repo.foodDao.search(query.trim())
@@ -81,13 +89,14 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         }
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search foods, e.g. paneer, roti") },
+            val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, e.g. tofu, roti" else "Search foods, e.g. paneer, roti"
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(foodPlaceholder) },
                 leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors(),
                 trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "Clear") } })
             if (query.isBlank()) {
                 Spacer(Modifier.height(8.dp))
-                ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null })
-                if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }) }
+                ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null }, scrollable = true)
+                if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }, scrollable = true) }
             }
             Spacer(Modifier.height(8.dp))
             if (tab == 5 && query.isBlank()) {

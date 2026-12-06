@@ -73,11 +73,12 @@ class WorkoutRecommender(private val repo: FitRepository) {
         fun hoursSince(m: String) = lastTrained[m]?.let { (now - it) / 3_600_000.0 }
         fun ready(m: String) = m !in sore && (hoursSince(m)?.let { it >= (recoveryHours[m] ?: 48) } ?: true)
 
-        // 3. Prefer the next day of the active plan if its muscles are recovered.
+        // 3. Prefer the next non-empty day of the active plan if its muscles are recovered.
         val plan = repo.planDao.active()
         if (plan != null) {
-            val days = repo.planDao.days(plan.id).filter { !it.isRestDay }
-            val next = nextPlanDay(days, sessions.map { it.planDayId })
+            val allDays = repo.planDao.days(plan.id)
+            val counts = allDays.associate { it.id to repo.planDao.dayExercises(it.id).size }
+            val next = nextNonEmptyPlanDay(allDays, { counts[it] ?: 0 }, sessions.map { it.planDayId })
             if (next != null) {
                 val planEx = repo.planDao.dayExercises(next.id)
                 val exs = planEx.mapNotNull { repo.exerciseDao.get(it.exerciseId)?.let { e -> e to it } }
@@ -123,11 +124,15 @@ class WorkoutRecommender(private val repo: FitRepository) {
             picks.map { suggestion(it, sets, rMin, rMax, rest, goal, equipment) }, reasons.joinToString(" "))
     }
 
-    private fun nextPlanDay(days: List<PlanDay>, doneDayIds: List<Long?>): PlanDay? {
-        if (days.isEmpty()) return null
-        val lastDone = doneDayIds.lastOrNull { id -> id != null && days.any { it.id == id } } ?: return days.first()
-        val idx = days.indexOfFirst { it.id == lastDone }
-        return days[(idx + 1) % days.size]
+    companion object {
+        /** Picks the next active non-rest plan day that actually has exercises programmed. */
+        internal fun nextNonEmptyPlanDay(days: List<PlanDay>, exerciseCount: (Long) -> Int, doneDayIds: List<Long?>): PlanDay? {
+            val playable = days.filter { !it.isRestDay && exerciseCount(it.id) > 0 }
+            if (playable.isEmpty()) return null
+            val lastDone = doneDayIds.lastOrNull { id -> id != null && playable.any { it.id == id } } ?: return playable.first()
+            val idx = playable.indexOfFirst { it.id == lastDone }
+            return playable[(idx + 1) % playable.size]
+        }
     }
 
     private data class Scheme(val sets: Int, val repMin: Int, val repMax: Int, val rest: Int)

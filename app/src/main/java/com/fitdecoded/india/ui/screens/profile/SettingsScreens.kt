@@ -250,8 +250,9 @@ fun PrivacyScreen(back: () -> Unit) {
             Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             listOf(
-                "No account, no ads, no analytics or tracking SDKs.",
+                "No ads, no analytics, no data selling or third-party tracking SDKs.",
                 "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
+                "Account & cloud sync is optional and encrypted on this device before upload.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests to Gemini (after consent) or your own Ollama server; barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",

@@ -81,4 +81,15 @@ class PlanBuilderTest {
         val days = listOf("Only" to listOf(RawItem("Deadlift", 3, 5, 5, 180), RawItem("Plank", 3, 30, 60, 60)))
         assertNull(PlanBuilder.validate(gym(5), "x", days, emptyList(), library, "AI"))
     }
+
+    @Test fun nextNonEmptyPlanDaySkipsRestAndEmptyDays() {
+        val days = listOf(
+            com.fitdecoded.india.data.db.PlanDay(id = 1, planId = 1, name = "Push", orderIndex = 0, isRestDay = true),
+            com.fitdecoded.india.data.db.PlanDay(id = 2, planId = 1, name = "Empty Day", orderIndex = 1, isRestDay = false),
+            com.fitdecoded.india.data.db.PlanDay(id = 3, planId = 1, name = "Pull", orderIndex = 2, isRestDay = false),
+        )
+        assertNull(com.fitdecoded.india.domain.WorkoutRecommender.nextNonEmptyPlanDay(days, { 0 }, emptyList()))
+        val picked = com.fitdecoded.india.domain.WorkoutRecommender.nextNonEmptyPlanDay(days, { if (it == 3L) 4 else 0 }, emptyList())
+        assertEquals(3L, picked?.id)
+    }
 }

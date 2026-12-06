@@ -302,7 +302,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                             Spacer(Modifier.width(12.dp))
                             val wUnit = Units.weightUnit(unitSys)
                             Column(Modifier.weight(1f)) {
-                                KpiRow(4) {
+                                KpiRow(4, minTile = 92.dp) {
                                     StatTile("Current", Units.fmtWeight(cur, unitSys, withUnit = false), Modifier, wUnit)
                                     StatTile("Target", Units.fmtWeight(p.targetWeightKg, unitSys, withUnit = false), Modifier, wUnit)
                                     StatTile("Change", Units.fmtSignedWeight(change, unitSys).substringBefore(' '), Modifier, wUnit)

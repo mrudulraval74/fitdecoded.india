@@ -37,6 +37,10 @@ fun TrainScreen(nav: (String) -> Unit) {
     val plan by repo.planDao.observeActive().collectAsStateWithLifecycle(null)
     val days by remember(plan?.id) { plan?.let { repo.planDao.observeDays(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val recent by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    val dayExCounts = remember { mutableStateMapOf<Long, Int>() }
+    LaunchedEffect(days) {
+        days.forEach { d -> dayExCounts[d.id] = repo.planDao.dayExercises(d.id).size }
+    }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Overview") }
     fun start(name: String, dayId: Long?) = actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
 
@@ -68,13 +72,26 @@ fun TrainScreen(nav: (String) -> Unit) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
                 } else {
                     days.forEach { d ->
+                        val exCount = dayExCounts[d.id]
                         FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(d.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(if (d.isRestDay) "Rest day" else weekdayLabel(d.weekdays).ifBlank { "Tap to view exercises" }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                                    val sub = when {
+                                        d.isRestDay -> "Rest day"
+                                        exCount == 0 -> "No exercises yet · tap to add"
+                                        else -> listOfNotNull(
+                                            weekdayLabel(d.weekdays).takeIf { it.isNotBlank() },
+                                            exCount?.let { "$it exercises" },
+                                        ).joinToString(" · ").ifBlank { "Tap to view exercises" }
+                                    }
+                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
-                                if (!d.isRestDay) PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                                if (!d.isRestDay && (exCount == null || exCount > 0)) {
+                                    PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                                } else if (!d.isRestDay && exCount == 0) {
+                                    TextButton({ nav(R.plan(d.planId)) }) { Text("Add", color = FD.Accent) }
+                                }
                             }
                         }
                     }
@@ -257,18 +274,27 @@ fun ExerciseDemo(name: String) {
     LaunchedEffect(name) { images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.fitdecoded.india.data.seed.OpenExercises.images(ctx, name) } }
     if (images.isEmpty()) return
     var frame by remember(images) { mutableIntStateOf(0) }
+    var loadedFrames by remember(images) { mutableStateOf(emptySet<Int>()) }
     var failed by remember(images) { mutableStateOf(false) }
     LaunchedEffect(images) { while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size } }
     if (failed) return
     FDCard(padding = 0.dp) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(androidx.compose.ui.graphics.Color.White)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(FD.Panel),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (frame !in loadedFrames) Text("Loading demo…", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             androidx.compose.animation.Crossfade(frame, label = "demo") { f ->
                 coil.compose.AsyncImage(images[f], "$name demonstration, step ${f + 1}", Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { failed = true })
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    onSuccess = { loadedFrames = loadedFrames + f },
+                    onError = { failed = true })
             }
-            Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+            if (frame in loadedFrames) {
+                Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                    Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
             }
         }
     }

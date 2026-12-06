@@ -108,6 +108,7 @@ fun SleepScreen(back: () -> Unit) {
             Text("Average (last ${entries.take(14).size}): ${entries.take(14).map { (it.sleepEnd - it.sleepStart) / 3_600_000.0 }.average().fmt1()} h", color = FD.TextMuted)
         }
         SectionTitle("History")
+        if (entries.isEmpty()) Text("No sleep logged yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         entries.forEach { s ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -191,7 +192,7 @@ fun ActivityScreen(back: () -> Unit) {
         StepGoalCard(entries)
         SectionTitle("Add manually")
         FDCard {
-            ChoiceChips(listOf("walking", "running", "cycling", "cardio", "steps"), type, { it.replaceFirstChar { c -> c.uppercase() } }, { type = it })
+            ChoiceChips(listOf("walking", "running", "cycling", "cardio", "steps"), type, { it.replaceFirstChar { c -> c.uppercase() } }, { type = it }, scrollable = true)
             Spacer(Modifier.height(8.dp))
             if (type == "steps") NumberField(steps, { steps = it }, "Steps", Modifier.fillMaxWidth(), decimal = false)
             else {

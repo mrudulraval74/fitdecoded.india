@@ -109,7 +109,7 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
             fun series(type: String) = metrics.filter { it.type == type }.sortedBy { it.epochDay }
             series("steps").takeIf { it.isNotEmpty() }?.let { s ->
                 SectionTitle("Steps · 30 days")
-                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).take(6), it.value) }, height = 150.dp, target = stepGoal.toDouble()) }
+                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.value) }, height = 150.dp, target = stepGoal.toDouble()) }
             }
             series("resting_hr").takeIf { it.size >= 2 }?.let { s ->
                 SectionTitle("Resting heart rate")
@@ -120,7 +120,7 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
             }
             series("sleep_min").takeIf { it.isNotEmpty() }?.let { s ->
                 SectionTitle("Sleep")
-                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).take(6), it.value / 60, FD.Fibre) }, height = 140.dp, target = 7.5, valueFormat = { "%.1f".format(it) }) }
+                FDCard { BarChart(s.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.value / 60, FD.Fibre) }, height = 140.dp, target = 7.5, valueFormat = { "%.1f".format(it) }) }
             }
         }
         val latestBp = biomarkers.firstOrNull { it.type == "blood_pressure" }

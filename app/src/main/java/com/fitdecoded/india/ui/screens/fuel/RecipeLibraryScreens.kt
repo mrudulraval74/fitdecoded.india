@@ -85,7 +85,7 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
         TextInput(query, { query = it }, "Search recipes")
-        ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "All" }, { meal = it })
+        ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "All" }, { meal = it }, scrollable = true)
         FilterChip(highProtein, { highProtein = !highProtein }, label = { Text("High protein (20 g+)") },
             leadingIcon = { if (highProtein) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) })
         val shown = forMe.filter { r ->

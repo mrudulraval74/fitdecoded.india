@@ -73,7 +73,7 @@ data class Bar(val label: String, val value: Double, val color: Color = FD.Accen
 
 @Composable
 fun BarChart(bars: List<Bar>, modifier: Modifier = Modifier, height: Dp = 140.dp, target: Double? = null, valueFormat: (Double) -> String = { "%.0f".format(it) }) {
-    if (bars.isEmpty() || bars.all { it.value == 0.0 } && target == null) {
+    if (bars.isEmpty() || bars.all { it.value <= 0.0 }) {
         Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { Text("No data yet", color = FD.TextFaint, style = MaterialTheme.typography.bodySmall) }
         return
     }

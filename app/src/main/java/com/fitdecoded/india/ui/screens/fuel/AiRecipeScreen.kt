@@ -54,8 +54,14 @@ fun AiRecipeScreen(back: () -> Unit) {
                 }
             }
         }
-        TextInput(request, { request = it }, "What would you like? e.g. high-protein paneer dinner under 500 kcal", singleLine = false)
-        ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "Any meal" }, { meal = it })
+        val hintExample = when (diet) {
+            DietType.VEGAN -> "high-protein tofu dinner under 500 kcal"
+            DietType.VEGETARIAN -> "high-protein paneer dinner under 500 kcal"
+            DietType.EGGETARIAN -> "high-protein egg bhurji breakfast under 450 kcal"
+            else -> "high-protein chicken or paneer dinner under 500 kcal"
+        }
+        TextInput(request, { request = it }, "What would you like? e.g. $hintExample", singleLine = false)
+        ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "Any meal" }, { meal = it }, scrollable = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("High protein", "Quick 10 min", "Low calorie", "Post-workout").forEach { idea ->
                 AssistChip({ request = (request.trim() + " " + idea.lowercase()).trim() }, label = { Text(idea, style = MaterialTheme.typography.labelSmall) })

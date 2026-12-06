@@ -113,7 +113,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
             singleLine = true,
             colors = fieldColors(),
         )
-        ChoiceChips(categories, category, { it }, { category = it })
+        ChoiceChips(categories, category, { it }, { category = it }, scrollable = true)
         if (filtered.isEmpty()) {
             EmptyState(Icons.Default.SearchOff, "No matching features", "Try another keyword or switch category to All.")
         } else {
@@ -155,6 +155,6 @@ fun FeatureTile(
         }
         Spacer(Modifier.height(8.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

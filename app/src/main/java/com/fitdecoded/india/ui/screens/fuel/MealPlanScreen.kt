@@ -62,7 +62,12 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
                 StatTile("Calories", kcal.fmt0(), Modifier, "kcal", sub = "target ${t.calories}", accent = FD.Accent)
                 StatTile("Protein", protein.fmt0(), Modifier, "g", sub = "target ${t.proteinG} g", accent = if (protein >= t.proteinG * 0.85) FD.Accent else FD.Warning)
             }
-            if (protein < t.proteinG * 0.85) Text("Short on protein: add extra paneer, tofu, curd, eggs or a shake, or tap shuffle.", style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
+            val proteinTip = when (com.fitdecoded.india.domain.DietType.of(profile?.dietType)) {
+                com.fitdecoded.india.domain.DietType.VEGAN -> "Short on protein: add extra tofu, tempeh, soya chunks, edamame or a plant protein shake, or tap shuffle."
+                com.fitdecoded.india.domain.DietType.VEGETARIAN -> "Short on protein: add extra paneer, tofu, Greek curd, soya chunks or a shake, or tap shuffle."
+                else -> "Short on protein: add extra paneer, tofu, curd, eggs or a shake, or tap shuffle."
+            }
+            if (protein < t.proteinG * 0.85) Text(proteinTip, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
             Text("Home-style Indian meals filtered by your diet and avoided foods, sized to your target.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(10.dp))
             SecondaryButton(if (weekly) "Add 7-day groceries to list" else "Add today's groceries to list", {
