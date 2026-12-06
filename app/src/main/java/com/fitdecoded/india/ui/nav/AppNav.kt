@@ -162,6 +162,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.SETTINGS) { SettingsScreen(go, back) }
         composable(R.AI_SETTINGS) { AiSettingsScreen(back) }
         composable(R.REMINDERS) { RemindersScreen(back) }
+        composable(R.FEATURES) { com.fitdecoded.india.ui.screens.home.FeaturesScreen(go, back) }
         composable(R.BACKUP) { BackupScreen(back) }
         composable(R.PRIVACY) { PrivacyScreen(back) }
         composable(R.ABOUT) { AboutScreen(back) }

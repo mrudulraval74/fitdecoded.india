@@ -111,25 +111,47 @@ fun ProfileScreen(nav: (String) -> Unit) {
         }
         if (confirmSignOut) ConfirmDialog("Sign out?", "You'll need to sign in again to use the app. Your data stays on this phone.", "Sign out",
             { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
+        FDCard(onClick = { nav(R.FEATURES) }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Apps, null, tint = FD.Accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("All features directory", style = MaterialTheme.typography.titleSmall)
+                    Text("Search & jump to any of 35+ tools in one tap", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+            }
+        }
         if (ctx.container.auth.configured) NavRow(Icons.Default.CloudSync, "Account & sync", session?.email?.let { "Signed in as $it" } ?: "Not signed in · encrypted cloud sync") { nav(R.ACCOUNT) }
-        NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: heart rate, sleep, steps, SpO₂ · two-way sync") { nav(R.HEALTH) }
+        NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
         SectionTitle("Goals & nutrition")
-        NavRow(Icons.Default.Flag, "Fitness goals", "Change your goal any time; history is kept") { nav(R.GOALS) }
-        NavRow(Icons.Default.Restaurant, "Nutrition targets", "Calories, macros, fibre, water") { nav(R.TARGETS) }
-        SectionTitle("Wellbeing")
-        NavRow(Icons.Default.Medication, "Supplements", "Stock, intake, expiry & reorder") { nav(R.SUPPLEMENTS) }
-        NavRow(Icons.Default.Spa, "Recovery", "Soreness, fatigue, energy check-ins") { nav(R.RECOVERY) }
-        NavRow(Icons.Default.SelfImprovement, "Breathwork & mobility", "Guided 4-4-4-4, 4-7-8, physiological sigh, stretch") { nav(R.BREATHWORK) }
-        NavRow(Icons.Default.MonitorHeart, "Vitals & blood labs", "BP, glucose, HbA1c, Vitamin D, B12 & lipids") { nav(R.BIOMARKERS) }
-        NavRow(Icons.Default.CalendarMonth, "Cycle & symptoms", "Opt-in cycle length, phase & symptom awareness") { nav(R.CYCLE) }
-        NavRow(Icons.Default.WaterDrop, "Water", "Daily intake & history") { nav(R.WATER) }
-        NavRow(Icons.Default.Timer, "Fasting", "Intermittent fasting timer, streaks & history") { nav(R.FASTING) }
-        NavRow(Icons.Default.Bedtime, "Sleep", "Duration, quality & trends") { nav(R.SLEEP) }
-        NavRow(Icons.AutoMirrored.Filled.DirectionsWalk, "Activity", "Steps, cardio, Health Connect") { nav(R.ACTIVITY) }
-        NavRow(Icons.Default.EmojiEvents, "Challenges & habits", "30/60/100-day challenges, streaks") { nav(R.CHALLENGES) }
-        NavRow(Icons.Default.Translate, "Language", "English · हिन्दी · ગુજરાતી") { nav(R.SETTINGS) }
-        NavRow(Icons.AutoMirrored.Filled.Chat, "AI coach", "Trainer, dietitian and health helper in one") { nav(R.coachChat()) }
-        NavRow(Icons.Default.LocalHospital, "Health & first aid", "Emergency numbers, first aid and common illnesses") { nav(R.CARE) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.fitdecoded.india.ui.screens.home.FeatureTile("Fitness goals", "Multi-goal mix & history", Icons.Default.Flag, Modifier.weight(1f)) { nav(R.GOALS) }
+            com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros, kcal & bonus", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
+        }
+        SectionTitle("Wellbeing & labs", action = "All features", onAction = { nav(R.FEATURES) })
+        val tiles = listOf(
+            Triple("Vitals & labs", "BP, glucose, HbA1c, D/B12", Icons.Default.MonitorHeart) to R.BIOMARKERS,
+            Triple("Breathwork", "Box, 4-7-8, stretch timer", Icons.Default.SelfImprovement) to R.BREATHWORK,
+            Triple("Cycle tracker", "Opt-in phase & symptoms", Icons.Default.CalendarMonth) to R.CYCLE,
+            Triple("Recovery", "Soreness & fatigue", Icons.Default.Spa) to R.RECOVERY,
+            Triple("Supplements", "Stock & intake log", Icons.Default.Medication) to R.SUPPLEMENTS,
+            Triple("Water", "Daily intake & goals", Icons.Default.WaterDrop) to R.WATER,
+            Triple("Fasting", "Timer, stages & streaks", Icons.Default.Timer) to R.FASTING,
+            Triple("Sleep", "Duration & quality", Icons.Default.Bedtime) to R.SLEEP,
+            Triple("Activity", "Steps & Health Connect", Icons.AutoMirrored.Filled.DirectionsWalk) to R.ACTIVITY,
+            Triple("Challenges", "30/60/100-day habits", Icons.Default.EmojiEvents) to R.CHALLENGES,
+            Triple("AI coach", "Trainer, diet & triage", Icons.AutoMirrored.Filled.Chat) to R.coachChat(),
+            Triple("First aid", "Care guide & emergency", Icons.Default.LocalHospital) to R.CARE,
+        )
+        tiles.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (info, route) ->
+                    com.fitdecoded.india.ui.screens.home.FeatureTile(info.first, info.second, info.third, Modifier.weight(1f)) { nav(route) }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
         SectionTitle("App")
         NavRow(Icons.Default.Settings, "Settings", "AI, reminders, privacy, backup, export") { nav(R.SETTINGS) }
         NavRow(Icons.Default.Info, "About FitDecoded", "Developer, social links, version") { nav(R.ABOUT) }

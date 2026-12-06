@@ -1,12 +1,12 @@
-# Google Play release kit: FitDecoded 1.0.0
+# Google Play release kit: FitDecoded 1.4.0
 
 Everything needed to submit FitDecoded to Google Play: the files to upload, the listing text, and the answers for each Play Console form. Work through it top to bottom.
 
 | Item | Value |
 |---|---|
 | Package | `com.fitdecoded.india` |
-| Version | 1.0.0 (versionCode 1) |
-| Upload file | `app/build/outputs/bundle/release/app-release.aab` (build with `gradle :app:bundleRelease`) |
+| Version | 1.4.0 (`versionCode 5`) |
+| Upload file | `app/build/outputs/bundle/release/app-release.aab` (build with `./gradlew :app:bundleRelease`) |
 | Signing | Upload key `keystore/fitdecoded-upload.jks` (alias `fitdecoded-upload`). Enrol in **Play App Signing**. |
 | Upload key SHA-1 | `D8:51:2F:F8:8A:C1:7C:16:BA:FA:1E:AC:27:30:55:B5:2F:1A:E1:81` |
 | Developer | VERIQON TECHNOLOGIES |
@@ -48,39 +48,29 @@ UNDERSTAND YOUR BODY. TRAIN SMARTER.
 FitDecoded brings your training, nutrition and body progress into one private place. Sign in with your email, and your data lives on your phone. There are no ads and no tracking.
 
 TRAIN
-• Exercise library covering 13 muscle groups, with ready-made plans or your own
-• Live workout sessions that survive app restarts
-• Personal records, history and progressive-overload suggestions
-• Plans that fit your goals: choose several at once, such as muscle gain and healthy weight gain
+• Filterable exercise library (muscle, equipment, difficulty, curated picks), mesocycles & deloads
+• Live workout sessions with supersets, Warm-up/Drop/Failure sets, per-set RPE & e1RM
+• Interactive front/back anatomical Muscle Heatmap & live persistent rest-timer notification
+• Strong/Hevy CSV workout importer, progressive overload hints & branded PNG share cards
 
 FUEL
-• Meal logging with an Indian- and vegetarian-friendly food database
-• Barcode scanning, custom foods and recipes
-• Calorie, protein, carb, fat and fibre targets calculated for you, or set your own
-• Optional AI meal-photo estimates that you review before saving
+• Indian- and vegetarian-friendly food DB with 7 key micronutrients + weekly adaptive macro check-ins
+• Live CameraX barcode scanner, on-device Nutrition Label OCR, natural-language & voice meal logger
+• 7-day allergy/intolerance-filtered meal planner, grocery checklist, saved meal combos & calorie cycling
 
-PROGRESS
-• Weight trend, BMI and progress towards your target
-• Body measurements with changes over time
-• Private progress photos: each one shows your weight, BMI and changes since your last photo
-• Side-by-side before-and-after comparison
-• Optional AI body analysis (asks for permission every time)
-• PDF and CSV reports
+PROGRESS & LABS
+• Daily Readiness & Training Strain score (sleep, HRV/RHR, recovery, acute:chronic ratio)
+• Metric (kg/cm) & Imperial (lb/in) units, EWMA trend weight, goal date prediction & scale photo OCR
+• Guided breathwork & mobility timer, Vitals & Blood Labs (BP, glucose, HbA1c, Vitamin D/B12, lipids)
+• Opt-in menstrual cycle & symptom tracker, Android Home-Screen Widget (+250ml water)
 
 WATCH & HEALTH
-• Health Connect sync with Samsung Health, Fitbit, Pixel Watch, Zepp, Mi Fitness, Noise, Garmin and more
-• Steps, distance, heart rate, resting heart rate, HRV, SpO₂ and sleep from your watch
-• Your weight, workouts, water and meals are written back, so your health app stays up to date
+• Two-way Health Connect sync: steps, HR, resting HR, HRV, SpO₂, sleep, blood pressure, blood glucose & weight
+• Writes weight, workouts, water and meals back to keep your health apps in sync
 
-LIFESTYLE
-• Water, sleep, recovery check-ins, supplements, challenges and habits
-• Reminders you control
-
-PRIVATE BY DESIGN
-• Works offline after you sign in
-• Optional end-to-end encrypted cloud sync: only your passphrase can unlock your data
-• Biometric app lock and password-encrypted backups
-• No ads, no analytics SDKs, no data selling
+COACH & PRIVATE BY DESIGN
+• Persistent AI coach chat (offline rules engine + optional Gemini/Ollama + quick logs + voice)
+• Optional end-to-end encrypted cloud sync, biometric lock, encrypted ZIP backups, English/Hindi/Gujarati
 
 FitDecoded provides general fitness information and is not medical advice.
 
@@ -113,7 +103,8 @@ Developed by VERIQON TECHNOLOGIES.
 | Data safety | See §4 |
 | Government app | No |
 | Financial features | None |
-| Health apps declaration | Select **Fitness / activity tracking**, **Nutrition / diet** and **Health Connect**. See §5. |
+| Health apps declaration | Select **Activity and fitness**, **Nutrition and weight management**, **Sleep management**, **Reproductive health** (opt-in cycle tracking), **Clinical decision/personal health record** (informational lab/vitals reference only — not medical advice) and **Health Connect**. See §5. |
+| Permissions declaration | **Camera (`android.permission.CAMERA`):** requested only when the user opens the live barcode scanner or camera OCR; runs on-device via CameraX & ML Kit. |
 | Account deletion | In-app: *Profile › Account & sync › Delete account*. Web: your deletion page URL (§1). |
 
 ---
@@ -158,7 +149,9 @@ Play Console › App content › **Health apps** › Health Connect. Declare eac
 | READ_EXERCISE | Import workouts recorded on the watch into training history. |
 | READ_HEART_RATE, READ_RESTING_HEART_RATE, READ_HEART_RATE_VARIABILITY | Show heart-rate trends and a recovery/readiness estimate. |
 | READ_OXYGEN_SATURATION | Show SpO₂ alongside sleep and recovery. |
-| READ_SLEEP | Show sleep duration and feed recovery insights. |
+| READ_SLEEP | Show sleep duration and feed recovery/readiness insights. |
+| READ_BLOOD_PRESSURE | Import resting systolic/diastolic readings into Vitals & blood labs. |
+| READ_BLOOD_GLUCOSE | Import fasting/post-meal blood glucose readings into Vitals & blood labs. |
 | READ_WEIGHT | Import weigh-ins from smart scales into the weight trend. |
 
 **Write:**

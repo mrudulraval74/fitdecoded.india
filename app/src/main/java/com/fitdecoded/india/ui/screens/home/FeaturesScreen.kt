@@ -1,0 +1,160 @@
+package com.fitdecoded.india.ui.screens.home
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.fitdecoded.india.container
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.util.Dates
+
+private data class FeatureEntry(
+    val category: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val route: String,
+)
+
+/**
+ * Searchable, categorized directory of every tool in FitDecoded so users can reach any screen
+ * in one tap without hunting or endless scrolling.
+ */
+@Composable
+fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val c = LocalContext.current.container
+    val today = remember { Dates.today() }
+    val slot = remember { defaultMeal().name }
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+
+    val entries = remember(today, slot, c.auth.configured) {
+        buildList {
+            // Fuel & Nutrition
+            add(FeatureEntry("Fuel", "Barcode scanner", "Live camera & Open Food Facts", Icons.Default.QrCodeScanner, R.barcode(slot, today)))
+            add(FeatureEntry("Fuel", "Snap food / Label OCR", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today)))
+            add(FeatureEntry("Fuel", "7-day meal plan", "Diet & allergy-filtered weekly plan", Icons.Default.RestaurantMenu, R.MEAL_PLAN))
+            add(FeatureEntry("Fuel", "Grocery list", "Auto checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY))
+            add(FeatureEntry("Fuel", "Saved combos", "1-tap log for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS))
+            add(FeatureEntry("Fuel", "Nutrition insights", "Micros + weekly TDEE check-in", Icons.Default.Insights, R.NUTRITION_INSIGHTS))
+            add(FeatureEntry("Fuel", "Recipe library", "140+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY))
+            add(FeatureEntry("Fuel", "AI recipe creator", "Custom recipes for your diet", Icons.Default.AutoAwesome, R.RECIPE_AI))
+            add(FeatureEntry("Fuel", "Intermittent fasting", "12h–20h timer & streaks", Icons.Default.Timer, R.FASTING))
+            add(FeatureEntry("Fuel", "Macro & cycling targets", "Calories, macros & active credit", Icons.Default.Tune, R.TARGETS))
+
+            // Train & Strength
+            add(FeatureEntry("Train", "Next workout coach", "Ready-made session with swaps", Icons.Default.AutoAwesome, R.COACH_WORKOUT))
+            add(FeatureEntry("Train", "AI plan builder", "4/6/8-week mesocycles & deloads", Icons.Default.Psychology, R.PLAN_BUILDER))
+            add(FeatureEntry("Train", "Workout plans", "Templates & custom splits", Icons.Default.CalendarMonth, R.PLANS))
+            add(FeatureEntry("Train", "Exercise library", "Filter by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises()))
+            add(FeatureEntry("Train", "History & CSV import", "Import Strong/Hevy CSV & share", Icons.Default.History, R.HISTORY))
+            add(FeatureEntry("Train", "Personal records", "Max weight, reps & RPE e1RM", Icons.Default.EmojiEvents, R.RECORDS))
+
+            // Readiness, Watch & Wellness
+            add(FeatureEntry("Wellness", "Watch & Health Connect", "Two-way sync incl. BP & glucose", Icons.Default.Watch, R.HEALTH))
+            add(FeatureEntry("Wellness", "Breathwork & mobility", "4-7-8, box, sigh & stretch timer", Icons.Default.SelfImprovement, R.BREATHWORK))
+            add(FeatureEntry("Wellness", "Vitals & blood labs", "13 markers: BP, HbA1c, Vit D/B12", Icons.Default.MonitorHeart, R.BIOMARKERS))
+            add(FeatureEntry("Wellness", "Cycle & symptoms", "Opt-in phase & symptom insights", Icons.Default.EventNote, R.CYCLE))
+            add(FeatureEntry("Wellness", "Recovery check-in", "Soreness, fatigue & readiness", Icons.Default.Spa, R.RECOVERY))
+            add(FeatureEntry("Wellness", "Supplements", "Stock, intake & expiry log", Icons.Default.Medication, R.SUPPLEMENTS))
+            add(FeatureEntry("Wellness", "Sleep", "Duration, quality & 14-day trend", Icons.Default.Bedtime, R.SLEEP))
+            add(FeatureEntry("Wellness", "Water", "Daily hydration & quick add", Icons.Default.WaterDrop, R.WATER))
+            add(FeatureEntry("Wellness", "Activity & steps", "Daily step ring & cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY))
+
+            // Body, Coach & Care
+            add(FeatureEntry("Body", "Weight & scale OCR", "EWMA trend, goal ETA & camera", Icons.Default.MonitorWeight, R.WEIGHT))
+            add(FeatureEntry("Body", "Body measurements", "Waist, RFM % fat & waist/height", Icons.Default.Straighten, R.MEASUREMENTS))
+            add(FeatureEntry("Body", "Progress photos", "Private EXIF-stripped timeline", Icons.Default.PhotoLibrary, R.PHOTOS))
+            add(FeatureEntry("Body", "Before & after compare", "Side-by-side transformation", Icons.Default.Compare, R.COMPARE))
+            add(FeatureEntry("Body", "PDF & CSV reports", "Export full date-range reports", Icons.Default.Assessment, R.REPORTS))
+            add(FeatureEntry("App", "AI coach chat", "Multi-turn chat + quick logs", Icons.AutoMirrored.Filled.Chat, R.coachChat()))
+            add(FeatureEntry("App", "Challenges & habits", "30/60/100-day streaks & grid", Icons.Default.CheckCircle, R.CHALLENGES))
+            add(FeatureEntry("App", "Health & first aid", "Triage & emergency numbers", Icons.Default.LocalHospital, R.CARE))
+            add(FeatureEntry("App", "Settings & Units", "Metric/Imperial, theme & language", Icons.Default.Settings, R.SETTINGS))
+            add(FeatureEntry("App", "AI configuration", "Gemini, Ollama or offline mode", Icons.Default.SmartToy, R.AI_SETTINGS))
+            add(FeatureEntry("App", "Reminders", "Smart alerts that skip if done", Icons.Default.Notifications, R.REMINDERS))
+            add(FeatureEntry("App", "Backup & restore", "Encrypted local ZIP backups", Icons.Default.Backup, R.BACKUP))
+            if (c.auth.configured) add(FeatureEntry("App", "Account & cloud sync", "Encrypted Supabase sync", Icons.Default.CloudSync, R.ACCOUNT))
+            add(FeatureEntry("App", "Privacy & delete data", "Privacy policy & full data wipe", Icons.Default.Shield, R.PRIVACY))
+        }
+    }
+
+    val categories = remember { listOf("All", "Fuel", "Train", "Wellness", "Body", "App") }
+    val filtered = remember(entries, category, query) {
+        val q = query.trim()
+        entries.filter {
+            (category == "All" || it.category == category) &&
+                (q.isBlank() || it.title.contains(q, true) || it.subtitle.contains(q, true) || it.category.contains(q, true))
+        }
+    }
+
+    ScreenScaffold("All features", back) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search features (e.g. barcode, superset, HbA1c)…") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            singleLine = true,
+            colors = fieldColors(),
+        )
+        ChoiceChips(categories, category, { it }, { category = it })
+        if (filtered.isEmpty()) {
+            EmptyState(Icons.Default.SearchOff, "No matching features", "Try another keyword or switch category to All.")
+        } else {
+            filtered.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { item ->
+                        FeatureTile(
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            icon = item.icon,
+                            modifier = Modifier.weight(1f),
+                            onClick = { nav(item.route) },
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FeatureTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    FDCard(modifier = modifier.heightIn(min = 96.dp), onClick = onClick, padding = 12.dp) {
+        Surface(
+            color = FD.Accent.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.size(32.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}

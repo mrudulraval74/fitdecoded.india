@@ -113,6 +113,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         )
     }
 
+    var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Today") }
+
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,78 +124,18 @@ fun HomeScreen(nav: (String) -> Unit) {
                 if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
                     modifier = Modifier.padding(top = 2.dp).clickable { nav(R.ACCOUNT) })
             }
+            IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
+            Spacer(Modifier.width(4.dp))
             ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
         }
 
-        // Personal coach: one card that says what to do today for training, food and recovery.
-        FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
-                Spacer(Modifier.width(8.dp))
-                Text("Your coach today", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton({ nav(R.coachChat()) }) { Text("Ask", color = FD.Accent) }
-            }
-            val t = tip
-            CoachLine(Icons.Default.FitnessCenter, "Trainer", when {
-                todaySessions.isNotEmpty() -> "Workout done today. Nice work: recover well."
-                t == null -> "Build a plan made for you."
-                t.isRestDay -> "Rest or light cardio today. ${t.explanation.take(80)}"
-                else -> "Today: ${t.title}" + (t.focus.takeIf { it.isNotEmpty() }?.let { " · ${it.joinToString()}" } ?: "") +
-                    (t.exercises.takeIf { it.isNotEmpty() }?.let { " · ${it.size} exercises" } ?: "")
-            }) { nav(if (t == null && todaySessions.isEmpty()) R.PLAN_BUILDER else R.COACH_WORKOUT) }
-            val tg = targets
-            val dietCal = effectiveCalTarget ?: tg?.calories ?: 0
-            CoachLine(Icons.Default.Restaurant, "Dietitian", if (tg == null) "Set your targets to get daily food guidance." else {
-                val left = tg.proteinG - nutrition.protein
-                val kcalLeft = dietCal - nutrition.kcal
-                if (left > 5) "${left.toInt()} g protein and ${kcalLeft.toInt().coerceAtLeast(0)} kcal to go. Add dal, paneer, curd or soya."
-                else "Protein target reached. ${kcalLeft.toInt().coerceAtLeast(0)} kcal left today."
-            }) { nav(R.FUEL) }
-            CoachLine(Icons.Default.WaterDrop, "Recovery", buildString {
-                val goalMl = targets?.waterMl ?: 3000
-                append(if (water < goalMl) "${goalMl - water} ml water to go" else "Water goal reached")
-                append(if (sleep == null) ". Log last night's sleep." else ".")
-            }) { nav(R.WATER) }
-            CoachLine(Icons.Default.LocalHospital, "Health", "Feeling unwell or hurt? First aid and when to see a doctor.") { nav(R.CARE) }
-        }
+        SegmentBar(listOf("Today", "Lifestyle", "Trends"), homeTab, { it }, { homeTab = it })
 
-        // Daily Readiness & Strain card (Sleep + HRV/RHR + Recovery check-in + ACWR)
-        readiness?.let { rd ->
-            FDCard(onClick = { nav(R.RECOVERY) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing((rd.score ?: 0) / 100f, size = 72.dp, stroke = 8.dp, color = when {
-                        rd.score == null -> FD.TextFaint
-                        rd.score >= 75 -> FD.Accent
-                        rd.score >= 55 -> FD.Accent2
-                        else -> FD.Warning
-                    }) {
-                        Text(rd.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleMedium, color = FD.Text)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("DAILY READINESS · ${rd.band.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
-                        Text(rd.advice, style = MaterialTheme.typography.bodySmall, color = FD.Text)
-                        if (rd.components.isNotEmpty()) {
-                            Text(rd.components.joinToString(" · ") { "${it.label} ${it.score}%" },
-                                style = MaterialTheme.typography.labelSmall, color = FD.Accent2, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Breathwork", { nav(R.BREATHWORK) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
-                    SecondaryButton("Vitals & labs", { nav(R.BIOMARKERS) }, Modifier.weight(1f), icon = Icons.Default.MonitorHeart)
-                }
-            }
-        }
-
-        DailyChallengeCard()
-
-        // Resume in-progress workout
+        // Resume in-progress workout (always pinned when active)
         openSession?.let { s ->
-            FDCard(onClick = { nav(R.SESSION) }) {
+            FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(34.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (s.status == "paused") "Workout paused" else "Workout in progress", style = MaterialTheme.typography.titleMedium)
@@ -203,146 +145,204 @@ fun HomeScreen(nav: (String) -> Unit) {
             }
         }
 
-        // Quick actions
-        run {
-            val quick = listOf(
-                Triple("Add weight", Icons.Default.MonitorWeight, R.weightAdd()),
-                Triple("Snap food", Icons.Default.PhotoCamera, R.foodPhoto(MealType.LUNCH.name, today)),
-                Triple("Add meal", Icons.Default.Restaurant, R.foodAdd(defaultMeal().name, today)),
-                Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
-                Triple("Water", Icons.Default.WaterDrop, R.WATER),
-                Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
-                Triple("First aid", Icons.Default.LocalHospital, R.CARE),
-                Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.coachChat()),
-            )
-            // 4 x 2 grid: every action visible without sideways scrolling.
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                quick.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
+        when (homeTab) {
+            "Today" -> {
+                // Daily Trio Hero: Nutrition + Readiness + Workout status side by side
+                FDCard(padding = 14.dp) {
+                    val t = targets
+                    val homeCalTarget = effectiveCalTarget ?: t?.calories
+                    val rd = readiness
+                    val stepGoal = settings?.stepGoal ?: 8000
+                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f).clickable { nav(R.FUEL) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            ProgressRing(if (homeCalTarget != null) (nutrition.kcal / homeCalTarget).toFloat() else 0f, size = 76.dp, stroke = 8.dp) {
+                                Text(nutrition.kcal.fmt0(), style = MaterialTheme.typography.titleSmall)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(homeCalTarget?.let { "of $it kcal" } ?: "Calories", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        }
+                        Column(Modifier.weight(1f).clickable { nav(R.RECOVERY) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            ProgressRing((rd?.score ?: 0) / 100f, size = 76.dp, stroke = 8.dp, color = when {
+                                rd?.score == null -> FD.TextFaint
+                                rd.score >= 75 -> FD.Accent
+                                rd.score >= 55 -> FD.Accent2
+                                else -> FD.Warning
+                            }) {
+                                Text(rd?.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleSmall)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(rd?.band ?: "Readiness", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1)
+                        }
+                        Column(Modifier.weight(1f).clickable { nav(R.WATER) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            val wGoal = t?.waterMl ?: 3000
+                            ProgressRing(water / wGoal.toFloat(), size = 76.dp, stroke = 8.dp, color = FD.Water) {
+                                Text("$water", style = MaterialTheme.typography.titleSmall)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("ml water", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        }
+                    }
+                    if (t != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Meter("Protein", nutrition.protein, t.proteinG.toDouble(), "g", FD.Protein)
+                    }
+                    steps?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                 }
-            }
-        }
 
-        // Body overview
-        SectionTitle("Body", action = "Weight log", onAction = { nav(R.WEIGHT) })
-        FDCard(onClick = { nav(R.WEIGHT) }) {
-            val p = profile
-            if (p == null || latest == null) EmptyState(Icons.Default.MonitorWeight, "No weight yet", "Record your weight to see your trend.", action = "Add weight") { nav(R.weightAdd()) }
-            else {
-                val cur = latest!!.weightKg
-                val change = cur - p.startWeightKg
-                val bmi = BodyCalculator.bmi(cur, p.heightCm)
-                val totalNeeded = p.targetWeightKg - p.startWeightKg
-                val progress = if (totalNeeded == 0.0) 1f else (change / totalNeeded).toFloat().coerceIn(0f, 1f)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(progress, size = 92.dp) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, color = FD.Accent); Text("to goal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
-                    } }
-                    Spacer(Modifier.width(16.dp))
-                    val wUnit = Units.weightUnit(unitSys)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KpiRow(4) {
-                            StatTile("Current", Units.fmtWeight(cur, unitSys, withUnit = false), Modifier, wUnit)
-                            StatTile("Target", Units.fmtWeight(p.targetWeightKg, unitSys, withUnit = false), Modifier, wUnit)
-                            StatTile("Change", Units.fmtSignedWeight(change, unitSys).substringBefore(' '), Modifier, wUnit)
-                            StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = "est.")
+                // Quick actions 4x2 grid
+                val quick = listOf(
+                    Triple("Add weight", Icons.Default.MonitorWeight, R.weightAdd()),
+                    Triple("Snap food", Icons.Default.PhotoCamera, R.foodPhoto(defaultMeal().name, today)),
+                    Triple("Add meal", Icons.Default.Restaurant, R.foodAdd(defaultMeal().name, today)),
+                    Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
+                    Triple("Water", Icons.Default.WaterDrop, R.WATER),
+                    Triple("Sleep", Icons.Default.Bedtime, R.SLEEP),
+                    Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.coachChat()),
+                    Triple("All features", Icons.Default.Apps, R.FEATURES),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quick.chunked(4).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("Height ${Units.fmtHeight(p.heightCm, unitSys)} · Goals: ${GoalMix.label(goal?.goals ?: emptySet())} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+
+                // Personal coach concise card
+                FDCard(padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Your coach today", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton({ nav(R.coachChat()) }) { Text("Ask", color = FD.Accent) }
+                    }
+                    val t = tip
+                    CoachLine(Icons.Default.FitnessCenter, "Trainer", when {
+                        todaySessions.isNotEmpty() -> "Workout done today. Nice work: recover well."
+                        t == null -> "Build a plan made for you."
+                        t.isRestDay -> "Rest or light cardio today. ${t.explanation.take(70)}"
+                        else -> "Today: ${t.title}" + (t.focus.takeIf { it.isNotEmpty() }?.let { " · ${it.joinToString()}" } ?: "")
+                    }) { nav(if (t == null && todaySessions.isEmpty()) R.PLAN_BUILDER else R.COACH_WORKOUT) }
+                    val tg = targets
+                    val dietCal = effectiveCalTarget ?: tg?.calories ?: 0
+                    CoachLine(Icons.Default.Restaurant, "Dietitian", if (tg == null) "Set targets for daily food guidance." else {
+                        val left = tg.proteinG - nutrition.protein
+                        val kcalLeft = dietCal - nutrition.kcal
+                        if (left > 5) "${left.toInt()} g protein and ${kcalLeft.toInt().coerceAtLeast(0)} kcal to go."
+                        else "Protein reached · ${kcalLeft.toInt().coerceAtLeast(0)} kcal left."
+                    }) { nav(R.FUEL) }
+                    CoachLine(Icons.Default.LocalHospital, "Health & first aid", "Care guides, fever/injury triage & emergency help") { nav(R.CARE) }
+                }
             }
-        }
 
-        // Today's workout
-        SectionTitle("Today's workout", action = "Train", onAction = { nav(R.TRAIN) })
-        FDCard {
-            val ts = todayStats
-            if (ts != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CheckCircle, null, tint = FD.Success); Spacer(Modifier.width(8.dp)); Text("Completed: ${todaySessions.joinToString { it.name }}", style = MaterialTheme.typography.titleSmall) }
-                Spacer(Modifier.height(10.dp))
-                KpiRow(3) { StatTile("Duration", "${ts.first}", Modifier, "min"); StatTile("Sets", "${ts.second}", Modifier); StatTile("Volume", Units.kgToDisplay(ts.third, unitSys).fmt0(), Modifier, Units.weightUnit(unitSys)) }
-            } else if (tip != null) {
-                val t = tip!!
-                Text(if (t.isRestDay) "Suggested: rest day" else "Suggested: ${t.title}", style = MaterialTheme.typography.titleMedium)
-                if (!t.isRestDay) Text("${t.exercises.size} exercises · ${t.focus.joinToString()}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                Spacer(Modifier.height(10.dp))
-                PrimaryButton(if (t.isRestDay) "See why" else "View & start", { nav(R.COACH_WORKOUT) }, Modifier.fillMaxWidth(), icon = Icons.Default.FitnessCenter)
-            } else Text("Loading…", color = FD.TextFaint)
-        }
-
-        // Nutrition overview
-        SectionTitle("Nutrition today", action = "Fuel", onAction = { nav(R.FUEL) })
-        FDCard(onClick = { nav(R.FUEL) }) {
-            val t = targets
-            val homeCalTarget = effectiveCalTarget ?: t?.calories
-            if (!hasNutrition) EmptyState(Icons.Default.Restaurant, "Nothing logged today", "Log your first meal to track calories and protein.", action = "Add meal") { nav(R.foodAdd(defaultMeal().name, today)) }
-            else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(if (homeCalTarget != null) (nutrition.kcal / homeCalTarget).toFloat() else 0f, size = 92.dp) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(nutrition.kcal.fmt0(), style = MaterialTheme.typography.titleLarge)
-                            Text(homeCalTarget?.let { "of $it" } ?: "kcal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+            "Lifestyle" -> {
+                readiness?.let { rd ->
+                    FDCard(onClick = { nav(R.RECOVERY) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProgressRing((rd.score ?: 0) / 100f, size = 68.dp, stroke = 8.dp, color = when {
+                                rd.score == null -> FD.TextFaint
+                                rd.score >= 75 -> FD.Accent
+                                rd.score >= 55 -> FD.Accent2
+                                else -> FD.Warning
+                            }) { Text(rd.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleSmall) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("READINESS · ${rd.band.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                                Text(rd.advice, style = MaterialTheme.typography.bodySmall)
+                                if (rd.components.isNotEmpty()) Text(rd.components.joinToString(" · ") { "${it.label} ${it.score}%" }, style = MaterialTheme.typography.labelSmall, color = FD.Accent2, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Meter("Protein", nutrition.protein, t?.proteinG?.toDouble(), "g", FD.Protein)
-                        Meter("Carbs", nutrition.carbs, t?.carbsG?.toDouble(), "g", FD.Carbs)
-                        Meter("Fat", nutrition.fat, t?.fatG?.toDouble(), "g", FD.Fat)
-                        Meter("Fibre", nutrition.fibre, t?.fibreG?.toDouble(), "g", FD.Fibre)
+                }
+                DailyChallengeCard()
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiniCard("Water", if (water > 0) "$water" else "–", "ml" + (targets?.let { " / ${it.waterMl}" } ?: ""), Icons.Default.WaterDrop, Modifier.weight(1f)) { nav(R.WATER) }
+                    MiniCard("Sleep", sleep?.let { ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1() } ?: "–", if (sleep != null) "h · ${sleep!!.quality}/5" else "not recorded", Icons.Default.Bedtime, Modifier.weight(1f)) { nav(R.SLEEP) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+                    val cardio = activity.filter { it.type != "steps" }.mapNotNull { it.durationMin }.takeIf { it.isNotEmpty() }?.sum()
+                    val stepGoal = settings?.stepGoal ?: 8000
+                    MiniCard("Activity", steps?.let { "%,d".format(it) } ?: cardio?.toString() ?: "–", if (steps != null) "of %,d steps (%d%%)".format(stepGoal, steps * 100 / stepGoal) else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
+                    MiniCard("Recovery", recovery?.let { "${it.overall}/5" } ?: "–", recovery?.let { "energy ${it.energy}/5" } ?: "check in", Icons.Default.Spa, Modifier.weight(1f)) { nav(R.RECOVERY) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile("Breathwork", "Box, 4-7-8, stretch", Icons.Default.SelfImprovement, Modifier.weight(1f)) { nav(R.BREATHWORK) }
+                    FeatureTile("Vitals & labs", "BP, glucose, labs", Icons.Default.MonitorHeart, Modifier.weight(1f)) { nav(R.BIOMARKERS) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile("Supplements", if (supIntake.isEmpty()) "None today" else "${supIntake.size} today", Icons.Default.Medication, Modifier.weight(1f)) { nav(R.SUPPLEMENTS) }
+                    FeatureTile("Cycle tracker", "Opt-in phase tips", Icons.Default.CalendarMonth, Modifier.weight(1f)) { nav(R.CYCLE) }
+                }
+            }
+
+            else -> {
+                // Body transformation
+                SectionTitle("Body", action = "Weight log", onAction = { nav(R.WEIGHT) })
+                FDCard(onClick = { nav(R.WEIGHT) }) {
+                    val p = profile
+                    if (p == null || latest == null) EmptyState(Icons.Default.MonitorWeight, "No weight yet", "Record your weight to see your trend.", action = "Add weight") { nav(R.weightAdd()) }
+                    else {
+                        val cur = latest!!.weightKg
+                        val change = cur - p.startWeightKg
+                        val bmi = BodyCalculator.bmi(cur, p.heightCm)
+                        val totalNeeded = p.targetWeightKg - p.startWeightKg
+                        val progress = if (totalNeeded == 0.0) 1f else (change / totalNeeded).toFloat().coerceIn(0f, 1f)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProgressRing(progress, size = 84.dp) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = FD.Accent)
+                                    Text("to goal", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            val wUnit = Units.weightUnit(unitSys)
+                            Column(Modifier.weight(1f)) {
+                                KpiRow(4) {
+                                    StatTile("Current", Units.fmtWeight(cur, unitSys, withUnit = false), Modifier, wUnit)
+                                    StatTile("Target", Units.fmtWeight(p.targetWeightKg, unitSys, withUnit = false), Modifier, wUnit)
+                                    StatTile("Change", Units.fmtSignedWeight(change, unitSys).substringBefore(' '), Modifier, wUnit)
+                                    StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = "est.")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Height ${Units.fmtHeight(p.heightCm, unitSys)} · last weigh-in ${Dates.relative(latest!!.epochDay).lowercase()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                 }
-                t?.let {
-                    val calGoal = homeCalTarget ?: it.calories
-                    Text("Remaining: ${(calGoal - nutrition.kcal).coerceAtLeast(0.0).fmt0()} kcal · ${(it.proteinG - nutrition.protein).coerceAtLeast(0.0).fmt0()} g protein", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
+
+                // Today's workout
+                todayStats?.let { ts ->
+                    FDCard(onClick = { nav(R.TRAIN) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CheckCircle, null, tint = FD.Success); Spacer(Modifier.width(8.dp)); Text("Today: ${todaySessions.joinToString { it.name }}", style = MaterialTheme.typography.titleSmall) }
+                        Spacer(Modifier.height(8.dp))
+                        KpiRow(3) { StatTile("Duration", "${ts.first}", Modifier, "min"); StatTile("Sets", "${ts.second}", Modifier); StatTile("Volume", Units.kgToDisplay(ts.third, unitSys).fmt0(), Modifier, Units.weightUnit(unitSys)) }
+                    }
                 }
-            }
-        }
 
-        // Lifestyle
-        SectionTitle("Lifestyle")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MiniCard("Water", if (water > 0) "$water" else "–", "ml" + (targets?.let { " / ${it.waterMl}" } ?: ""), Icons.Default.WaterDrop, Modifier.weight(1f)) { nav(R.WATER) }
-            MiniCard("Sleep", sleep?.let { ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1() } ?: "–", if (sleep != null) "h · ${sleep!!.quality}/5" else "not recorded", Icons.Default.Bedtime, Modifier.weight(1f)) { nav(R.SLEEP) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-            val cardio = activity.filter { it.type != "steps" }.mapNotNull { it.durationMin }.takeIf { it.isNotEmpty() }?.sum()
-            val stepGoal = LocalContext.current.container.settings.settings.collectAsStateWithLifecycle(null).value?.stepGoal ?: 8000
-            MiniCard("Activity", steps?.let { "%,d".format(it) } ?: cardio?.toString() ?: "–", if (steps != null) "of %,d steps (%d%%)".format(stepGoal, steps * 100 / stepGoal) + (cardio?.let { " · $it min" } ?: "") else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
-            MiniCard("Recovery", recovery?.let { "${it.overall}/5" } ?: "–", recovery?.let { "energy ${it.energy}/5" } ?: "check in", Icons.Default.Spa, Modifier.weight(1f)) { nav(R.RECOVERY) }
-        }
-        MiniCard("Supplements", if (supIntake.isEmpty()) "–" else "${supIntake.size}", if (supIntake.isEmpty()) "none recorded today" else "intake(s) today", Icons.Default.Medication, Modifier.fillMaxWidth()) { nav(R.SUPPLEMENTS) }
-
-        // Progress overview
-        SectionTitle("Progress", action = "Reports", onAction = { nav(R.REPORTS) })
-        FDCard {
-            Text("Workouts per week", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(8.dp))
-            BarChart(weekly.map { Bar(Dates.fmtShort(it.first), it.second.toDouble()) }, height = 90.dp, target = profile?.workoutDaysPerWeek?.toDouble())
-            Spacer(Modifier.height(12.dp))
-            Text("Weight: last 30 days", style = MaterialTheme.typography.titleSmall)
-            LineChart(weightTrend, height = 110.dp, target = profile?.targetWeightKg, unit = "kg", description = "Weight trend")
-            Spacer(Modifier.height(8.dp))
-            KpiRow(2) {
-                StatTile("Nutrition logged", "$nutritionDays/7", Modifier, sub = "days this week")
-                StatTile("New PRs", "$recentPrs", Modifier, sub = "last 7 days", accent = if (recentPrs > 0) FD.Accent else FD.Text)
-            }
-        }
-
-        // AI coach recommendation
-        tip?.let { t ->
-            SectionTitle("Coach")
-            FDCard(onClick = { nav(R.COACH_WORKOUT) }) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(if (t.isRestDay) "Recovery first" else "Next: ${t.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(t.explanation, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 5)
+                SectionTitle("30-day charts & PRs", action = "Reports", onAction = { nav(R.REPORTS) })
+                FDCard {
+                    Text("Workouts per week", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    BarChart(weekly.map { Bar(Dates.fmtShort(it.first), it.second.toDouble()) }, height = 90.dp, target = profile?.workoutDaysPerWeek?.toDouble())
+                    Spacer(Modifier.height(12.dp))
+                    Text("Weight: last 30 days", style = MaterialTheme.typography.titleSmall)
+                    val chartUnit = Units.weightUnit(unitSys)
+                    LineChart(
+                        weightTrend.map { it.copy(y = Units.kgToDisplay(it.y, unitSys)) },
+                        height = 110.dp,
+                        target = profile?.targetWeightKg?.let { Units.kgToDisplay(it, unitSys) },
+                        unit = chartUnit,
+                        description = "Weight trend",
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    KpiRow(2) {
+                        StatTile("Nutrition logged", "$nutritionDays/7", Modifier, sub = "days this week")
+                        StatTile("New PRs", "$recentPrs", Modifier, sub = "last 7 days", accent = if (recentPrs > 0) FD.Accent else FD.Text)
                     }
                 }
             }

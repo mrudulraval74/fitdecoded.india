@@ -6,7 +6,9 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
@@ -56,6 +58,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     var saveComboMeal by remember { mutableStateOf<Pair<MealType, List<MealItem>>?>(null) }
     var copyFromMealKey by remember { mutableStateOf<String?>(null) }
     var copyFullDay by remember { mutableStateOf(false) }
+    var showQuickNl by remember { mutableStateOf(false) }
 
     // Natural-language / voice logging state
     var nlText by remember { mutableStateOf("") }
@@ -99,14 +102,13 @@ fun FuelScreen(nav: (String) -> Unit) {
             Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("Meal plan", { nav(R.MEAL_PLAN) }, Modifier.weight(1f), icon = Icons.Default.RestaurantMenu)
-            SecondaryButton("Combos", { nav(R.SAVED_MEALS) }, Modifier.weight(1f), icon = Icons.Default.Bookmark)
-            SecondaryButton("Fasting", { nav(R.FASTING) }, Modifier.weight(1f), icon = Icons.Default.Timer)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("Recipes", { nav(R.RECIPE_LIBRARY) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.MenuBook)
-            SecondaryButton("Copy day", { copyFullDay = true }, Modifier.weight(1f), icon = Icons.Default.ContentCopy)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FDChip(if (showQuickNl || nlText.isNotBlank()) "Hide type / voice" else "Type or speak meal", showQuickNl || nlText.isNotBlank()) { showQuickNl = !showQuickNl }
+            FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
+            FDChip("Combos", false) { nav(R.SAVED_MEALS) }
+            FDChip("Fasting", false) { nav(R.FASTING) }
+            FDChip("Recipes", false) { nav(R.RECIPE_LIBRARY) }
+            FDChip("Copy day", false) { copyFullDay = true }
         }
 
         FDCard {
@@ -132,8 +134,8 @@ fun FuelScreen(nav: (String) -> Unit) {
             if (items.any { it.isEstimate }) { Spacer(Modifier.height(8.dp)); Text("Includes estimated values (AI photo analysis or approximate recipes).", style = MaterialTheme.typography.bodySmall, color = FD.Warning) }
         }
 
-        // Quick Describe / Voice Meal Logger
-        FDCard(padding = 14.dp) {
+        // Quick Describe / Voice Meal Logger (expanded on demand to keep meal cards visible without scrolling)
+        if (showQuickNl || nlText.isNotBlank()) FDCard(padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -172,7 +174,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     PrimaryButton("Log ${res.matched.size} item(s) to ${nlMealSlot.label}", {
                         val mealItems = res.matched.map { repo.itemFor(it.food, it.grams, it.servingLabel) }
-                        actions.run("Logged to ${nlMealSlot.label}", onDone = { nlText = ""; nlPreview = null }) {
+                        actions.run("Logged to ${nlMealSlot.label}", onDone = { nlText = ""; nlPreview = null; showQuickNl = false }) {
                             repo.addToMeal(day, nlMealSlot.name, "", mealItems)
                         }
                     }, Modifier.fillMaxWidth())
@@ -293,7 +295,8 @@ fun FuelScreen(nav: (String) -> Unit) {
 private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<MealItem>, nav: (String) -> Unit, day: Long, onEdit: (MealItem) -> Unit, onDeleteMeal: (Meal) -> Unit,
                      onQuickAdd: (String) -> Unit, onSaveCombo: () -> Unit, onCopyDate: (String) -> Unit, onCopyYesterday: () -> Unit) {
     val mealKey = if (type == MealType.CUSTOM) "CUSTOM:$custom" else type.name
-    FDCard(padding = 14.dp) {
+    var expanded by remember(mealKey, day, items.isNotEmpty()) { mutableStateOf(items.isNotEmpty()) }
+    FDCard(padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,32 +305,36 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 }
                 if (items.isNotEmpty()) Text("${items.sumOf { it.kcal }.fmt0()} kcal · P ${items.sumOf { it.protein }.fmt0()} g · C ${items.sumOf { it.carbs }.fmt0()} g · F ${items.sumOf { it.fat }.fmt0()} g",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                else Text("No foods logged · tap + or expand", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
             IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Photo of ${type.label}", tint = FD.TextMuted) }
             IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.TextMuted) }
             IconButton({ nav(R.foodAdd(mealKey, day)) }) { Icon(Icons.Default.AddCircle, "Add food to ${type.label}", tint = FD.Accent) }
+            IconButton({ expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "More options", tint = FD.TextFaint) }
         }
-        items.forEach { i ->
-            HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(i.name, style = MaterialTheme.typography.bodyMedium)
-                    Text(i.servingLabel + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        if (expanded) {
+            items.forEach { i ->
+                HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(i.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(i.servingLabel + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                    }
+                    Text("${i.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+                    IconButton({ onEdit(i) }) { Icon(Icons.Default.Edit, "Edit ${i.name}", tint = FD.TextFaint, modifier = Modifier.size(18.dp)) }
                 }
-                Text("${i.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
-                IconButton({ onEdit(i) }) { Icon(Icons.Default.Edit, "Edit ${i.name}", tint = FD.TextFaint, modifier = Modifier.size(18.dp)) }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
-            if (items.isEmpty()) {
-                TextButton(onCopyYesterday) { Icon(Icons.Default.ContentCopy, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Yesterday", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
-                TextButton({ onCopyDate(mealKey) }) { Icon(Icons.Default.CalendarMonth, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Date", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
-            } else {
-                TextButton(onSaveCombo) { Icon(Icons.Default.BookmarkAdd, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Save combo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
+                if (items.isEmpty()) {
+                    TextButton(onCopyYesterday) { Icon(Icons.Default.ContentCopy, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Yesterday", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
+                    TextButton({ onCopyDate(mealKey) }) { Icon(Icons.Default.CalendarMonth, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Date", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
+                } else {
+                    TextButton(onSaveCombo) { Icon(Icons.Default.BookmarkAdd, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Save combo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
+                }
+                Spacer(Modifier.weight(1f))
+                if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
             }
-            Spacer(Modifier.weight(1f))
-            if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
         }
     }
 }

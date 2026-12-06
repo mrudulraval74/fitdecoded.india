@@ -37,61 +37,83 @@ fun TrainScreen(nav: (String) -> Unit) {
     val plan by repo.planDao.observeActive().collectAsStateWithLifecycle(null)
     val days by remember(plan?.id) { plan?.let { repo.planDao.observeDays(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val recent by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Overview") }
     fun start(name: String, dayId: Long?) = actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
 
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("TRAIN", style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("TRAIN", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            TextButton({ nav(R.HISTORY) }) { Text("History", color = FD.Accent) }
+            TextButton({ nav(R.RECORDS) }) { Text("PRs", color = FD.Accent2) }
+        }
+        SegmentBar(listOf("Overview", "Plans & Tools", "Muscles"), section, { it }, { section = it })
+
         open?.let { s ->
-            FDCard(onClick = { nav(R.SESSION) }) {
+            FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(36.dp)); Spacer(Modifier.width(12.dp))
-                    Column { Text("Resume: ${s.name}", style = MaterialTheme.typography.titleMedium); Text(if (s.status == "paused") "Paused" else "In progress", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
+                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(10.dp))
+                    Column { Text("Resume: ${s.name}", style = MaterialTheme.typography.titleMedium); Text(if (s.status == "paused") "Paused · tap to continue" else "In progress · tap to continue", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
-        FDCard(onClick = { nav(R.COACH_WORKOUT) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text("Next workout coach", style = MaterialTheme.typography.titleMedium); Text("A suggestion built from your history, recovery and plan, with the reasons explained.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                Icon(Icons.Default.ChevronRight, null)
-            }
-        }
-        FDCard(onClick = { nav(R.PLAN_BUILDER) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Psychology, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text("AI plan builder", style = MaterialTheme.typography.titleMedium); Text("A full weekly plan built from your goals, level, schedule and equipment.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                Icon(Icons.Default.ChevronRight, null)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Empty workout", { if (open != null) nav(R.SESSION) else start("Workout", null) }, Modifier.weight(1f), icon = Icons.Default.Add)
-            SecondaryButton("Library", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SecondaryButton("Plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
-            SecondaryButton("History", { nav(R.HISTORY) }, Modifier.weight(1f), icon = Icons.Default.History)
-            SecondaryButton("PRs", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
-        }
-        WeekSummary(plan?.daysPerWeek, recent.size, nav)
-        SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = "Manage", onAction = { nav(R.PLANS) })
-        if (plan == null) FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build one around your goals, or pick a ready-made split.", action = "Build my plan with AI") { nav(R.PLAN_BUILDER) } }
-        days.forEach { d ->
-            FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(d.name, style = MaterialTheme.typography.titleSmall)
-                        Text(if (d.isRestDay) "Rest day" else weekdayLabel(d.weekdays).ifBlank { "Tap to view exercises" }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+
+        when (section) {
+            "Overview" -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton(if (open != null) "Resume" else "Empty workout", { if (open != null) nav(R.SESSION) else start("Workout", null) }, Modifier.weight(1f), icon = Icons.Default.Add)
+                    SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                }
+                SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
+                if (plan == null) {
+                    FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
+                } else {
+                    days.forEach { d ->
+                        FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(d.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(if (d.isRestDay) "Rest day" else weekdayLabel(d.weekdays).ifBlank { "Tap to view exercises" }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                                }
+                                if (!d.isRestDay) PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                            }
+                        }
                     }
-                    if (!d.isRestDay) PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                }
+                SectionTitle("Recent workouts", action = "All / Import CSV", onAction = { nav(R.HISTORY) })
+                if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
+                recent.take(3).forEach { s ->
+                    FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
+                        Text(s.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
                 }
             }
-        }
-        SectionTitle("Recent workouts", action = "All", onAction = { nav(R.HISTORY) })
-        if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
-        recent.take(3).forEach { s ->
-            FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
-                Text(s.name, style = MaterialTheme.typography.titleSmall)
-                Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            "Plans & Tools" -> {
+                FDCard(onClick = { nav(R.COACH_WORKOUT) }, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) { Text("Next workout coach", style = MaterialTheme.typography.titleSmall); Text("Suggested from recovery, muscle freshness & plan.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
+                }
+                FDCard(onClick = { nav(R.PLAN_BUILDER) }, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Psychology, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) { Text("AI plan builder", style = MaterialTheme.typography.titleSmall); Text("4/6/8-week mesocycles with deloads & goal focus.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("Exercise library", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
+                    SecondaryButton("Plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("History & CSV", { nav(R.HISTORY) }, Modifier.weight(1f), icon = Icons.Default.History)
+                    SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
+                }
+            }
+            else -> {
+                WeekSummary(plan?.daysPerWeek, recent.size, nav)
             }
         }
     }

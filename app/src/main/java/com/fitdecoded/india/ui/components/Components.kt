@@ -399,3 +399,44 @@ fun KeyValue(k: String, v: String) {
         Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
     }
 }
+
+/** Compact full-width segmented pill bar to split long screens into focused views without scrolling. */
+@Composable
+fun <T> SegmentBar(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(16.dp), strong = true)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { opt ->
+            val active = opt == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(if (active) Modifier.background(AccentBrush) else Modifier)
+                    .clickable { onSelect(opt) }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(opt),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) FD.OnAccent else FD.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
