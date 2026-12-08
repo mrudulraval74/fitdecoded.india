@@ -52,23 +52,51 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
                 if (json) put("responseMimeType", "application/json")
             }
         }
+        val payload = body.toString()
+        // 5xx (usually 503 "model overloaded") is temporary on Google's side: retry with backoff,
+        // then fall back to the lighter flash-lite model before giving up.
+        val models = listOf(model, FALLBACK_MODEL).distinct()
+        var last: AiException? = null
+        for (m in models) {
+            for (attempt in 0 until 3) {
+                if (attempt > 0) kotlinx.coroutines.delay(1500L * attempt * attempt)
+                try {
+                    return@withContext call(m, payload)
+                } catch (e: Transient) {
+                    last = AiException(e.message ?: "Gemini is busy right now")
+                }
+            }
+        }
+        throw last ?: AiException("Gemini is busy right now")
+    }
+
+    private class Transient(message: String) : Exception(message)
+
+    private fun call(m: String, payload: String): String {
         val req = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
             .header("x-goog-api-key", apiKey)
-            .post(body.toString().toRequestBody(JSON_MT)).build()
-        http.newCall(req).execute().use { resp ->
+            .post(payload.toRequestBody(JSON_MT)).build()
+        val resp = try { http.newCall(req).execute() } catch (e: java.io.IOException) {
+            throw AiException("Can't reach Gemini. Check your internet connection and try again.")
+        }
+        resp.use {
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw AiException(when (resp.code) {
-                400, 403 -> "Gemini rejected the request. Check your API key in Settings › AI."
-                429 -> "Gemini rate limit reached. Try again in a minute."
-                else -> "Gemini error ${resp.code}"
-            })
+            if (!resp.isSuccessful) when (resp.code) {
+                400, 403 -> throw AiException("Gemini rejected the request. Check your API key in Settings › AI.")
+                404 -> throw Transient("Gemini model \"$m\" isn't available.")
+                429 -> throw AiException("Gemini rate limit reached. Try again in a minute.")
+                in 500..599 -> throw Transient("Gemini is busy right now (error ${resp.code}). Please try again in a minute, or pick items from the food DB.")
+                else -> throw AiException("Gemini error ${resp.code}")
+            }
             val root = lenientJson.parseToJsonElement(text).jsonObject
-            root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+            return root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
                 ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }
                 ?.takeIf { it.isNotBlank() } ?: throw AiException("Gemini returned no answer")
         }
     }
+
+    companion object { const val FALLBACK_MODEL = "gemini-flash-lite-latest" }
 }
 
 /** Ollama local server (/api/chat). Runs on the user's own computer/LAN, so data stays private. */
