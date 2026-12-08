@@ -33,8 +33,11 @@ The script creates a private `backups` bucket, with rules so that each user can 
 
 - After any change, the phone builds a backup, encrypts it with the user's **sync passphrase** (PBKDF2 → AES-256-GCM) and uploads it about 30 seconds later, but only when online.
 - The passphrase never leaves the phone. It's stored encrypted with the Android Keystore. If it's forgotten, the cloud copy can't be decrypted. That's by design.
-- If the cloud copy changed on another device:
-  - **This phone has no unsynced changes:** the app offers *Update available*.
-  - **This phone also changed:** that's a *conflict*, and the user chooses which copy to keep.
-  - In both cases the replaced copy is kept as a safety backup on the phone.
-- **Current limit (phase 1):** sync works on the whole dataset, so if two phones are edited at the same time, the user picks one side. Merging individual records needs record IDs that are unique across devices, which requires a database migration. That's planned as phase 2.
+- If the cloud copy changed on another device, the phone downloads it and **combines it with its own data record by record**, then uploads the combined result. Nothing is chosen or thrown away:
+  - New entries from both phones are all kept. If both phones gave a new entry the same number (e.g. each logged a different "meal 101"), the cloud one gets a new number and its items move with it.
+  - An entry changed on one phone takes that change. If both phones changed the same entry, different fields are combined; where both changed the same field, the phone doing the merge wins.
+  - Deleting on one phone deletes on the other, unless the other phone edited that entry meanwhile, in which case the edit is kept.
+  - Photos from the other phone are added to this phone.
+  - To tell edits and deletions apart, each phone keeps a private copy of the last data it synced (`files/sync/base.db`).
+- The *Update available* / *Sync conflict* choice (keep this phone's or the cloud's copy) now only appears if the combine step can't run, for example when the two phones have different app versions with different database layouts. It offers *Combine both* to retry, and the replaced copy is still kept as a safety backup on the phone.
+- **Remaining limit:** the cloud copy is one file and Supabase Storage has no "only overwrite if unchanged" upload, so if two phones upload within the same second, one upload can overwrite the other. The app re-checks the cloud right before uploading a merge to keep that window small; record-level server storage would remove it entirely.

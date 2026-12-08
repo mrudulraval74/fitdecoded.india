@@ -52,6 +52,7 @@ Screen ──Actions.run{}──▶ FitRepository ──withTransaction──▶
 | Double progression: suggestions only, never applied automatically | `TrainingMath.progression` |
 | Next-workout recommendation from readiness, muscle recovery, plan order and equipment, with a written explanation | `domain/WorkoutRecommender` |
 | No double-counted steps: if Health Connect has steps for a day, that figure wins | `HealthConnectSync.effectiveSteps` |
+| Cloud sync never makes the user pick a copy: phone and cloud data are three-way merged row by row against the last synced copy | `auth/SyncMerge`, `auth/CloudSync` |
 
 ## Workout session durability
 

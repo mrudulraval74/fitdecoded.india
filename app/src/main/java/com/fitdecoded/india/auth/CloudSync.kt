@@ -17,14 +17,23 @@ import com.fitdecoded.india.backup.BackupManager
 import com.fitdecoded.india.data.db.AppDatabase
 import com.fitdecoded.india.data.prefs.SecureStore
 import com.fitdecoded.india.container
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import android.database.sqlite.SQLiteDatabase
+import java.io.File
+import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
+/** The cloud copy couldn't be merged automatically (the user can still choose a copy by hand). */
+class MergeException(message: String) : Exception(message)
+
 /**
- * Automatic encrypted cloud sync (phase 1: whole-dataset sync, one active device at a time).
+ * Automatic encrypted cloud sync: the whole dataset is uploaded as one encrypted file, and copies changed on
+ * different devices are combined row by row.
  *
  * - Live: any database change marks local data "dirty" and uploads ~5 s later (debounced so a burst of edits
  *   becomes one upload; network only). While the app is open, [live] also checks the cloud every 30 s.
@@ -32,14 +41,17 @@ import java.util.concurrent.TimeUnit
  *   retries failures and notices updates from other devices while the app is closed.
  * - Data is encrypted on the phone with the user's sync passphrase (AES-256-GCM, PBKDF2) before upload;
  *   the server only ever stores ciphertext in the user's private folder.
- * - If the cloud copy changed on another device: with no local changes the update is offered (applying it
- *   restarts the app); with local changes too it's a conflict and the user chooses. Nothing is overwritten silently.
+ * - If the cloud copy changed on another device, it is merged row by row into this phone's data ([SyncMerge]):
+ *   changes from both devices are kept, and the merged result is uploaded. A copy of the last synced database
+ *   ("base") is kept on the phone so the merge can tell edits and deletions apart from rows that never existed.
+ *   Only if the merge can't run (e.g. the devices run different app versions) is the user asked to choose a copy.
  */
 class CloudSync(
     private val context: Context,
     private val auth: SupabaseAuth,
     private val backup: BackupManager,
     private val secure: SecureStore,
+    private val database: () -> AppDatabase,
 ) {
     enum class State { OFF, IDLE, SYNCING, UPDATE_AVAILABLE, CONFLICT, ERROR }
     data class Status(val state: State, val lastSyncAt: Long = 0, val message: String? = null)
@@ -118,6 +130,7 @@ class CloudSync(
 
     fun disable() {
         prefs.edit().putBoolean(ENABLED, false).remove(STAMP).apply()
+        clearBase()
         secure.put(PASSPHRASE, null)
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
@@ -125,8 +138,9 @@ class CloudSync(
     }
 
     /**
-     * Reconciles with the cloud. Uploads local changes; never replaces local data by itself:
-     * a newer cloud copy is reported as UPDATE_AVAILABLE (or CONFLICT if both sides changed).
+     * Reconciles with the cloud. Uploads local changes; a newer cloud copy is merged into this phone's data
+     * (keeping changes from both sides) and the merged result uploaded. If the merge can't run, the newer copy
+     * is reported as UPDATE_AVAILABLE (or CONFLICT if both sides changed) for the user to choose.
      */
     suspend fun syncNow(quiet: Boolean = false): Status = lock.withLock {
         if (!enabled) return Status(State.OFF).also { _status.value = it }
@@ -135,13 +149,17 @@ class CloudSync(
         val result = try {
             val info = auth.cloudInfo()
             val cloudChanged = info != null && info.updatedAt.isNotBlank() && info.updatedAt != cloudStamp
-            when (reconcileDecision(cloudChanged, hasCloudInfo = info != null, isDirty = dirty)) {
-                State.UPDATE_AVAILABLE -> Status(
-                    State.UPDATE_AVAILABLE,
-                    lastAt(),
-                    if (cloudStamp == null) "Your account has data from another device." else "Newer data from another device is available.",
-                )
-                State.CONFLICT -> Status(State.CONFLICT, lastAt(), "This phone and another device both changed data.")
+            when (val decision = reconcileDecision(cloudChanged, hasCloudInfo = info != null, isDirty = dirty)) {
+                State.UPDATE_AVAILABLE, State.CONFLICT -> {
+                    if (quiet && !dirty) _status.value = _status.value.copy(state = State.SYNCING, message = null)
+                    try {
+                        mergeFromCloud(info!!.updatedAt)
+                    } catch (e: MergeException) {
+                        val why = "Couldn't combine the data automatically: ${e.message}"
+                        if (decision == State.CONFLICT) Status(State.CONFLICT, lastAt(), "This phone and another device both changed data. $why")
+                        else Status(State.UPDATE_AVAILABLE, lastAt(), (if (cloudStamp == null) "Your account has data from another device. " else "Newer data from another device is available. ") + why)
+                    }
+                }
                 State.SYNCING -> {
                     upload()
                     Status(State.IDLE, lastAt())
@@ -161,7 +179,7 @@ class CloudSync(
     /** Resolves a conflict (or first sync) by keeping this phone's data and overwriting the cloud copy. */
     suspend fun keepThisPhone(): Status = lock.withLock {
         try {
-            upload(clearDirtyAfter = true)
+            upload(clearDirtyAfter = true, force = true)
             Status(State.IDLE, lastAt())
         } catch (e: Exception) {
             Status(State.ERROR, lastAt(), e.message)
@@ -184,17 +202,125 @@ class CloudSync(
         } finally {
             suppressDirty = false
         }
+        // The restored database is now what this phone and the cloud agree on: the base for future merges.
+        saveBase(context.getDatabasePath(AppDatabase.NAME).readBytes())
         prefs.edit().putString(STAMP, stamp).putBoolean(DIRTY, false).putLong(LAST_AT, System.currentTimeMillis()).apply()
         true
     }
 
+    private val baseFile get() = File(File(context.filesDir, "sync"), "base.db")
+
+    /** Remembers [dbBytes] as the last state both this phone and the cloud had. */
+    private fun saveBase(dbBytes: ByteArray) {
+        val f = baseFile
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        tmp.writeBytes(dbBytes)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        prefs.edit().putString(BASE_SHA, BackupManager.sha256(dbBytes)).apply()
+    }
+
+    private fun clearBase() { baseFile.delete(); prefs.edit().remove(BASE_SHA).apply() }
+
+    /**
+     * Downloads the cloud copy, merges it into this phone's data and uploads the result when the cloud is
+     * missing anything from this phone. If the cloud changes again meanwhile, merges that too.
+     * Throws [MergeException] when the copies can't be merged automatically.
+     */
+    private suspend fun mergeFromCloud(stampAtStart: String): Status {
+        var stamp = stampAtStart
+        repeat(MAX_MERGE_ROUNDS) {
+            val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
+            val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
+            val inspected = try { backup.inspectBytes(raw, pass) } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
+            val result = try {
+                mergeInto(inspected)
+            } catch (e: MergeException) {
+                throw e
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw MergeException(e.message ?: e.javaClass.simpleName)
+            }
+            if (result.changedCloud) {
+                val now = runCatching { auth.cloudInfo()?.updatedAt }.getOrNull()
+                if (!now.isNullOrBlank() && now != stamp) { stamp = now; return@repeat } // another device uploaded meanwhile
+                upload(force = true)
+            } else {
+                // The cloud already holds everything: just remember it as the agreed state.
+                dirty = false
+                cloudStamp = stamp
+                saveBase(backup.dbBytesOf(backup.snapshotBytes()))
+                prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+            }
+            val msg = when {
+                result.keptBoth > 0 -> "Combined data from your other device (${result.keptBoth} entries were added on both and kept)."
+                result.fromCloud > 0 -> "Combined data from your other device."
+                else -> null
+            }
+            return Status(State.IDLE, lastAt(), msg)
+        }
+        throw AuthException("Cloud data kept changing. Will try again shortly.")
+    }
+
+    /** Merges [inspected] (the cloud copy) into the local database in one transaction. */
+    private suspend fun mergeInto(inspected: BackupManager.Inspected): SyncMerge.Result = withContext(Dispatchers.IO) {
+        val db = database()
+        val localVersion = db.openHelper.readableDatabase.version
+        if (inspected.manifest.schemaVersion != localVersion) {
+            throw MergeException("the other device has a different version of FitDecoded. Update the app on both devices.")
+        }
+        val staging = File(context.cacheDir, "sync_merge").apply { deleteRecursively(); mkdirs() }
+        try {
+            val schemas = SyncDatabase.schemas { db.openHelper.readableDatabase.query(it) }
+            val cloudRoot = inspected.manifest.imagesRoot
+            val localRoot = backup.imagesRoot
+            val imageCols = BackupManager.IMAGE_COLUMNS.toSet()
+            // Image paths in the cloud rows point at the other device's folder: point them at this device's.
+            val reroot: ((String, String, Any?) -> Any?)? = if (cloudRoot == localRoot) null else ({ t, c, v ->
+                if (v is String && (t to c) in imageCols && v.startsWith(cloudRoot)) localRoot + v.removePrefix(cloudRoot) else v
+            })
+            fun read(bytes: ByteArray, name: String, transform: ((String, String, Any?) -> Any?)?): Pair<Int, DbSnapshot> {
+                val f = File(staging, name).apply { writeBytes(bytes) }
+                return SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { s ->
+                    s.version to SyncDatabase.snapshot(schemas, { sql -> s.rawQuery(sql, null) }, transform)
+                }
+            }
+            val cloud = read(backup.dbBytesOf(inspected.zip), "cloud.db", reroot).second
+            val savedBase = baseFile.takeIf { it.exists() }?.let { f ->
+                runCatching { read(f.readBytes(), "base.db", null) }.getOrNull()?.takeIf { it.first == localVersion }?.second
+            }
+            // Nothing changed here since the last sync, so this phone's data *is* the last agreed state.
+            val localIsBase = savedBase == null && !dirty && cloudStamp != null
+            backup.addImagesFrom(inspected) // before rows that point at them
+            db.runInTransaction(Callable {
+                val w = db.openHelper.writableDatabase
+                val local = SyncDatabase.snapshot(schemas, { w.query(it) })
+                val r = SyncMerge.merge(schemas, savedBase ?: local.takeIf { localIsBase }, local, cloud)
+                if (r.changedLocal) {
+                    w.execSQL("PRAGMA defer_foreign_keys = ON")
+                    SyncDatabase.apply(w, SyncMerge.diff(schemas, local, r.tables))
+                }
+                r
+            })
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
     suspend fun hasCloudData(): Boolean = runCatching { auth.cloudInfo() != null }.getOrDefault(false)
 
-    private suspend fun upload(clearDirtyAfter: Boolean = false) {
+    /** Uploads this phone's data. Skipped (unless [force]) when it's byte-for-byte what was last synced. */
+    private suspend fun upload(clearDirtyAfter: Boolean = false, force: Boolean = false) {
         val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
         val prevStamp = cloudStamp
         dirty = false // changes made during the upload re-mark it dirty
         val zip = try { backup.snapshotBytes() } catch (e: Exception) { dirty = true; throw e }
+        val dbBytes = backup.dbBytesOf(zip)
+        if (!force && prevStamp != null && BackupManager.sha256(dbBytes) == prefs.getString(BASE_SHA, null)) {
+            prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+            return
+        }
         try {
             auth.uploadBackup(BackupCrypto.encrypt(zip, pass))
         } catch (e: Exception) { dirty = true; throw e }
@@ -209,6 +335,7 @@ class CloudSync(
             if (attempt < 2) kotlinx.coroutines.delay(250)
         }
         if (freshStamp != null) cloudStamp = freshStamp
+        saveBase(dbBytes)
         if (clearDirtyAfter) dirty = false
         prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
     }
@@ -216,13 +343,15 @@ class CloudSync(
     private fun lastAt() = prefs.getLong(LAST_AT, 0)
 
     /** Forgets sync state for this device (on sign-out / account deletion). Local data is kept. */
-    fun reset() { prefs.edit().clear().apply(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); _status.value = Status(State.OFF) }
+    fun reset() { prefs.edit().clear().apply(); baseFile.delete(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); _status.value = Status(State.OFF) }
 
     companion object {
         private const val WORK = "fd_cloud_sync"
         private const val PERIODIC = "fd_cloud_sync_periodic"
         private const val LIVE_DELAY_S = 5L
         private const val LIVE_POLL_MS = 30_000L
+        private const val MAX_MERGE_ROUNDS = 3
+        private const val BASE_SHA = "base_sha"
         private const val ENABLED = "enabled"; private const val DIRTY = "dirty"; private const val STAMP = "cloud_stamp"; private const val LAST_AT = "last_at"
         const val PASSPHRASE = "sync_passphrase"
 
