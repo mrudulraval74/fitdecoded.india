@@ -3,6 +3,7 @@ package com.fitdecoded.india
 import com.fitdecoded.india.data.seed.FoodSeed
 import com.fitdecoded.india.data.seed.FoodSeedExtra
 import com.fitdecoded.india.data.seed.FoodSeedMeals
+import com.fitdecoded.india.data.seed.FoodSeedMore
 import com.fitdecoded.india.domain.MealTextParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,13 +30,21 @@ class IndianMealFoodsTest {
         assertTrue(FoodSeedExtra.foods.containsAll(FoodSeedMeals.foods))
     }
 
+    @Test fun secondBatchIsLargeAndInKnownCategories() {
+        val cats = (FoodSeed.categories + FoodSeedExtra.categories).toSet()
+        assertTrue(FoodSeedMore.foods.size >= 1000)
+        FoodSeedMore.foods.forEach { assertTrue("${it.name} -> ${it.category}", it.category in cats) }
+        assertTrue(FoodSeedExtra.foods.containsAll(FoodSeedMore.foods))
+        assertTrue(names.size >= 1500)
+    }
+
     @Test fun nonVegFlagsAreConsistent() {
-        FoodSeedMeals.foods.forEach { f ->
+        (FoodSeedMeals.foods + FoodSeedMore.foods).forEach { f ->
             assertTrue(f.name, !f.vegan || f.veg)
             assertTrue(f.name, !f.egg || !f.veg)
         }
         val meat = listOf("chicken", "mutton", "fish", "prawn", "keema", "crab")
-        FoodSeedMeals.foods.filter { f -> meat.any { f.name.contains(it, true) } }.forEach { assertFalse(it.name, it.veg) }
+        (FoodSeedMeals.foods + FoodSeedMore.foods).filter { f -> meat.any { f.name.contains(it, true) } }.forEach { assertFalse(it.name, it.veg) }
     }
 
     @Test fun findsWhatGujaratiUsersType() {
@@ -53,6 +62,13 @@ class IndianMealFoodsTest {
         assertFinds("bhinda", "Bhindi masala")
         assertFinds("sbaji", "shaak")
         assertFinds("toor dal", "tuver dal")
+        assertFinds("undhiyu", "Undhiyu")
+        assertFinds("pithla bhakri", "Pithla bhakri")
+        assertFinds("dal baati", "Dal baati churma")
+        assertFinds("chicken biryani", "Hyderabadi")
+        assertFinds("surmai", "Surmai fry")
+        assertFinds("bajra", "Bajra flour")
+        assertFinds("mosambi", "Mosambi")
     }
 
     @Test fun searchIsNotTooLoose() {
