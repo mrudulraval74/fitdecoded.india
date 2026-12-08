@@ -150,7 +150,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         if (inspected.manifest.imagesRoot != newRoot) {
             SQLiteDatabase.openDatabase(stagedDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { s ->
                 val old = inspected.manifest.imagesRoot
-                listOf("weight_entries" to "photoPath", "meals" to "photoPath", "progress_photos" to "filePath").forEach { (t, c) ->
+                IMAGE_COLUMNS.forEach { (t, c) ->
                     s.execSQL("UPDATE $t SET $c = REPLACE($c, ?, ?) WHERE $c IS NOT NULL", arrayOf(old, newRoot))
                 }
             }
@@ -164,10 +164,40 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         staging.deleteRecursively()
     }
 
+    /** The database file inside a backup ZIP. */
+    fun dbBytesOf(zip: ByteArray): ByteArray = ZipInputStream(ByteArrayInputStream(zip)).use { zin ->
+        generateSequence { zin.nextEntry }.firstOrNull { it.name.startsWith("db/") }?.let { zin.readBytes() }
+    } ?: throw BackupException("Backup is missing its database")
+
+    /** This device's private images folder (image paths stored in rows start with it). */
+    val imagesRoot: String get() = images.rootDir.absolutePath
+
+    /**
+     * Adds the backup's images to this device's images folder without touching existing files
+     * (used when merging cloud data in, rather than replacing everything).
+     */
+    suspend fun addImagesFrom(inspected: Inspected) = withContext(Dispatchers.IO) {
+        val root = images.rootDir.apply { mkdirs() }
+        ZipInputStream(ByteArrayInputStream(inspected.zip)).use { zin ->
+            generateSequence { zin.nextEntry }.forEach { e ->
+                if (!e.name.startsWith("images/") || e.isDirectory) return@forEach
+                val f = File(root, e.name.removePrefix("images/"))
+                if (!f.canonicalPath.startsWith(root.canonicalPath)) throw BackupException("Invalid image path in backup")
+                if (f.exists()) return@forEach
+                f.parentFile?.mkdirs()
+                val tmp = File(f.path + ".part")
+                tmp.outputStream().use { zin.copyTo(it) }
+                tmp.renameTo(f)
+            }
+        }
+    }
+
     fun encrypt(plain: ByteArray, password: String) = BackupCrypto.encrypt(plain, password)
     fun decrypt(data: ByteArray, password: String) = BackupCrypto.decrypt(data, password)
 
     companion object {
+        /** Columns that store absolute paths into the private images folder. */
+        val IMAGE_COLUMNS = listOf("weight_entries" to "photoPath", "meals" to "photoPath", "progress_photos" to "filePath")
         fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
         fun readAll(i: InputStream) = i.readBytes()
     }
