@@ -38,12 +38,18 @@ fun FastingScreen(back: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     var ending by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<FastingSession?>(null) }
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+    var customStartMs by remember { mutableStateOf<Long?>(null) }
+    var customEndMs by remember { mutableStateOf<Long?>(null) }
 
     fun beginFast() {
-        actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Settings for end alerts)") {
-            val start = System.currentTimeMillis()
+        actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Profile › Settings › Reminders)", guardKey = "start_fast") {
+            if (repo.fastingDao.active() != null) return@run
+            val start = (customStartMs ?: System.currentTimeMillis()).coerceAtMost(System.currentTimeMillis())
             repo.fastingDao.insert(FastingSession(startAt = start, targetHours = plan))
             Alerts.schedule(ctx, Alerts.FAST, start + plan * 3_600_000L, "Fast complete 🎉", "You reached your ${plan}h fasting goal. Break it with a balanced, protein-rich meal.")
+            customStartMs = null
         }
     }
     val notifyPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
@@ -60,8 +66,14 @@ fun FastingScreen(back: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 ChoiceChips(Fasting.PLANS, plan, { "$it:${24 - it}" }, { plan = it })
                 Text(Fasting.planNote(plan), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton("Start ${plan}h fast now", {
+                Spacer(Modifier.height(6.dp))
+                TextButton({ pickStart = true }) {
+                    Icon(Icons.Default.Schedule, null, tint = FD.Accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(customStartMs?.let { "Start time: ${Dates.fmtTime(it)}" } ?: "Started earlier? Pick start time", color = FD.Accent)
+                }
+                Spacer(Modifier.height(8.dp))
+                PrimaryButton("Start ${plan}h fast", {
                     if (Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(ctx)) {
                         notifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else beginFast()
@@ -115,23 +127,59 @@ fun FastingScreen(back: () -> Unit) {
         if (done.isEmpty()) EmptyState(Icons.Default.Timer, "No fasts yet", "Start your first fast above. Completed fasts and streaks appear here.")
         done.forEach { f ->
             val h = (f.endAt!! - f.startAt) / 3_600_000.0
-            FDCard(padding = 12.dp, onClick = { deleting = f }) {
+            FDCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${Dates.fmtDay(Dates.dayOf(f.startAt))} · ${Dates.fmtTime(f.startAt)} → ${Dates.fmtTime(f.endAt)}", style = MaterialTheme.typography.bodyMedium)
                         Text("Goal ${f.targetHours}h", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                     Text("%.1f h".format(h), style = MaterialTheme.typography.titleMedium, color = if (h >= f.targetHours) FD.Accent else FD.Warning)
+                    IconButton({ deleting = f }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete fast", tint = FD.TextFaint)
+                    }
                 }
             }
         }
         Disclaimer("Fasting isn't suitable for everyone. Avoid it if you're pregnant, diabetic, underweight or have a history of eating disorders, and talk to a doctor first if you have a medical condition.")
     }
 
+    if (pickStart) {
+        val cal = java.util.Calendar.getInstance()
+        FDTimePickerDialog("Started at", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true, onSelect = { h, m ->
+            val target = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m); set(java.util.Calendar.SECOND, 0)
+            }.timeInMillis
+            customStartMs = if (target > System.currentTimeMillis()) target - 86_400_000L else target
+            pickStart = false
+        }, onDismiss = { pickStart = false })
+    }
+    if (pickEnd) {
+        val cal = java.util.Calendar.getInstance()
+        FDTimePickerDialog("Ended at", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true, onSelect = { h, m ->
+            val target = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m); set(java.util.Calendar.SECOND, 0)
+            }.timeInMillis
+            customEndMs = target
+            pickEnd = false
+        }, onDismiss = { pickEnd = false })
+    }
     if (ending) active?.let { a ->
-        ConfirmDialog("End fast?", "You've fasted ${Fasting.clock(now - a.startAt)} of ${a.targetHours}h.", "End fast", {
-            actions.run("Fast saved", onDone = { ending = false }) { repo.fastingDao.update(a.copy(endAt = System.currentTimeMillis())); Alerts.cancel(ctx, Alerts.FAST) }
-        }, { ending = false })
+        val effectiveEnd = (customEndMs ?: now).coerceAtLeast(a.startAt + 60_000L).coerceAtMost(System.currentTimeMillis())
+        FDDialog("End fast?", { ending = false; customEndMs = null }, "End fast", onConfirm = {
+            actions.run("Fast saved", guardKey = "end_fast", onDone = { ending = false; customEndMs = null }) {
+                repo.fastingDao.update(a.copy(endAt = effectiveEnd))
+                Alerts.cancel(ctx, Alerts.FAST)
+            }
+        }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("You've fasted ${Fasting.clock(effectiveEnd - a.startAt)} of ${a.targetHours}h.", color = FD.TextMuted)
+                TextButton({ pickEnd = true }) {
+                    Icon(Icons.Default.Schedule, null, tint = FD.Accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(customEndMs?.let { "End time: ${Dates.fmtTime(it)}" } ?: "Ate earlier? Pick end time", color = FD.Accent)
+                }
+            }
+        }
     }
     deleting?.let { f -> ConfirmDialog("Delete this fast?", "It will be removed from your history and stats.", "Delete", { actions.run("Deleted", onDone = { deleting = null }) { repo.fastingDao.delete(f) } }, { deleting = null }, destructive = true) }
 }

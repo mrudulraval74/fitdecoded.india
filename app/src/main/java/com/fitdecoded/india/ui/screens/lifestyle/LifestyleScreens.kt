@@ -99,25 +99,38 @@ fun SleepScreen(back: () -> Unit) {
     var wakeDay by remember { mutableLongStateOf(Dates.today()) }
     var quality by remember { mutableIntStateOf(3) }
     var notes by remember { mutableStateOf("") }
+    var editingSleep by remember { mutableStateOf<SleepEntry?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }
+    var pickingWakeDate by remember { mutableStateOf(false) }
     val wakeMs = Dates.date(wakeDay).atTime(wake).atZone(Dates.zone).toInstant().toEpochMilli()
     val bedDate = if (bed.isAfter(wake)) Dates.date(wakeDay).minusDays(1) else Dates.date(wakeDay)
     val bedMs = bedDate.atTime(bed).atZone(Dates.zone).toInstant().toEpochMilli()
     val hours = (wakeMs - bedMs) / 3_600_000.0
     ScreenScaffold("Sleep", back) {
         FDCard {
-            Text("Record sleep", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (editingSleep != null) "Edit sleep" else "Record sleep", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (editingSleep != null) TextButton({ editingSleep = null; notes = ""; quality = 3 }) { Text("Cancel edit", color = FD.TextMuted) }
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton({ picking = "bed" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Slept", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$bed", color = FD.Text) } }
                 OutlinedButton({ picking = "wake" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Woke", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$wake", color = FD.Text) } }
             }
-            ChoiceChips(listOf(Dates.today(), Dates.today() - 1), wakeDay, { "Woke ${Dates.relative(it).lowercase()}" }, { wakeDay = it }, Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FDChip("Today", wakeDay == Dates.today()) { wakeDay = Dates.today() }
+                FDChip("Yesterday", wakeDay == Dates.today() - 1) { wakeDay = Dates.today() - 1 }
+                FDChip(Dates.fmtShort(wakeDay), wakeDay < Dates.today() - 1) { pickingWakeDate = true }
+            }
             Text("Duration: ${hours.fmt1()} h", style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(vertical = 8.dp))
             RatingRow("Sleep quality", quality, { quality = it }, "Poor", "Great")
             TextInput(notes, { notes = it }, "Notes (optional)")
             Spacer(Modifier.height(8.dp))
-            PrimaryButton("Save sleep", { actions.run("Sleep saved") { repo.saveSleep(SleepEntry(epochDay = wakeDay, sleepStart = bedMs, sleepEnd = wakeMs, quality = quality, notes = notes)) } }, Modifier.fillMaxWidth())
+            PrimaryButton(if (editingSleep != null) "Update sleep" else "Save sleep", {
+                actions.run("Sleep saved", guardKey = "save_sleep", onDone = { editingSleep = null; notes = "" }) {
+                    repo.saveSleep(SleepEntry(id = editingSleep?.id ?: 0L, epochDay = wakeDay, sleepStart = bedMs, sleepEnd = wakeMs, quality = quality, notes = notes))
+                }
+            }, Modifier.fillMaxWidth())
         }
         if (entries.isNotEmpty()) {
             SectionTitle("Trend")
@@ -127,19 +140,33 @@ fun SleepScreen(back: () -> Unit) {
         SectionTitle("History")
         if (entries.isEmpty()) Text("No sleep logged yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         entries.forEach { s ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${((s.sleepEnd - s.sleepStart) / 3_600_000.0).fmt1()} h · quality ${s.quality}/5")
-                    Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            FDCard(onClick = {
+                editingSleep = s
+                wakeDay = s.epochDay
+                bed = java.time.Instant.ofEpochMilli(s.sleepStart).atZone(Dates.zone).toLocalTime().withSecond(0).withNano(0)
+                wake = java.time.Instant.ofEpochMilli(s.sleepEnd).atZone(Dates.zone).toLocalTime().withSecond(0).withNano(0)
+                quality = s.quality
+                notes = s.notes
+                actions.toast("Loaded sleep entry above to edit")
+            }, padding = 10.dp) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${((s.sleepEnd - s.sleepStart) / 3_600_000.0).fmt1()} h · quality ${s.quality}/5")
+                        Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteSleep(s) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
                 }
-                IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteSleep(s) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
             }
         }
     }
+    if (pickingWakeDate) FDDatePickerDialog(wakeDay, allowFuture = false, onSelect = { wakeDay = it; pickingWakeDate = false }, onDismiss = { pickingWakeDate = false })
     picking?.let { which ->
         val init = if (which == "bed") bed else wake
-        val st = rememberTimePickerState(init.hour, init.minute, true)
-        AlertDialog({ picking = null }, containerColor = FD.Panel, text = { TimePicker(st) }, confirmButton = { TextButton({ val t = LocalTime.of(st.hour, st.minute); if (which == "bed") bed = t else wake = t; picking = null }) { Text("OK", color = FD.Accent) } })
+        FDTimePickerDialog(if (which == "bed") "Bed time" else "Wake time", init.hour, init.minute, true, onSelect = { h, m ->
+            val t = LocalTime.of(h, m)
+            if (which == "bed") bed = t else wake = t
+            picking = null
+        }, onDismiss = { picking = null })
     }
 }
 
@@ -163,13 +190,20 @@ fun RecoveryScreen(back: () -> Unit) {
         MultiChips(MUSCLE_GROUPS.filter { it != "Cardio" }, sore, { it }, { m -> sore = if (m in sore) sore - m else sore + m })
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(rest, { rest = it }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent)); Text("Today is a rest day") }
         TextInput(notes, { notes = it }, "Notes")
-        PrimaryButton("Save check-in", { actions.run("Check-in saved", onDone = back) { repo.saveRecovery(RecoveryEntry(epochDay = Dates.today(), soreness = soreness, fatigue = fatigue, energy = energy, motivation = motivation, overall = overall, soreMuscles = sore.joinToString(","), isRestDay = rest, notes = notes)) } }, Modifier.fillMaxWidth())
+        PrimaryButton("Save check-in", { actions.run("Check-in saved", guardKey = "save_recovery", onDone = back) { repo.saveRecovery(RecoveryEntry(epochDay = Dates.today(), soreness = soreness, fatigue = fatigue, energy = energy, motivation = motivation, overall = overall, soreMuscles = sore.joinToString(","), isRestDay = rest, notes = notes)) } }, Modifier.fillMaxWidth())
         Disclaimer("Check-ins help the coach plan your training. Persistent pain, unusual fatigue or illness needs a doctor, not a workout plan.")
         SectionTitle("History")
         entries.take(20).forEach { r ->
             FDCard(padding = 12.dp) {
-                Text("${Dates.fmtDow(r.epochDay)} · overall ${r.overall}/5" + if (r.isRestDay) " · rest day" else "", style = MaterialTheme.typography.titleSmall)
-                Text("Soreness ${r.soreness} · fatigue ${r.fatigue} · energy ${r.energy} · motivation ${r.motivation}" + if (r.soreMuscles.isNotBlank()) "\nSore: ${r.soreMuscles}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${Dates.fmtDow(r.epochDay)} · overall ${r.overall}/5" + if (r.isRestDay) " · rest day" else "", style = MaterialTheme.typography.titleSmall)
+                        Text("Soreness ${r.soreness} · fatigue ${r.fatigue} · energy ${r.energy} · motivation ${r.motivation}" + if (r.soreMuscles.isNotBlank()) "\nSore: ${r.soreMuscles}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteRecovery(r) } }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete check-in", tint = FD.TextFaint)
+                    }
+                }
             }
         }
     }
@@ -195,7 +229,7 @@ fun ActivityScreen(back: () -> Unit) {
     var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
     ScreenScaffold("Activity", back) {
         FDCard {
-            Text("Health Connect", style = MaterialTheme.typography.titleMedium)
+            Text("Watch & Health Connect", style = MaterialTheme.typography.titleMedium)
             when {
                 !hc.isAvailable() -> Text("Health Connect isn't available on this device. Use manual entry below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 hasPerm -> {
@@ -222,7 +256,7 @@ fun ActivityScreen(back: () -> Unit) {
                 Text("Health Connect already reports today's steps; manual steps for today won't be added on top.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Save", {
-                actions.run("Activity saved", onDone = { steps = ""; km = ""; min = ""; kcal = "" }) {
+                actions.run("Activity saved", guardKey = "save_activity", onDone = { steps = ""; km = ""; min = ""; kcal = "" }) {
                     val distKm = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) }
                     repo.saveActivity(ActivityEntry(epochDay = Dates.today(), type = type, steps = steps.toIntOrNull(), distanceKm = distKm, durationMin = min.toIntOrNull(), activeKcal = kcal.toDoubleOrNull()))
                 }

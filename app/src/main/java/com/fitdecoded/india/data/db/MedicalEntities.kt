@@ -118,6 +118,9 @@ interface MedicalDao {
     @Query("SELECT * FROM item_schedules WHERE enabled = 1 ORDER BY hour, minute, id")
     suspend fun enabledSchedules(): List<ItemSchedule>
 
+    @Query("SELECT * FROM item_schedules ORDER BY itemType, hour, minute, id")
+    suspend fun allSchedules(): List<ItemSchedule>
+
     @Query("SELECT * FROM item_schedules WHERE id = :id")
     suspend fun getSchedule(id: Long): ItemSchedule?
 

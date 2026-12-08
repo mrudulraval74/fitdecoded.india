@@ -114,6 +114,7 @@ interface HabitDao {
     @Query("DELETE FROM coach_messages") suspend fun clearCoachMessages()
 
     @Query("SELECT * FROM biomarkers ORDER BY epochDay DESC, timestamp DESC") fun observeBiomarkers(): Flow<List<BiomarkerEntry>>
+    @Query("SELECT * FROM biomarkers ORDER BY epochDay ASC, timestamp ASC") suspend fun allBiomarkers(): List<BiomarkerEntry>
     @Query("SELECT * FROM biomarkers WHERE type = :type ORDER BY epochDay ASC, timestamp ASC") suspend fun biomarkersByType(type: String): List<BiomarkerEntry>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBiomarker(b: BiomarkerEntry): Long
     @Delete suspend fun deleteBiomarker(b: BiomarkerEntry)

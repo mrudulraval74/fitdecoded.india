@@ -366,7 +366,7 @@ fun MeasurementsScreen(back: () -> Unit) {
     var deleting by remember { mutableStateOf<BodyMeasurement?>(null) }
     var chartField by remember { mutableStateOf("Waist") }
     ScreenScaffold("Body measurements", back, fab = {
-        ExtendedFloatingActionButton(onClick = { editing = BodyMeasurement(epochDay = Dates.today()) }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Measure") })
+        FDFab("Measure", Icons.Default.Add, { editing = BodyMeasurement(epochDay = Dates.today()) })
     }) {
         if (list.isEmpty()) { EmptyState(Icons.Default.Straighten, "No measurements", "Measure in the morning, relaxed, with a soft tape. Use the same spot each time."); return@ScreenScaffold }
         ChoiceChips(Analytics.MEASUREMENT_FIELDS.map { it.first }, chartField, { it }, { chartField = it })
@@ -411,17 +411,19 @@ private fun MeasurementDialog(m: BodyMeasurement, unitSys: String?, onDismiss: (
     val keys = Analytics.MEASUREMENT_FIELDS.map { it.first }
     val values = remember(m.id, unitSys) { mutableStateMapOf<String, String>().apply { Analytics.MEASUREMENT_FIELDS.forEach { (l, g) -> put(l, g(m)?.let { Units.cmToDisplay(it, unitSys).fmt1() } ?: "") } } }
     var notes by remember { mutableStateOf(m.notes) }
-    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(if (m.id == 0L) "New measurements" else "Edit measurements") }, text = {
-        Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Leave blank anything you didn't measure.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-            keys.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { k -> NumberField(values[k] ?: "", { values[k] = it }, k, Modifier.weight(1f), lUnit) } } }
-            TextInput(notes, { notes = it }, "Notes")
-        }
-    }, confirmButton = { TextButton({
+    var day by remember(m.id) { mutableLongStateOf(m.epochDay) }
+    var pickingDate by remember { mutableStateOf(false) }
+    FDDialog(if (m.id == 0L) "New measurements" else "Edit measurements", onDismiss, "Save", onConfirm = {
         fun v(k: String) = values[k]?.toDoubleOrNull()?.let { Units.displayToCm(it, unitSys) }
-        onSave(m.copy(chest = v("Chest"), waist = v("Waist"), abdomen = v("Abdomen"), shoulders = v("Shoulders"), leftArm = v("Left arm"), rightArm = v("Right arm"),
+        onSave(m.copy(epochDay = day, chest = v("Chest"), waist = v("Waist"), abdomen = v("Abdomen"), shoulders = v("Shoulders"), leftArm = v("Left arm"), rightArm = v("Right arm"),
             leftForearm = v("Left forearm"), rightForearm = v("Right forearm"), leftThigh = v("Left thigh"), rightThigh = v("Right thigh"), leftCalf = v("Left calf"), rightCalf = v("Right calf"), notes = notes))
-    }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+    }) {
+        SecondaryButton("Date: ${Dates.fmtDay(day)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
+        Text("Leave blank anything you didn't measure.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        keys.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { k -> NumberField(values[k] ?: "", { values[k] = it }, k, Modifier.weight(1f), lUnit) } } }
+        TextInput(notes, { notes = it }, "Notes")
+    }
+    if (pickingDate) FDDatePickerDialog(day, allowFuture = false, onSelect = { day = it; pickingDate = false }, onDismiss = { pickingDate = false })
 }
 
 val POSES = listOf("front", "back", "left", "right", "custom")
@@ -432,19 +434,23 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val photos by c.repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     var pose by remember { mutableStateOf("front") }
+    var photoDay by remember { mutableLongStateOf(Dates.today()) }
+    var pickingDate by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProgressPhoto?>(null) }
     val picker = rememberImagePicker { uri: Uri ->
         actions.run("Photo saved privately") {
             val path = images.importToPrivate(uri, "progress", maxDim = 2000) ?: throw com.fitdecoded.india.data.repo.ValidationException("Couldn't save the photo")
-            repo.bodyDao.insertPhoto(ProgressPhoto(epochDay = Dates.today(), pose = pose, filePath = path))
+            repo.bodyDao.insertPhoto(ProgressPhoto(epochDay = photoDay, pose = pose, filePath = path))
             images.clearCaptures()
         }
     }
     ScreenScaffold("Transformation photos", back, actions = { if (photos.size >= 2) IconButton({ nav(R.COMPARE) }) { Icon(Icons.Default.Compare, "Compare photos", tint = FD.Accent) } }) {
         Disclaimer("Photos are stored only inside FitDecoded's private storage: not in your gallery, not backed up to the cloud. They're included in your own encrypted backups if you choose.")
-        Text("Pose for the next photo", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(POSES, pose, { it.replaceFirstChar { c -> c.uppercase() } }, { pose = it })
+        Text("Pose & date for the next photo", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        ChoiceChips(POSES, pose, { it.replaceFirstChar { c -> c.uppercase() } }, { pose = it }, scrollable = true)
+        SecondaryButton("Date: ${Dates.fmtDay(photoDay)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
         ImageSourceButtons(picker)
+        if (pickingDate) FDDatePickerDialog(photoDay, allowFuture = false, onSelect = { photoDay = it; pickingDate = false }, onDismiss = { pickingDate = false })
         if (photos.size >= 2) PrimaryButton("Before & after comparison", { nav(R.COMPARE) }, Modifier.fillMaxWidth(), icon = Icons.Default.Compare)
         if (photos.isEmpty()) EmptyState(Icons.Default.PhotoCamera, "No photos yet", "Same light, same spot, same time of day makes comparisons meaningful.")
         photos.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }.forEach { (m, list) ->
@@ -544,7 +550,7 @@ fun ReportsScreen(back: () -> Unit) {
         val r = report ?: run { InlineLoader(); return@ScreenScaffold }
         Text("${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)}", color = FD.TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report (${period})"), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
+            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report ($period)", unitSys), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
             SecondaryButton("Export CSV", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportCsv(), "application/zip", "Export data") } }, Modifier.weight(1f), icon = Icons.Default.TableChart)
         }
         SectionTitle("Weight")

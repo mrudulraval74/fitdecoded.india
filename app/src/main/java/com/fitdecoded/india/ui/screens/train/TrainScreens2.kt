@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.data.repo.PlanTemplates
+import com.fitdecoded.india.data.repo.autoFillPlanDay
 import com.fitdecoded.india.data.repo.createEmptyPlan
 import com.fitdecoded.india.data.repo.createPlanFromTemplate
 import com.fitdecoded.india.data.repo.startFromRecommendation
@@ -115,8 +116,10 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
 
 @Composable
 fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, nav: (String) -> Unit, back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
+    val c = LocalContext.current.container
+    val repo = c.repo
     val actions = rememberActions()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     var plan by remember { mutableStateOf<WorkoutPlan?>(null) }
     val days by repo.planDao.observeDays(id).collectAsStateWithLifecycle(emptyList())
     var addingToDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -149,6 +152,9 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
             Text("Days per week: ${p.daysPerWeek}", Modifier.weight(1f))
             IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek - 1).coerceAtLeast(1))); refresh++ } }) { Icon(Icons.Default.Remove, "Fewer days") }
             IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek + 1).coerceAtMost(7))); refresh++ } }) { Icon(Icons.Default.Add, "More days") }
+        }
+        settings?.mesocycleWeeksFor(p.id)?.let { weeks ->
+            Badge("Mesocycle: $weeks weeks (deload week $weeks)", FD.Accent2)
         }
         if (!p.isActive) PrimaryButton("Make this my active plan", { actions.run("Activated") { repo.planDao.activate(p.id); refresh++ } }, Modifier.fillMaxWidth())
         days.forEach { d -> PlanDayCard(d, onAddExercise = { addingToDay = d.id; nav(R.exercises(pick = true)) }) }
@@ -202,7 +208,14 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     IconButton({ actions.run { repo.planDao.deleteDayExercise(pe) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
                 }
             }
-            TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }
+                if (items.isEmpty()) {
+                    TextButton({ actions.run("Auto-filled ${d.name}") { repo.autoFillPlanDay(d) } }) {
+                        Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent2); Text(" Auto-fill", color = FD.Accent2)
+                    }
+                }
+            }
         }
     }
     editing?.let { pe ->
@@ -225,10 +238,19 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = ctx.container.repo
     val actions = rememberActions()
     val sessions by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    var pendingCsvText by remember { mutableStateOf<String?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) actions.run {
-            val res = WorkoutImporter(ctx, repo).importUri(uri)
-            actions.toast("Imported ${res.sessionsImported} workouts (${res.setsImported} sets)")
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }
+            if (text.isBlank()) { actions.toast("File appears empty"); return@run }
+            if (WorkoutImporter.needsUnitConfirmation(text)) {
+                pendingCsvText = text
+            } else {
+                val res = WorkoutImporter.importWorkouts(repo, text)
+                actions.toast("Imported ${res.sessionsImported} workouts (${res.setsImported} sets)")
+            }
         }
     }
     ScreenScaffold("Workout history", back, actions = {
@@ -246,6 +268,25 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}" + (s.perceivedEffort?.let { " · effort $it/10" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
             }
+        }
+    }
+    pendingCsvText?.let { csv ->
+        FDDialog("Confirm CSV weight units", { pendingCsvText = null }, "Kilograms (kg)", onConfirm = {
+            pendingCsvText = null
+            actions.run {
+                val res = WorkoutImporter.importWorkouts(repo, csv, weightInLbs = false)
+                actions.toast("Imported ${res.sessionsImported} workouts (${res.setsImported} sets)")
+            }
+        }, dismissLabel = "Pounds (lb)") {
+            Text("Your CSV file uses plain \"Weight\" headers without units. Choose what unit was recorded:", color = FD.TextMuted)
+            Spacer(Modifier.height(6.dp))
+            SecondaryButton("Import as Pounds (lb)", {
+                pendingCsvText = null
+                actions.run {
+                    val res = WorkoutImporter.importWorkouts(repo, csv, weightInLbs = true)
+                    actions.toast("Imported ${res.sessionsImported} workouts (${res.setsImported} sets)")
+                }
+            }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -377,6 +418,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     val unitSys = settings?.unitSystem
     var rec by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var swapIdx by remember { mutableStateOf<Int?>(null) }
+    val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
     LaunchedEffect(Unit) { rec = WorkoutRecommender(repo).recommend() }
 
     suspend fun recordChoice(r: WorkoutRecommender.Recommendation, status: String) {
@@ -389,6 +431,9 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Next workout", back) {
         val r = rec
         if (r == null) { InlineLoader(); return@ScreenScaffold }
+        openSession?.let { op ->
+            FDBanner("Workout already open: ${op.name}", "Finish or resume your open session before starting a Coach pick.", FDBannerTone.WARNING, actionLabel = "Resume", onAction = { nav(R.SESSION) })
+        }
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(8.dp)); Text(r.title, style = MaterialTheme.typography.headlineSmall) }
             if (r.focus.isNotEmpty()) Text(r.focus.joinToString(" · "), color = FD.TextMuted)
@@ -412,10 +457,14 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
         if (!r.isRestDay && r.exercises.isNotEmpty()) {
-            PrimaryButton("Accept & start", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "accepted"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayArrow)
-            SecondaryButton("Edit before starting", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "edited"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Edit)
+            PrimaryButton("Accept & start", { actions.run(guardKey = "coach_start", onDone = { nav(R.SESSION) }) { recordChoice(r, "accepted"); repo.startFromRecommendation(r) } }, Modifier.fillMaxWidth(), enabled = openSession == null, icon = Icons.Default.PlayArrow)
+            SecondaryButton("Open to customize exercises", {
+                actions.run(guardKey = "coach_edit", onDone = { actions.toast("Swap or add exercises inside session"); nav(R.SESSION) }) {
+                    recordChoice(r, "edited"); repo.startFromRecommendation(r)
+                }
+            }, Modifier.fillMaxWidth(), enabled = openSession == null, icon = Icons.Default.Edit)
         } else {
-            SecondaryButton("Train anyway (empty workout)", { actions.run(onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth())
+            SecondaryButton("Train anyway (empty workout)", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
             SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
         }
         TextButton({ actions.run("Suggestion dismissed", onDone = back) { recordChoice(r, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }
@@ -429,10 +478,19 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 cur.alternatives.forEach { alt ->
                     FDCard(onClick = {
-                        val updatedList = r.exercises.toMutableList()
-                        updatedList[idx] = cur.copy(exercise = alt, alternatives = (cur.alternatives - alt) + cur.exercise)
-                        rec = r.copy(exercises = updatedList)
-                        swapIdx = null
+                        actions.run {
+                            val altPrev = repo.lastSessionSets(alt.id)
+                            val altProg = TrainingMath.progression(altPrev, alt.repRangeMin, alt.repRangeMax, alt.primaryMuscle in TrainingMath.LOWER_BODY, unitSys)
+                            val updatedList = r.exercises.toMutableList()
+                            updatedList[idx] = cur.copy(
+                                exercise = alt,
+                                suggestedWeightKg = altProg?.suggestedWeightKg,
+                                note = altProg?.reason ?: "No prior sets recorded for ${alt.name}. Pick a controlled starting weight.",
+                                alternatives = (cur.alternatives - alt) + cur.exercise,
+                            )
+                            rec = r.copy(exercises = updatedList)
+                            swapIdx = null
+                        }
                     }, padding = 12.dp) {
                         Text(alt.name, style = MaterialTheme.typography.titleSmall)
                         Text("${alt.primaryMuscle} · ${alt.equipment}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

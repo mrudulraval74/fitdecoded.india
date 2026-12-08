@@ -39,6 +39,68 @@ object MealTextParser {
         "moongfali" to "peanuts", "parathas" to "paratha", "idlis" to "idli", "dosas" to "dosa",
         "samosas" to "samosa", "puris" to "puri", "breads" to "bread", "slices" to "bread",
         "chillas" to "chilla", "oats" to "oats", "almonds" to "almonds", "curds" to "curd",
+        "suji" to "rava", "sooji" to "rava", "semolina" to "rava",
+        "batata" to "potato", "aloo" to "potato",
+        "doodhi" to "bottle gourd", "lauki" to "bottle gourd", "ghiya" to "bottle gourd",
+        "taak" to "chaas", "mattha" to "chaas", "buttermilk" to "chaas",
+        "ragi" to "nachni", "nachni" to "ragi",
+        "gobhi" to "cauliflower", "gobi" to "cauliflower",
+        "chhole" to "chole", "pesarattu" to "moong", "bhakri" to "jowar",
+        "avalakki" to "poha", "murgh" to "chicken", "jhinga" to "prawns", "prawn" to "prawns",
+        "besan" to "gram flour", "til" to "sesame", "methi" to "fenugreek",
+        "palak" to "spinach", "bhindi" to "okra", "matar" to "peas", "jeera" to "cumin",
+    )
+
+    private val REGIONAL_SEARCH_ALIASES = mapOf(
+        "suji" to listOf("rava", "semolina"), "sooji" to listOf("rava", "semolina"),
+        "rava" to listOf("suji", "semolina", "upma"),
+        "batata" to listOf("aloo", "potato"), "aloo" to listOf("potato", "batata"),
+        "doodhi" to listOf("lauki", "bottle gourd"), "lauki" to listOf("bottle gourd", "doodhi"),
+        "ghiya" to listOf("bottle gourd", "lauki"),
+        "taak" to listOf("chaas", "buttermilk"), "mattha" to listOf("chaas", "buttermilk"),
+        "buttermilk" to listOf("chaas", "taak"),
+        "ragi" to listOf("nachni", "finger millet"), "nachni" to listOf("ragi", "finger millet"),
+        "gobhi" to listOf("gobi", "cauliflower"), "gobi" to listOf("gobhi", "cauliflower"),
+        "chhole" to listOf("chole", "chickpea"), "chole" to listOf("chickpea", "chana"),
+        "pesarattu" to listOf("moong", "dosa"), "bhakri" to listOf("jowar", "bajra"),
+        "avalakki" to listOf("poha", "flattened rice"),
+        "murgh" to listOf("chicken"), "jhinga" to listOf("prawn", "shrimp"),
+        "dahi" to listOf("curd", "yogurt"), "curd" to listOf("dahi", "yogurt"),
+        "chawal" to listOf("rice"), "anda" to listOf("egg"), "doodh" to listOf("milk"),
+        "badam" to listOf("almond"), "akhrot" to listOf("walnut"), "moongfali" to listOf("peanut"),
+        "besan" to listOf("chickpea flour", "gram flour"), "palak" to listOf("spinach"),
+        "bhindi" to listOf("okra", "lady finger"), "matar" to listOf("peas"),
+    )
+
+    /** Expands a user query with Indian regional equivalents for unified offline food search. */
+    fun expandSearchQueries(rawQuery: String): List<String> {
+        val q = rawQuery.trim().lowercase()
+        if (q.isBlank()) return emptyList()
+        val variants = linkedSetOf(q)
+        val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        tokens.forEach { t ->
+            REGIONAL_SEARCH_ALIASES[t]?.forEach { alias ->
+                variants += alias
+                variants += q.replace(t, alias)
+            }
+            SYNONYMS[t]?.let { syn ->
+                variants += syn
+                variants += q.replace(t, syn)
+            }
+        }
+        return variants.toList()
+    }
+
+    /** Exact grams when a household container/measure word is used without matching the food's default serving unit. */
+    private val HOUSEHOLD_UNIT_GRAMS = mapOf(
+        "tsp" to 5.0,
+        "tbsp" to 15.0,
+        "cup" to 180.0, "cups" to 180.0,
+        "katori" to 150.0, "katoris" to 150.0,
+        "bowl" to 200.0, "bowls" to 200.0,
+        "glass" to 250.0, "glasses" to 250.0,
+        "plate" to 250.0, "plates" to 250.0,
+        "scoop" to 30.0, "scoops" to 30.0,
     )
 
     private val WEIGHT_UNITS = setOf("g", "gm", "gms", "gram", "grams", "ml", "kg", "l")
@@ -76,6 +138,7 @@ object MealTextParser {
         var qty: Double? = null
         var isGramOrMl = false
         var unitScale = 1.0
+        var explicitHouseholdUnit: String? = null
 
         // 1) Leading numeric quantity e.g. "2", "1.5", "100g", "250 ml", "½"
         rest = rest.replace("½", "0.5").replace("¼", "0.25")
@@ -91,6 +154,7 @@ object MealTextParser {
                     rest = after
                 }
                 u in HOUSEHOLD_UNITS -> {
+                    explicitHouseholdUnit = u
                     // Keep food-like unit words (roti, idli, dosa, paratha) in search query too if needed!
                     rest = if (u in setOf("roti", "rotis", "chapati", "chapatis", "phulka", "phulkas", "paratha", "parathas", "idli", "idlis", "dosa", "dosas")) {
                         "$u $after".trim()
@@ -105,6 +169,7 @@ object MealTextParser {
                 rest = rest.removePrefix(firstWord).trim()
                 val unitWord = rest.substringBefore(' ')
                 if (unitWord in HOUSEHOLD_UNITS && unitWord !in setOf("roti", "rotis", "paratha", "idli", "dosa")) {
+                    explicitHouseholdUnit = unitWord
                     rest = rest.removePrefix(unitWord).trim()
                 }
             }
@@ -117,16 +182,31 @@ object MealTextParser {
         val count = (qty ?: 1.0).coerceIn(0.1, 2000.0)
         val grams: Double
         val label: String
+        val qtyStr = if (count % 1.0 == 0.0) count.toInt().toString() else String.format(java.util.Locale.US, "%.1f", count)
+        val unitBase = explicitHouseholdUnit?.trimEnd('s')
+        val hhGrams = explicitHouseholdUnit?.let { HOUSEHOLD_UNIT_GRAMS[it] }
         if (isGramOrMl) {
             grams = (count * unitScale).coerceIn(1.0, 3000.0)
             label = "${grams.roundToInt()} g"
+        } else if (hhGrams != null && unitBase != null && !food.servingName.lowercase().contains(unitBase)) {
+            grams = (count * hhGrams).coerceIn(1.0, 3000.0)
+            label = "$qtyStr $explicitHouseholdUnit (${grams.roundToInt()} g)"
         } else {
             grams = (count * food.servingGrams).coerceIn(1.0, 3000.0)
-            val qtyStr = if (count % 1.0 == 0.0) count.toInt().toString() else String.format(java.util.Locale.US, "%.1f", count)
             label = "$qtyStr × ${food.servingName}"
         }
         return ParsedItem(food, grams, label, phrase)
     }
+
+    /** Classifies nutrition source text into clear 3-tier verification labels. */
+    fun nutritionTier(source: String): String = when {
+        isEstimatedSource(source) -> "Estimated"
+        source.contains("User", true) -> "Custom"
+        else -> "Verified"
+    }
+
+    fun isEstimatedSource(source: String): Boolean =
+        listOf("estimate", "approx", "community", "check label", "quick add", "ai ").any { source.contains(it, ignoreCase = true) }
 
     private fun bestMatch(query: String, foods: List<FoodItem>): FoodItem? {
         val rawTokens = query.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }

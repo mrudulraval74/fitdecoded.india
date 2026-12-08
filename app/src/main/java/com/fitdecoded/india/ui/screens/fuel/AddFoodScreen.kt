@@ -1,6 +1,7 @@
 package com.fitdecoded.india.ui.screens.fuel
 
 import com.fitdecoded.india.ui.i18n.Text
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
     val recentFoods by remember { repo.foodDao.recent() }.collectAsStateWithLifecycle<List<FoodItem>?>(null)
+    var allFoodsCache by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    LaunchedEffect(Unit) { allFoodsCache = repo.foodDao.allFoods() }
     LaunchedEffect(recentFoods, profile) {
         if (!autoSwitched && recentFoods != null) {
             autoSwitched = true
@@ -53,7 +56,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }
     val list by remember(query, tab, category) {
         when {
-            query.isNotBlank() -> repo.foodDao.search(query.trim())
+            query.isNotBlank() -> flowOf(emptyList())
             tab == 1 -> repo.foodDao.favourites()
             tab == 2 && category != null -> repo.foodDao.byCategory(category!!)
             tab == 2 -> flowOf(emptyList())
@@ -61,9 +64,22 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             else -> repo.foodDao.search("")
         }
     }.collectAsStateWithLifecycle(emptyList())
-    val visible = list.filter { it.fitsDiet(profile) }
+    val expandedQueries = remember(query) { com.fitdecoded.india.domain.MealTextParser.expandSearchQueries(query) }
+    val searchMatches = remember(query, allFoodsCache, list, profile) {
+        if (query.isBlank()) list
+        else {
+            val base = allFoodsCache.ifEmpty { list }
+            base.filter { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
+                .sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+                    .thenByDescending { it.isFavourite }
+                    .thenByDescending { it.lastUsedAt ?: 0L }
+                    .thenBy { it.name.length })
+        }
+    }
+    val visible = searchMatches.filter { it.fitsDiet(profile) }
     val basket = remember { mutableStateListOf<MealItem>() }
     var portionFor by remember { mutableStateOf<FoodItem?>(null) }
+    var showBasketSheet by remember { mutableStateOf(false) }
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
     val savedMeals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
@@ -72,28 +88,25 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
         IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
         IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
-        IconButton({ nav(R.SAVED_MEALS) }) { Icon(Icons.Default.Bookmarks, "Saved combos", tint = FD.Accent) }
         IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
     } }, containerColor = FD.Clear, bottomBar = {
-        if (basket.isNotEmpty()) Surface(color = FD.Panel) {
-            Row(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("${basket.size} item(s) · ${basket.sumOf { it.kcal }.fmt0()} kcal", style = MaterialTheme.typography.titleSmall)
-                    Text("P ${basket.sumOf { it.protein }.fmt0()} g · C ${basket.sumOf { it.carbs }.fmt0()} g · F ${basket.sumOf { it.fat }.fmt0()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        if (basket.isNotEmpty()) Surface(color = FD.Panel, tonalElevation = 4.dp) {
+            Row(Modifier.fillMaxWidth().padding(14.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).clickable { showBasketSheet = true }) {
+                    Text("${basket.size} item(s) · ${basket.sumOf { it.kcal }.fmt0()} kcal ▾", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+                    Text("Tap to review · P ${basket.sumOf { it.protein }.fmt0()}g · C ${basket.sumOf { it.carbs }.fmt0()}g · F ${basket.sumOf { it.fat }.fmt0()}g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 IconButton({ saveComboDialog = true }) { Icon(Icons.Default.BookmarkAdd, "Save combo", tint = FD.Accent) }
                 PrimaryButton("Add to meal", {
                     val (type, custom) = parseMealKey(mealKey)
-                    actions.run(onDone = back) { repo.addToMeal(day, type, custom, basket.toList()) }
+                    actions.run(guardKey = "add_basket_to_meal", onDone = back) { repo.addToMeal(day, type, custom, basket.toList()) }
                 })
             }
         }
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
-            val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, e.g. tofu, roti" else "Search foods, e.g. paneer, roti"
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(foodPlaceholder) },
-                leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors(),
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "Clear") } })
+            val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, recipes, combos (e.g. tofu, taak, batata)" else "Search foods, recipes, combos (e.g. paneer, suji, roti)"
+            FDSearchField(query, { query = it }, foodPlaceholder)
             if (query.isBlank()) {
                 Spacer(Modifier.height(8.dp))
                 ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null }, scrollable = true)
@@ -105,8 +118,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     if (savedMeals.isEmpty()) item { EmptyState(Icons.Default.Bookmarks, "No saved meal combos", "Save any meal basket as a one-tap combo.", action = "Manage combos") { nav(R.SAVED_MEALS) } }
                     items(savedMeals, key = { it.id }) { m ->
                         FDCard(onClick = {
-                            val (type, _) = parseMealKey(mealKey)
-                            actions.run("Logged ${m.name}", onDone = back) { repo.logSavedMeal(m.id, day, type) }
+                            val (type, custom) = parseMealKey(mealKey)
+                            actions.run("Logged ${m.name}", guardKey = "log_saved_${m.id}", onDone = back) { repo.logSavedMeal(m.id, day, type, custom) }
                         }, padding = 12.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -120,18 +133,40 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 }
             } else if (tab == 4 && query.isBlank()) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    item {
+                        SecondaryButton("Browse 100+ library recipes", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.Default.MenuBook)
+                    }
                     if (recipes.isEmpty()) item { EmptyState(Icons.Default.MenuBook, "No recipes yet", "Create a recipe to log home-cooked meals per serving.", action = "Create recipe") { nav(R.recipeEdit()) } }
                     items(recipes, key = { it.id }) { r -> FDCard(onClick = { recipeServings = r }, padding = 12.dp) { Text(r.name, style = MaterialTheme.typography.titleSmall); Text("${r.servings.trimmed()} servings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
                 }
             } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (visible.isEmpty()) item {
+                val matchingRecipes = if (query.isBlank()) emptyList() else recipes.filter { it.name.contains(query.trim(), true) }
+                val matchingCombos = if (query.isBlank()) emptyList() else savedMeals.filter { it.name.contains(query.trim(), true) }
+                val matchingLib = if (query.isBlank()) emptyList() else com.fitdecoded.india.data.seed.RecipeLibrary.all.withIndex().filter {
+                    it.value.name.contains(query.trim(), true)
+                }.take(5)
+                if (visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty()) item {
                     EmptyState(Icons.Default.SearchOff, if (query.isBlank() && tab == 0) "No recent foods" else "No foods found",
-                        if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Try another search or create a custom food.",
-                        action = "Create custom food") { nav(R.foodEdit()) }
+                        if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Create a custom food, scan a barcode, or browse recipes.",
+                        action = if (query.isNotBlank()) "Create '${query.trim()}'" else "Create custom food") { nav(R.foodEdit()) }
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryButton("Scan barcode", { nav(R.barcode(mealKey, day)) }, Modifier.weight(1f), icon = Icons.Default.QrCodeScanner)
+                            SecondaryButton("Snap meal", { nav(R.foodPhoto(mealKey, day)) }, Modifier.weight(1f), icon = Icons.Default.PhotoCamera)
+                        }
+                    }
                 }
-                items(visible, key = { it.id }) { f ->
+                items(visible, key = { "food_${it.id}" }) { f ->
+                    val allergenWarning = !com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
+                        f,
+                        profile?.allergies.orEmpty(),
+                        profile?.intolerances.orEmpty(),
+                        profile?.foodsToAvoid.orEmpty(),
+                    )
                     FoodRow(
                         f = f,
+                        allergenWarning = allergenWarning,
                         onClick = { portionFor = f },
                         onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } },
                         onQuickAdd = {
@@ -140,39 +175,122 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         },
                     )
                 }
+                if (matchingRecipes.isNotEmpty()) {
+                    item { SectionTitle("Your recipes") }
+                    items(matchingRecipes, key = { "rec_${it.id}" }) { r ->
+                        FDCard(onClick = { recipeServings = r }, padding = 12.dp) {
+                            Text(r.name, style = MaterialTheme.typography.titleSmall)
+                            Text("${r.servings.trimmed()} servings · tap to log", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                    }
+                }
+                if (matchingCombos.isNotEmpty()) {
+                    item { SectionTitle("Saved combos") }
+                    items(matchingCombos, key = { "combo_${it.id}" }) { m ->
+                        FDCard(onClick = {
+                            val (type, custom) = parseMealKey(mealKey)
+                            actions.run("Logged ${m.name}", guardKey = "log_combo_${m.id}", onDone = back) { repo.logSavedMeal(m.id, day, type, custom) }
+                        }, padding = 12.dp) {
+                            Text(m.name, style = MaterialTheme.typography.titleSmall)
+                            Text("Tap to log whole combo · ${mealLabel(m.mealType)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                    }
+                }
+                if (matchingLib.isNotEmpty()) {
+                    item { SectionTitle("Recipe library") }
+                    items(matchingLib, key = { "lib_${it.index}" }) { (idx, r) ->
+                        FDCard(onClick = { nav(R.libraryRecipe(idx)) }, padding = 12.dp) {
+                            Text(r.name, style = MaterialTheme.typography.titleSmall)
+                            Text("${r.meal} · ${r.minutes} min · tap to view & log", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                    }
+                }
             }
         }
     }
 
-    portionFor?.let { f -> PortionDialog(f, onDismiss = { portionFor = null }) { item -> basket += item; portionFor = null } }
+    portionFor?.let { f ->
+        val allergenWarning = !com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
+            f,
+            profile?.allergies.orEmpty(),
+            profile?.intolerances.orEmpty(),
+            profile?.foodsToAvoid.orEmpty(),
+        )
+        PortionDialog(
+            f = f,
+            allergenWarning = allergenWarning,
+            onDismiss = { portionFor = null },
+            onEdit = { portionFor = null; nav(R.foodEdit(f.id)) },
+        ) { item -> basket += item; portionFor = null }
+    }
+    if (showBasketSheet) {
+        FDBottomSheet({ showBasketSheet = false }, title = "Meal basket (${basket.size})") {
+            basket.forEachIndexed { idx, item ->
+                FDCard(padding = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, style = MaterialTheme.typography.titleSmall)
+                            Text("${item.servingLabel} · ${item.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        IconButton({ basket.removeAt(idx); if (basket.isEmpty()) showBasketSheet = false }) {
+                            Icon(Icons.Default.DeleteOutline, "Remove from basket", tint = FD.Error)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Log ${basket.size} item(s) to ${mealLabel(mealKey)}", {
+                val (type, custom) = parseMealKey(mealKey)
+                actions.run(guardKey = "add_basket_sheet", onDone = { showBasketSheet = false; back() }) {
+                    repo.addToMeal(day, type, custom, basket.toList())
+                }
+            }, Modifier.fillMaxWidth())
+        }
+    }
     if (saveComboDialog) {
         var comboName by remember { mutableStateOf("") }
-        AlertDialog({ saveComboDialog = false }, containerColor = FD.Panel, title = { Text("Save meal combo") },
-            text = { OutlinedTextField(comboName, { comboName = it }, Modifier.fillMaxWidth(), label = { Text("Combo name") }, placeholder = { Text("e.g. Post-workout shake") }, colors = fieldColors(), singleLine = true) },
-            confirmButton = {
-                TextButton({
-                    val (type, _) = parseMealKey(mealKey)
-                    actions.run("Combo saved", onDone = { saveComboDialog = false }) { repo.saveMealCombo(comboName.trim(), type, basket.toList()) }
-                }, enabled = comboName.isNotBlank()) { Text("Save", color = FD.Accent) }
-            },
-            dismissButton = { TextButton({ saveComboDialog = false }) { Text("Cancel") } })
+        FDDialog("Save meal combo", { saveComboDialog = false }, "Save", confirmEnabled = comboName.isNotBlank(), onConfirm = {
+            val (type, _) = parseMealKey(mealKey)
+            actions.run("Combo saved", guardKey = "save_combo_basket", onDone = { saveComboDialog = false }) {
+                repo.saveMealCombo(comboName.trim(), type, basket.toList())
+            }
+        }) {
+            OutlinedTextField(comboName, { comboName = it }, Modifier.fillMaxWidth(), label = { Text("Combo name") }, placeholder = { Text("e.g. Post-workout shake") }, colors = fieldColors(), singleLine = true)
+        }
     }
     recipeServings?.let { r ->
         var s by remember(r.id) { mutableStateOf("1") }
-        AlertDialog({ recipeServings = null }, containerColor = FD.Panel, title = { Text(r.name) }, text = { NumberField(s, { s = it }, "Servings eaten") },
-            confirmButton = { TextButton({ val n = s.toDoubleOrNull() ?: 0.0; val (type, _) = parseMealKey(mealKey); actions.run("Recipe logged", onDone = { recipeServings = null; back() }) { repo.logRecipe(r, n, day, type) } }) { Text("Log", color = FD.Accent) } },
-            dismissButton = { TextButton({ recipeServings = null }) { Text("Cancel") } })
+        FDDialog(r.name, { recipeServings = null }, "Log", confirmEnabled = (s.toDoubleOrNull() ?: 0.0) > 0, onConfirm = {
+            val n = s.toDoubleOrNull() ?: 0.0
+            val (type, custom) = parseMealKey(mealKey)
+            actions.run("Recipe logged", guardKey = "log_recipe_${r.id}", onDone = { recipeServings = null; back() }) {
+                repo.logRecipe(r, n, day, type, custom)
+            }
+        }) {
+            NumberField(s, { s = it }, "Servings eaten")
+        }
     }
 }
 
 @Composable
-fun FoodRow(f: FoodItem, onClick: () -> Unit, onFav: (() -> Unit)? = null, onQuickAdd: (() -> Unit)? = null) {
+fun FoodRow(
+    f: FoodItem,
+    allergenWarning: Boolean = false,
+    onClick: () -> Unit,
+    onFav: (() -> Unit)? = null,
+    onQuickAdd: (() -> Unit)? = null,
+) {
+    val tier = com.fitdecoded.india.domain.MealTextParser.nutritionTier(f.source)
     FDCard(onClick = onClick, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleSmall)
                 Text("${f.servingName}: ${(f.kcalPer100 * f.servingGrams / 100).fmt0()} kcal · P ${(f.proteinPer100 * f.servingGrams / 100).fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                Text(f.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Badge(tier, if (tier == "Estimated") FD.Warning else FD.Accent)
+                    if (allergenWarning) Badge("Allergen / avoided", FD.Error)
+                }
             }
             if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove favourite" else "Add favourite", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
             if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Quick add ${f.servingName}", tint = FD.Accent) }
@@ -180,18 +298,27 @@ fun FoodRow(f: FoodItem, onClick: () -> Unit, onFav: (() -> Unit)? = null, onQui
     }
 }
 
-/** Choose a portion by servings (household unit) or grams; shows live nutrition. */
+/** Choose a portion by servings (household unit) or grams; shows live nutrition and optional edit link. */
 @Composable
-fun PortionDialog(f: FoodItem, onDismiss: () -> Unit, onAdd: (MealItem) -> Unit) {
+fun PortionDialog(
+    f: FoodItem,
+    allergenWarning: Boolean = false,
+    onDismiss: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onAdd: (MealItem) -> Unit,
+) {
     val repo = LocalContext.current.container.repo
     var byGrams by remember { mutableStateOf(false) }
     var servings by remember { mutableStateOf("1") }
     var grams by remember { mutableStateOf(f.servingGrams.trimmed()) }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
     val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
-    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(f.name) }, text = {
+    FDDialog(f.name, onDismiss, "Add", confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChoiceChips(listOf(false, true), byGrams, { if (it) "Grams" else "Servings" }, { byGrams = it })
+            if (allergenWarning) {
+                FDBanner("Matches avoided ingredient", "This food matches your allergies, intolerances, or foods to avoid.", FDBannerTone.WARNING)
+            }
+            SegmentBar(listOf(false, true), byGrams, { if (it) "Grams" else "Servings" }, { byGrams = it })
             if (byGrams) {
                 NumberField(grams, { grams = it }, "Amount", suffix = "g")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("50", "100", "150", "200", "250").forEach { v -> FDChip("${v}g", grams == v) { grams = v } } }
@@ -203,7 +330,12 @@ fun PortionDialog(f: FoodItem, onDismiss: () -> Unit, onAdd: (MealItem) -> Unit)
                 Text("${item.kcal.fmt0()} kcal for ${g.trimmed()} g", style = MaterialTheme.typography.titleMedium, color = FD.Accent)
                 Text("Protein ${item.protein.fmt1()} g · Carbs ${item.carbs.fmt1()} g · Fat ${item.fat.fmt1()} g · Fibre ${item.fibre.fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
-            Text("Source: ${f.source}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${com.fitdecoded.india.domain.MealTextParser.nutritionTier(f.source)}: ${f.source}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f))
+                if (onEdit != null) {
+                    TextButton(onEdit) { Text("Edit", color = FD.Accent) }
+                }
+            }
         }
-    }, confirmButton = { TextButton({ onAdd(item) }, enabled = g > 0) { Text("Add", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+    }
 }

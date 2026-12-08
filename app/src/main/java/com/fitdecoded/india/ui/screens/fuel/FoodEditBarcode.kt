@@ -56,8 +56,9 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
     var showMicros by remember { mutableStateOf(false) }
     var na by remember { mutableStateOf("") }; var sug by remember { mutableStateOf("") }; var sf by remember { mutableStateOf("") }
     var ca by remember { mutableStateOf("") }; var fe by remember { mutableStateOf("") }
+    var b12 by remember { mutableStateOf("") }; var vitD by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<Long?>(null) }
-    var veg by remember { mutableStateOf(true) }; var vegan by remember { mutableStateOf(false) }; var egg by remember { mutableStateOf(false) }
+    var dietKey by remember { mutableStateOf("Vegetarian") }
     var code by remember { mutableStateOf(barcode) }
     var deleting by remember { mutableStateOf(false) }
     var scanDialog by remember { mutableStateOf(false) }
@@ -80,6 +81,10 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
             parsed.sodiumMg?.let { na = it.trimmed(); showMicros = true }
             parsed.sugar?.let { sug = it.trimmed(); showMicros = true }
             parsed.satFat?.let { sf = it.trimmed(); showMicros = true }
+            parsed.calciumMg?.let { ca = it.trimmed(); showMicros = true }
+            parsed.ironMg?.let { fe = it.trimmed(); showMicros = true }
+            parsed.vitB12Mcg?.let { b12 = it.trimmed(); showMicros = true }
+            parsed.vitDIu?.let { vitD = it.trimmed(); showMicros = true }
             actions.toast("Nutrition label read. Verify against the packet.")
         }
     }
@@ -90,7 +95,15 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
             p = e.proteinPer100.trimmed(); c = e.carbsPer100.trimmed(); f = e.fatPer100.trimmed(); fi = e.fibrePer100.trimmed()
             na = e.sodiumMg?.trimmed().orEmpty(); sug = e.sugarG?.trimmed().orEmpty(); sf = e.satFatG?.trimmed().orEmpty()
             ca = e.calciumMg?.trimmed().orEmpty(); fe = e.ironMg?.trimmed().orEmpty()
-            cat = e.categoryId; veg = e.isVegetarian; vegan = e.isVegan; egg = e.containsEgg; code = e.barcode.orEmpty()
+            b12 = e.vitB12Mcg?.trimmed().orEmpty(); vitD = e.vitDIu?.trimmed().orEmpty()
+            cat = e.categoryId
+            dietKey = when {
+                e.isVegan -> "Vegan"
+                e.isVegetarian && !e.containsEgg -> "Vegetarian"
+                e.containsEgg -> "Eggetarian"
+                else -> "Non-veg"
+            }
+            code = e.barcode.orEmpty()
         }
     }
     ScreenScaffold(if (id == 0L) "Custom food" else "Edit food", back, actions = {
@@ -100,45 +113,58 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
         if (existing != null && existing?.isCustom == false) Disclaimer("This is a built-in food (${existing!!.source}). Your edits will apply to future logs only; past meals keep their original values.")
         SecondaryButton("Scan nutrition label (OCR)", { scanDialog = true }, Modifier.fillMaxWidth(), icon = Icons.Default.DocumentScanner)
         TextInput(name, { name = it }, "Food name")
-        ChoiceChips(listOf(false, true), perServing, { if (it) "Values per serving" else "Values per 100 g" }, { perServing = it })
+        SegmentBar(listOf(false, true), perServing, { if (it) "Per serving" else "Per 100 g" }, { perServing = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextInput(servingName, { servingName = it }, "Serving name", Modifier.weight(1.4f))
             NumberField(servingGrams, { servingGrams = it }, "Serving size", Modifier.weight(1f), "g")
         }
         val unitLabel = if (perServing) "per serving" else "per 100 g"
-        NumberField(kcal, { kcal = it }, "Calories $unitLabel", Modifier.fillMaxWidth(), "kcal")
+        val pv = p.toDoubleOrNull() ?: 0.0; val cv = c.toDoubleOrNull() ?: 0.0; val fv = f.toDoubleOrNull() ?: 0.0
+        val macroKcal = pv * 4 + cv * 4 + fv * 9
+        NumberField(kcal, { kcal = it }, "Calories $unitLabel", Modifier.fillMaxWidth(), "kcal",
+            supportingText = if (kcal.isBlank() && macroKcal > 0) "Tap 'Fill from macros' below or enter label kcal" else null)
+        if (macroKcal > 0) {
+            TextButton({ kcal = kotlin.math.round(macroKcal).toInt().toString() }) {
+                Text("Use macro estimate (${kotlin.math.round(macroKcal).toInt()} kcal)", color = FD.Accent)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(p, { p = it }, "Protein", Modifier.weight(1f), "g"); NumberField(c, { c = it }, "Carbs", Modifier.weight(1f), "g") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(f, { f = it }, "Fat", Modifier.weight(1f), "g"); NumberField(fi, { fi = it }, "Fibre", Modifier.weight(1f), "g") }
 
         TextButton({ showMicros = !showMicros }) {
-            Text(if (showMicros) "Hide micronutrients ▲" else "Add micronutrients (sodium, sugar, iron…) ▼", color = FD.Accent)
+            Text(if (showMicros) "Hide micronutrients ▲" else "Add micronutrients (sodium, iron, B12, D…) ▼", color = FD.Accent)
         }
         if (showMicros) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(na, { na = it }, "Sodium", Modifier.weight(1f), "mg"); NumberField(sug, { sug = it }, "Sugar", Modifier.weight(1f), "g") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(sf, { sf = it }, "Sat. fat", Modifier.weight(1f), "g"); NumberField(ca, { ca = it }, "Calcium", Modifier.weight(1f), "mg") }
-            NumberField(fe, { fe = it }, "Iron", Modifier.fillMaxWidth(), "mg")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(fe, { fe = it }, "Iron", Modifier.weight(1f), "mg"); NumberField(b12, { b12 = it }, "Vitamin B12", Modifier.weight(1f), "mcg") }
+            NumberField(vitD, { vitD = it }, "Vitamin D", Modifier.fillMaxWidth(), "IU")
         }
 
         Text("Category", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(listOf<Long?>(null) + categories.map { it.id }, cat, { id -> categories.firstOrNull { it.id == id }?.name ?: "None" }, { cat = it })
+        ChoiceChips(listOf<Long?>(null) + categories.map { it.id }, cat, { id -> categories.firstOrNull { it.id == id }?.name ?: "None" }, { cat = it }, scrollable = true)
         Text("Diet", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FDChip("Vegetarian", veg) { veg = !veg; if (!veg) vegan = false }
-            FDChip("Vegan", vegan) { vegan = !vegan; if (vegan) { veg = true; egg = false } }
-            FDChip("Contains egg", egg) { egg = !egg; if (egg) vegan = false }
-        }
+        SegmentBar(listOf("Vegan", "Vegetarian", "Eggetarian", "Non-veg"), dietKey, { it }, { dietKey = it })
         NumberField(code, { code = it }, "Barcode (optional)", Modifier.fillMaxWidth(), decimal = false)
         PrimaryButton("Save food", {
             val sg = servingGrams.toDoubleOrNull() ?: 0.0
             val k = if (perServing && sg > 0) 100.0 / sg else 1.0
             fun n(s: String) = (s.toDoubleOrNull() ?: 0.0) * k
             fun nOpt(s: String) = s.toDoubleOrNull()?.times(k)
-            actions.run("Food saved", onDone = back) {
+            val isVegan = dietKey == "Vegan"
+            val isVeg = dietKey == "Vegan" || dietKey == "Vegetarian"
+            val hasEgg = dietKey == "Eggetarian"
+            val src = when {
+                existing?.isCustom == false && !existing!!.source.contains("edited", true) -> "${existing!!.source}, edited"
+                else -> existing?.source ?: "User"
+            }
+            actions.run("Food saved", guardKey = "save_food", onDone = back) {
                 repo.saveFood((existing ?: FoodItem(name = "", categoryId = null, kcalPer100 = 0.0, proteinPer100 = 0.0, carbsPer100 = 0.0, fatPer100 = 0.0, fibrePer100 = 0.0, source = "User", isCustom = true)).copy(
                     name = name.trim(), categoryId = cat, kcalPer100 = n(kcal), proteinPer100 = n(p), carbsPer100 = n(c), fatPer100 = n(f), fibrePer100 = n(fi),
-                    servingName = servingName.ifBlank { "${sg.trimmed()} g" }, servingGrams = sg, isVegetarian = veg && !egg, isVegan = vegan, containsEgg = egg,
-                    barcode = code.ifBlank { null }, source = if (existing?.isCustom == false) "${existing!!.source}, edited" else existing?.source ?: "User",
-                    sodiumMg = nOpt(na), sugarG = nOpt(sug), satFatG = nOpt(sf), calciumMg = nOpt(ca), ironMg = nOpt(fe)))
+                    servingName = servingName.ifBlank { "${sg.trimmed()} g" }, servingGrams = sg, isVegetarian = isVeg, isVegan = isVegan, containsEgg = hasEgg,
+                    barcode = code.ifBlank { null }, source = src,
+                    sodiumMg = nOpt(na), sugarG = nOpt(sug), satFatG = nOpt(sf), calciumMg = nOpt(ca), ironMg = nOpt(fe),
+                    vitB12Mcg = nOpt(b12), vitDIu = nOpt(vitD)))
             }
         }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && kcal.isNotBlank() && (servingGrams.toDoubleOrNull() ?: 0.0) > 0)
     }
@@ -175,10 +201,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (!granted) actions.toast("You can still scan from a photo or gallery below.")
     }
 
-    val basketAdd: (com.fitdecoded.india.data.db.MealItem) -> Unit = { item ->
-        val (type, custom) = parseMealKey(mealKey)
-        actions.run("Added to ${mealLabel(mealKey)}", onDone = back) { repo.addToMeal(day, type, custom, listOf(item)) }
-    }
+    var dietTag by remember { mutableStateOf("Vegetarian") }
 
     suspend fun com.fitdecoded.india.AppContainer.resolveBarcode(barcode: String, consented: Boolean) {
         val local = repo.foodDao.byBarcode(barcode)
@@ -186,7 +209,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (!consented) { askLookup = true; status = "Not in your foods yet"; return }
         val remote = service.lookupOpenFoodFacts(barcode)
         if (remote == null) status = "Product not found online. Enter values manually or scan the nutrition label."
-        else { val idNew = repo.saveFood(remote); found = remote.copy(id = idNew); status = "Found on Open Food Facts: check against the label" }
+        else { found = remote; status = "Found on Open Food Facts: confirm diet tag & label values before adding" }
     }
 
     fun lookup(barcode: String, consented: Boolean = prefs?.barcodeLookupConsent == true) {
@@ -230,17 +253,44 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (busy) InlineLoader()
         code?.let { KeyValue("Barcode", it) }
         status?.let { Text(it, color = FD.TextMuted) }
-        found?.let { f -> key(f.id) { PortionInline(f, basketAdd) } }
+        found?.let { f ->
+            if (f.id == 0L) {
+                Text("Confirm diet classification before saving", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                SegmentBar(listOf("Vegan", "Vegetarian", "Eggetarian", "Non-veg"), dietTag, { it }, { dietTag = it })
+            }
+            val taggedFood = if (f.id == 0L) {
+                f.copy(
+                    isVegan = dietTag == "Vegan",
+                    isVegetarian = dietTag == "Vegan" || dietTag == "Vegetarian",
+                    containsEgg = dietTag == "Eggetarian",
+                )
+            } else f
+            key(taggedFood.id, dietTag) {
+                PortionInline(taggedFood) { item ->
+                    val (type, custom) = parseMealKey(mealKey)
+                    actions.run("Added to ${mealLabel(mealKey)}", guardKey = "add_barcode_food", onDone = back) {
+                        val persisted = if (taggedFood.id == 0L) {
+                            val newId = repo.saveFood(taggedFood)
+                            taggedFood.copy(id = newId)
+                        } else taggedFood
+                        repo.addToMeal(day, type, custom, listOf(item.copy(foodId = persisted.id)))
+                    }
+                }
+            }
+        }
         if (code != null && found == null && !busy) {
             SecondaryButton("Enter / scan nutrition label", { nav(R.foodEdit(barcode = code!!)) }, Modifier.fillMaxWidth(), icon = Icons.Default.DocumentScanner)
         }
         Disclaimer("Packaged-food data from Open Food Facts is community-contributed. Always compare with the nutrition label and correct if needed.")
     }
     if (askLookup) {
-        AlertDialog({ askLookup = false }, containerColor = FD.Panel, title = { Text("Look up online?") },
-            text = { Text("FitDecoded can look up this barcode on Open Food Facts. Only the barcode number is sent; no personal data. Allow lookups from now on?", color = FD.TextMuted) },
-            confirmButton = { TextButton({ askLookup = false; actions.run { settings.setBarcodeConsent(true) }; code?.let { lookup(it, consented = true) } }) { Text("Allow", color = FD.Accent) } },
-            dismissButton = { TextButton({ askLookup = false }) { Text("Enter manually") } })
+        FDDialog("Look up online?", { askLookup = false }, "Allow", onConfirm = {
+            askLookup = false
+            actions.run { settings.setBarcodeConsent(true) }
+            code?.let { lookup(it, consented = true) }
+        }, dismissLabel = "Enter manually") {
+            Text("FitDecoded can look up this barcode on Open Food Facts. Only the barcode number is sent; no personal data. Allow lookups from now on?", color = FD.TextMuted)
+        }
     }
 }
 

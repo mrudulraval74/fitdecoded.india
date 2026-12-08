@@ -177,13 +177,7 @@ fun BiomarkersScreen(back: () -> Unit) {
     }
 
     ScreenScaffold("Vitals & lab biomarkers", back, fab = {
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            containerColor = FD.Accent,
-            contentColor = FD.OnAccent,
-            icon = { Icon(Icons.Default.Add, null) },
-            text = { Text("Add result") },
-        )
+        FDFab("Add result", Icons.Default.Add, { adding = true })
     }) {
         Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
         ChoiceChips(
@@ -201,15 +195,27 @@ fun BiomarkersScreen(back: () -> Unit) {
                 FDCard {
                     Text(spec.label, style = MaterialTheme.typography.titleSmall)
                     Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
-                    if (series.size >= 2 && key != "blood_pressure") {
+                    if (series.size >= 2) {
                         Spacer(Modifier.height(10.dp))
-                        LineChart(
-                            series.map { ChartPoint(it.epochDay.toDouble(), it.value, Dates.fmtShort(it.epochDay)) },
-                            height = 140.dp,
-                            target = spec.maxNormal,
-                            unit = spec.unit,
-                            description = spec.label,
-                        )
+                        if (key == "blood_pressure") {
+                            LineChart(
+                                series.map { ChartPoint(it.epochDay.toDouble(), it.value, Dates.fmtShort(it.epochDay)) },
+                                height = 140.dp,
+                                target = spec.maxNormal,
+                                unit = spec.unit,
+                                description = "Blood pressure (systolic vs diastolic)",
+                                secondaryPoints = series.mapNotNull { b -> b.secondaryValue?.let { ChartPoint(b.epochDay.toDouble(), it, Dates.fmtShort(b.epochDay)) } },
+                                secondaryLabel = "Diastolic",
+                            )
+                        } else {
+                            LineChart(
+                                series.map { ChartPoint(it.epochDay.toDouble(), it.value, Dates.fmtShort(it.epochDay)) },
+                                height = 140.dp,
+                                target = spec.maxNormal,
+                                unit = spec.unit,
+                                description = spec.label,
+                            )
+                        }
                     }
                 }
             }
@@ -259,49 +265,41 @@ fun BiomarkersScreen(back: () -> Unit) {
         var valStr by remember { mutableStateOf("") }
         var secStr by remember { mutableStateOf("") }
         var notes by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { adding = false },
-            containerColor = FD.Panel,
-            title = { Text("Log biomarker") },
-            text = {
-                Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" }, scrollable = true)
-                    Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                    if (spec.key == "blood_pressure") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NumberField(valStr, { valStr = it }, "Systolic", Modifier.weight(1f), "mmHg", decimal = false)
-                            NumberField(secStr, { secStr = it }, "Diastolic", Modifier.weight(1f), "mmHg", decimal = false)
-                        }
-                    } else {
-                        NumberField(valStr, { valStr = it }, spec.label, Modifier.fillMaxWidth(), spec.unit)
-                    }
-                    TextInput(notes, { notes = it }, "Notes / fasting / lab name (optional)")
+        var labDay by remember { mutableLongStateOf(Dates.today()) }
+        var pickingDate by remember { mutableStateOf(false) }
+        val primary = valStr.toDoubleOrNull()
+        val secondary = secStr.toDoubleOrNull()
+        val valid = primary != null && primary > 0 && (spec.key != "blood_pressure" || (secondary != null && secondary > 0))
+        FDDialog("Log biomarker", { adding = false }, "Save", confirmEnabled = valid, onConfirm = {
+            val pVal = primary ?: return@FDDialog
+            actions.run("Saved ${spec.label}", guardKey = "save_biomarker", onDone = { adding = false }) {
+                repo.habitDao.upsertBiomarker(
+                    BiomarkerEntry(
+                        epochDay = labDay,
+                        type = spec.key,
+                        value = pVal,
+                        secondaryValue = if (spec.key == "blood_pressure") secondary else null,
+                        unit = spec.unit,
+                        source = "manual",
+                        notes = notes.trim(),
+                    ),
+                )
+            }
+        }) {
+            ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" }, scrollable = true)
+            Text(spec.note, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            SecondaryButton("Date: ${Dates.fmtDay(labDay)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
+            if (spec.key == "blood_pressure") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(valStr, { valStr = it }, "Systolic", Modifier.weight(1f), "mmHg", decimal = false)
+                    NumberField(secStr, { secStr = it }, "Diastolic", Modifier.weight(1f), "mmHg", decimal = false)
                 }
-            },
-            confirmButton = {
-                val primary = valStr.toDoubleOrNull()
-                val secondary = secStr.toDoubleOrNull()
-                val valid = primary != null && primary > 0 && (spec.key != "blood_pressure" || (secondary != null && secondary > 0))
-                TextButton({
-                    if (valid && primary != null) {
-                        actions.run("Saved ${spec.label}", onDone = { adding = false }) {
-                            repo.habitDao.upsertBiomarker(
-                                BiomarkerEntry(
-                                    epochDay = Dates.today(),
-                                    type = spec.key,
-                                    value = primary,
-                                    secondaryValue = if (spec.key == "blood_pressure") secondary else null,
-                                    unit = spec.unit,
-                                    source = "manual",
-                                    notes = notes.trim(),
-                                ),
-                            )
-                        }
-                    }
-                }, enabled = valid) { Text("Save", color = FD.Accent) }
-            },
-            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } },
-        )
+            } else {
+                NumberField(valStr, { valStr = it }, spec.label, Modifier.fillMaxWidth(), spec.unit)
+            }
+            TextInput(notes, { notes = it }, "Notes / fasting / lab name (optional)")
+        }
+        if (pickingDate) FDDatePickerDialog(labDay, allowFuture = false, onSelect = { labDay = it; pickingDate = false }, onDismiss = { pickingDate = false })
     }
 }
 
@@ -315,14 +313,16 @@ fun CycleScreen(back: () -> Unit) {
     val logs by repo.habitDao.observeCycleLogs().collectAsStateWithLifecycle(emptyList())
     val enabled = settings?.cycleTrackingEnabled == true
     val today = remember { Dates.today() }
-    val existingToday = logs.firstOrNull { it.epochDay == today }
+    var selectedDay by remember { mutableLongStateOf(today) }
+    var pickingCycleDate by remember { mutableStateOf(false) }
+    val existingForDay = logs.firstOrNull { it.epochDay == selectedDay }
 
-    var flow by remember(existingToday?.id) { mutableStateOf(existingToday?.flow ?: "none") }
-    var isStart by remember(existingToday?.id) { mutableStateOf(existingToday?.isPeriodStart ?: false) }
-    var symptoms by remember(existingToday?.id) {
-        mutableStateOf(existingToday?.symptoms?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet())
+    var flow by remember(existingForDay?.id, selectedDay) { mutableStateOf(existingForDay?.flow ?: "none") }
+    var isStart by remember(existingForDay?.id, selectedDay) { mutableStateOf(existingForDay?.isPeriodStart ?: false) }
+    var symptoms by remember(existingForDay?.id, selectedDay) {
+        mutableStateOf(existingForDay?.symptoms?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet())
     }
-    var notes by remember(existingToday?.id) { mutableStateOf(existingToday?.notes ?: "") }
+    var notes by remember(existingForDay?.id, selectedDay) { mutableStateOf(existingForDay?.notes ?: "") }
 
     ScreenScaffold("Cycle & symptoms", back) {
         if (!enabled) {
@@ -376,7 +376,7 @@ fun CycleScreen(back: () -> Unit) {
             }
         }
 
-        SectionTitle("Log today (${Dates.fmtShort(today)})")
+        SectionTitle("Log cycle day (${Dates.fmtShort(selectedDay)})", action = "Pick date", onAction = { pickingCycleDate = true })
         FDCard {
             Text("Flow", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             ChoiceChips(CycleTracker.FLOWS, flow, { it.replaceFirstChar(Char::uppercase) }, { flow = it })
@@ -389,12 +389,12 @@ fun CycleScreen(back: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             TextInput(notes, { notes = it }, "Notes (optional)")
             Spacer(Modifier.height(8.dp))
-            PrimaryButton("Save today's log", {
-                actions.run("Cycle log saved") {
+            PrimaryButton(if (existingForDay != null) "Update log" else "Save log", {
+                actions.run("Cycle log saved", guardKey = "save_cycle_log") {
                     repo.habitDao.upsertCycleLog(
                         CycleLog(
-                            id = existingToday?.id ?: 0,
-                            epochDay = today,
+                            id = existingForDay?.id ?: 0,
+                            epochDay = selectedDay,
                             flow = flow,
                             isPeriodStart = isStart,
                             symptoms = symptoms.joinToString(", "),
@@ -432,4 +432,5 @@ fun CycleScreen(back: () -> Unit) {
         }
         Disclaimer("Phase estimates are general wellness information and assume typical cycles. Do not use for contraception, fertility planning, or medical diagnosis.")
     }
+    if (pickingCycleDate) FDDatePickerDialog(selectedDay, allowFuture = false, onSelect = { selectedDay = it; pickingCycleDate = false }, onDismiss = { pickingCycleDate = false })
 }

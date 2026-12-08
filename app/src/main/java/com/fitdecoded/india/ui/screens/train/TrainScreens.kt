@@ -43,12 +43,16 @@ fun TrainScreen(nav: (String) -> Unit) {
     var coachTip by remember { mutableStateOf<com.fitdecoded.india.domain.WorkoutRecommender.Recommendation?>(null) }
     var showRestDays by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var planRefresh by remember { mutableIntStateOf(0) }
+    var pendingStart by remember { mutableStateOf<Pair<String, Long?>?>(null) }
     LaunchedEffect(days, planRefresh, recent.size, open?.id) {
         days.forEach { d -> dayExCounts[d.id] = repo.planDao.dayExercises(d.id).size }
         coachTip = runCatching { com.fitdecoded.india.domain.WorkoutRecommender(repo).recommend() }.getOrNull()
     }
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Overview") }
-    fun start(name: String, dayId: Long?) = actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Train") }
+    fun start(name: String, dayId: Long?) {
+        if (open != null) pendingStart = name to dayId
+        else actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
+    }
 
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -56,7 +60,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             TextButton({ nav(R.HISTORY) }) { Text("History", color = FD.Accent) }
             TextButton({ nav(R.RECORDS) }) { Text("PRs", color = FD.Accent2) }
         }
-        SegmentBar(listOf("Overview", "Plans & Tools", "Muscles"), section, { it }, { section = it })
+        SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { it }, { section = it })
 
         open?.let { s ->
             FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
@@ -67,8 +71,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             }
         }
 
-        when (section) {
-            "Overview" -> {
+        if (section != "Muscles" && section != "Muscles & PRs") {
                 val todayDow = Dates.date(Dates.today()).dayOfWeek.value
                 val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
                 val restOrEmptyDays = days.filter { it !in trainingDays }
@@ -113,8 +116,13 @@ fun TrainScreen(nav: (String) -> Unit) {
                             nextUp != null -> PrimaryButton("Start ${nextUp.name}", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
                             else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                         }
-                        SecondaryButton("Empty", { if (open != null) nav(R.SESSION) else start("Workout", null) }, icon = Icons.Default.Add)
+                        SecondaryButton("Empty", { start("Workout", null) }, icon = Icons.Default.Add)
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                    SecondaryButton("AI builder", { nav(R.PLAN_BUILDER) }, Modifier.weight(1f), icon = Icons.Default.Psychology)
+                    SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
                 }
 
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
@@ -142,7 +150,8 @@ fun TrainScreen(nav: (String) -> Unit) {
                     }
                 } else {
                     trainingDays.forEach { d ->
-                        val exCount = dayExCounts[d.id] ?: 0
+                        val liveDayEx by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
+                        val exCount = liveDayEx.size
                         val scheduledToday = isScheduledToday(d.weekdays, todayDow)
                         FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +166,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                                     ).joinToString(" · ")
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
-                                PrimaryButton("Start", { if (open != null) nav(R.SESSION) else start(d.name, d.id) })
+                                PrimaryButton("Start", { start(d.name, d.id) })
                             }
                         }
                     }
@@ -200,34 +209,31 @@ fun TrainScreen(nav: (String) -> Unit) {
                         }
                     }
                 }
+        } else {
+            WeekSummary(plan?.daysPerWeek, recent.size, nav)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
+                SecondaryButton("All plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
             }
-            "Plans & Tools" -> {
-                FDCard(onClick = { nav(R.COACH_WORKOUT) }, padding = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) { Text("Next workout coach", style = MaterialTheme.typography.titleSmall); Text("Suggested from recovery, muscle freshness & plan.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-                    }
+        }
+    }
+    pendingStart?.let { (newName, newDayId) ->
+        FDDialog(
+            title = "Active workout in progress",
+            onDismiss = { pendingStart = null },
+            confirmLabel = "Discard & start new",
+            onConfirm = {
+                pendingStart = null
+                actions.run(guardKey = "replace_session", onDone = { nav(R.SESSION) }) {
+                    open?.id?.let { repo.discardSession(it) }
+                    repo.startSession(newName, newDayId)
                 }
-                FDCard(onClick = { nav(R.PLAN_BUILDER) }, padding = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Psychology, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) { Text("AI plan builder", style = MaterialTheme.typography.titleSmall); Text("4/6/8-week mesocycles with deloads & goal focus.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("Exercise library", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
-                    SecondaryButton("Plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("History & CSV", { nav(R.HISTORY) }, Modifier.weight(1f), icon = Icons.Default.History)
-                    SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
-                }
-            }
-            else -> {
-                WeekSummary(plan?.daysPerWeek, recent.size, nav)
-            }
+            },
+            dismissLabel = "Resume current",
+        ) {
+            Text("You already have \"${open?.name ?: "Workout"}\" open. Starting \"$newName\" will discard the unfinished workout.", color = FD.TextMuted)
+            Spacer(Modifier.height(4.dp))
+            PrimaryButton("Resume ${open?.name ?: "workout"}", { pendingStart = null; nav(R.SESSION) }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -261,26 +267,42 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             .thenByDescending { it.name.lowercase() in curatedNames }
             .thenBy { it.name },
     )
+    var showFilters by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val activeFilterCount = listOfNotNull(muscle, equipment, difficulty, curatedOnly.takeIf { it }).size
     Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search exercise or equipment") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, colors = fieldColors())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FDSearchField(query, { query = it }, "Search exercise or equipment", Modifier.weight(1f))
+                FDChip(if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter", showFilters || activeFilterCount > 0) {
+                    showFilters = !showFilters
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FDChip("All muscles", muscle == null) { muscle = null }
                 MUSCLE_GROUPS.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FDChip("Curated", curatedOnly) { curatedOnly = !curatedOnly }
-                equipmentOptions.forEach { eq -> FDChip(eq, equipment == eq) { equipment = if (equipment == eq) null else eq } }
-                difficultyOptions.forEach { df -> FDChip(df.replaceFirstChar(Char::uppercase), difficulty == df) { difficulty = if (difficulty == df) null else df } }
+            if (showFilters) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FDChip("Curated", curatedOnly) { curatedOnly = !curatedOnly }
+                    equipmentOptions.forEach { eq -> FDChip(eq, equipment == eq) { equipment = if (equipment == eq) null else eq } }
+                    difficultyOptions.forEach { df -> FDChip(df.replaceFirstChar(Char::uppercase), difficulty == df) { difficulty = if (difficulty == df) null else df } }
+                }
             }
-            Text("${list.size} exercises" + if (muscle != null || equipment != null || difficulty != null || curatedOnly || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            Text("${list.size} exercises" + if (activeFilterCount > 0 || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
                 if (list.isEmpty()) item {
-                    EmptyState(Icons.Default.SearchOff, "No exercises found", "Try another filter or create a custom exercise.", action = "Create custom exercise") {
-                        nav(R.exerciseEdit())
+                    val hasFilters = activeFilterCount > 0 || query.isNotBlank()
+                    EmptyState(
+                        Icons.Default.SearchOff,
+                        "No exercises found",
+                        if (hasFilters) "Clear filters or create a custom exercise." else "Create a custom exercise.",
+                        action = if (hasFilters) "Reset filters" else "Create custom exercise",
+                    ) {
+                        if (hasFilters) { query = ""; muscle = null; equipment = null; difficulty = null; curatedOnly = false }
+                        else nav(R.exerciseEdit())
                     }
                 }
                 items(list, key = { it.id }) { e ->
@@ -350,10 +372,47 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
         if (prs.isEmpty()) Text("No records yet. Complete a set to start tracking.", color = FD.TextFaint)
         else FDCard { prs.forEach { KeyValue(prLabel(it.recordType), prValue(it, unitSys) + " · " + Dates.fmtDay(Dates.dayOf(it.achievedAt))) } }
         if (history.isNotEmpty()) {
-            SectionTitle("Progress (best est. 1RM per session)")
+            val (trendTitle, chartUnit, pts) = when (e.trackingType) {
+                "bodyweight_reps" -> Triple(
+                    "Progress (best reps per session)",
+                    "reps",
+                    history.groupBy { it.sessionId }.mapNotNull { (_, s) ->
+                        s.mapNotNull { it.reps?.toDouble() }.maxOrNull()?.let { v ->
+                            ChartPoint(s.first().epochDay.toDouble(), v, Dates.fmtShort(s.first().epochDay))
+                        }
+                    },
+                )
+                "duration" -> Triple(
+                    "Progress (best duration per session)",
+                    "s",
+                    history.groupBy { it.sessionId }.mapNotNull { (_, s) ->
+                        s.mapNotNull { it.durationSec?.toDouble() }.maxOrNull()?.let { v ->
+                            ChartPoint(s.first().epochDay.toDouble(), v, Dates.fmtShort(s.first().epochDay))
+                        }
+                    },
+                )
+                "distance_duration" -> Triple(
+                    "Progress (best distance per session)",
+                    Units.distanceUnit(unitSys),
+                    history.groupBy { it.sessionId }.mapNotNull { (_, s) ->
+                        s.mapNotNull { it.distanceM?.let { m -> Units.kmToDisplay(m / 1000.0, unitSys) } }.maxOrNull()?.let { v ->
+                            ChartPoint(s.first().epochDay.toDouble(), v, Dates.fmtShort(s.first().epochDay))
+                        }
+                    },
+                )
+                else -> Triple(
+                    "Progress (best est. 1RM per session)",
+                    wUnit,
+                    history.groupBy { it.sessionId }.mapNotNull { (_, s) ->
+                        s.mapNotNull { r -> TrainingMath.estimated1rm(r.weightKg ?: 0.0, r.reps ?: 0) }.maxOrNull()?.let { v ->
+                            ChartPoint(s.first().epochDay.toDouble(), Units.kgToDisplay(v, unitSys), Dates.fmtShort(s.first().epochDay))
+                        }
+                    },
+                )
+            }
+            SectionTitle(trendTitle)
             FDCard {
-                val pts = history.groupBy { it.sessionId }.mapNotNull { (_, s) -> s.mapNotNull { r -> TrainingMath.estimated1rm(r.weightKg ?: 0.0, r.reps ?: 0) }.maxOrNull()?.let { v -> ChartPoint(s.first().epochDay.toDouble(), Units.kgToDisplay(v, unitSys), Dates.fmtShort(s.first().epochDay)) } }
-                if (pts.size >= 2) LineChart(pts, unit = wUnit, description = "Estimated one rep max") else Text("Log this exercise in at least two sessions to see a trend.", color = FD.TextFaint)
+                if (pts.size >= 2) LineChart(pts, unit = chartUnit, description = trendTitle) else Text("Log this exercise in at least two sessions to see a trend.", color = FD.TextFaint)
             }
             SectionTitle("History")
             history.groupBy { it.sessionId }.entries.reversed().take(10).forEach { (_, s) ->

@@ -39,7 +39,18 @@ fun AiRecipeScreen(back: () -> Unit) {
     var logMeal by remember(result) { mutableStateOf(when (result?.meal) { "Breakfast" -> MealType.BREAKFAST; "Dinner" -> MealType.DINNER; "Snack", "Drink" -> MealType.EVENING_SNACK; else -> MealType.LUNCH }) }
 
     fun generate() {
-        actions.run { result = ai.generateRecipe(request, meal, diet, repo.foodDao.allFoods()); servings = 1.0 }
+        actions.run(guardKey = "gen_ai_recipe") {
+            val safeFoods = repo.foodDao.allFoods().filter {
+                com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
+                    it,
+                    profile?.allergies.orEmpty(),
+                    profile?.intolerances.orEmpty(),
+                    profile?.foodsToAvoid.orEmpty(),
+                )
+            }
+            result = ai.generateRecipe(request, meal, diet, safeFoods)
+            servings = 1.0
+        }
     }
 
     ScreenScaffold("Create a recipe with AI", back) {
@@ -95,7 +106,7 @@ fun AiRecipeScreen(back: () -> Unit) {
         SecondaryButton("Watch a similar recipe on YouTube", {
             openUrl(ctx, "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode("${r.name} recipe", "UTF-8"))
         }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayCircle)
-        SectionTitle("Ingredients (1 serving)")
+        SectionTitle("Ingredients (${servings.trimmed()} serving${if (servings == 1.0) "" else "s"})")
         FDCard {
             r.items.forEach { (f, g) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -109,9 +120,9 @@ fun AiRecipeScreen(back: () -> Unit) {
         if (r.tip.isNotBlank()) Disclaimer("Tip: ${r.tip}")
         SectionTitle("Log it")
         ChoiceChips(listOf(0.5, 1.0, 1.5, 2.0), servings, { "${it.trimmed()} serving${if (it == 1.0) "" else "s"}" }, { servings = it })
-        ChoiceChips(MealType.entries.toList(), logMeal, { it.label }, { logMeal = it })
+        ChoiceChips(MealType.entries.filter { it != MealType.CUSTOM }, logMeal, { it.label }, { logMeal = it }, scrollable = true)
         PrimaryButton("Add to today's ${logMeal.label.lowercase()}", {
-            actions.run("Added to ${logMeal.label}") {
+            actions.run("Added to ${logMeal.label}", guardKey = "log_ai_recipe") {
                 repo.addToMeal(Dates.today(), logMeal.name, "", r.items.map { (f, g) -> repo.itemFor(f, g * servings, "${(g * servings).trimmed()} g") })
             }
         }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)

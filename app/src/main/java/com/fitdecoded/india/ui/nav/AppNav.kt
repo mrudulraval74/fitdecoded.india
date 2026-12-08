@@ -11,11 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import com.fitdecoded.india.ui.components.AccentBrush
+import com.fitdecoded.india.ui.components.AccentFillBrush
 import com.fitdecoded.india.ui.components.glass
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -119,19 +120,20 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
         composable(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
         composable(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
-        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back) }
+        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onBack = back) }
         composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 
         composable(R.WEIGHT) { WeightHistoryScreen(go, back) }
         composable(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
 
-        val mealArgs = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "LUNCH" }, navArgument("day") { type = NavType.LongType; defaultValue = 0L })
+        val mealArgs = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "auto" }, navArgument("day") { type = NavType.LongType; defaultValue = 0L })
         fun day(v: Long) = if (v == 0L) com.fitdecoded.india.util.Dates.today() else v
-        composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(it.arguments!!.getString("meal")!!, day(it.arguments!!.getLong("day")), go, back) }
-        composable(R.FOOD_PHOTO, mealArgs) { FoodPhotoScreen(it.arguments!!.getString("meal")!!, day(it.arguments!!.getLong("day")), go, back) }
-        composable(R.BARCODE, mealArgs) { BarcodeScreen(it.arguments!!.getString("meal")!!, day(it.arguments!!.getLong("day")), go, back) }
+        fun mealSlot(raw: String?) = if (raw.isNullOrBlank() || raw == "auto") com.fitdecoded.india.ui.screens.home.defaultMeal().name else R.decodeArg(raw)
+        composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
+        composable(R.FOOD_PHOTO, mealArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
+        composable(R.BARCODE, mealArgs) { BarcodeScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
         composable(R.FOOD_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }, navArgument("barcode") { type = NavType.StringType; defaultValue = "" })) {
-            FoodEditScreen(it.arguments!!.getLong("id"), it.arguments!!.getString("barcode").orEmpty(), back)
+            FoodEditScreen(it.arguments!!.getLong("id"), R.decodeArg(it.arguments!!.getString("barcode").orEmpty()), back)
         }
         composable(R.RECIPES) { RecipesScreen(go, back) }
         composable(R.RECIPE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { RecipeEditScreen(it.arguments!!.getLong("id"), back) }
@@ -179,7 +181,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         composable(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         composable(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
-        composable(R.SETTINGS) { SettingsScreen(go, back) }
+        composable(R.SETTINGS) { ProfileScreen(go, initialTab = "Settings", onBack = back) }
         composable(R.AI_SETTINGS) { AiSettingsScreen(back) }
         composable(R.REMINDERS) { RemindersScreen(back) }
         composable(R.FEATURES) { com.fitdecoded.india.ui.screens.home.FeaturesScreen(go, back) }
@@ -192,34 +194,35 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 /** Floating frosted-glass tab bar; the selected tab is a raised accent-gradient pill. */
 @Composable
 private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                                .glass(shape).padding(horizontal = 4.dp, vertical = 6.dp),
+                .glass(shape).padding(horizontal = 3.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { t ->
                 val sel = route == t.route
-                val pill = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+                val pill = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                 Column(
-                    Modifier.weight(1f).clip(pill)
-                        .then(if (sel) Modifier.background(AccentBrush) else Modifier)
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(pill)
+                        .then(if (sel) Modifier.background(AccentFillBrush) else Modifier)
                         .clickable(role = Role.Tab) { onSelect(t.route) }
-                        .semantics { selected = sel }
-                        .padding(vertical = 7.dp, horizontal = 2.dp),
+                        .semantics { selected = sel; contentDescription = t.label }
+                        .padding(vertical = 7.dp, horizontal = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(t.icon, null, tint = if (sel) FD.OnAccent else FD.TextMuted, modifier = Modifier.size(20.dp))
+                    Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextMuted, modifier = Modifier.size(19.dp))
                     Text(
                         t.label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        color = if (sel) FD.OnAccent else FD.TextMuted,
-                        fontSize = 9.sp,
+                        color = if (sel) FD.OnAccentFill else FD.TextMuted,
+                        fontSize = 10.sp,
                     )
                 }
             }

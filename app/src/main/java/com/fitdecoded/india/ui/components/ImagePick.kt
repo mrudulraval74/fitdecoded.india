@@ -44,11 +44,11 @@ fun rememberImagePicker(onImage: (Uri) -> Unit): ImagePicker {
         val (file, uri) = ctx.container.images.newCaptureUri()
         pendingPath = file.absolutePath; pendingUri = uri
         runCatching { camera.launch(uri) }
-            .onFailure { Toast.makeText(ctx, "Couldn't open camera.", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(ctx, com.fitdecoded.india.ui.i18n.Translator.lookup("Couldn't open camera."), Toast.LENGTH_SHORT).show() }
     }
     val camPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCapture()
-        else Toast.makeText(ctx, "Allow Camera permission to take a photo.", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(ctx, com.fitdecoded.india.ui.i18n.Translator.lookup("Allow Camera permission to take a photo."), Toast.LENGTH_SHORT).show()
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onImage) }
     return remember {

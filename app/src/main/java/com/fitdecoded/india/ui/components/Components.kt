@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,11 +43,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.ui.theme.FDRadius
 
 /** Official logo if bundled as res/drawable-nodpi/fitdecoded_logo.png, otherwise the typographic wordmark. */
 @SuppressLint("DiscouragedApi")
@@ -80,7 +85,7 @@ fun ProfileAvatar(name: String?, size: Dp, modifier: Modifier = Modifier) {
     val images = LocalContext.current.container.images
     val version by images.avatarVersion.collectAsState()
     val file = remember(version) { images.avatarFile.takeIf { it.exists() } }
-    Box(modifier.size(size).shadow(10.dp, CircleShape, ambientColor = FD.Accent, spotColor = FD.Accent).clip(CircleShape).background(AccentBrush), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).shadow(10.dp, CircleShape, ambientColor = FD.AccentFill, spotColor = FD.AccentFill).clip(CircleShape).background(AccentFillBrush), contentAlignment = Alignment.Center) {
         if (file != null) {
             coil.compose.AsyncImage(
                 model = coil.request.ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey("avatar_$version").diskCacheKey("avatar_$version").build(),
@@ -89,8 +94,8 @@ fun ProfileAvatar(name: String?, size: Dp, modifier: Modifier = Modifier) {
             )
         } else {
             val initials = name.orEmpty().trim().split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
-            if (initials.isNotEmpty()) Text(initials, color = FD.OnAccent, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.36f).sp)
-            else Icon(androidx.compose.material.icons.Icons.Default.Person, null, tint = FD.OnAccent, modifier = Modifier.size(size * 0.5f))
+            if (initials.isNotEmpty()) Text(initials, color = FD.OnAccentFill, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.36f).sp)
+            else Icon(androidx.compose.material.icons.Icons.Default.Person, null, tint = FD.OnAccentFill, modifier = Modifier.size(size * 0.5f))
         }
     }
 }
@@ -122,6 +127,7 @@ private val tileFill get() = FD.palette.let { Brush.verticalGradient(listOf(it.t
 private val cardEdge get() = FD.palette.let { p -> if (p.isDark) Brush.verticalGradient(listOf(p.edge.copy(alpha = 0.10f), p.edge.copy(alpha = 0.03f)))
     else Brush.verticalGradient(listOf(p.edge.copy(alpha = 0.08f), p.edge.copy(alpha = 0.06f))) }
 val AccentBrush get() = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
+val AccentFillBrush get() = Brush.linearGradient(listOf(FD.AccentFill, FD.AccentFill2))
 
 /**
  * Raised surface: solid dark gradient with a hairline top-lit edge and a soft drop shadow for depth.
@@ -199,7 +205,7 @@ fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, cont
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f))
+        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null && onAction != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action, color = FD.Accent) }
     }
 }
@@ -262,43 +268,85 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    val shape = RoundedCornerShape(16.dp)
-    // 3D pill: accent gradient, top highlight edge and a soft neon glow underneath.
-    val look = if (enabled) Modifier.shadow(14.dp, shape, ambientColor = FD.Accent, spotColor = FD.Accent).background(AccentBrush, shape)
-        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)), shape)
+    val shape = RoundedCornerShape(FDRadius.Card)
+    // Brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
+    val look = if (enabled) Modifier.shadow(10.dp, shape, ambientColor = FD.AccentFill, spotColor = FD.AccentFill).background(AccentFillBrush, shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)), shape)
         else Modifier.background(FD.Border, shape)
     Button(onClick, modifier.heightIn(min = 50.dp).then(look), enabled = enabled, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccent, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccentFill, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.Bold)
+        Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
-    OutlinedButton(onClick, modifier.heightIn(min = 50.dp).glass(RoundedCornerShape(16.dp)), enabled = enabled, shape = RoundedCornerShape(16.dp), border = null,
+    OutlinedButton(onClick, modifier.heightIn(min = 50.dp).glass(RoundedCornerShape(FDRadius.Card)), enabled = enabled, shape = RoundedCornerShape(FDRadius.Card), border = null,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text)
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Text field that accepts decimal numbers; returns the raw string so partially typed values are allowed. */
 @Composable
-fun NumberField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, suffix: String? = null, decimal: Boolean = true, isError: Boolean = false) {
+fun NumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    decimal: Boolean = true,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    errorText: String? = null,
+    imeAction: ImeAction = ImeAction.Done,
+    onImeAction: (() -> Unit)? = null,
+) {
+    val msg = if (isError && !errorText.isNullOrBlank()) errorText else supportingText
     OutlinedTextField(
         value = value,
         onValueChange = { v -> if (v.isEmpty() || v.matches(Regex(if (decimal) "^\\d{0,5}([.,]\\d{0,2})?$" else "^\\d{0,6}$"))) onValueChange(v.replace(',', '.')) },
         label = { Text(label) }, singleLine = true, isError = isError, modifier = modifier,
         suffix = suffix?.let { { Text(it, color = FD.TextMuted) } },
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+        supportingText = msg?.let { { Text(it, color = if (isError) FD.Error else FD.TextMuted) } },
+        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onDone = { onImeAction?.invoke() }, onNext = { onImeAction?.invoke() }),
+        shape = RoundedCornerShape(FDRadius.Field),
         colors = fieldColors(),
     )
 }
 
 @Composable
-fun TextInput(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, singleLine: Boolean = true, minLines: Int = 1) {
-    OutlinedTextField(value, onValueChange, label = { Text(label) }, singleLine = singleLine, minLines = minLines, modifier = modifier.fillMaxWidth(), colors = fieldColors())
+fun TextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    placeholder: String? = null,
+    isError: Boolean = false,
+    errorText: String? = null,
+    supportingText: String? = null,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val msg = if (isError && !errorText.isNullOrBlank()) errorText else supportingText
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it, color = FD.TextFaint) } },
+        singleLine = singleLine, minLines = minLines, isError = isError,
+        supportingText = msg?.let { { Text(it, color = if (isError) FD.Error else FD.TextMuted) } },
+        leadingIcon = leadingIcon?.let { { Icon(it, null, tint = FD.TextMuted) } },
+        trailingIcon = trailingIcon,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        shape = RoundedCornerShape(FDRadius.Field),
+        modifier = modifier.fillMaxWidth(), colors = fieldColors(),
+    )
 }
 
 @Composable
@@ -329,10 +377,10 @@ fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onT
 
 @Composable
 fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 40.dp),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent, containerColor = FD.BgSecondary, labelColor = FD.Text),
-        shape = RoundedCornerShape(14.dp),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.Accent))
+    FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 44.dp),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.AccentFill, selectedLabelColor = FD.OnAccentFill, containerColor = FD.BgSecondary, labelColor = FD.Text),
+        shape = RoundedCornerShape(FDRadius.Field),
+        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.AccentFill))
 }
 
 @Composable
@@ -363,10 +411,10 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
 
 /** Standard screen: top bar + scrollable padded column. */
 @Composable
-fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = 96.dp),
+            Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
         )
     }
@@ -389,9 +437,9 @@ fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit, low: String = 
         Row { Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text("$value/5", color = FD.Accent) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             (1..5).forEach { n ->
-                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).then(if (n <= value) Modifier.background(AccentBrush) else Modifier.glass(RoundedCornerShape(12.dp)))
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp)).then(if (n <= value) Modifier.background(AccentFillBrush) else Modifier.glass(RoundedCornerShape(FDRadius.Field)))
                     .clickable { onChange(n) }.semantics { contentDescription = "$label $n of 5" }, contentAlignment = Alignment.Center) {
-                    Text("$n", color = if (n <= value) FD.OnAccent else FD.TextMuted, fontWeight = FontWeight.Bold)
+                    Text("$n", color = if (n <= value) FD.OnAccentFill else FD.TextMuted, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -428,10 +476,11 @@ fun <T> SegmentBar(
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .then(if (active) Modifier.background(AccentBrush) else Modifier)
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(FDRadius.Field))
+                    .then(if (active) Modifier.background(AccentFillBrush) else Modifier)
                     .clickable { onSelect(opt) }
+                    .semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = active }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -439,7 +488,7 @@ fun <T> SegmentBar(
                     label(opt),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    color = if (active) FD.OnAccent else FD.TextMuted,
+                    color = if (active) FD.OnAccentFill else FD.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

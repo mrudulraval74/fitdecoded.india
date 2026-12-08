@@ -67,10 +67,31 @@ object Alerts {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending(context, id, title, text))
     }
 
+    private fun persistRest(context: Context, state: RestTimerState) {
+        context.getSharedPreferences("fd_rest_timer", Context.MODE_PRIVATE).edit()
+            .putLong("ends_at_ms", state.endsAtMs)
+            .putInt("total_sec", state.totalSec)
+            .apply()
+    }
+
+    fun restoreIfActive(context: Context) {
+        if (_restState.value.endsAtMs > System.currentTimeMillis()) return
+        val prefs = context.getSharedPreferences("fd_rest_timer", Context.MODE_PRIVATE)
+        val end = prefs.getLong("ends_at_ms", 0L)
+        val total = prefs.getInt("total_sec", 0)
+        if (end > System.currentTimeMillis() && total > 0) {
+            _restState.value = RestTimerState(end, total)
+        } else if (end != 0L) {
+            persistRest(context, RestTimerState())
+        }
+    }
+
     fun startRest(context: Context, seconds: Int) {
         if (seconds <= 0) return
         val end = System.currentTimeMillis() + seconds * 1000L
-        _restState.value = RestTimerState(end, seconds)
+        val next = RestTimerState(end, seconds)
+        _restState.value = next
+        persistRest(context, next)
         schedule(context, REST, end, "Rest over", "Time for your next set.")
         showLiveRestNotification(context, end)
     }
@@ -86,7 +107,11 @@ object Alerts {
             cancelRest(context)
             return
         }
-        _restState.value = RestTimerState(end, (cur.totalSec + extraSeconds).coerceAtLeast(15))
+        val remSec = kotlin.math.ceil((end - nowMs) / 1000.0).toInt().coerceAtLeast(1)
+        val nextTotal = if (extraSeconds > 0) maxOf(cur.totalSec + extraSeconds, remSec) else cur.totalSec.coerceAtLeast(remSec)
+        val next = RestTimerState(end, nextTotal)
+        _restState.value = next
+        persistRest(context, next)
         schedule(context, REST, end, "Rest over", "Time for your next set.")
         showLiveRestNotification(context, end)
     }
@@ -94,11 +119,13 @@ object Alerts {
     /** Clears the ongoing notification & UI banner without cancelling a finish alarm that is about to ring. */
     fun clearRestBanner(context: Context) {
         _restState.value = RestTimerState()
+        persistRest(context, RestTimerState())
         NotificationManagerCompat.from(context).cancel(REST_LIVE)
     }
 
     fun cancelRest(context: Context) {
         _restState.value = RestTimerState()
+        persistRest(context, RestTimerState())
         cancel(context, REST)
         NotificationManagerCompat.from(context).cancel(REST_LIVE)
     }

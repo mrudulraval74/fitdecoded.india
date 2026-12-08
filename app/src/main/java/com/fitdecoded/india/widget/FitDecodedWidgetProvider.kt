@@ -103,7 +103,8 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
 
             val openIntent = PendingIntent.getActivity(
                 context, 0,
-                Intent(context, MainActivity::class.java),
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val waterIntent = PendingIntent.getBroadcast(
@@ -114,7 +115,7 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
             val snapIntent = PendingIntent.getActivity(
                 context, 2,
                 Intent(context, MainActivity::class.java)
-                    .putExtra("route", com.fitdecoded.india.ui.nav.R.foodPhoto(defaultMeal().name, today))
+                    .putExtra("route", com.fitdecoded.india.ui.nav.R.foodPhoto("auto", 0L))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )

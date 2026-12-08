@@ -69,14 +69,24 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
             allMeds.values.map { m -> csv(m.name, m.dosage, m.form, m.instructions, m.prescribedBy, m.stockCount, m.unitLabel, m.isAsNeeded) }
         files["medication_intake.csv"] = listOf(csv("date", "time", "medication", "status", "dose")) +
             repo.medicalDao.intakeRange(far, now).map { i -> csv(Dates.date(i.epochDay), Dates.fmtTime(i.timestamp), allMeds[i.medicationId]?.name ?: i.medicationId, i.status, i.doseLabel) }
+        files["biomarkers.csv"] = listOf(csv("date", "time", "type", "value", "secondary_value", "unit", "source", "notes")) +
+            repo.habitDao.allBiomarkers().map { b -> csv(Dates.date(b.epochDay), Dates.fmtTime(b.timestamp), b.type, b.value, b.secondaryValue, b.unit, b.source, b.notes) }
+        files["cycle_logs.csv"] = listOf(csv("date", "flow", "period_start", "symptoms", "notes")) +
+            repo.habitDao.cycleLogs().map { c -> csv(Dates.date(c.epochDay), c.flow, c.isPeriodStart, c.symptoms, c.notes) }
+        files["health_metrics.csv"] = listOf(csv("date", "type", "value")) +
+            repo.healthDao.range(far, now).map { h -> csv(Dates.date(h.epochDay), h.type, h.value) }
+        files["fasting_sessions.csv"] = listOf(csv("start_date", "start_time", "end_time", "target_hours", "notes")) +
+            repo.fastingDao.all().map { f -> csv(Dates.date(Dates.dayOf(f.startAt)), Dates.dateTime(f.startAt), f.endAt?.let { Dates.dateTime(it) }, f.targetHours, f.notes) }
+        files["item_schedules.csv"] = listOf(csv("item_type", "item_id", "hour", "minute", "days_mask", "label", "enabled")) +
+            repo.medicalDao.allSchedules().map { s -> csv(s.itemType, s.itemId, s.hour, s.minute, s.daysMask, s.label, s.enabled) }
 
         val out = File(dir, "FitDecoded_export_${Dates.date(now)}.zip")
         ZipOutputStream(out.outputStream()).use { z -> files.forEach { (n, lines) -> z.putNextEntry(ZipEntry(n)); z.write(lines.joinToString("\n").toByteArray()); z.closeEntry() } }
         uri(out)
     }
 
-    /** A paginated A4 PDF report for the chosen period. */
-    suspend fun exportPdf(r: Analytics.Report, title: String): Uri = withContext(Dispatchers.IO) {
+    /** A paginated A4 PDF report for the chosen period, respecting the user's metric or imperial unit setting. */
+    suspend fun exportPdf(r: Analytics.Report, title: String, unitSys: String? = null): Uri = withContext(Dispatchers.IO) {
         val doc = PdfDocument()
         val w = 595; val h = 842; val margin = 40f
         val titleP = Paint().apply { textSize = 22f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = Color.BLACK }
@@ -101,12 +111,13 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         line("All figures come from your recorded data. Nutrition values may include estimates. Not medical advice.", footP, 14f)
 
         head("Weight")
-        r.weight.start?.let { line("Starting weight: ${it.weightKg.fmt1()} kg (${Dates.fmtDay(it.epochDay)})") }
-        r.weight.current?.let { line("Current weight: ${it.weightKg.fmt1()} kg (${Dates.fmtDay(it.epochDay)})") }
-        r.weight.target?.let { line("Target weight: ${it.fmt1()} kg") }
-        line("Change in period: " + (r.weight.netChange?.let { "${if (it > 0) "+" else ""}${it.fmt1()} kg" } ?: "not enough entries"))
-        r.weight.weeklyRate?.let { line("Trend: ${if (it > 0) "+" else ""}${it.fmt1()} kg/week") }
-        if (r.weight.lowest != null) line("Lowest ${r.weight.lowest.weightKg.fmt1()} kg · Highest ${r.weight.highest!!.weightKg.fmt1()} kg · ${r.weight.entries.size} entries")
+        val wUnit = com.fitdecoded.india.domain.Units.weightUnit(unitSys)
+        r.weight.start?.let { line("Starting weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it.weightKg, unitSys)} (${Dates.fmtDay(it.epochDay)})") }
+        r.weight.current?.let { line("Current weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it.weightKg, unitSys)} (${Dates.fmtDay(it.epochDay)})") }
+        r.weight.target?.let { line("Target weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it, unitSys)}") }
+        line("Change in period: " + (r.weight.netChange?.let { com.fitdecoded.india.domain.Units.fmtSignedWeight(it, unitSys) } ?: "not enough entries"))
+        r.weight.weeklyRate?.let { line("Trend: ${com.fitdecoded.india.domain.Units.fmtSignedWeight(it, unitSys)}/week") }
+        if (r.weight.lowest != null) line("Lowest ${com.fitdecoded.india.domain.Units.fmtWeight(r.weight.lowest.weightKg, unitSys)} · Highest ${com.fitdecoded.india.domain.Units.fmtWeight(r.weight.highest!!.weightKg, unitSys)} · ${r.weight.entries.size} entries")
 
         head("Nutrition")
         if (r.nutrition.daysLogged == 0) line("No food logged in this period.") else {
@@ -118,20 +129,26 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         head("Training")
         if (r.workouts.sessions == 0) line("No completed workouts in this period.") else {
             line("Sessions: ${r.workouts.sessions} · Active time: ${r.workouts.totalMinutes} min")
-            line("Working sets: ${r.workouts.totalSets} · Reps: ${r.workouts.totalReps} · Volume: ${r.workouts.totalVolume.fmt0()} kg")
+            line("Working sets: ${r.workouts.totalSets} · Reps: ${r.workouts.totalReps} · Volume: ${com.fitdecoded.india.domain.Units.kgToDisplay(r.workouts.totalVolume, unitSys).fmt0()} $wUnit")
             line("Sets by muscle: " + r.workouts.muscleSets.entries.joinToString { "${it.key} ${it.value}" })
             line("Personal records set: ${r.workouts.newRecords.size}")
         }
 
         head("Lifestyle")
-        line("Water: " + (r.lifestyle.avgWaterMl?.let { "avg ${it.fmt0()} ml/day over ${r.lifestyle.waterDays} days" } ?: "no data"))
+        line("Water: " + (r.lifestyle.avgWaterMl?.let { "avg ${com.fitdecoded.india.domain.Units.fmtWater(it.toInt(), unitSys)}/day over ${r.lifestyle.waterDays} days" } ?: "no data"))
         line("Sleep: " + (r.lifestyle.avgSleepHours?.let { "avg ${it.fmt1()} h, quality ${r.lifestyle.avgSleepQuality!!.fmt1()}/5 over ${r.lifestyle.sleepDays} nights" } ?: "no data"))
         line("Activity: " + listOfNotNull(r.lifestyle.totalSteps?.let { "$it steps" }, r.lifestyle.activeMinutes?.let { "$it active min" }).joinToString(" · ").ifBlank { "no data" })
         line("Recovery: " + (r.lifestyle.avgRecovery?.let { "avg ${it.fmt1()}/5 over ${r.lifestyle.recoveryDays} check-ins" } ?: "no data"))
 
         head("Body measurements")
+        val lUnit = com.fitdecoded.india.domain.Units.lengthUnit(unitSys)
         if (r.measurements.isEmpty()) line("Fewer than two measurement entries in this period.")
-        r.measurements.forEach { line("${it.label}: ${it.first.fmt1()} → ${it.last.fmt1()} cm (${if (it.last - it.first > 0) "+" else ""}${(it.last - it.first).fmt1()})") }
+        r.measurements.forEach {
+            val a = com.fitdecoded.india.domain.Units.cmToDisplay(it.first, unitSys)
+            val b = com.fitdecoded.india.domain.Units.cmToDisplay(it.last, unitSys)
+            val d = b - a
+            line("${it.label}: ${a.fmt1()} → ${b.fmt1()} $lUnit (${if (d > 0) "+" else ""}${d.fmt1()})")
+        }
         line("Progress photos taken: ${r.photoCount} (photos stay private on your device and are not included in this report)")
 
         page?.let { p -> p.canvas.drawText("FITDECODED · Developed by VERIQON TECHNOLOGIES · page $pageNo", margin, h - 20f, footP); doc.finishPage(p) }

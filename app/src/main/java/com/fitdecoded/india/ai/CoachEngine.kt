@@ -25,18 +25,53 @@ class CoachEngine(private val repo: FitRepository) {
         return when {
             s.contains("protein") && (s.contains("today") || s.contains("consum") || s.contains("eat")) && !s.contains("meal") && !s.contains("suggest") -> proteinToday()
             s.contains("calorie") || s.contains("kcal") -> calorieTarget()
-            s.contains("train") && (s.contains("tomorrow") || s.contains("next") || s.contains("today") || s.contains("should")) -> nextWorkout()
+            (s.contains("workout") || s.contains("train")) && (s.contains("tomorrow") || s.contains("next") || s.contains("today") || s.contains("should") || s.contains("suggest")) -> nextWorkout()
+            s.contains("pr") || s.contains("personal record") || s.contains("bench") || s.contains("squat") || s.contains("deadlift") -> personalRecordsQuery(s)
+            s.contains("plan") && (s.contains("active") || s.contains("my") || s.contains("split") || s.contains("routine")) -> activePlanQuery()
             s.contains("neglect") || (s.contains("muscle") && (s.contains("miss") || s.contains("which"))) -> neglected()
             s.contains("compare") || s.contains("four weeks") || s.contains("4 weeks") -> compareWeeks()
             s.contains("meal") || s.contains("suggest") || s.contains("recipe") || s.contains("high-protein") || s.contains("high protein") -> mealIdea()
             s.contains("month") && s.contains("weight") -> monthWeight()
-            s.contains("weight") || s.contains("progress") && s.contains("weigh") -> weightProgress()
+            s.contains("weight") || (s.contains("progress") && s.contains("weigh")) -> weightProgress()
             s.contains("summar") || s.contains("progress") || s.contains("overview") -> summary()
             else -> "I can answer from your recorded data. Try:\n• How much protein did I consume today?\n• What should I train tomorrow?\n" +
-                "• Am I progressing in weight?\n• Which muscle groups have I neglected?\n• How much weight have I gained this month?\n" +
+                "• What are my personal records / bench PR?\n• Show my active workout plan.\n• Am I progressing in weight?\n• Which muscle groups have I neglected?\n• How much weight have I gained this month?\n" +
                 "• Am I meeting my calorie target?\n• Suggest a vegetarian high-protein meal.\n• Compare my last four weeks of workouts.\n• Summarise my fitness progress.\n\n" +
-                "For open-ended questions, enable an AI provider in Settings › AI."
+                "For open-ended questions, enable an AI provider in Profile › Settings › AI."
         }
+    }
+
+    private suspend fun personalRecordsQuery(q: String): String {
+        val records = repo.sessionDao.allRecords()
+        if (records.isEmpty()) return "No personal records yet. Complete working sets in TRAIN to start setting PRs."
+        val allEx = repo.exerciseDao.all().associateBy { it.id }
+        val filtered = records.filter { r ->
+            val n = allEx[r.exerciseId]?.name?.lowercase().orEmpty()
+            when {
+                q.contains("bench") -> "bench" in n
+                q.contains("squat") -> "squat" in n
+                q.contains("deadlift") -> "deadlift" in n
+                else -> true
+            }
+        }.ifEmpty { records }
+        val grouped = filtered.groupBy { it.exerciseId }.entries.take(6)
+        return "Personal records from your completed sets:\n" + grouped.joinToString("\n") { (exId, list) ->
+            val name = allEx[exId]?.name ?: "Exercise"
+            val bestW = list.firstOrNull { it.recordType == "max_weight" }
+            val est1 = list.firstOrNull { it.recordType == "est_1rm" }
+            val parts = listOfNotNull(
+                bestW?.let { "best ${TrainingMath.fmt(it.value)} kg" + (it.reps?.let { r -> "×$r" } ?: "") },
+                est1?.let { "est 1RM ${it.value.fmt1()} kg" },
+            ).joinToString(", ")
+            "• $name: ${parts.ifBlank { list.firstOrNull()?.let { "${it.recordType} ${it.value.fmt1()}" }.orEmpty() }}"
+        }
+    }
+
+    private suspend fun activePlanQuery(): String {
+        val plan = repo.planDao.active() ?: return "You don't have an active workout plan yet. Open TRAIN › AI plan builder or Plans to create one."
+        val days = repo.planDao.days(plan.id)
+        val lines = days.joinToString("\n") { d -> "• ${d.name}" + if (d.isRestDay) " (Rest)" else "" }
+        return "Active plan: ${plan.name} (${plan.daysPerWeek} days/week):\n$lines"
     }
 
     private suspend fun proteinToday(): String {
@@ -202,6 +237,12 @@ class CoachEngine(private val repo: FitRepository) {
             }
             val meds = repo.medicalDao.activeMedications()
             if (meds.isNotEmpty()) appendLine("Active medications: " + meds.joinToString { m -> listOfNotNull(m.name, m.dosage.takeIf { it.isNotBlank() }, m.instructions.takeIf { it.isNotBlank() }).joinToString(" ") })
+            repo.planDao.active()?.let { pl -> appendLine("Active workout plan: ${pl.name} (${pl.daysPerWeek} days/week)") }
+            val topPrs = repo.sessionDao.allRecords().filter { it.recordType == "est_1rm" }.sortedByDescending { it.value }.take(5)
+            if (topPrs.isNotEmpty()) {
+                val exMap = repo.exerciseDao.all().associateBy { it.id }
+                appendLine("Top estimated 1RMs: " + topPrs.joinToString { "${exMap[it.exerciseId]?.name ?: "?"} ${it.value.fmt0()} kg" })
+            }
         }
     }
 

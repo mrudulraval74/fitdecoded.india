@@ -10,11 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.ui.components.AppBackground
-import com.fitdecoded.india.ui.components.verticalScrollSafe
+import com.fitdecoded.india.ui.components.ScreenScaffold
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
 import com.fitdecoded.india.ui.theme.ThemeMode
@@ -31,16 +33,16 @@ class PrivacyPolicyActivity : ComponentActivity() {
         val settingsFlow = (application as FitDecodedApp).container.settings.settings
         setContent {
             val prefs by settingsFlow.collectAsStateWithLifecycle(null)
-            FitDecodedTheme(prefs?.themeMode ?: ThemeMode.DARK) {
+            FitDecodedTheme(prefs?.themeMode ?: ThemeMode.SYSTEM) {
                 AppBackground {
-                    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScrollSafe().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScreenScaffold("Privacy policy", onBack = { finish() }, bottomPadding = 32.dp) {
                         text.lines().forEach { raw ->
                             val line = raw.replace("**", "").replace("*", "")
                             val trimmed = line.trimStart()
                             val indent = if (line.startsWith("  - ") || line.startsWith("    - ")) 16.dp else 0.dp
                             when {
-                                trimmed.startsWith("# ") -> Text(trimmed.removePrefix("# "), style = MaterialTheme.typography.headlineSmall)
-                                trimmed.startsWith("## ") -> Text(trimmed.removePrefix("## "), style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(top = 10.dp))
+                                trimmed.startsWith("# ") -> Text(trimmed.removePrefix("# "), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                                trimmed.startsWith("## ") -> Text(trimmed.removePrefix("## "), style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
                                 trimmed.startsWith("- ") -> Text("•  " + trimmed.removePrefix("- "), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted, modifier = Modifier.padding(start = indent))
                                 trimmed.isBlank() -> {}
                                 else -> Text(trimmed, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)

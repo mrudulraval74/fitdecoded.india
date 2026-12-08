@@ -31,6 +31,7 @@ import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.MealTextParser
 import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.screens.train.horizontalScrollSafe
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
@@ -53,7 +54,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Supplements", back, actions = {
         TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
     }, fab = {
-        ExtendedFloatingActionButton(onClick = { adding = true }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add") })
+        FDFab("Add", Icons.Default.Add, { adding = true })
     }) {
         Disclaimer("FitDecoded doesn't prescribe supplement doses. Record only what your clinician or the manufacturer's label directs. Supplements aren't a substitute for a balanced diet.")
         if (list.isEmpty()) EmptyState(Icons.Default.Medication, "No supplements", "Track whey, creatine, vitamins and more, with stock and expiry reminders.")
@@ -87,25 +88,37 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
     var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.trimmed() ?: "1") }
     var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
     var reorder by remember { mutableStateOf(existing?.reorderThreshold?.trimmed() ?: "5") }
-    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(if (existing == null) "Add supplement" else "Edit supplement") }, text = {
-        Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
+    FDBottomSheet(onDismiss, title = if (existing == null) "Add supplement" else "Edit supplement") {
+        Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextInput(name, { name = it }, "Product name"); TextInput(brand, { brand = it }, "Brand")
-            ChoiceChips(SUPP_CATEGORIES.map { it.first }, cat, { k -> SUPP_CATEGORIES.toMap()[k]!! }, { cat = it })
+            ChoiceChips(SUPP_CATEGORIES.map { it.first }, cat, { k -> SUPP_CATEGORIES.toMap()[k]!! }, { cat = it }, scrollable = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(serving, { serving = it }, "Serving", Modifier.weight(1f)); TextInput(unit, { unit = it }, "Unit", Modifier.weight(1f)) }
             TextInput(dose, { dose = it }, "Your directed intake (from label/clinician)")
             NumberField(reorder, { reorder = it }, "Reorder when below", Modifier.fillMaxWidth(), unit)
+            if (existing != null) FDSwitchRow("Currently taking (active)", isActive, { isActive = it })
         }
-    }, confirmButton = { TextButton({ onSave((existing ?: Supplement(name = "", category = cat, servingSize = 1.0, servingUnit = unit)).copy(name = name.trim(), brand = brand.trim(), category = cat,
-        servingSize = serving.toDoubleOrNull() ?: 0.0, servingUnit = unit.ifBlank { "serving" }, userDirectedDose = dose, reorderThreshold = reorder.toDoubleOrNull() ?: 0.0)) }) { Text("Save", color = FD.Accent) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+            PrimaryButton("Save", {
+                onSave((existing ?: Supplement(name = "", category = cat, servingSize = 1.0, servingUnit = unit)).copy(
+                    name = name.trim(), brand = brand.trim(), category = cat,
+                    servingSize = serving.toDoubleOrNull() ?: 0.0, servingUnit = unit.ifBlank { "serving" },
+                    userDirectedDose = dose, reorderThreshold = reorder.toDoubleOrNull() ?: 0.0, isActive = isActive))
+            }, Modifier.weight(1f), enabled = name.isNotBlank())
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupplementDetailScreen(id: Long, back: () -> Unit) {
     val ctx = LocalContext.current
-    val repo = ctx.container.repo
+    val c = ctx.container
+    val repo = c.repo
     val actions = rememberActions()
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val currency = if (com.fitdecoded.india.domain.Units.isImperial(settings?.unitSystem)) "$" else "₹"
     var s by remember { mutableStateOf<Supplement?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(id, refresh) { s = repo.supplementDao.get(id) }
@@ -120,16 +133,17 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
     }) {
         FDCard {
             KpiRow(2) { StatTile("Remaining", remaining.trimmed(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.trimmed(), Modifier, sup.servingUnit) }
+            if (!sup.isActive) Badge("Paused", FD.TextMuted)
             if (sup.userDirectedDose.isNotBlank()) Text("Directed intake: ${sup.userDirectedDose}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
             purchases.mapNotNull { it.expiryEpochDay }.minOrNull()?.let { exp ->
                 val days = exp - Dates.today()
                 Text("Earliest expiry: ${Dates.fmtDay(exp)}" + if (days < 0) " (expired)" else if (days < 30) " (in $days days)" else "", color = if (days < 30) FD.Warning else FD.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
             val totalCost = purchases.mapNotNull { it.cost }.sum()
-            if (totalCost > 0) Text("Total spent: ₹${totalCost.fmt0()}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            if (totalCost > 0) Text("Total spent: $currency${totalCost.fmt0()}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Log intake", { actions.run("Logged") { repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = Dates.today(), amount = sup.servingSize)) } }, Modifier.weight(1f))
+            PrimaryButton("Log intake", { actions.run("Logged", guardKey = "log_supp_${sup.id}") { repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = Dates.today(), amount = sup.servingSize)) } }, Modifier.weight(1f))
             SecondaryButton("Add purchase", { buying = true }, Modifier.weight(1f))
         }
         ItemSchedulesSection(
@@ -139,7 +153,17 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         )
         SectionTitle("Purchases")
         if (purchases.isEmpty()) Text("Add a purchase to track stock.", color = FD.TextFaint)
-        purchases.forEach { p -> KeyValue(Dates.fmtDay(p.purchaseEpochDay), "${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · ₹${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: "")) }
+        purchases.forEach { p ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Dates.fmtDay(p.purchaseEpochDay), style = MaterialTheme.typography.bodyMedium)
+                    Text("${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                IconButton({ actions.run("Purchase removed") { repo.supplementDao.deletePurchase(p) } }) {
+                    Icon(Icons.Default.Close, "Delete purchase", tint = FD.TextFaint)
+                }
+            }
+        }
         SectionTitle("Recent intake")
         intake.take(20).forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,20 +181,25 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         }
     }, { deleting = false }, destructive = true)
     if (buying) {
-        var qty by remember { mutableStateOf("") }; var cost by remember { mutableStateOf("") }; var expiryMonths by remember { mutableStateOf("12") }
-        AlertDialog({ buying = false }, containerColor = FD.Panel, title = { Text("Add purchase") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(qty, { qty = it }, "Quantity", Modifier.fillMaxWidth(), sup.servingUnit)
-                NumberField(cost, { cost = it }, "Cost (optional)", Modifier.fillMaxWidth(), "₹")
-                NumberField(expiryMonths, { expiryMonths = it }, "Expires in (months, optional)", Modifier.fillMaxWidth(), decimal = false)
+        var qty by remember { mutableStateOf("") }; var cost by remember { mutableStateOf("") }
+        var expiryDay by remember { mutableStateOf<Long?>(Dates.date(Dates.today()).plusMonths(12).toEpochDay()) }
+        var pickingExpiry by remember { mutableStateOf(false) }
+        FDDialog("Add purchase", { buying = false }, "Save", confirmEnabled = (qty.toDoubleOrNull() ?: 0.0) > 0, onConfirm = {
+            actions.run("Purchase added", guardKey = "add_purchase_${sup.id}", onDone = { buying = false }) {
+                repo.addPurchase(SupplementPurchase(supplementId = sup.id, purchaseEpochDay = Dates.today(), cost = cost.toDoubleOrNull(), quantity = qty.toDoubleOrNull() ?: 0.0, expiryEpochDay = expiryDay))
             }
-        }, confirmButton = { TextButton({
-            val today = Dates.today()
-            actions.run("Purchase added", onDone = { buying = false }) {
-                repo.addPurchase(SupplementPurchase(supplementId = sup.id, purchaseEpochDay = today, cost = cost.toDoubleOrNull(), quantity = qty.toDoubleOrNull() ?: 0.0,
-                    expiryEpochDay = expiryMonths.toLongOrNull()?.let { Dates.date(today).plusMonths(it).toEpochDay() }))
+        }) {
+            NumberField(qty, { qty = it }, "Quantity", Modifier.fillMaxWidth(), sup.servingUnit)
+            NumberField(cost, { cost = it }, "Cost (optional)", Modifier.fillMaxWidth(), currency)
+            Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val t = Dates.today()
+                FDChip("No expiry", expiryDay == null) { expiryDay = null }
+                FDChip("6m", expiryDay == Dates.date(t).plusMonths(6).toEpochDay()) { expiryDay = Dates.date(t).plusMonths(6).toEpochDay() }
+                FDChip("12m", expiryDay == Dates.date(t).plusMonths(12).toEpochDay()) { expiryDay = Dates.date(t).plusMonths(12).toEpochDay() }
+                FDChip(expiryDay?.let { Dates.fmtShort(it) } ?: "Pick date", false) { pickingExpiry = true }
             }
-        }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton({ buying = false }) { Text("Cancel") } })
+        }
+        if (pickingExpiry) FDDatePickerDialog(expiryDay ?: Dates.date(Dates.today()).plusMonths(12).toEpochDay(), allowFuture = true, onSelect = { expiryDay = it; pickingExpiry = false }, onDismiss = { pickingExpiry = false })
     }
 }
 
@@ -190,7 +219,7 @@ fun ChallengesScreen(back: () -> Unit) {
         todayHabits = a.habitsForDay(Dates.today())
     }
     ScreenScaffold("Challenges & habits", back, fab = {
-        ExtendedFloatingActionButton(onClick = { creating = true }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("New challenge") })
+        FDFab("New challenge", Icons.Default.Add, { creating = true })
     }) {
         com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
         SectionTitle("Today's habits")
@@ -234,18 +263,22 @@ fun ChallengesScreen(back: () -> Unit) {
         }
     }
     if (creating) {
-        var name by remember { mutableStateOf("30-day challenge") }; var days by remember { mutableIntStateOf(30) }
+        var name by remember { mutableStateOf("30-day challenge") }; var daysStr by remember { mutableStateOf("30") }
         var habits by remember { mutableStateOf(setOf(HabitType.WORKOUT, HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET)) }
-        AlertDialog({ creating = false }, containerColor = FD.Panel, title = { Text("New challenge") }, text = {
-            Column(Modifier.verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChips(listOf(30, 60, 100), days, { "$it days" }, { days = it; name = "$it-day ${if (it == 100) "transformation" else "challenge"}" })
-                TextInput(name, { name = it }, "Name")
-                NumberField("$days", { days = it.toIntOrNull() ?: days }, "Custom length (days)", decimal = false)
-                Text("Daily habits to complete", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-                MultiChips(HabitType.entries, habits, { it.label }, { h -> habits = if (h in habits) habits - h else habits + h })
+        val daysVal = daysStr.toIntOrNull() ?: 0
+        FDDialog("New challenge", { creating = false }, "Start", confirmEnabled = name.isNotBlank() && daysVal in 1..365 && habits.isNotEmpty(), onConfirm = {
+            actions.run("Challenge started", guardKey = "start_challenge", onDone = { creating = false }) {
+                repo.startChallenge(Challenge(name = name.trim(), durationDays = daysVal, startEpochDay = Dates.today(), habits = habits.joinToString(",") { it.name }))
             }
-        }, confirmButton = { TextButton({ actions.run("Challenge started", onDone = { creating = false }) { repo.startChallenge(Challenge(name = name.trim(), durationDays = days, startEpochDay = Dates.today(), habits = habits.joinToString(",") { it.name })) } }) { Text("Start", color = FD.Accent) } },
-            dismissButton = { TextButton({ creating = false }) { Text("Cancel") } })
+        }) {
+            ChoiceChips(listOf(30, 60, 100), daysVal.takeIf { it in listOf(30, 60, 100) }, { "$it days" }, {
+                daysStr = "$it"; name = "$it-day ${if (it == 100) "transformation" else "challenge"}"
+            })
+            TextInput(name, { name = it }, "Name")
+            NumberField(daysStr, { daysStr = it }, "Custom length (1–365 days)", decimal = false)
+            Text("Daily habits to complete", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            MultiChips(HabitType.entries, habits, { it.label }, { h -> habits = if (h in habits) habits - h else habits + h })
+        }
     }
     deleting?.let { ch -> ConfirmDialog("Delete challenge?", "\"${ch.name}\" will be removed. Your logged data stays.", "Delete", { actions.run("Deleted") { repo.habitDao.deleteChallenge(ch) } }, { deleting = null }, destructive = true) }
 }
@@ -327,8 +360,8 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
             item {
                 val note = when (val a = availability) {
                     is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data and recent chat."
-                    is AiService.Availability.NeedsConsent -> "Cloud AI needs your consent (Settings › AI). Using the offline coach meanwhile."
-                    else -> "Offline coach: answers questions from your data and lets you confirm quick logs. Enable AI in Settings for open-ended chat."
+                    is AiService.Availability.NeedsConsent -> "Cloud AI needs your consent (Profile › Settings › AI). Using the offline coach meanwhile."
+                    else -> "Offline coach: answers questions from your data and lets you confirm quick logs. Enable AI in Profile › Settings › AI."
                 }
                 Disclaimer("$note Not medical advice.")
             }

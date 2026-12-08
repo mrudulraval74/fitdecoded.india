@@ -29,9 +29,11 @@ import com.fitdecoded.india.util.trimmed
 @Composable
 fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
+    val actions = rememberActions()
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    var logRecipe by remember { mutableStateOf<Recipe?>(null) }
     ScreenScaffold("Recipes", back, fab = {
-        ExtendedFloatingActionButton(onClick = { nav(R.recipeEdit()) }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("New recipe") })
+        FDFab("New recipe", Icons.Default.Add, { nav(R.recipeEdit()) })
     }) {
         PrimaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
         if (recipes.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.MenuBook, "No recipes yet", "Save your home-cooked dishes (e.g. dal, paneer sabzi, protein shake) once and log them per serving.")
@@ -39,8 +41,24 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
             FDCard(onClick = { nav(R.recipeEdit(r.id)) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(r.name, style = MaterialTheme.typography.titleSmall); Text("${r.servings.trimmed()} servings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                    if (r.isFavourite) Icon(Icons.Default.Star, "Favourite", tint = FD.Accent)
+                    if (r.isFavourite) Icon(Icons.Default.Star, "Favourite", tint = FD.Accent, modifier = Modifier.padding(end = 4.dp))
+                    TextButton({ logRecipe = r }) { Text("Log", color = FD.Accent) }
                 }
+            }
+        }
+    }
+    logRecipe?.let { r ->
+        var s by remember(r.id) { mutableStateOf("1") }
+        var slot by remember(r.id) { mutableStateOf(com.fitdecoded.india.domain.MealType.LUNCH) }
+        FDDialog("Log ${r.name}", { logRecipe = null }, "Log", confirmEnabled = (s.toDoubleOrNull() ?: 0.0) > 0, onConfirm = {
+            val n = s.toDoubleOrNull() ?: 1.0
+            actions.run("Logged to ${slot.label}", guardKey = "log_user_recipe_${r.id}", onDone = { logRecipe = null }) {
+                repo.logRecipe(r, n, Dates.today(), slot.name)
+            }
+        }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(s, { s = it }, "Servings")
+                ChoiceChips(com.fitdecoded.india.domain.MealType.entries.filter { it != com.fitdecoded.india.domain.MealType.CUSTOM }, slot, { it.label }, { slot = it }, scrollable = true)
             }
         }
     }
@@ -103,20 +121,19 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
         }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && s > 0 && ingredients.isNotEmpty())
     }
     if (picking) {
-        AlertDialog({ picking = false }, containerColor = FD.Panel, title = { Text("Add ingredient") }, text = {
-            Column(Modifier.heightIn(max = 420.dp)) {
-                TextInput(query, { query = it }, "Search foods")
-                Column(Modifier.verticalScrollSafe()) {
-                    search.take(30).forEach { f: FoodItem ->
-                        TextButton({
-                            ingredients += RecipeIngredient(recipeId = 0, foodId = f.id, name = f.name, grams = f.servingGrams, kcalPer100 = f.kcalPer100,
-                                proteinPer100 = f.proteinPer100, carbsPer100 = f.carbsPer100, fatPer100 = f.fatPer100, fibrePer100 = f.fibrePer100)
-                            picking = false; query = ""
-                        }, Modifier.fillMaxWidth()) { Text("${f.name} (${f.kcalPer100.fmt0()} kcal/100 g)", color = FD.Text, modifier = Modifier.fillMaxWidth()) }
-                    }
+        FDBottomSheet({ picking = false }, title = "Add ingredient") {
+            FDSearchField(query, { query = it }, "Search foods")
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.heightIn(max = 360.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                search.take(30).forEach { f: FoodItem ->
+                    TextButton({
+                        ingredients += RecipeIngredient(recipeId = 0, foodId = f.id, name = f.name, grams = f.servingGrams, kcalPer100 = f.kcalPer100,
+                            proteinPer100 = f.proteinPer100, carbsPer100 = f.carbsPer100, fatPer100 = f.fatPer100, fibrePer100 = f.fibrePer100)
+                        picking = false; query = ""
+                    }, Modifier.fillMaxWidth()) { Text("${f.name} (${f.kcalPer100.fmt0()} kcal/100 g)", color = FD.Text, modifier = Modifier.fillMaxWidth()) }
                 }
             }
-        }, confirmButton = { TextButton({ picking = false }) { Text("Close") } })
+        }
     }
     if (deleting) ConfirmDialog("Delete recipe?", "Meals you've already logged keep their values.", "Delete", { actions.run("Deleted", onDone = back) { repo.recipeDao.delete(recipe) } }, { deleting = false }, destructive = true)
 }
@@ -175,12 +192,13 @@ fun NutritionInsightsScreen(back: () -> Unit) {
             }
         }
         FDCard { Text("Average macro split", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.height(8.dp)); MacroDonut(avg.protein, avg.carbs, avg.fat) }
+        val chartDays = days.takeLast(if (range <= 14) 14 else 30)
         FDCard {
-            Text("Daily calories", style = MaterialTheme.typography.titleSmall)
-            BarChart(days.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.kcal) }, target = t?.calories?.toDouble())
+            Text("Daily calories (last ${chartDays.size} logged days)", style = MaterialTheme.typography.titleSmall)
+            BarChart(chartDays.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.kcal) }, target = t?.calories?.toDouble())
             Spacer(Modifier.height(12.dp))
-            Text("Daily protein", style = MaterialTheme.typography.titleSmall)
-            BarChart(days.takeLast(14).map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.protein, FD.Protein) }, target = t?.proteinG?.toDouble())
+            Text("Daily protein (last ${chartDays.size} logged days)", style = MaterialTheme.typography.titleSmall)
+            BarChart(chartDays.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), it.protein, FD.Protein) }, target = t?.proteinG?.toDouble())
         }
         FDCard {
             Text("Meal consistency", style = MaterialTheme.typography.titleSmall)

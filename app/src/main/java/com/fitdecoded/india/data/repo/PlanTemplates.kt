@@ -45,10 +45,45 @@ object PlanTemplates {
     )
 }
 
+internal fun defaultWeekdaysFor(totalDays: Int, index: Int): String = when (totalDays) {
+    1 -> listOf("1")
+    2 -> listOf("1", "4")
+    3 -> listOf("1", "3", "5")
+    4 -> listOf("1", "2", "4", "5")
+    5 -> listOf("1", "2", "3", "4", "5")
+    6 -> listOf("1", "2", "3", "4", "5", "6")
+    else -> (1..7).map { it.toString() }
+}.getOrElse(index) { ((index % 7) + 1).toString() }
+
+suspend fun FitRepository.autoFillPlanDay(day: PlanDay) = db.withTransaction {
+    if (planDao.dayExercises(day.id).isNotEmpty()) return@withTransaction
+    val all = exerciseDao.all()
+    if (all.isEmpty()) return@withTransaction
+    val equip = profileDao.get()?.equipment.orEmpty().lowercase()
+    val slots = com.fitdecoded.india.domain.PlanBuilder.slotsForDayName(day.name)
+    val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
+    var order = 0
+    val usedIds = mutableSetOf<Long>()
+    slots.forEach { muscle ->
+        val pick = all.filter { e ->
+            e.primaryMuscle == muscle && e.id !in usedIds &&
+                (equip.isBlank() || equip.contains("full gym") || e.equipment in setOf("Bodyweight", "None") || equip.contains(e.equipment.lowercase()))
+        }.sortedWith(compareByDescending<com.fitdecoded.india.data.db.Exercise> { it.name.lowercase() in curated }
+            .thenByDescending { it.trackingType in setOf("weight_reps", "bodyweight_reps") })
+            .firstOrNull() ?: return@forEach
+        usedIds += pick.id
+        planDao.insertDayExercise(PlanDayExercise(
+            planDayId = day.id, exerciseId = pick.id, orderIndex = order++,
+            sets = pick.defaultSets.coerceAtLeast(1), repMin = pick.repRangeMin.coerceAtLeast(1),
+            repMax = pick.repRangeMax.coerceAtLeast(pick.repRangeMin.coerceAtLeast(1)), restSeconds = pick.restSeconds.coerceAtLeast(0),
+        ))
+    }
+}
+
 suspend fun FitRepository.createPlanFromTemplate(t: PlanTemplates.Template, daysPerWeek: Int): Long = db.withTransaction {
     val planId = planDao.insertPlan(WorkoutPlan(name = t.name, splitType = t.key, daysPerWeek = daysPerWeek))
     t.days.forEachIndexed { i, (dayName, exNames) ->
-        val dayId = planDao.insertDay(PlanDay(planId = planId, name = dayName, orderIndex = i))
+        val dayId = planDao.insertDay(PlanDay(planId = planId, name = dayName, orderIndex = i, weekdays = defaultWeekdaysFor(t.days.size, i)))
         exNames.mapNotNull { exerciseDao.byName(it) }.forEachIndexed { j, e ->
             planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = e.id, orderIndex = j, sets = e.defaultSets, repMin = e.repRangeMin, repMax = e.repRangeMax, restSeconds = e.restSeconds))
         }

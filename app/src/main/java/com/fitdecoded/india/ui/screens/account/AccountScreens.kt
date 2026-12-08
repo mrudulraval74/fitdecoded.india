@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,21 +39,12 @@ fun restartApp(ctx: android.content.Context) {
     exitProcess(0)
 }
 
-@Composable
-private fun PasswordField(value: String, onChange: (String) -> Unit, label: String) {
-    var show by remember { mutableStateOf(false) }
-    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (show) "Hide password" else "Show password", tint = FD.TextMuted) } })
-}
-
 /**
  * Welcome / sign-in / create-account screen. Signing in or registering is required before using
  * the app. After signing in, if the account already has synced data, offers to restore it.
  */
 @Composable
-fun AuthScreen(onDone: () -> Unit) {
+fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -63,11 +55,9 @@ fun AuthScreen(onDone: () -> Unit) {
     var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
-    // Errors are shown inside the form: a snackbar at the bottom would be hidden behind the keyboard.
     var error by remember { mutableStateOf<String?>(null) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var offerRestore by remember { mutableStateOf(false) }
-    // Address waiting for its confirmation link (shows the "Check your email" step).
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val callback by c.auth.callback.collectAsStateWithLifecycle()
     LaunchedEffect(callback) {
@@ -86,12 +76,18 @@ fun AuthScreen(onDone: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (onBack != null) {
+            Row(Modifier.fillMaxWidth()) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = FD.Text) }
+            }
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
         BrandLogo(96.dp)
         Wordmark(fontSize = 28)
         Text(Brand.TAGLINE, style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         if (offerRestore) {
             RestoreCard(onSkip = onDone)
             return@Column
@@ -109,14 +105,24 @@ fun AuthScreen(onDone: () -> Unit) {
         if (cb is SupabaseAuth.Callback.Failed) FDCard(padding = 14.dp) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
+        val pwTooShort = createMode && password.isNotEmpty() && password.length < 8
+        val pwMismatch = createMode && confirm.isNotEmpty() && password != confirm
         FDCard {
-            ChoiceChips(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null; error = null })
+            SegmentBar(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null; error = null })
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(email, { email = it.trim() }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                PasswordField(password, { password = it }, "Password (8+ characters)")
-                if (createMode) PasswordField(confirm, { confirm = it }, "Confirm password")
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next))
+                FDPasswordField(
+                    value = password, onValueChange = { password = it }, label = "Password (8+ characters)",
+                    errorText = if (pwTooShort) "Use at least 8 characters" else null,
+                    imeAction = if (createMode) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Done,
+                )
+                if (createMode) FDPasswordField(
+                    value = confirm, onValueChange = { confirm = it }, label = "Confirm password",
+                    errorText = if (pwMismatch) "Passwords don't match" else null,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                )
                 info?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CheckCircle, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
@@ -131,6 +137,7 @@ fun AuthScreen(onDone: () -> Unit) {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = FD.Error)
                     }
                 }
+                val canSubmit = !busy && email.isNotBlank() && password.isNotBlank() && (!createMode || (password.length >= 8 && password == confirm))
                 PrimaryButton(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", {
                     focus.clearFocus()
                     error = null; info = null
@@ -151,7 +158,7 @@ fun AuthScreen(onDone: () -> Unit) {
                             if (createMode && e.message.orEmpty().contains("already exists")) createMode = false
                         } finally { busy = false }
                     }
-                }, Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.isNotBlank())
+                }, Modifier.fillMaxWidth(), enabled = canSubmit)
                 if (!createMode) TextButton({ actions.run("If an account exists, a reset link is on its way. Open it on this phone.") { auth.sendPasswordReset(email) } }, enabled = email.isNotBlank()) {
                     Text("Forgot password?", color = FD.Accent)
                 }
@@ -160,9 +167,12 @@ fun AuthScreen(onDone: () -> Unit) {
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
             SecondaryButton("Continue with Google", {
                 busy = true
-                actions.run(onFinally = { busy = false }) {
-                    val (token, nonce) = GoogleSignIn.idToken(ctx, BuildConfig.GOOGLE_WEB_CLIENT_ID) ?: return@run
-                    auth.signInWithGoogle(token, nonce); afterSignIn()
+                scope.launch {
+                    try {
+                        val (token, nonce) = GoogleSignIn.idToken(ctx, BuildConfig.GOOGLE_WEB_CLIENT_ID) ?: return@launch
+                        c.auth.signInWithGoogle(token, nonce); afterSignIn()
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) { error = friendlyMessage(e) } finally { busy = false }
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.AccountCircle)
         }
@@ -209,30 +219,41 @@ private fun CheckEmailCard(address: String, onSignIn: () -> Unit, onChangeEmail:
 
 /** Opened from a password-reset link: choose a new password, then sign in with it. */
 @Composable
-internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery) {
+internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery, inDialog: Boolean = false) {
     val c = LocalContext.current.container
-    val actions = rememberActions()
+    val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    FDCard {
+    var err by remember { mutableStateOf<String?>(null) }
+    val inner: @Composable ColumnScope.() -> Unit = {
         Icon(Icons.Default.LockReset, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
         Text("Set a new password", style = MaterialTheme.typography.titleLarge)
         cb.email?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PasswordField(pw, { pw = it }, "New password (8+ characters)")
-            PasswordField(pw2, { pw2 = it }, "Confirm new password")
+            FDPasswordField(pw, { pw = it; err = null }, "New password (8+ characters)",
+                errorText = if (pw.isNotEmpty() && pw.length < 8) "Use at least 8 characters" else null,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Next)
+            FDPasswordField(pw2, { pw2 = it; err = null }, "Confirm new password",
+                errorText = if (pw2.isNotEmpty() && pw != pw2) "Passwords don't match" else null)
+            err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Error) }
             PrimaryButton(if (busy) "Please wait…" else "Save new password", {
-                if (pw != pw2) { actions.toast("Passwords don't match"); return@PrimaryButton }
+                if (pw.length < 8) { err = "Use at least 8 characters"; return@PrimaryButton }
+                if (pw != pw2) { err = "Passwords don't match"; return@PrimaryButton }
                 busy = true
-                actions.run(onDone = { busy = false }) {
-                    try { auth.updatePassword(cb.accessToken, pw); auth.notice(cb.email, "Password updated. Sign in with your new password.") } finally { busy = false }
+                scope.launch {
+                    try {
+                        c.auth.updatePassword(cb.accessToken, pw)
+                        c.auth.notice(cb.email, "Password updated. Sign in with your new password.")
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) { err = friendlyMessage(e) } finally { busy = false }
                 }
-            }, Modifier.fillMaxWidth(), enabled = !busy && pw.isNotBlank())
+            }, Modifier.fillMaxWidth(), enabled = !busy && pw.length >= 8 && pw == pw2)
             TextButton({ c.auth.consumeCallback() }, Modifier.fillMaxWidth()) { Text("Cancel", color = FD.TextMuted) }
         }
     }
+    if (inDialog) Column(content = inner) else FDCard(content = inner)
 }
 
 @Composable
@@ -253,7 +274,10 @@ internal fun RestoreCard(onSkip: () -> Unit) {
         Text("Welcome back", style = MaterialTheme.typography.titleLarge)
         Text("Your account has synced data. Enter your sync passphrase to bring it to this phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         Spacer(Modifier.height(10.dp))
-        PasswordField(pass, { pass = it }, "Sync passphrase")
+        FDPasswordField(
+            pass, { pass = it }, "Sync passphrase",
+            supportingText = if (pass.isNotEmpty() && pass.length < 8) "Minimum 8 characters required" else null,
+        )
         Spacer(Modifier.height(10.dp))
         PrimaryButton("Restore my data", { confirmReplace = true }, Modifier.fillMaxWidth(), enabled = pass.length >= 8, icon = Icons.Default.CloudDownload)
         TextButton(onSkip) { Text("Not now", color = FD.TextMuted) }
@@ -304,14 +328,18 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Text("Choose a sync passphrase. Your data is encrypted on this phone with it before upload, so nobody else (not even the server) can read it. " +
                         "You'll need it to restore on another phone. It can't be recovered if forgotten.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(10.dp))
-                    PasswordField(pass, { pass = it }, "Sync passphrase (8+ characters)")
+                    var passErr by remember { mutableStateOf<String?>(null) }
+                    FDPasswordField(pass, { pass = it; passErr = null }, "Sync passphrase (8+ characters)",
+                        errorText = if (pass.isNotEmpty() && pass.length < 8) "Minimum 8 characters" else null,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next)
                     Spacer(Modifier.height(8.dp))
-                    PasswordField(pass2, { pass2 = it }, "Repeat passphrase")
+                    FDPasswordField(pass2, { pass2 = it; passErr = null }, "Repeat passphrase",
+                        errorText = passErr ?: if (pass2.isNotEmpty() && pass != pass2) "Passphrases don't match" else null)
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Turn on sync", {
-                        if (pass != pass2) { actions.toast("Passphrases don't match"); return@PrimaryButton }
+                        if (pass != pass2) { passErr = "Passphrases don't match"; return@PrimaryButton }
                         actions.run { sync.enable(pass); pass = ""; pass2 = "" }
-                    }, Modifier.fillMaxWidth(), enabled = pass.length >= 8, icon = Icons.Default.CloudSync)
+                    }, Modifier.fillMaxWidth(), enabled = pass.length >= 8 && pass == pass2, icon = Icons.Default.CloudSync)
                 }
                 CloudSync.State.UPDATE_AVAILABLE, CloudSync.State.CONFLICT -> {
                     val conflict = status.state == CloudSync.State.CONFLICT
@@ -349,7 +377,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
         SectionTitle("Account")
         SecondaryButton("Sign out", { confirm = "signout" }, Modifier.fillMaxWidth(), icon = Icons.Default.Logout)
         SecondaryButton("Delete account", { confirm = "delete" }, Modifier.fillMaxWidth(), icon = Icons.Default.DeleteForever, color = FD.Error)
-        Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Settings › Privacy.")
+        Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Profile › Settings › Privacy & delete data.")
     }
     when (confirm) {
         "cloud" -> ConfirmDialog("Use cloud data?", "Data on this phone will be replaced by the cloud copy. A safety copy is kept on this phone. The app will restart.", "Replace & restart",

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -45,7 +46,7 @@ import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 
 @Composable
-fun ProfileScreen(nav: (String) -> Unit) {
+fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val p by repo.profile.collectAsStateWithLifecycle(null)
@@ -58,7 +59,7 @@ fun ProfileScreen(nav: (String) -> Unit) {
     val avatarVersion by images.avatarVersion.collectAsStateWithLifecycle()
     val hasAvatar = remember(avatarVersion) { images.avatarFile.exists() }
     var photoMenu by remember { mutableStateOf(false) }
-    var profileTab by rememberSaveable { mutableStateOf("Account") }
+    var profileTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val canBio = remember {
         BiometricManager.from(ctx).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
@@ -71,14 +72,13 @@ fun ProfileScreen(nav: (String) -> Unit) {
             images.clearCaptures()
         }
     }
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (onBack != null) 32.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            }
             Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
-            // Quick light/dark switch (Settings › Appearance also offers "System").
-            IconButton({ actions.run { ctx.container.settings.setThemeMode(if (FD.isDark) com.fitdecoded.india.ui.theme.ThemeMode.LIGHT else com.fitdecoded.india.ui.theme.ThemeMode.DARK) } }) {
-                Icon(if (FD.isDark) Icons.Default.LightMode else Icons.Default.DarkMode, if (FD.isDark) "Switch to light mode" else "Switch to dark mode", tint = FD.Accent)
-            }
         }
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
 
@@ -160,20 +160,20 @@ fun ProfileScreen(nav: (String) -> Unit) {
                         Switch(settings?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { ctx.container.settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
                     }
                 }
-                NavRow(Icons.Default.Notifications, "Reminders & schedules", "Workout, water, meals, meds & supplements") { nav(R.REMINDERS) }
-                NavRow(Icons.Default.SmartToy, "AI configuration", settings?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
-                NavRow(Icons.Default.Person, "Edit personal profile", "Height, age, activity & diet") { nav(R.EDIT_PROFILE) }
+                FDSettingRow(Icons.Default.Notifications, "Reminders & schedules", "Workout, water, meals, meds & supplements") { nav(R.REMINDERS) }
+                FDSettingRow(Icons.Default.SmartToy, "AI configuration", settings?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
+                FDSettingRow(Icons.Default.Person, "Edit personal profile", "Height, age, activity & diet") { nav(R.EDIT_PROFILE) }
             }
 
             else -> {
-                NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
-                NavRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals & meds") {
+                FDSettingRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
+                FDSettingRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals, fasting & meds") {
                     actions.run { shareFile(appContext, com.fitdecoded.india.backup.Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
                 }
-                NavRow(Icons.Default.Shield, "Privacy & delete data", "Policy & erase local data") { nav(R.PRIVACY) }
-                NavRow(Icons.Default.Info, "About FitDecoded", "Developer details & version") { nav(R.ABOUT) }
+                FDSettingRow(Icons.Default.Shield, "Privacy & delete data", "Policy & erase local data") { nav(R.PRIVACY) }
+                FDSettingRow(Icons.Default.Info, "About FitDecoded", "Developer details & version") { nav(R.ABOUT) }
                 var resetting by remember { mutableStateOf(false) }
-                NavRow(Icons.Default.RestartAlt, "Reset app", "Erase all local data and start fresh") { resetting = true }
+                FDSettingRow(Icons.Default.RestartAlt, "Reset app", "Erase all local data and start fresh", iconTint = FD.Error) { resetting = true }
                 if (resetting) ResetAppDialog { resetting = false }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
                     TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
@@ -182,16 +182,13 @@ fun ProfileScreen(nav: (String) -> Unit) {
         }
     }
     if (photoMenu) {
-        AlertDialog({ photoMenu = false }, containerColor = FD.Panel,
-            title = { Text(if (hasAvatar) "Change profile photo" else "Add profile photo") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ImageSourceButtons(picker)
-                    Text("Saved privately on this phone as a small, high-quality copy (max 1024 px). Location data is removed.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-                }
-            },
-            confirmButton = { TextButton({ photoMenu = false }) { Text("Cancel", color = FD.TextMuted) } },
-            dismissButton = { if (hasAvatar) TextButton({ images.removeAvatar(); photoMenu = false }) { Text("Remove photo", color = FD.Error) } })
+        FDBottomSheet({ photoMenu = false }, title = if (hasAvatar) "Change profile photo" else "Add profile photo") {
+            ImageSourceButtons(picker)
+            Text("Saved privately on this phone as a small, high-quality copy (max 1024 px). Location data is removed.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+            if (hasAvatar) {
+                SecondaryButton("Remove photo", { images.removeAvatar(); photoMenu = false }, Modifier.fillMaxWidth(), color = FD.Error)
+            }
+        }
     }
 }
 
@@ -284,13 +281,12 @@ fun TargetsScreen(back: () -> Unit) {
             val cyclingOn = settings?.calorieCyclingEnabled == true
             val bonusKcal = settings?.calorieCyclingBonusKcal ?: 250
             val creditPct = settings?.activeCalorieCreditPct ?: 0
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Training-day calorie boost", style = MaterialTheme.typography.titleSmall)
-                    Text("Adds extra workout carbs/fuel on days you log a strength or cardio session.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-                Switch(cyclingOn, { on -> actions.run { container.settings.setCalorieCycling(on, bonusKcal) } })
-            }
+            FDSwitchRow(
+                title = "Training-day calorie boost",
+                checked = cyclingOn,
+                onCheckedChange = { on -> actions.run { container.settings.setCalorieCycling(on, bonusKcal) } },
+                subtitle = "Adds extra workout carbs/fuel on days you log a strength or cardio session.",
+            )
             if (cyclingOn) {
                 Spacer(Modifier.height(8.dp))
                 Text("Boost on training days", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)

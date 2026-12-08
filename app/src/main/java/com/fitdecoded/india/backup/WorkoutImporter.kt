@@ -57,6 +57,16 @@ class WorkoutImporter(private val context: Context, private val repo: FitReposit
     )
 
     companion object {
+        fun needsUnitConfirmation(csv: String): Boolean {
+            val first = csv.lineSequence().firstOrNull { it.isNotBlank() } ?: return false
+            val cols = splitCsvRow(first)
+            val hasPlainWeight = cols.any { it.trim().equals("weight", ignoreCase = true) }
+            val hasExplicitUnit = cols.any { h ->
+                h.contains("(kg)", true) || h.contains("_kg", true) || h.contains("(lb", true) || h.contains("_lb", true)
+            }
+            return hasPlainWeight && !hasExplicitUnit
+        }
+
         /** Parses Strong or Hevy CSV text into normalized workout sessions. Returns empty list if unsupported/blank. */
         fun parseCsv(csv: String, weightInLbs: Boolean = false): List<ParsedWorkout> {
             val lines = csv.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.toList()
@@ -68,7 +78,7 @@ class WorkoutImporter(private val context: Context, private val repo: FitReposit
             val isStrong = idx.containsKey("exercise name") || idx.containsKey("set order")
             if (!isHevy && !isStrong && !idx.containsKey("exercise")) return emptyList()
 
-            val unitScale = if (weightInLbs || rawHeader.any { it.contains("(lbs)", ignoreCase = true) }) 0.45359237 else 1.0
+            val unitScale = if (weightInLbs || rawHeader.any { it.contains("(lbs)", true) || it.contains("(lb)", true) || it.contains("_lb", true) }) 0.45359237 else 1.0
 
             data class Key(val name: String, val startMs: Long)
             val grouped = linkedMapOf<Key, MutableList<ParsedSet>>()
@@ -113,7 +123,13 @@ class WorkoutImporter(private val context: Context, private val repo: FitReposit
                 val reps = col(row, "reps").toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
                 val sec = col(row, "duration_seconds", "seconds").toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
                 val distM = col(row, "distance_km").toDoubleOrNull()?.times(1000.0)
-                    ?: col(row, "distance").toDoubleOrNull()?.takeIf { it > 0 }
+                    ?: col(row, "distance_mi").toDoubleOrNull()?.times(1609.344)
+                    ?: col(row, "distance").toDoubleOrNull()?.takeIf { it > 0 }?.let { d ->
+                        val rawDistHdr = rawHeader.firstOrNull { normalizeHeader(it) == "distance" }.orEmpty()
+                        if (rawDistHdr.contains("(mi)", true)) d * 1609.344
+                        else if (rawDistHdr.contains("(km)", true)) d * 1000.0
+                        else d
+                    }
                 val rpe = col(row, "rpe").toDoubleOrNull()?.takeIf { it in 1.0..10.0 }
                 val superset = col(row, "superset_id").toIntOrNull()?.takeIf { it > 0 }
 
@@ -157,17 +173,19 @@ class WorkoutImporter(private val context: Context, private val repo: FitReposit
                 val existingExercises = repo.exerciseDao.all().associateBy { it.name.lowercase() }.toMutableMap()
                 val minDay = parsed.minOf { it.epochDay }
                 val maxDay = parsed.maxOf { it.epochDay }
-                val existingSessions = repo.sessionDao.completedInRange(minDay, maxDay)
-                    .map { "${it.epochDay}|${it.name.lowercase()}" }
-                    .toMutableSet()
+                val existingList = repo.sessionDao.completedInRange(minDay, maxDay)
+                val existingSessions = existingList.map { "${it.epochDay}|${it.name.lowercase()}" }.toMutableSet()
+                val existingStartTimes = existingList.map { it.startedAt }.toMutableList()
 
                 for (w in parsed) {
                     val sig = "${w.epochDay}|${w.name.lowercase()}"
-                    if (sig in existingSessions) {
+                    val dupTime = existingStartTimes.any { kotlin.math.abs(it - w.startedAtMs) < 120_000L }
+                    if (sig in existingSessions || dupTime) {
                         skippedDuplicates++
                         continue
                     }
                     existingSessions += sig
+                    existingStartTimes += w.startedAtMs
                     val endedAt = w.startedAtMs + w.durationMin * 60_000L
                     val sid = repo.sessionDao.insert(
                         WorkoutSession(

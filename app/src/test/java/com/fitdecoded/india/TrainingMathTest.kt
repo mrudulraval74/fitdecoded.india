@@ -117,4 +117,14 @@ class TrainingMathTest {
         assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, durationSec = 45, completed = true)))
         assertTrue(hasRecordedSetData(WorkoutSet(workoutExerciseId = 1, setIndex = 1, distanceM = 500.0, completed = true)))
     }
+
+    @Test fun progressionSupportsImperialLbIncrements() {
+        val lastLb135 = 135.0 * 0.45359237
+        val upperImp = TrainingMath.progression(listOf(row(lastLb135, 10), row(lastLb135, 10)), 8, 10, isLowerBody = false, unitSys = "imperial")!!
+        assertTrue(upperImp.reason.contains("140 lb"))
+        assertEquals(140.0 * 0.45359237, upperImp.suggestedWeightKg!!, 0.2)
+
+        val lowerImp = TrainingMath.progression(listOf(row(lastLb135, 8)), 5, 8, isLowerBody = true, unitSys = "imperial")!!
+        assertTrue(lowerImp.reason.contains("145 lb"))
+    }
 }

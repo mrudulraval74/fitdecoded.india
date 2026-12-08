@@ -48,7 +48,15 @@ data class Settings(
     val lastAdaptiveCheckInDay: Long = 0L,
     /** "metric" (kg, cm, ml, km) or "imperial" (lb, ft/in, fl oz, mi). */
     val unitSystem: String = "metric",
-)
+    /** Encoded per-plan mesocycle week count: "planId:weeks,..." (avoids DB bump). */
+    val planMesoWeeks: String = "",
+) {
+    fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
+        .mapNotNull { entry ->
+            val parts = entry.split(':')
+            if (parts.size == 2 && parts[0].toLongOrNull() == planId) parts[1].toIntOrNull() else null
+        }.firstOrNull()
+}
 
 class SettingsStore(private val context: Context) {
     private object K {
@@ -70,6 +78,7 @@ class SettingsStore(private val context: Context) {
         val activeCreditPct = intPreferencesKey("active_calorie_credit_pct")
         val lastCheckInDay = longPreferencesKey("last_adaptive_checkin_day")
         val unitSystem = stringPreferencesKey("unit_system")
+        val planMesoWeeks = stringPreferencesKey("plan_meso_weeks")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -97,6 +106,7 @@ class SettingsStore(private val context: Context) {
         activeCalorieCreditPct = this[K.activeCreditPct] ?: 0,
         lastAdaptiveCheckInDay = this[K.lastCheckInDay] ?: 0L,
         unitSystem = this[K.unitSystem] ?: "metric",
+        planMesoWeeks = this[K.planMesoWeeks] ?: "",
     )
 
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
@@ -118,5 +128,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setActiveCalorieCreditPct(pct: Int) = context.dataStore.edit { it[K.activeCreditPct] = pct.coerceIn(0, 100) }
     suspend fun setLastAdaptiveCheckInDay(day: Long) = context.dataStore.edit { it[K.lastCheckInDay] = day }
     suspend fun setUnitSystem(system: String) = context.dataStore.edit { it[K.unitSystem] = if (system == "imperial") "imperial" else "metric" }
+    suspend fun setPlanMesocycleWeeks(planId: Long, weeks: Int) = context.dataStore.edit { prefs ->
+        val map = (prefs[K.planMesoWeeks] ?: "").split(',').mapNotNull { entry ->
+            val p = entry.split(':'); if (p.size == 2) p[0].toLongOrNull()?.let { id -> p[1].toIntOrNull()?.let { w -> id to w } } else null
+        }.toMap().toMutableMap()
+        map[planId] = weeks.coerceIn(1, 16)
+        prefs[K.planMesoWeeks] = map.entries.joinToString(",") { "${it.key}:${it.value}" }
+    }
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }

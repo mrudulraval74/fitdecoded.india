@@ -38,8 +38,8 @@ suspend fun FitRepository.setChallengeDone(day: Long, done: Boolean) {
 fun DailyChallengeCard() {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
-    val scope = rememberCoroutineScope()
-    val today = remember { Dates.today() }
+    val actions = rememberActions()
+    val today = Dates.today()
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val logs by remember { repo.habitDao.observeLogs(today - 730, today) }.collectAsStateWithLifecycle(emptyList())
     val level = profile?.experience.orEmpty()
@@ -71,7 +71,7 @@ fun DailyChallengeCard() {
             }
             if (done || streak > 0) {
                 IconButton({
-                    scope.launch {
+                    actions.run(guardKey = "share_challenge") {
                         com.fitdecoded.india.backup.ShareCardExporter(ctx).shareStreakMilestone(
                             title = "Daily Challenge",
                             headline = ch.template.title,
@@ -103,16 +103,16 @@ fun DailyChallengeCard() {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (done) {
-                Surface(shape = CircleShape, color = FD.Accent, modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, "Done", tint = FD.OnAccent) }
+                Surface(shape = CircleShape, color = FD.AccentFill, modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, "Done", tint = FD.OnAccentFill) }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Done! Come back tomorrow for a new one.", style = MaterialTheme.typography.bodyMedium)
-                    TextButton({ scope.launch { repo.setChallengeDone(today, false) } }, contentPadding = PaddingValues(0.dp)) { Text("Undo", color = FD.TextFaint) }
+                    TextButton({ actions.run(guardKey = "daily_challenge_undo") { this.repo.setChallengeDone(today, false) } }) { Text("Undo", color = FD.TextMuted) }
                 }
             } else {
-                PrimaryButton("I did it", { scope.launch { repo.setChallengeDone(today, true); celebrate = true } }, Modifier.weight(1f), icon = Icons.Default.Check)
-                SecondaryButton("How", { openUrl(ctx, youtubeTutorialUrl(ch.template.exercise)) }, icon = Icons.Default.PlayCircle)
+                PrimaryButton("I did it", { actions.run(guardKey = "daily_challenge_done", onDone = { celebrate = true }) { this.repo.setChallengeDone(today, true) } }, Modifier.weight(1f), icon = Icons.Default.Check)
+                SecondaryButton("Tutorial", { openUrl(ctx, youtubeTutorialUrl(ch.template.exercise)) }, icon = Icons.Default.PlayCircle)
             }
         }
         Spacer(Modifier.height(8.dp))

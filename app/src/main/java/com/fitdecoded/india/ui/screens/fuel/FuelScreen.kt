@@ -201,40 +201,85 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
         }
 
+        var viewMealPhoto by remember { mutableStateOf<String?>(null) }
         val customMeals = meals.filter { it.mealType == MealType.CUSTOM.name }
         (MealType.entries.filter { it != MealType.CUSTOM }.map { it to "" } + customMeals.map { MealType.CUSTOM to it.customName }).forEach { (type, custom) ->
             val meal = meals.firstOrNull { it.mealType == type.name && it.customName == custom }
             val mealItems = items.filter { it.mealId == meal?.id }
-            MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it },
+        MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it },
+                onViewPhoto = { viewMealPhoto = it },
                 onQuickAdd = { quickAddKey = it },
                 onSaveCombo = { saveComboMeal = type to mealItems },
                 onCopyDate = { copyFromMealKey = it },
                 onCopyYesterday = { actions.run { val n = repo.copyMeal(day - 1, day, type.name, custom); actions.toast(if (n > 0) "Copied $n item${if (n > 1) "s" else ""} from the day before" else "Nothing logged for this meal the day before") } })
         }
         SecondaryButton("Add custom meal", { customMealName = "" }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        viewMealPhoto?.let { path ->
+            FDDialog("Meal photo", { viewMealPhoto = null }, "Close", onConfirm = { viewMealPhoto = null }, dismissLabel = null) {
+                coil.compose.AsyncImage(
+                    model = java.io.File(path),
+                    contentDescription = "Logged meal photo",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            }
+        }
     }
 
     editItem?.let { item ->
-        var grams by remember(item.id) { mutableStateOf(item.grams.fmt0()) }
+        val isQuickAdd = item.servingLabel == "Quick add"
+        var qName by remember(item.id) { mutableStateOf(item.name) }
+        var grams by remember(item.id) { mutableStateOf(item.grams.trimmed()) }
+        var qKcal by remember(item.id) { mutableStateOf(item.kcal.trimmed()) }
+        var qPro by remember(item.id) { mutableStateOf(item.protein.trimmed()) }
+        var qCarb by remember(item.id) { mutableStateOf(item.carbs.trimmed()) }
+        var qFat by remember(item.id) { mutableStateOf(item.fat.trimmed()) }
         val g = grams.toDoubleOrNull() ?: 0.0
         val f = if (item.grams > 0) g / item.grams else 0.0
+        val kVal = qKcal.toDoubleOrNull() ?: 0.0
+        val canSave = if (isQuickAdd) kVal > 0 else g > 0
         AlertDialog({ editItem = null }, containerColor = FD.Panel, title = { Text(item.name) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(grams, { grams = it }, "Amount", suffix = "g")
-                Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)
+                if (isQuickAdd) {
+                    TextInput(qName, { qName = it }, "Food name")
+                    NumberField(qKcal, { qKcal = it }, "Calories", suffix = "kcal")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NumberField(qPro, { qPro = it }, "Protein", Modifier.weight(1f), suffix = "g")
+                        NumberField(qCarb, { qCarb = it }, "Carbs", Modifier.weight(1f), suffix = "g")
+                        NumberField(qFat, { qFat = it }, "Fat", Modifier.weight(1f), suffix = "g")
+                    }
+                } else {
+                    NumberField(grams, { grams = it }, "Amount", suffix = "g")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("0.5×" to (item.grams * 0.5), "1×" to item.grams, "1.5×" to (item.grams * 1.5), "2×" to (item.grams * 2)).forEach { (lbl, targetG) ->
+                            FDChip(lbl, kotlin.math.abs(g - targetG) < 0.1) { grams = targetG.trimmed() }
+                        }
+                    }
+                    Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)
+                }
             }
         }, confirmButton = {
             TextButton({
                 actions.run(onDone = { editItem = null }) {
-                    repo.updateMealItem(item.copy(
-                        grams = g, servingLabel = "${g.trimmed()} g", kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
-                        fat = item.fat * f, fibre = item.fibre * f,
-                        sodiumMg = item.sodiumMg?.times(f), sugarG = item.sugarG?.times(f), satFatG = item.satFatG?.times(f),
-                        calciumMg = item.calciumMg?.times(f), ironMg = item.ironMg?.times(f),
-                        vitB12Mcg = item.vitB12Mcg?.times(f), vitDIu = item.vitDIu?.times(f),
-                    ))
+                    if (isQuickAdd) {
+                        repo.updateMealItem(item.copy(
+                            name = qName.trim().ifBlank { "Quick add" },
+                            kcal = kVal,
+                            protein = qPro.toDoubleOrNull() ?: 0.0,
+                            carbs = qCarb.toDoubleOrNull() ?: 0.0,
+                            fat = qFat.toDoubleOrNull() ?: 0.0,
+                        ))
+                    } else {
+                        repo.updateMealItem(item.copy(
+                            grams = g, servingLabel = "${g.trimmed()} g", kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
+                            fat = item.fat * f, fibre = item.fibre * f,
+                            sodiumMg = item.sodiumMg?.times(f), sugarG = item.sugarG?.times(f), satFatG = item.satFatG?.times(f),
+                            calciumMg = item.calciumMg?.times(f), ironMg = item.ironMg?.times(f),
+                            vitB12Mcg = item.vitB12Mcg?.times(f), vitDIu = item.vitDIu?.times(f),
+                        ))
+                    }
                 }
-            }, enabled = g > 0) { Text("Save", color = FD.Accent) }
+            }, enabled = canSave) { Text("Save", color = FD.Accent) }
         }, dismissButton = {
             TextButton({ actions.run("Removed", onDone = { editItem = null }) { repo.deleteMealItem(item) } }) { Text("Remove", color = FD.Error) }
         })
@@ -277,29 +322,31 @@ fun FuelScreen(nav: (String) -> Unit) {
         }, dismissButton = { TextButton({ saveComboMeal = null }) { Text("Cancel") } })
     }
     copyFromMealKey?.let { key ->
-        val st = rememberDatePickerState(initialSelectedDateMillis = Dates.startOfDayMillis(day - 1) + 12 * 3_600_000)
-        DatePickerDialog({ copyFromMealKey = null }, confirmButton = {
-            TextButton({
-                val fromDay = st.selectedDateMillis?.let { it / 86_400_000 } ?: (day - 1)
+        FDDatePickerDialog(
+            initialDay = day - 1,
+            allowFuture = false,
+            onSelect = { fromDay ->
                 val (t, custom) = parseMealKey(key)
                 actions.run(onDone = { copyFromMealKey = null }) {
                     val n = repo.copyMeal(fromDay, day, t, custom)
                     actions.toast(if (n > 0) "Copied $n item(s) from ${Dates.fmtShort(fromDay)}" else "Nothing logged for that meal on ${Dates.fmtShort(fromDay)}")
                 }
-            }) { Text("Copy", color = FD.Accent) }
-        }, dismissButton = { TextButton({ copyFromMealKey = null }) { Text("Cancel") } }) { DatePicker(st) }
+            },
+            onDismiss = { copyFromMealKey = null },
+        )
     }
     if (copyFullDay) {
-        val st = rememberDatePickerState(initialSelectedDateMillis = Dates.startOfDayMillis(day - 1) + 12 * 3_600_000)
-        DatePickerDialog({ copyFullDay = false }, confirmButton = {
-            TextButton({
-                val fromDay = st.selectedDateMillis?.let { it / 86_400_000 } ?: (day - 1)
+        FDDatePickerDialog(
+            initialDay = day - 1,
+            allowFuture = false,
+            onSelect = { fromDay ->
                 actions.run(onDone = { copyFullDay = false }) {
                     val n = repo.copyDay(fromDay, day)
                     actions.toast(if (n > 0) "Copied $n item(s) from ${Dates.fmtShort(fromDay)}" else "Nothing logged on ${Dates.fmtShort(fromDay)}")
                 }
-            }) { Text("Copy full day", color = FD.Accent) }
-        }, dismissButton = { TextButton({ copyFullDay = false }) { Text("Cancel") } }) { DatePicker(st) }
+            },
+            onDismiss = { copyFullDay = false },
+        )
     }
     deleteMeal?.let { m -> ConfirmDialog("Delete meal?", "All items in this meal will be deleted.", "Delete", { actions.run("Meal deleted") { repo.deleteMeal(m) } }, { deleteMeal = null }, destructive = true) }
     customMealName?.let { n ->
@@ -312,11 +359,26 @@ fun FuelScreen(nav: (String) -> Unit) {
 
 @Composable
 private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<MealItem>, nav: (String) -> Unit, day: Long, onEdit: (MealItem) -> Unit, onDeleteMeal: (Meal) -> Unit,
-                     onQuickAdd: (String) -> Unit, onSaveCombo: () -> Unit, onCopyDate: (String) -> Unit, onCopyYesterday: () -> Unit) {
+                     onViewPhoto: (String) -> Unit, onQuickAdd: (String) -> Unit, onSaveCombo: () -> Unit, onCopyDate: (String) -> Unit, onCopyYesterday: () -> Unit) {
     val mealKey = if (type == MealType.CUSTOM) "CUSTOM:$custom" else type.name
     var expanded by remember(mealKey, day, items.isNotEmpty()) { mutableStateOf(items.isNotEmpty()) }
     FDCard(padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            meal?.photoPath?.let { path ->
+                Surface(
+                    onClick = { onViewPhoto(path) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    coil.compose.AsyncImage(
+                        model = java.io.File(path),
+                        contentDescription = "Meal photo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (type == MealType.CUSTOM) custom else type.label, style = MaterialTheme.typography.titleMedium)

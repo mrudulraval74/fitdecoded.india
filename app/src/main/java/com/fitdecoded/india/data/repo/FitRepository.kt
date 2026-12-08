@@ -146,12 +146,18 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     // ---------- Food & meals ----------
     suspend fun saveFood(f: FoodItem): Long {
-        require(f.name.isNotBlank(), "Food name is required")
+        val cleanName = f.name.trim()
+        require(cleanName.isNotBlank(), "Food name is required")
         require(f.kcalPer100 in 0.0..950.0, "Calories per 100 g must be 0–950")
         require(listOf(f.proteinPer100, f.carbsPer100, f.fatPer100, f.fibrePer100).all { it in 0.0..100.0 }, "Macros per 100 g must be 0–100 g")
         require(f.proteinPer100 + f.carbsPer100 + f.fatPer100 <= 105.0, "Protein + carbs + fat cannot exceed 100 g per 100 g")
         require(f.servingGrams > 0, "Serving size must be greater than 0")
-        return if (f.id == 0L) foodDao.insertFood(f).also { require(it != -1L, "A food with this barcode already exists") } else { foodDao.updateFood(f); f.id }
+        if (f.id == 0L && f.barcode.isNullOrBlank()) {
+            val dup = foodDao.byName(cleanName)
+            if (dup != null) throw ValidationException("Food \"$cleanName\" already exists. Edit it from Search instead.")
+        }
+        val clean = f.copy(name = cleanName)
+        return if (clean.id == 0L) foodDao.insertFood(clean).also { require(it != -1L, "A food with this barcode already exists") } else { foodDao.updateFood(clean); clean.id }
     }
 
     fun itemFor(food: FoodItem, grams: Double, label: String, mealId: Long = 0): MealItem {
@@ -160,7 +166,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         return MealItem(
             mealId = mealId, foodId = food.id.takeIf { it != 0L }, name = food.name, grams = grams, servingLabel = label,
             kcal = m.kcal, protein = m.protein, carbs = m.carbs, fat = m.fat, fibre = m.fibre,
-            isEstimate = food.source.contains("estimate", true),
+            isEstimate = com.fitdecoded.india.domain.MealTextParser.isEstimatedSource(food.source),
             sodiumMg = food.sodiumMg?.times(k), sugarG = food.sugarG?.times(k), satFatG = food.satFatG?.times(k),
             calciumMg = food.calciumMg?.times(k), ironMg = food.ironMg?.times(k),
             vitB12Mcg = food.vitB12Mcg?.times(k), vitDIu = food.vitDIu?.times(k),
@@ -200,6 +206,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     /** Copies every logged meal from [fromDay] into [toDay]. Returns total items copied. */
     suspend fun copyDay(fromDay: Long, toDay: Long): Int = db.withTransaction {
+        require(fromDay != toDay, "Pick a different date to copy from")
         val srcMeals = mealDao.mealsInRange(fromDay, fromDay)
         var total = 0
         for (m in srcMeals) {
@@ -227,10 +234,10 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     /** Logs a saved meal combo into [day]/[mealType]. */
-    suspend fun logSavedMeal(savedMealId: Long, day: Long, mealType: String): Long {
+    suspend fun logSavedMeal(savedMealId: Long, day: Long, mealType: String, customName: String = ""): Long {
         val items = savedMealDao.items(savedMealId)
         require(items.isNotEmpty(), "Saved meal has no items")
-        return addToMeal(day, mealType, "", items.map {
+        return addToMeal(day, mealType, customName, items.map {
             MealItem(
                 mealId = 0, foodId = it.foodId, name = it.name, grams = it.grams, servingLabel = it.servingLabel,
                 kcal = it.kcal, protein = it.protein, carbs = it.carbs, fat = it.fat, fibre = it.fibre,
@@ -268,15 +275,33 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         servings,
     )
 
-    /** Logs [servings] of a recipe as one meal item using per-serving nutrition. */
-    suspend fun logRecipe(recipe: Recipe, servings: Double, day: Long, mealType: String): Long {
+    /** Logs [servings] of a recipe as one meal item using per-serving nutrition (preserving ingredient micronutrients). */
+    suspend fun logRecipe(recipe: Recipe, servings: Double, day: Long, mealType: String, customName: String = ""): Long {
         require(servings > 0, "Servings must be greater than 0")
         val ing = recipeDao.ingredients(recipe.id)
         val t = recipeTotals(ing, recipe.servings)
-        val item = MealItem(mealId = 0, foodId = null, name = recipe.name, grams = t.gramsPerServing * servings,
-            servingLabel = "${servings} serving(s)", kcal = t.perServing.kcal * servings, protein = t.perServing.protein * servings,
-            carbs = t.perServing.carbs * servings, fat = t.perServing.fat * servings, fibre = t.perServing.fibre * servings)
-        return addToMeal(day, mealType, "", listOf(item))
+        val scalePerServing = servings / recipe.servings.coerceAtLeast(0.1)
+        val foods = ing.mapNotNull { it.foodId }.distinct().associateWith { foodDao.get(it) }
+        fun sumMicro(pick: (FoodItem) -> Double?): Double? {
+            var any = false; var sum = 0.0
+            ing.forEach { i ->
+                val f = i.foodId?.let { foods[it] } ?: return@forEach
+                val v = pick(f) ?: return@forEach
+                any = true; sum += v * (i.grams / 100.0) * scalePerServing
+            }
+            return if (any) sum else null
+        }
+        val anyEstimate = foods.values.filterNotNull().any { com.fitdecoded.india.domain.MealTextParser.isEstimatedSource(it.source) }
+        val item = MealItem(
+            mealId = 0, foodId = null, name = recipe.name, grams = t.gramsPerServing * servings,
+            servingLabel = "${servings.trimmed()} serving(s)", kcal = t.perServing.kcal * servings, protein = t.perServing.protein * servings,
+            carbs = t.perServing.carbs * servings, fat = t.perServing.fat * servings, fibre = t.perServing.fibre * servings,
+            isEstimate = anyEstimate,
+            sodiumMg = sumMicro { it.sodiumMg }, sugarG = sumMicro { it.sugarG }, satFatG = sumMicro { it.satFatG },
+            calciumMg = sumMicro { it.calciumMg }, ironMg = sumMicro { it.ironMg },
+            vitB12Mcg = sumMicro { it.vitB12Mcg }, vitDIu = sumMicro { it.vitDIu },
+        )
+        return addToMeal(day, mealType, customName, listOf(item))
     }
 
     // ---------- Workouts ----------

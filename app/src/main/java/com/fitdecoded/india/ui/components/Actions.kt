@@ -30,8 +30,11 @@ fun friendlyMessage(t: Throwable): String = when (t) {
 }
 
 class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val container: AppContainer) {
-    /** Runs [block], completes [onDone] on success without waiting on snackbar, always runs [onFinally], and shows [success] / errors. */
-    fun run(success: String? = null, onDone: () -> Unit = {}, onFinally: () -> Unit = {}, block: suspend AppContainer.() -> Unit) {
+    private val inFlight = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Runs [block] (debounced by optional [guardKey]), completes [onDone] immediately on success, always runs [onFinally], and shows [success] / errors. */
+    fun run(success: String? = null, onDone: () -> Unit = {}, onFinally: () -> Unit = {}, guardKey: String? = null, block: suspend AppContainer.() -> Unit) {
+        if (guardKey != null && !inFlight.add(guardKey)) return
         scope.launch {
             // Slow work (over ~0.7 s) shows the app-wide loading screen; quick actions never flash it.
             val loader = launch { kotlinx.coroutines.delay(700); Busy.start(); try { kotlinx.coroutines.awaitCancellation() } finally { Busy.stop() } }
@@ -44,6 +47,7 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
                 loader.cancel()
                 toast(friendlyMessage(t))
             } finally {
+                if (guardKey != null) inFlight.remove(guardKey)
                 loader.cancel()
                 onFinally()
             }

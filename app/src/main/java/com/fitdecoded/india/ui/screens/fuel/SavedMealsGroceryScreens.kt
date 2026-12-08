@@ -32,12 +32,16 @@ fun SavedMealsScreen(back: () -> Unit) {
     val meals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val allItems by repo.savedMealDao.observeAllItems().collectAsStateWithLifecycle(emptyList())
     var logTarget by remember { mutableStateOf<SavedMeal?>(null) }
+    var renaming by remember { mutableStateOf<SavedMeal?>(null) }
     var deleting by remember { mutableStateOf<SavedMeal?>(null) }
+    var creating by remember { mutableStateOf(false) }
 
-    ScreenScaffold("Saved meal combos", back) {
-        Disclaimer("Save any logged meal from FUEL (via \"Save combo\") to log multi-food meals like your usual breakfast or post-workout shake in one tap.")
+    ScreenScaffold("Saved meal combos", back, fab = {
+        FDFab("New combo", Icons.Default.Add, { creating = true })
+    }) {
+        Disclaimer("Save any logged meal or build a multi-food combo (e.g. breakfast stack, shake) to log in one tap.")
         if (meals.isEmpty()) {
-            EmptyState(Icons.Default.Bookmark, "No saved combos yet", "Log a meal in FUEL and tap \"Save combo\" on that meal card.")
+            EmptyState(Icons.Default.Bookmark, "No saved combos yet", "Tap New combo below or use Save combo on any meal in FUEL.")
         }
         meals.forEach { m ->
             val items = allItems.filter { it.savedMealId == m.id }
@@ -47,8 +51,9 @@ fun SavedMealsScreen(back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${kcal.fmt0()} kcal · P ${p.fmt0()} g · ${items.size} items", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+                        Text("${mealLabel(m.mealType)} · ${kcal.fmt0()} kcal · P ${p.fmt0()} g · ${items.size} items", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
                     }
+                    IconButton({ renaming = m }) { Icon(Icons.Default.Edit, "Rename combo", tint = FD.TextMuted) }
                     IconButton({ deleting = m }) { Icon(Icons.Default.DeleteOutline, "Delete combo", tint = FD.TextFaint) }
                 }
                 items.forEach { i ->
@@ -57,6 +62,55 @@ fun SavedMealsScreen(back: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton("Log today", { logTarget = m }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
             }
+        }
+    }
+
+    if (creating) {
+        var cName by remember { mutableStateOf("") }
+        var cSlot by remember { mutableStateOf(MealType.BREAKFAST) }
+        var q by remember { mutableStateOf("") }
+        val foods by remember(q) { repo.foodDao.search(q.trim()) }.collectAsStateWithLifecycle(emptyList())
+        val basket = remember { mutableStateListOf<com.fitdecoded.india.data.db.MealItem>() }
+        FDBottomSheet({ creating = false }, title = "New meal combo") {
+            TextInput(cName, { cName = it }, "Combo name, e.g. Morning Oats")
+            Spacer(Modifier.height(6.dp))
+            ChoiceChips(MealType.entries.filter { it != MealType.CUSTOM }, cSlot, { it.label }, { cSlot = it }, scrollable = true)
+            Spacer(Modifier.height(8.dp))
+            if (basket.isNotEmpty()) {
+                Text("${basket.size} selected · ${basket.sumOf { it.kcal }.fmt0()} kcal", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
+                basket.forEachIndexed { idx, it ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("• ${it.name} (${it.servingLabel})", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        IconButton({ basket.removeAt(idx) }, Modifier.size(28.dp)) { Icon(Icons.Default.Close, "Remove", Modifier.size(16.dp)) }
+                    }
+                }
+            }
+            FDSearchField(q, { q = it }, "Search foods to add")
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.heightIn(max = 180.dp).verticalScrollSafe()) {
+                foods.take(25).forEach { f ->
+                    TextButton({ basket += repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}") }, Modifier.fillMaxWidth()) {
+                        Text("+ ${f.name} (${f.servingName})", color = FD.Text, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save combo", {
+                actions.run("Combo saved", guardKey = "create_combo", onDone = { creating = false }) {
+                    repo.saveMealCombo(cName.trim(), cSlot.name, basket.toList())
+                }
+            }, Modifier.fillMaxWidth(), enabled = cName.isNotBlank() && basket.isNotEmpty())
+        }
+    }
+
+    renaming?.let { sm ->
+        var newName by remember(sm.id) { mutableStateOf(sm.name) }
+        FDDialog("Rename combo", { renaming = null }, "Save", confirmEnabled = newName.isNotBlank(), onConfirm = {
+            actions.run("Renamed", guardKey = "rename_combo_${sm.id}", onDone = { renaming = null }) {
+                repo.savedMealDao.updateMeal(sm.copy(name = newName.trim()))
+            }
+        }) {
+            TextInput(newName, { newName = it }, "Combo name")
         }
     }
 
@@ -99,14 +153,7 @@ fun GroceryScreen(back: () -> Unit) {
             Icon(Icons.Default.DeleteSweep, "Clear all", tint = FD.TextMuted)
         }
     }, fab = {
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Add item" },
-            containerColor = FD.Accent,
-            contentColor = FD.OnAccent,
-            icon = { Icon(Icons.Default.Add, null) },
-            text = { Text("Add item") },
-        )
+        FDFab("Add item", Icons.Default.Add, { adding = true }, Modifier.semantics(mergeDescendants = true) { contentDescription = "Add item" })
     }) {
         if (items.isEmpty()) {
             EmptyState(Icons.Default.ShoppingCart, "Your grocery list is empty", "Generate items from Meal Plan or Recipe Library, or tap Add item below.")

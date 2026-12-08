@@ -18,6 +18,7 @@ import com.fitdecoded.india.data.db.SupplementIntake
 import com.fitdecoded.india.domain.ReadinessEngine
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.screens.care.EmergencyBar
 import com.fitdecoded.india.ui.screens.home.DailyChallengeCard
@@ -70,7 +71,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
             .fillMaxSize()
             .verticalScrollSafe()
             .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 110.dp),
+            .padding(top = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

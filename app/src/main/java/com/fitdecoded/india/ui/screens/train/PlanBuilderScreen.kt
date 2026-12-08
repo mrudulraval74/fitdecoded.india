@@ -78,7 +78,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
                 Text("We've filled this in from your profile. Change anything for this plan, then tap Build.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
-                Text(if (aiReady) "Built by your AI coach using exercises from your library." else "AI is off, so the built-in coach engine will build it (works offline). Turn on AI in Settings › AI for a fully AI-designed plan.",
+                Text(if (aiReady) "Built by your AI coach using exercises from your library." else "AI is off, so the built-in coach engine will build it (works offline). Turn on AI in Profile › Settings › AI for a fully AI-designed plan.",
                     style = MaterialTheme.typography.bodySmall, color = if (aiReady) FD.Accent else FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             }
             SectionTitle("Goals")
@@ -92,7 +92,10 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
             SectionTitle("Session length")
             ChoiceChips(listOf(30, 45, 60, 75, 90), minutes, { "$it min" }, { minutes = it })
             SectionTitle("Where do you train?")
-            ChoiceChips(listOf("gym", "home"), location, { if (it == "gym") "Gym" else "Home" }, { location = it })
+            ChoiceChips(listOf("gym", "home"), location, { if (it == "gym") "Gym" else "Home" }, {
+                location = it
+                if (it == "home") equipment = equipment - "Full gym"
+            })
             if (location == "home") {
                 SectionTitle("Equipment you have")
                 MultiChips(EQUIPMENT.filter { it != "Full gym" }, equipment, { it }, { e -> equipment = if (e in equipment) equipment - e else equipment + e })
@@ -135,7 +138,12 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }
             PrimaryButton("Save & make it my plan", {
-                actions.run("Plan saved and set as active") { val id = repo.saveGeneratedPlan(d); draft = null; nav(R.plan(id)) }
+                actions.run("Plan saved and set as active", guardKey = "save_gen_plan") {
+                    val id = repo.saveGeneratedPlan(d)
+                    c.settings.setPlanMesocycleWeeks(id, mesoWeeks)
+                    draft = null
+                    nav(R.plan(id))
+                }
             }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Rebuild", { build() }, Modifier.weight(1f), icon = Icons.Default.Refresh)

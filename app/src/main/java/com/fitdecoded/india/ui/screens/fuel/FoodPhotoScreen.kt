@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.fitdecoded.india.ai.AiService
 import com.fitdecoded.india.container
@@ -27,18 +28,38 @@ import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
 
-/** Editable row; editing grams rescales nutrition proportionally, editing a nutrient overrides it. */
+/** Editable row; editing grams rescales nutrition proportionally relative to the latest edited macros & portion. */
 class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Double, val c0: Double, val f0: Double, val fi0: Double, val grams0: Double, val confidence: Double?) {
     var name by mutableStateOf(name)
     var grams by mutableStateOf(grams.trimmed())
     var kcal by mutableStateOf(kcal0.fmt0()); var protein by mutableStateOf(p0.fmt1()); var carbs by mutableStateOf(c0.fmt1())
     var fat by mutableStateOf(f0.fmt1()); var fibre by mutableStateOf(fi0.fmt1())
+
+    private var refGrams = grams0.takeIf { it > 0 } ?: 100.0
+    private var refKcal = kcal0; private var refP = p0; private var refC = c0; private var refF = f0; private var refFi = fi0
+
+    private fun syncBaseFromCurrent() {
+        val g = grams.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+        refGrams = g
+        refKcal = kcal.toDoubleOrNull() ?: refKcal
+        refP = protein.toDoubleOrNull() ?: refP
+        refC = carbs.toDoubleOrNull() ?: refC
+        refF = fat.toDoubleOrNull() ?: refF
+        refFi = fibre.toDoubleOrNull() ?: refFi
+    }
+
+    fun updateKcal(v: String) { kcal = v; syncBaseFromCurrent() }
+    fun updateProtein(v: String) { protein = v; syncBaseFromCurrent() }
+    fun updateCarbs(v: String) { carbs = v; syncBaseFromCurrent() }
+    fun updateFat(v: String) { fat = v; syncBaseFromCurrent() }
+    fun updateFibre(v: String) { fibre = v; syncBaseFromCurrent() }
+
     fun rescale(newGrams: String) {
         grams = newGrams
         val g = newGrams.toDoubleOrNull() ?: return
-        if (grams0 <= 0) return
-        val k = g / grams0
-        kcal = (kcal0 * k).fmt0(); protein = (p0 * k).fmt1(); carbs = (c0 * k).fmt1(); fat = (f0 * k).fmt1(); fibre = (fi0 * k).fmt1()
+        if (g <= 0 || refGrams <= 0) return
+        val k = g / refGrams
+        kcal = (refKcal * k).fmt0(); protein = (refP * k).fmt1(); carbs = (refC * k).fmt1(); fat = (refF * k).fmt1(); fibre = (refFi * k).fmt1()
     }
     fun toItem() = MealItem(mealId = 0, foodId = null, name = name.trim(), grams = grams.toDoubleOrNull() ?: 0.0, servingLabel = "${grams} g (estimated)",
         kcal = kcal.toDoubleOrNull() ?: 0.0, protein = protein.toDoubleOrNull() ?: 0.0, carbs = carbs.toDoubleOrNull() ?: 0.0,
@@ -49,29 +70,40 @@ class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Doubl
 fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit) {
     val c = LocalContext.current.container
     val actions = rememberActions()
+    var selectedMealKey by remember(mealKey) { mutableStateOf(mealKey) }
     var photo by remember { mutableStateOf<Uri?>(null) }
     var analysing by remember { mutableStateOf(false) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     var askConsent by remember { mutableStateOf(false) }
+    var pickingFromDb by remember { mutableStateOf(false) }
+    var dbQuery by remember { mutableStateOf("") }
+    val dbFoods by remember(dbQuery) { c.repo.foodDao.search(dbQuery.trim()) }.collectAsStateWithLifecycle(emptyList<com.fitdecoded.india.data.db.FoodItem>())
     val rows = remember { mutableStateListOf<EditableFood>() }
     var analysed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { availability = c.ai.availability() }
 
     fun analyse(uri: Uri) {
         analysing = true; rows.clear(); analysed = false
-        actions.run(onDone = { analysing = false }) {
-            try {
-                val diet = DietType.of(repo.profileDao.get()?.dietType).label
-                val found = ai.analyseFood(uri, diet)
-                rows += found.map { EditableFood(it.name, it.grams, it.kcal, it.protein, it.carbs, it.fat, it.fibre, it.grams, it.confidence) }
-                analysed = true
-                if (found.isEmpty()) actions.toast("No food detected. Add items manually below.")
-            } finally { analysing = false }
+        actions.run(guardKey = "analyse_food_photo", onFinally = { analysing = false }) {
+            val diet = DietType.of(repo.profileDao.get()?.dietType).label
+            val found = ai.analyseFood(uri, diet)
+            rows += found.map { EditableFood(it.name, it.grams, it.kcal, it.protein, it.carbs, it.fat, it.fibre, it.grams, it.confidence) }
+            analysed = true
+            if (found.isEmpty()) actions.toast("No food detected. Add items manually or pick from database below.")
         }
     }
     val picker = rememberImagePicker { uri -> photo = uri; if (availability is AiService.Availability.Ready) analyse(uri) }
 
-    ScreenScaffold("Meal photo · ${mealLabel(mealKey)}", back) {
+    ScreenScaffold("Meal photo · ${mealLabel(selectedMealKey)}", back) {
+        if (!selectedMealKey.startsWith("CUSTOM:")) {
+            ChoiceChips(
+                com.fitdecoded.india.domain.MealType.entries.filter { it != com.fitdecoded.india.domain.MealType.CUSTOM },
+                com.fitdecoded.india.domain.MealType.of(selectedMealKey),
+                { it.label },
+                { selectedMealKey = it.name },
+                scrollable = true,
+            )
+        }
         when (val a = availability) {
             is AiService.Availability.Offline, is AiService.Availability.NeedsKey -> FDCard {
                 Text("AI photo recognition is off", style = MaterialTheme.typography.titleMedium)
@@ -97,7 +129,10 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         if (photo != null && !analysing) {
             if (analysed && rows.isNotEmpty()) Disclaimer("AI estimates only. A photo can't reveal exact ingredients, oil or portion sizes. Check every item, correct names, portions and values, then confirm.")
             rows.forEachIndexed { idx, r -> FoodEditorCard(r) { rows.removeAt(idx) } }
-            SecondaryButton("Add missing food", { rows += EditableFood("", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, null) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Pick from food DB", { pickingFromDb = true }, Modifier.weight(1f), icon = Icons.Default.Search)
+                SecondaryButton("Add custom row", { rows += EditableFood("", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, null) }, Modifier.weight(1f), icon = Icons.Default.Add)
+            }
             if (rows.isNotEmpty()) {
                 FDCard(padding = 12.dp) {
                     val items = rows.map { it.toItem() }
@@ -107,8 +142,8 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
                 PrimaryButton("Confirm meal", {
                     val items = rows.map { it.toItem() }
                     if (items.any { it.name.isBlank() || it.grams <= 0 }) { actions.toast("Every item needs a name and an amount"); return@PrimaryButton }
-                    val (type, custom) = parseMealKey(mealKey)
-                    actions.run("Meal saved", onDone = back) {
+                    val (type, custom) = parseMealKey(selectedMealKey)
+                    actions.run("Meal saved", guardKey = "confirm_photo_meal", onDone = back) {
                         val path = images.importToPrivate(photo!!, "meals")
                         repo.addToMeal(day, type, custom, items, path, aiEstimated = analysed)
                         images.clearCaptures()
@@ -117,12 +152,31 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
             }
         }
     }
+    if (pickingFromDb) {
+        FDBottomSheet({ pickingFromDb = false }, title = "Pick food from database") {
+            FDSearchField(dbQuery, { dbQuery = it }, "Search roti, dal, paneer…")
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.heightIn(max = 340.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                dbFoods.take(30).forEach { f ->
+                    val k = f.servingGrams / 100.0
+                    FDCard(onClick = {
+                        rows += EditableFood(f.name, f.servingGrams, f.kcalPer100 * k, f.proteinPer100 * k, f.carbsPer100 * k, f.fatPer100 * k, f.fibrePer100 * k, f.servingGrams, null)
+                        pickingFromDb = false; dbQuery = ""
+                    }, padding = 10.dp) {
+                        Text(f.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${f.servingName}: ${(f.kcalPer100 * k).fmt0()} kcal · P ${(f.proteinPer100 * k).fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+        }
+    }
     if (askConsent) {
-        AlertDialog({ askConsent = false }, containerColor = FD.Panel, title = { Text("Send photos to Google Gemini?") }, text = {
+        FDDialog("Send photos to Google Gemini?", { askConsent = false }, "I agree", onConfirm = {
+            actions.run(onDone = { askConsent = false }) { settings.setCloudConsent(true); availability = ai.availability() }
+        }) {
             Text("When you analyse a meal or scale photo, the image (with location data removed) is sent to Google's Gemini API, which processes it under Google's terms. " +
-                "Coach questions send a summary of your relevant fitness data. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Settings › AI.", color = FD.TextMuted)
-        }, confirmButton = { TextButton({ actions.run(onDone = { askConsent = false }) { settings.setCloudConsent(true); availability = ai.availability() } }) { Text("I agree", color = FD.Accent) } },
-            dismissButton = { TextButton({ askConsent = false }) { Text("Not now") } })
+                "Coach questions send a summary of your relevant fitness data. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI.", color = FD.TextMuted)
+        }
     }
 }
 
@@ -137,15 +191,15 @@ fun FoodEditorCard(r: EditableFood, onRemove: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(r.grams, { r.rescale(it) }, "Portion", Modifier.weight(1f), "g")
-            NumberField(r.kcal, { r.kcal = it }, "Calories", Modifier.weight(1f), "kcal")
+            NumberField(r.kcal, { r.updateKcal(it) }, "Calories", Modifier.weight(1f), "kcal")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(r.protein, { r.protein = it }, "Protein", Modifier.weight(1f), "g")
-            NumberField(r.carbs, { r.carbs = it }, "Carbs", Modifier.weight(1f), "g")
+            NumberField(r.protein, { r.updateProtein(it) }, "Protein", Modifier.weight(1f), "g")
+            NumberField(r.carbs, { r.updateCarbs(it) }, "Carbs", Modifier.weight(1f), "g")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(r.fat, { r.fat = it }, "Fat", Modifier.weight(1f), "g")
-            NumberField(r.fibre, { r.fibre = it }, "Fibre", Modifier.weight(1f), "g")
+            NumberField(r.fat, { r.updateFat(it) }, "Fat", Modifier.weight(1f), "g")
+            NumberField(r.fibre, { r.updateFibre(it) }, "Fibre", Modifier.weight(1f), "g")
         }
     }
 }

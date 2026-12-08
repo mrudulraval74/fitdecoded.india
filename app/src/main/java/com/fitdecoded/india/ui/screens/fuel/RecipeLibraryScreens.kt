@@ -60,15 +60,22 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
 
     ScreenScaffold("Recipe library", back) {
         if (all == null) { InlineLoader("Loading recipes"); return@ScreenScaffold }
-        val forMe = all.filter { RecipeLibrary.fits(it.diet, userDiet) }
+        val dietSafe = all.filter { RecipeLibrary.fits(it.diet, userDiet) }
+        val allergies = profile?.allergies.orEmpty()
+        val intolerances = profile?.intolerances.orEmpty()
+        val avoid = profile?.foodsToAvoid.orEmpty()
+        val hasPrefs = listOf(allergies, intolerances, avoid).any { it.isNotBlank() }
+        val forMe = if (!hasPrefs) dietSafe else dietSafe.filter { r ->
+            r.items.all { (f, _) -> com.fitdecoded.india.domain.MealPlanner.fitsPreferences(f, allergies, intolerances, avoid) }
+        }
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Eco, null, tint = FD.Accent)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Showing ${userDiet.label.lowercase()} recipes", style = MaterialTheme.typography.titleSmall)
-                    Text(if (userDiet == DietType.VEGAN || userDiet == DietType.VEGETARIAN || userDiet == DietType.EGGETARIAN)
-                        "Recipes that don't fit your diet are hidden. Change your diet in Profile." else "All recipes are shown. Diet labels are on each card.",
+                    Text(if (userDiet == DietType.VEGAN || userDiet == DietType.VEGETARIAN || userDiet == DietType.EGGETARIAN || hasPrefs)
+                        "Recipes matching your diet and avoided foods / allergies." else "All recipes are shown. Diet labels are on each card.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
             }
@@ -84,7 +91,7 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
             }
         }
-        TextInput(query, { query = it }, "Search recipes")
+        FDSearchField(query, { query = it }, "Search recipes")
         ChoiceChips(listOf<String?>(null) + RecipeLibrary.MEALS, meal, { it ?: "All" }, { meal = it }, scrollable = true)
         FilterChip(highProtein, { highProtein = !highProtein }, label = { Text("High protein (20 g+)") },
             leadingIcon = { if (highProtein) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) })
@@ -149,7 +156,7 @@ fun LibraryRecipeScreen(index: Int, nav: (String) -> Unit, back: () -> Unit) {
             if (r.recipe.tags.isNotEmpty()) Text(r.recipe.tags.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp))
         }
         SecondaryButton("Watch recipe video on YouTube", { openUrl(ctx, RecipeLibrary.youtubeUrl(r.recipe)) }, Modifier.fillMaxWidth(), icon = Icons.Default.PlayCircle)
-        SectionTitle("Ingredients (1 serving)")
+        SectionTitle("Ingredients (${servings.trimmed()} serving${if (servings == 1.0) "" else "s"})")
         FDCard {
             r.items.forEach { (f, g) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -163,9 +170,9 @@ fun LibraryRecipeScreen(index: Int, nav: (String) -> Unit, back: () -> Unit) {
         if (r.recipe.tip.isNotBlank()) Disclaimer("Tip: ${r.recipe.tip}")
         SectionTitle("Log it")
         ChoiceChips(listOf(0.5, 1.0, 1.5, 2.0), servings, { "${it.trimmed()} serving${if (it == 1.0) "" else "s"}" }, { servings = it })
-        ChoiceChips(MealType.entries.toList(), meal, { it.label }, { meal = it })
+        ChoiceChips(MealType.entries.filter { it != MealType.CUSTOM }, meal, { it.label }, { meal = it }, scrollable = true)
         PrimaryButton("Add to today's ${meal.label.lowercase()}", {
-            actions.run("Added to ${meal.label}") {
+            actions.run("Added to ${meal.label}", guardKey = "log_lib_recipe") {
                 repo.addToMeal(Dates.today(), meal.name, "", r.items.map { (f, g) -> repo.itemFor(f, g * servings, "${(g * servings).trimmed()} g") })
             }
         }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)

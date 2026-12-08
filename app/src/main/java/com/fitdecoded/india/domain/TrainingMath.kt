@@ -70,9 +70,11 @@ object TrainingMath {
      *  - Reps fell below the bottom of the range -> keep (or reduce) the load.
      *  - Otherwise -> same weight, aim for more reps.
      */
-    fun progression(lastSession: List<SetRow>, repMin: Int, repMax: Int, isLowerBody: Boolean): Progression? {
+    fun progression(lastSession: List<SetRow>, repMin: Int, repMax: Int, isLowerBody: Boolean, unitSys: String? = null): Progression? {
         val work = lastSession.filter { !it.isWarmup && (it.reps ?: 0) > 0 }
         if (work.isEmpty()) return null
+        val imp = Units.isImperial(unitSys)
+        val unitLabel = Units.weightUnit(unitSys)
         val topWeight = work.maxOf { it.weightKg ?: 0.0 }
         val atTop = work.filter { (it.weightKg ?: 0.0) == topWeight }
         val minReps = atTop.minOf { it.reps!! }
@@ -80,14 +82,22 @@ object TrainingMath {
             return if (minReps >= repMax) Progression(null, (repMax)..(repMax + 2), "You hit $repMax+ reps on every set last time. Try adding reps or a harder variation.")
             else Progression(null, repMin..repMax, "Aim to beat last session's reps ($minReps on your weakest set).")
         }
-        val increment = if (isLowerBody) 5.0 else 2.5
+        val topDisp = Units.kgToDisplay(topWeight, unitSys)
+        val nextDisp = if (imp) {
+            val step = if (isLowerBody) 10.0 else 5.0
+            roundTo(topDisp + step, 2.5)
+        } else {
+            val step = if (isLowerBody) 5.0 else 2.5
+            roundTo(topWeight + step, 1.25)
+        }
+        val nextKg = if (imp) Units.displayToKg(nextDisp, unitSys) else nextDisp
         return when {
-            minReps >= repMax -> Progression(roundTo(topWeight + increment), repMin..repMax,
-                "Last time every set at ${fmt(topWeight)} kg reached $repMax reps. You can try ${fmt(topWeight + increment)} kg.")
+            minReps >= repMax -> Progression(nextKg, repMin..repMax,
+                "Last time every set at ${fmt(topDisp)} $unitLabel reached $repMax reps. You can try ${fmt(nextDisp)} $unitLabel.")
             minReps < repMin -> Progression(topWeight, repMin..repMax,
-                "Some sets fell below $repMin reps at ${fmt(topWeight)} kg. Keep this weight until all sets reach $repMin+.")
+                "Some sets fell below $repMin reps at ${fmt(topDisp)} $unitLabel. Keep this weight until all sets reach $repMin+.")
             else -> Progression(topWeight, (minReps + 1).coerceAtMost(repMax)..repMax,
-                "Stay at ${fmt(topWeight)} kg and aim for ${(minReps + 1).coerceAtMost(repMax)}+ reps per set.")
+                "Stay at ${fmt(topDisp)} $unitLabel and aim for ${(minReps + 1).coerceAtMost(repMax)}+ reps per set.")
         }
     }
 

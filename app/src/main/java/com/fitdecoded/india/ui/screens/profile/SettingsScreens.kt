@@ -221,8 +221,13 @@ fun BackupScreen(back: () -> Unit) {
         Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
         SectionTitle("Create backup")
         FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Encrypt with password", Modifier.weight(1f)); Switch(encrypt, { encrypt = it }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent)) }
-            if (encrypt) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password (min 8 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+            FDSwitchRow("Encrypt with password", encrypt, { encrypt = it })
+            if (encrypt) {
+                FDPasswordField(
+                    password, { password = it }, "Password (min 8 characters)",
+                    errorText = if (password.isNotEmpty() && password.length < 8) "Minimum 8 characters" else null,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Save backup file", { createLauncher.launch("FitDecoded_backup_${Dates.date(Dates.today())}.fdbackup") }, Modifier.fillMaxWidth(), enabled = !busy && (!encrypt || password.length >= 8), icon = Icons.Default.Save)
         }
@@ -232,7 +237,8 @@ fun BackupScreen(back: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             SecondaryButton("Choose backup file", { openLauncher.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.FolderOpen)
             if (restoreUri != null && pendingRestore == null) {
-                OutlinedTextField(restorePassword, { restorePassword = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Backup password (if encrypted)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+                Spacer(Modifier.height(8.dp))
+                FDPasswordField(restorePassword, { restorePassword = it }, "Backup password (if encrypted)")
                 TextButton({ busy = true; actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(restoreUri!!, restorePassword) } finally { busy = false } } }) { Text("Unlock & check backup", color = FD.Accent) }
             }
         }
@@ -303,8 +309,9 @@ fun ResetAppDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton({
             Reminders.cancelAll(ctx)
-            com.fitdecoded.india.notify.Alerts.cancel(ctx, com.fitdecoded.india.notify.Alerts.REST)
+            com.fitdecoded.india.notify.Alerts.cancelRest(ctx)
             com.fitdecoded.india.notify.Alerts.cancel(ctx, com.fitdecoded.india.notify.Alerts.FAST)
+            androidx.core.app.NotificationManagerCompat.from(ctx).cancelAll()
             val am = ctx.getSystemService(android.app.ActivityManager::class.java)
             // Wipes all app data and kills the process (same as Settings › Apps › Clear storage).
             if (am?.clearApplicationUserData() != true) {

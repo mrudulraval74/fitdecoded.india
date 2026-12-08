@@ -52,7 +52,7 @@ interface FoodDao {
     @Query("SELECT * FROM food_categories") suspend fun categories(): List<FoodCategory>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCategory(c: FoodCategory): Long
     @Query("SELECT COUNT(*) FROM food_items") suspend fun foodCount(): Int
-    @Query("SELECT * FROM food_items WHERE name LIKE '%' || :q || '%' ORDER BY isFavourite DESC, lastUsedAt DESC, name LIMIT 80")
+    @Query("SELECT * FROM food_items WHERE name LIKE '%' || :q || '%' ORDER BY isFavourite DESC, lastUsedAt DESC, name LIMIT 400")
     fun search(q: String): Flow<List<FoodItem>>
     @Query("SELECT * FROM food_items WHERE categoryId = :cat ORDER BY name") fun byCategory(cat: Long): Flow<List<FoodItem>>
     @Query("SELECT * FROM food_items WHERE isFavourite = 1 ORDER BY name") fun favourites(): Flow<List<FoodItem>>
@@ -125,6 +125,7 @@ interface SavedMealDao {
     @Query("SELECT * FROM saved_meal_items WHERE savedMealId = :id") suspend fun items(id: Long): List<SavedMealItem>
     @Query("SELECT * FROM saved_meal_items") fun observeAllItems(): Flow<List<SavedMealItem>>
     @Insert suspend fun insertMeal(m: SavedMeal): Long
+    @Update suspend fun updateMeal(m: SavedMeal)
     @Delete suspend fun deleteMeal(m: SavedMeal)
     @Insert suspend fun insertItems(items: List<SavedMealItem>)
     @Transaction suspend fun save(m: SavedMeal, items: List<SavedMealItem>): Long {

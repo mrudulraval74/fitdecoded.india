@@ -1,19 +1,22 @@
 package com.fitdecoded.india.ui.nav
 
 object R {
+    fun encodeArg(raw: String): String = java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
+    fun decodeArg(raw: String): String = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+
     const val HOME = "home"; const val TRAIN = "train"; const val FUEL = "fuel"; const val HEALTH_HUB = "health_hub"; const val PROGRESS = "progress"; const val PROFILE = "profile"
     // Weight
     const val WEIGHT = "weight"; const val WEIGHT_ADD = "weight/add?ocr={ocr}"
     fun weightAdd(ocr: Boolean = false) = "weight/add?ocr=$ocr"
     // Fuel
     const val FOOD_ADD = "food/add?meal={meal}&day={day}"
-    fun foodAdd(meal: String, day: Long) = "food/add?meal=$meal&day=$day"
+    fun foodAdd(meal: String, day: Long) = "food/add?meal=${encodeArg(meal)}&day=$day"
     const val FOOD_PHOTO = "food/photo?meal={meal}&day={day}"
-    fun foodPhoto(meal: String, day: Long) = "food/photo?meal=$meal&day=$day"
+    fun foodPhoto(meal: String, day: Long) = "food/photo?meal=${encodeArg(meal)}&day=$day"
     const val FOOD_EDIT = "food/edit?id={id}&barcode={barcode}"
-    fun foodEdit(id: Long = 0, barcode: String = "") = "food/edit?id=$id&barcode=$barcode"
+    fun foodEdit(id: Long = 0, barcode: String = "") = "food/edit?id=$id&barcode=${encodeArg(barcode)}"
     const val BARCODE = "food/barcode?meal={meal}&day={day}"
-    fun barcode(meal: String, day: Long) = "food/barcode?meal=$meal&day=$day"
+    fun barcode(meal: String, day: Long) = "food/barcode?meal=${encodeArg(meal)}&day=$day"
     const val RECIPES = "recipes"; const val RECIPE_LIBRARY = "recipe-library"; const val RECIPE_AI = "recipe-ai"; const val LIBRARY_RECIPE = "recipe-library/{i}"; fun libraryRecipe(i: Int) = "recipe-library/$i"; const val RECIPE_EDIT = "recipe/edit?id={id}"
     fun recipeEdit(id: Long = 0) = "recipe/edit?id=$id"
     const val NUTRITION_INSIGHTS = "nutrition/insights"

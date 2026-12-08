@@ -116,7 +116,7 @@ class MainActivity : FragmentActivity() {
                                             }
                                             false -> OnboardingScreen(onDone = {})
                                         }
-                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding()) {
+                                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp).imePadding()) {
                                             Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent)
                                         }
                                     }
@@ -141,7 +141,7 @@ class MainActivity : FragmentActivity() {
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = { c.auth.consumeCallback() },
                             containerColor = FD.Panel,
-                            text = { com.fitdecoded.india.ui.screens.account.NewPasswordCard(cb) },
+                            text = { com.fitdecoded.india.ui.screens.account.NewPasswordCard(cb, inDialog = true) },
                             confirmButton = {},
                         )
                     }
@@ -167,6 +167,9 @@ class MainActivity : FragmentActivity() {
     private fun authenticate(onSuccess: () -> Unit) {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                // Keep LockScreen interactive so the user can tap Unlock again cleanly.
+            }
         })
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock FitDecoded").setSubtitle("Your fitness data is protected")
             .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL).build())
@@ -175,7 +178,7 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun Splash() {
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         BrandLogo(170.dp)
         Spacer(Modifier.height(20.dp))
         Wordmark(fontSize = 34)
@@ -195,7 +198,7 @@ private fun Splash() {
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     LaunchedEffect(Unit) { onUnlock() }
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         BrandLogo(110.dp)
         Spacer(Modifier.height(24.dp))
         Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(32.dp))

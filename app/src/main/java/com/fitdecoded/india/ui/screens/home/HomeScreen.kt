@@ -15,7 +15,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +99,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     var activeStreak by remember { mutableIntStateOf(0) }
     var scheduledTodayDay by remember { mutableStateOf<com.fitdecoded.india.data.db.PlanDay?>(null) }
     var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
-    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size, nutrition.kcal) {
+    LaunchedEffect(todaySessions.size, latest?.id, openSession?.id, sleep?.id, recovery?.id, activity.size, nutrition.kcal, goal?.id, targets?.calories) {
         val a = Analytics(repo)
         weekly = a.weeklySessions(6)
         weightTrend = repo.weightDao.range(today - 29, today).map { ChartPoint(it.epochDay.toDouble() + Dates.dateTime(it.timestamp).hour / 24.0, it.weightKg, Dates.fmtShort(it.epochDay)) }
@@ -121,39 +125,41 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
 
     var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Today") }
+    if (homeTab != "Today" && homeTab != "Trends") homeTab = "Today"
+    var confirmSyncAction by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(Dates.fmtDow(today).uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 Text("Hi ${profile?.name?.split(" ")?.firstOrNull().orEmpty()}", style = MaterialTheme.typography.headlineMedium)
                 if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
-                    modifier = Modifier.padding(top = 2.dp).clickable { nav(R.ACCOUNT) })
+                    modifier = Modifier.padding(top = 2.dp).heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
             }
             if (activeStreak >= 2) {
                 Surface(
                     onClick = { nav(R.CHALLENGES) },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    color = FD.Warning.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = FD.AccentFill.copy(alpha = 0.25f),
                 ) {
                     Text(
                         "🔥 ${activeStreak}d",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FD.Warning,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FD.Text,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
                 Spacer(Modifier.width(4.dp))
             }
             IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
             Spacer(Modifier.width(4.dp))
-            ProfileAvatar(profile?.name, 46.dp, Modifier.clickable { nav(R.PROFILE) })
+            ProfileAvatar(profile?.name, 46.dp, Modifier.clickable(role = Role.Button) { nav(R.PROFILE) })
         }
 
-        SegmentBar(listOf("Today", "Lifestyle", "Trends"), homeTab, { it }, { homeTab = it })
+        SegmentBar(listOf("Today", "Trends"), homeTab, { it }, { homeTab = it })
 
-        // One-tap sync conflict / update resolution banner when cloud and phone diverge.
+        // One-tap sync conflict / update resolution banner with confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
         val ctx = LocalContext.current
         if (c.auth.configured && (syncStatus.state == com.fitdecoded.india.auth.CloudSync.State.CONFLICT || syncStatus.state == com.fitdecoded.india.auth.CloudSync.State.UPDATE_AVAILABLE)) {
@@ -170,17 +176,31 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton("Keep this phone", {
-                        actions.run("Cloud updated with this phone's data") { sync.keepThisPhone() }
-                    }, Modifier.weight(1f))
-                    SecondaryButton("Use cloud", {
-                        actions.run {
-                            sync.applyCloud()
-                            com.fitdecoded.india.ui.screens.account.restartApp(ctx)
-                        }
-                    }, Modifier.weight(1f))
+                    PrimaryButton("Keep this phone", { confirmSyncAction = "phone" }, Modifier.weight(1f))
+                    SecondaryButton("Use cloud", { confirmSyncAction = "cloud" }, Modifier.weight(1f))
                 }
             }
+        }
+        when (confirmSyncAction) {
+            "phone" -> ConfirmDialog(
+                title = "Keep this phone's data?",
+                text = "Your cloud backup will be updated with this phone's current data.",
+                confirm = "Keep this phone",
+                onConfirm = { actions.run("Cloud updated with this phone's data", guardKey = "sync_keep_phone") { sync.keepThisPhone() } },
+                onDismiss = { confirmSyncAction = null },
+            )
+            "cloud" -> ConfirmDialog(
+                title = "Use cloud data?",
+                text = "Data on this phone will be replaced by your synced cloud data (a local safety copy is kept). The app will restart.",
+                confirm = "Replace & restart",
+                onConfirm = {
+                    actions.run(guardKey = "sync_use_cloud") {
+                        sync.applyCloud()
+                        com.fitdecoded.india.ui.screens.account.restartApp(ctx)
+                    }
+                },
+                onDismiss = { confirmSyncAction = null },
+            )
         }
 
         // Resume in-progress workout (always pinned when active)
@@ -254,45 +274,46 @@ fun HomeScreen(nav: (String) -> Unit) {
                             color = FD.TextFaint,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            steps?.let { "Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal) } ?: "Hydration",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = FD.TextMuted,
-                            modifier = Modifier.weight(1f),
-                        )
+                    Spacer(Modifier.height(8.dp))
+                    steps?.let {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { nav(R.ACTIVITY) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, tint = FD.Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.weight(1f).clickable { nav(R.WATER) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.WaterDrop, null, tint = FD.Water, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Water ${Units.fmtWater(water, unitSys)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
                         val w1 = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
                         val w2 = if (Units.isImperial(unitSys)) 473 to "+16 oz" else 500 to "+500 ml"
                         listOf(w1, w2).forEach { (ml, lbl) ->
                             Surface(
-                                onClick = { actions.run("Logged $lbl") { repo.addWater(ml) } },
+                                onClick = { actions.run("Logged $lbl", guardKey = "home_water_$ml") { repo.addWater(ml) } },
                                 shape = RoundedCornerShape(10.dp),
                                 color = FD.Water.copy(alpha = 0.14f),
+                                modifier = Modifier.heightIn(min = 36.dp),
                             ) {
-                                Text(lbl, style = MaterialTheme.typography.labelSmall, color = FD.Water, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    Text(lbl, style = MaterialTheme.typography.labelMedium, color = FD.Water)
+                                }
                             }
                         }
                     }
                 }
 
-                // Quick actions 4x2 grid
+                // Single clean primary actions row (avoids duplicating Header, Water, Coach, and Health tab)
                 val quick = listOf(
-                    Triple("Add weight", Icons.Default.MonitorWeight, R.weightAdd()),
+                    Triple("Weight", Icons.Default.MonitorWeight, R.weightAdd()),
                     Triple("Snap food", Icons.Default.PhotoCamera, R.foodPhoto(defaultMeal().name, today)),
                     Triple("Add meal", Icons.Default.Restaurant, R.foodAdd(defaultMeal().name, today)),
                     Triple("Workout", Icons.Default.FitnessCenter, if (openSession != null) R.SESSION else R.COACH_WORKOUT),
-                    Triple("Water", Icons.Default.WaterDrop, R.WATER),
-                    Triple("Meds & ID", Icons.Default.Vaccines, R.MEDICATIONS),
-                    Triple("AI coach", Icons.AutoMirrored.Filled.Chat, R.coachChat()),
-                    Triple("All features", Icons.Default.Apps, R.FEATURES),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    quick.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
-                        }
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quick.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
                 }
 
                 // Personal coach concise card
@@ -356,65 +377,25 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
             }
 
-            "Lifestyle" -> {
-                readiness?.let { rd ->
-                    FDCard(onClick = { nav(R.RECOVERY) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProgressRing((rd.score ?: 0) / 100f, size = 68.dp, stroke = 8.dp, color = when {
-                                rd.score == null -> FD.TextFaint
-                                rd.score >= 75 -> FD.Accent
-                                rd.score >= 55 -> FD.Accent2
-                                else -> FD.Warning
-                            }) { Text(rd.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleSmall) }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("READINESS · ${rd.band.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
-                                Text(rd.advice, style = MaterialTheme.typography.bodySmall)
-                                if (rd.components.isNotEmpty()) Text(rd.components.joinToString(" · ") { "${it.label} ${it.score}%" }, style = MaterialTheme.typography.labelSmall, color = FD.Accent2, modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
-                    }
-                }
-                DailyChallengeCard()
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiniCard(
-                        "Water",
-                        if (water > 0) Units.fmtWater(water, unitSys, withUnit = false) else "–",
-                        Units.waterUnit(unitSys) + (targets?.let { " / ${Units.fmtWater(it.waterMl, unitSys, withUnit = false)}" } ?: ""),
-                        Icons.Default.WaterDrop,
-                        Modifier.weight(1f),
-                    ) { nav(R.WATER) }
-                    MiniCard("Sleep", sleep?.let { ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1() } ?: "–", if (sleep != null) "h · ${sleep!!.quality}/5" else "not recorded", Icons.Default.Bedtime, Modifier.weight(1f)) { nav(R.SLEEP) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-                    val cardio = activity.filter { it.type != "steps" }.mapNotNull { it.durationMin }.takeIf { it.isNotEmpty() }?.sum()
-                    val stepGoal = settings?.stepGoal ?: 8000
-                    MiniCard("Activity", steps?.let { "%,d".format(it) } ?: cardio?.toString() ?: "–", if (steps != null) "of %,d steps (%d%%)".format(stepGoal, steps * 100 / stepGoal) else if (cardio != null) "min cardio" else "none logged", Icons.AutoMirrored.Filled.DirectionsWalk, Modifier.weight(1f)) { nav(R.ACTIVITY) }
-                    MiniCard("Recovery", recovery?.let { "${it.overall}/5" } ?: "–", recovery?.let { "energy ${it.energy}/5" } ?: "check in", Icons.Default.Spa, Modifier.weight(1f)) { nav(R.RECOVERY) }
-                }
+            else -> {
                 FDCard(onClick = { nav(R.HEALTH_HUB) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.MonitorHeart, null, tint = FD.Accent)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Health, meds & lab tools", style = MaterialTheme.typography.titleSmall)
+                            Text("Daily health, sleep, meds & labs", style = MaterialTheme.typography.titleSmall)
                             val activeMeds = meds.count { it.isActive }
-                            val sub = if (medProfile?.bloodGroup?.isNotBlank() == true || activeMeds > 0) {
-                                listOfNotNull(
-                                    medProfile?.bloodGroup?.takeIf { it.isNotBlank() }?.let { "Blood $it" },
-                                    if (activeMeds > 0) "$activeMeds active med(s)" else null,
-                                    "Labs, supplements & first aid",
-                                ).joinToString(" · ")
-                            } else "Medications, Medical ID, supplements, labs & breathwork"
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            val sub = listOfNotNull(
+                                sleep?.let { "Sleep ${((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1()}h" },
+                                recovery?.let { "Recovery ${it.overall}/5" },
+                                medProfile?.bloodGroup?.takeIf { it.isNotBlank() }?.let { "Blood $it" },
+                                if (activeMeds > 0) "$activeMeds med(s)" else null,
+                            ).joinToString(" · ").ifBlank { "Sleep, recovery, meds, labs & breathwork" }
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
                     }
                 }
-            }
-
-            else -> {
                 // Body transformation
                 SectionTitle("Body", action = "Weight log", onAction = { nav(R.WEIGHT) })
                 FDCard(onClick = { nav(R.WEIGHT) }) {
@@ -512,7 +493,7 @@ private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier = M
     FDCard(modifier, onClick = onClick, padding = 8.dp) {
         Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(22.dp).align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, minLines = 2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -521,11 +502,11 @@ fun MiniCard(title: String, value: String, sub: String, icon: ImageVector, modif
     FDCard(modifier, onClick = onClick, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-            Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+            Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(6.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

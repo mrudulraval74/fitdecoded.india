@@ -4,6 +4,7 @@ import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -107,7 +108,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 if (a.physique.isNotBlank()) Text(a.physique, style = MaterialTheme.typography.bodyMedium)
-                a.changesSincePrevious?.takeIf { it.isNotBlank() }?.let { AnalysisBlock("Changes since previous photo", listOf(it), Icons.Default.TrendingUp) }
+                a.changesSincePrevious?.takeIf { it.isNotBlank() }?.let { AnalysisBlock("Changes since previous photo", listOf(it), Icons.AutoMirrored.Filled.TrendingUp) }
                 if (a.muscleNotes.isNotEmpty()) AnalysisBlock("Muscle development", a.muscleNotes, Icons.Default.FitnessCenter)
                 if (a.posture.isNotBlank()) AnalysisBlock("Posture", listOf(a.posture), Icons.Default.Accessibility)
                 if (a.symmetry.isNotBlank()) AnalysisBlock("Symmetry", listOf(a.symmetry), Icons.Default.Balance)
@@ -125,7 +126,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 null -> {}
                 else -> {
                     Text(when (av) { is AiService.Availability.NeedsKey -> "Add your AI key to enable photo analysis."
-                        is AiService.Availability.NeedsConsent -> "Allow cloud AI in Settings › AI to enable photo analysis."
+                        is AiService.Availability.NeedsConsent -> "Allow cloud AI in Profile › Settings › AI to enable photo analysis."
                         else -> "Photo analysis needs an AI provider (Gemini, or Ollama on your own computer)." }, style = MaterialTheme.typography.bodySmall, color = FD.Warning)
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("Set up AI", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.Settings)

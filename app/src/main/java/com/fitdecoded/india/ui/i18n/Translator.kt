@@ -82,7 +82,7 @@ object Translator {
             .addOnSuccessListener {
                 if (gen != generation) return@addOnSuccessListener
                 ready = true; status = Status.Ready
-                pending.forEach { queue.trySend(gen to it) }
+                synchronized(pending) { pending.toList() }.forEach { queue.trySend(gen to it) }
             }
             .addOnFailureListener {
                 if (gen != generation) return@addOnFailureListener

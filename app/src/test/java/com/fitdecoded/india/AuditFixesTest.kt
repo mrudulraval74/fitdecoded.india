@@ -23,7 +23,11 @@ import com.fitdecoded.india.ui.screens.home.formatRemainingMacrosSummary
 import com.fitdecoded.india.ui.screens.lifestyle.buildTodayDoseList
 import com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime
 import com.fitdecoded.india.ui.screens.train.isScheduledToday
+import com.fitdecoded.india.ui.theme.DarkPalette
+import com.fitdecoded.india.ui.theme.FDBrand
+import com.fitdecoded.india.ui.theme.LightPalette
 import com.fitdecoded.india.util.Dates
+import androidx.compose.ui.graphics.luminance
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.*
@@ -191,5 +195,99 @@ class AuditFixesTest {
         assertTrue(PlanBuilder.slotsForDayName("Pull B").containsAll(listOf("Back", "Biceps")))
         assertTrue(PlanBuilder.slotsForDayName("Legs A").containsAll(listOf("Quadriceps", "Hamstrings", "Glutes")))
         assertTrue(PlanBuilder.slotsForDayName("Upper").containsAll(listOf("Chest", "Back", "Shoulders")))
+    }
+
+    private fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Double {
+        val l1 = a.luminance().toDouble(); val l2 = b.luminance().toDouble()
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    @Test
+    fun brandPaletteWcagContrastAndEncodedRoutesWork() {
+        assertEquals(FDBrand.Charcoal, DarkPalette.bg)
+        assertEquals(FDBrand.NeonLime, DarkPalette.accent)
+        assertEquals(FDBrand.White, DarkPalette.text)
+        assertEquals(FDBrand.NeonLime, LightPalette.accentFill)
+        assertEquals(FDBrand.Charcoal, LightPalette.onAccentFill)
+
+        assertTrue(contrast(DarkPalette.text, DarkPalette.bg) >= 15.0)
+        assertTrue(contrast(DarkPalette.accent, DarkPalette.bg) >= 10.0)
+        assertTrue(contrast(DarkPalette.error, DarkPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.text, LightPalette.card) >= 15.0)
+        assertTrue(contrast(LightPalette.accent, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.accent2, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.textFaint, LightPalette.tileBottom) >= 4.5)
+        assertTrue(contrast(LightPalette.warning, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.carbs, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.fat, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.water, LightPalette.card) >= 4.5)
+        assertTrue(contrast(LightPalette.onAccentFill, LightPalette.accentFill) >= 10.0)
+
+        val custom = "CUSTOM:Pre & Post / 100%"
+        val route = Routes.foodAdd(custom, 42L)
+        assertFalse(route.contains("CUSTOM:Pre &"))
+        val encoded = route.substringAfter("meal=").substringBefore("&")
+        assertEquals(custom, Routes.decodeArg(encoded))
+
+        val autoPhoto = Routes.foodPhoto("auto", 0L)
+        assertEquals("food/photo?meal=auto&day=0", autoPhoto)
+    }
+
+    @Test
+    fun onboardingProfileFormSaverAndUnitSwitchingWork() {
+        val form = com.fitdecoded.india.ui.screens.onboarding.ProfileForm().apply {
+            name = "Aarav"
+            dob = java.time.LocalDate.of(1998, 5, 14).toEpochDay()
+            gender = "male"
+            height = "175"
+            weight = "76.5"
+            target = "72"
+            goals = setOf(com.fitdecoded.india.domain.Goal.FAT_LOSS, com.fitdecoded.india.domain.Goal.MUSCLE_GAIN)
+            location = "home"
+            days = 5
+            minutes = 45
+            equipment = setOf("Dumbbell", "Resistance bands")
+            activity = com.fitdecoded.india.domain.ActivityLevel.MODERATE
+            diet = com.fitdecoded.india.domain.DietType.VEGETARIAN
+            allergies = "Peanuts"
+        }
+
+        // Unit toggle preserves physical values accurately.
+        form.switchUnits("imperial")
+        assertEquals("imperial", form.units)
+        assertEquals(175.0, form.heightCm!!, 0.5)
+        assertEquals(76.5, form.weightKg!!, 0.3)
+        form.switchUnits("metric")
+        assertEquals("metric", form.units)
+        assertEquals(175.0, form.heightCm!!, 0.5)
+
+        // Saver round-trip preserves personal info & equipment across process kill.
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        val saved = with(com.fitdecoded.india.ui.screens.onboarding.ProfileForm.Saver) { scope.save(form) }
+        val restored = com.fitdecoded.india.ui.screens.onboarding.ProfileForm.Saver.restore(saved!!)!!
+        assertEquals("Aarav", restored.name)
+        assertEquals(form.dob, restored.dob)
+        assertEquals("home", restored.location)
+        assertEquals(5, restored.days)
+        assertEquals(45, restored.minutes)
+        assertEquals(setOf("Dumbbell", "Resistance bands"), restored.equipment)
+        assertEquals(com.fitdecoded.india.domain.DietType.VEGETARIAN, restored.diet)
+        assertEquals("Peanuts", restored.allergies)
+        assertEquals(2, restored.goals.size)
+        val profile = restored.toProfile()
+        assertEquals("Dumbbell,Resistance bands", profile.equipment)
+    }
+
+    @Test
+    fun settingsMesocycleLookupAndMedReminderMasksWork() {
+        val st = com.fitdecoded.india.data.prefs.Settings(planMesoWeeks = "10:6,14:8")
+        assertEquals(6, st.mesocycleWeeksFor(10L))
+        assertEquals(8, st.mesocycleWeeksFor(14L))
+        assertEquals(null, st.mesocycleWeeksFor(99L))
+
+        val days = com.fitdecoded.india.notify.MedReminders.parseDaysMask("1,3,5,9")
+        assertEquals(setOf(1, 3, 5), days)
+        assertEquals(10_000L + 15_000L, com.fitdecoded.india.notify.Alerts.extendRestEndMs(1_000L, 10_000L, 15))
+        assertEquals(10_000L - 5_000L, com.fitdecoded.india.notify.Alerts.extendRestEndMs(1_000L, 10_000L, -5))
     }
 }

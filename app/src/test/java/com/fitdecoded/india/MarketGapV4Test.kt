@@ -156,6 +156,41 @@ class MarketGapV4Test {
         assertTrue(grocery.all { it.grams > 0 })
     }
 
+    @Test fun regionalAliasesHouseholdUnitsAndMicronutrientLabelsWork() {
+        val foods = testFoods()
+        val queries = MealTextParser.expandSearchQueries("suji")
+        assertTrue(queries.contains("rava"))
+        assertTrue(MealTextParser.expandSearchQueries("batata").contains("potato"))
+        assertTrue(MealTextParser.expandSearchQueries("taak").contains("chaas"))
+
+        val parsed = MealTextParser.parse("1 glass chaas, 2 tsp ghee, 100g batata", foods)
+        assertEquals(3, parsed.matched.size)
+        val ghee = parsed.matched.first { it.food.name.contains("ghee", true) }
+        assertEquals(10.0, ghee.grams, 0.1) // 2 × 5g tsp
+
+        assertEquals("Estimated", MealTextParser.nutritionTier("Open Food Facts (community data, verify with label)"))
+        assertEquals("Custom", MealTextParser.nutritionTier("User"))
+        assertEquals("Verified", MealTextParser.nutritionTier("IFCT 2017"))
+
+        val dual = NutritionLabelParser.parse(
+            """
+            Nutrition Facts   Per Serve (30 g)   Per 100 g
+            Energy 140 kcal 466 kcal
+            Protein 6.0 g 20.0 g
+            Calcium 120 mg
+            Iron 3.2 mg
+            Vitamin B12 1.5 mcg
+            Vitamin D 200 IU
+            """.trimIndent(),
+        )
+        assertTrue(dual.perServing)
+        assertEquals(140.0, dual.kcal!!, 0.1)
+        assertEquals(120.0, dual.calciumMg!!, 0.1)
+        assertEquals(3.2, dual.ironMg!!, 0.1)
+        assertEquals(1.5, dual.vitB12Mcg!!, 0.1)
+        assertEquals(200.0, dual.vitDIu!!, 0.1)
+    }
+
     // ---------- Training Math RPE, Set Types & Workout CSV Importer ----------
     @Test fun rpeAdjusted1RmAndSetTypeCycling() {
         val atRpe8 = TrainingMath.estimated1rmWithRpe(100.0, 5, 8.0)!!
@@ -191,6 +226,20 @@ class MarketGapV4Test {
         assertEquals(1, parsedHevy.size)
         assertEquals(1, parsedHevy.first().sets[0].supersetGroup)
         assertEquals(TrainingMath.SET_DROPSET, parsedHevy.first().sets[1].setType)
+
+        assertTrue(WorkoutImporter.needsUnitConfirmation(strongCsv))
+        assertFalse(WorkoutImporter.needsUnitConfirmation(hevyCsv))
+
+        val lbCsv = """
+            Date,Workout Name,Exercise Name,Weight (lb),Reps,Distance (mi)
+            2026-03-03 07:00:00,"Run & Lift",Running,,,2.0
+            2026-03-03 07:00:00,"Run & Lift",Bench Press,100,8,
+        """.trimIndent()
+        assertFalse(WorkoutImporter.needsUnitConfirmation(lbCsv))
+        val parsedLb = WorkoutImporter.parseCsv(lbCsv)
+        assertEquals(1, parsedLb.size)
+        assertEquals(3218.688, parsedLb.first().sets[0].distanceM!!, 1.0)
+        assertEquals(45.359, parsedLb.first().sets[1].weightKg!!, 0.05)
     }
 
     // ---------- Readiness, Cycle, Biomarkers, Units ----------

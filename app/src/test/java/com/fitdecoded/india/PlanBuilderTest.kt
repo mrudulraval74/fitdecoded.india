@@ -103,4 +103,10 @@ class PlanBuilderTest {
             .sortedWith(compareByDescending<com.fitdecoded.india.data.db.Exercise> { it.name.lowercase() in curated })
         assertTrue(sorted.first().name != "90/90 Hamstring")
     }
+
+    @Test fun defaultTemplateWeekdaysDistributeAcrossWeek() {
+        assertEquals(listOf("1", "3", "5"), (0 until 3).map { com.fitdecoded.india.data.repo.defaultWeekdaysFor(3, it) })
+        assertEquals(listOf("1", "2", "4", "5"), (0 until 4).map { com.fitdecoded.india.data.repo.defaultWeekdaysFor(4, it) })
+        assertEquals(listOf("1", "4"), (0 until 2).map { com.fitdecoded.india.data.repo.defaultWeekdaysFor(2, it) })
+    }
 }

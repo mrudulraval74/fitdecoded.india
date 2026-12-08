@@ -29,34 +29,54 @@ data class Palette(
     val isDark: Boolean,
     val bg: Color, val bgSecondary: Color, val card: Color, val cardRaised: Color, val panel: Color,
     val accent: Color, val accent2: Color, val onAccent: Color,
+    /** Brand Neon Lime fill + Charcoal ink across BOTH Dark and Light themes (`#B8F36B` / `#101719`, ~13.9:1 contrast). */
+    val accentFill: Color, val accentFill2: Color, val onAccentFill: Color,
     val text: Color, val textMuted: Color, val textFaint: Color, val border: Color,
     val success: Color, val warning: Color, val error: Color,
+    val errorFill: Color, val onErrorFill: Color,
     val carbs: Color, val fat: Color, val fibre: Color, val water: Color,
     /** Card and inner-tile gradient stops, top-lit edge and shadow. */
     val cardTop: Color, val cardBottom: Color, val tileTop: Color, val tileBottom: Color, val edge: Color, val shadow: Color,
 )
 
+/** Standard FitDecoded design tokens: Charcoal `#101719`, Neon Lime `#B8F36B`, White `#FFFFFF`. */
+object FDBrand {
+    val Charcoal = Color(0xFF101719)
+    val NeonLime = Color(0xFFB8F36B)
+    val White = Color(0xFFFFFFFF)
+}
+
+object FDRadius {
+    val Field = 12.dp
+    val Card = 16.dp
+    val Sheet = 24.dp
+}
+
 val DarkPalette = Palette(
     isDark = true,
-    bg = Color(0xFF0D1315), bgSecondary = Color(0xFF1A2527), card = Color(0xFF1B2929), cardRaised = Color(0xFF213232), panel = Color(0xFF16211F),
-    accent = Color(0xFFB4FF1A), accent2 = Color(0xFF2EE6A6), onAccent = Color(0xFF101719),
-    text = Color(0xFFFFFFFF), textMuted = Color(0xFFC4CFCE), textFaint = Color(0xFF93A09F), border = Color(0xFF263436),
-    success = Color(0xFF8BD650), warning = Color(0xFFF2B33D), error = Color(0xFFEF5350),
-    carbs = Color(0xFF6BC5F3), fat = Color(0xFFF2B33D), fibre = Color(0xFFC08BF3), water = Color(0xFF4FB3E8),
-    cardTop = Color(0xFF182325), cardBottom = Color(0xFF131C1E), tileTop = Color(0xFF213032), tileBottom = Color(0xFF1B282A),
-    edge = Color.White, shadow = Color.Black,
+    bg = FDBrand.Charcoal, bgSecondary = Color(0xFF192427), card = Color(0xFF192427), cardRaised = Color(0xFF212E32), panel = Color(0xFF151E21),
+    accent = FDBrand.NeonLime, accent2 = Color(0xFF56E3B0), onAccent = FDBrand.Charcoal,
+    accentFill = FDBrand.NeonLime, accentFill2 = Color(0xFF6FE6A8), onAccentFill = FDBrand.Charcoal,
+    text = FDBrand.White, textMuted = Color(0xFFC9D4D3), textFaint = Color(0xFF93A3A2), border = Color(0xFF2B3A3E),
+    success = Color(0xFF8FE365), warning = Color(0xFFF4BD50), error = Color(0xFFFF7A76),
+    errorFill = Color(0xFFC62828), onErrorFill = FDBrand.White,
+    carbs = Color(0xFF6BC5F3), fat = Color(0xFFF4BD50), fibre = Color(0xFFC08BF3), water = Color(0xFF58B9EC),
+    cardTop = Color(0xFF1A2528), cardBottom = Color(0xFF141D20), tileTop = Color(0xFF202D31), tileBottom = Color(0xFF192427),
+    edge = FDBrand.White, shadow = Color.Black,
 )
 
-/** Light mode: the lime is deepened to a green that stays readable as text on white (≥4.5:1). */
+/** Light mode: high-contrast `#101719` Charcoal text/buttons + `#B8F36B` Neon Lime fills + accessible `#2F6B00` readable green accents on `#FFFFFF`. */
 val LightPalette = Palette(
     isDark = false,
-    bg = Color(0xFFF3F6F4), bgSecondary = Color(0xFFE6ECE9), card = Color(0xFFFFFFFF), cardRaised = Color(0xFFF0F4F2), panel = Color(0xFFFFFFFF),
-    accent = Color(0xFF3F7E00), accent2 = Color(0xFF0B8F69), onAccent = Color(0xFFFFFFFF),
-    text = Color(0xFF0E1716), textMuted = Color(0xFF3F4D4A), textFaint = Color(0xFF66736F), border = Color(0xFFD3DCD8),
-    success = Color(0xFF2E7D1A), warning = Color(0xFFA86A00), error = Color(0xFFC62828),
-    carbs = Color(0xFF1C7FB8), fat = Color(0xFFB27700), fibre = Color(0xFF7E4CC2), water = Color(0xFF1A86C2),
-    cardTop = Color(0xFFFFFFFF), cardBottom = Color(0xFFF7FAF8), tileTop = Color(0xFFF1F5F3), tileBottom = Color(0xFFEAF0ED),
-    edge = Color(0xFF0E1716), shadow = Color(0xFF8A9A95),
+    bg = Color(0xFFF4F7F5), bgSecondary = Color(0xFFE8EFEA), card = FDBrand.White, cardRaised = Color(0xFFEAF0ED), panel = FDBrand.White,
+    accent = Color(0xFF2F6B00), accent2 = Color(0xFF006E50), onAccent = FDBrand.White,
+    accentFill = FDBrand.NeonLime, accentFill2 = Color(0xFF9BE84E), onAccentFill = FDBrand.Charcoal,
+    text = FDBrand.Charcoal, textMuted = Color(0xFF394745), textFaint = Color(0xFF566561), border = Color(0xFFC7D3CE),
+    success = Color(0xFF266E12), warning = Color(0xFF8E5500), error = Color(0xFFC12020),
+    errorFill = Color(0xFFC12020), onErrorFill = FDBrand.White,
+    carbs = Color(0xFF11679A), fat = Color(0xFF8D5700), fibre = Color(0xFF6B3AA8), water = Color(0xFF0E6BA3),
+    cardTop = FDBrand.White, cardBottom = Color(0xFFF7FAF8), tileTop = Color(0xFFF1F5F3), tileBottom = Color(0xFFE8EFEA),
+    edge = FDBrand.Charcoal, shadow = Color(0xFF859690),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
@@ -80,6 +100,10 @@ object FD {
     /** Opaque panel for dialogs, menus and sheets. */
     val Panel get() = palette.panel
     val OnAccent get() = palette.onAccent
+    /** Neon Lime `#B8F36B` fill + Charcoal `#101719` ink consistent across Light & Dark modes. */
+    val AccentFill get() = palette.accentFill
+    val AccentFill2 get() = palette.accentFill2
+    val OnAccentFill get() = palette.onAccentFill
     val Text get() = palette.text
     val TextMuted get() = palette.textMuted
     val TextFaint get() = palette.textFaint
@@ -87,6 +111,8 @@ object FD {
     val Success get() = palette.success
     val Warning get() = palette.warning
     val Error get() = palette.error
+    val ErrorFill get() = palette.errorFill
+    val OnErrorFill get() = palette.onErrorFill
     // Macro colours used consistently in charts and legends.
     val Protein get() = palette.accent
     val Carbs get() = palette.carbs
@@ -101,13 +127,13 @@ private fun schemeFor(p: Palette) = run {
         background = p.bg, onBackground = p.text, surface = p.panel, onSurface = p.text,
         surfaceVariant = p.card, onSurfaceVariant = p.textMuted, surfaceContainer = p.card, surfaceContainerHigh = p.cardRaised,
         surfaceContainerHighest = p.cardRaised, surfaceContainerLow = p.panel, outline = p.border, outlineVariant = p.border,
-        error = p.error, onError = Color.White,
+        error = p.errorFill, onError = p.onErrorFill,
     ) else lightColorScheme(
         primary = p.accent, onPrimary = p.onAccent, secondary = p.accent, onSecondary = p.onAccent,
         background = p.bg, onBackground = p.text, surface = p.panel, onSurface = p.text,
         surfaceVariant = p.card, onSurfaceVariant = p.textMuted, surfaceContainer = p.card, surfaceContainerHigh = p.cardRaised,
         surfaceContainerHighest = p.cardRaised, surfaceContainerLow = p.panel, outline = p.border, outlineVariant = p.border,
-        error = p.error, onError = Color.White,
+        error = p.errorFill, onError = p.onErrorFill,
     )
 }
 

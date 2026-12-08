@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -226,6 +228,7 @@ fun MedicalProfileScreen(back: () -> Unit) {
     var bloodGroup by remember(saved?.updatedAt) { mutableStateOf(saved?.bloodGroup ?: "") }
     var conditions by remember(saved?.updatedAt) { mutableStateOf(saved?.conditions ?: "") }
     var drugAllergies by remember(saved?.updatedAt) { mutableStateOf(saved?.drugAllergies ?: "") }
+    var foodAllergies by remember(userProfile?.updatedAt) { mutableStateOf(userProfile?.allergies ?: "") }
     var pastSurgeries by remember(saved?.updatedAt) { mutableStateOf(saved?.pastSurgeries ?: "") }
     var vaccinations by remember(saved?.updatedAt) { mutableStateOf(saved?.vaccinations ?: "") }
     var doctorName by remember(saved?.updatedAt) { mutableStateOf(saved?.doctorName ?: "") }
@@ -249,7 +252,7 @@ fun MedicalProfileScreen(back: () -> Unit) {
 
     ScreenScaffold("Medical info & ICE", back) {
         Disclaimer("Stored privately on this phone (included only in encrypted backups you create). General personal record — not clinical medical advice.")
-        MedicalIdSummaryCard(preview, userProfile?.allergies.orEmpty(), onEdit = null)
+        MedicalIdSummaryCard(preview, foodAllergies.trim(), onEdit = null)
 
         SectionTitle("Blood group & clinical history")
         FDCard {
@@ -260,9 +263,8 @@ fun MedicalProfileScreen(back: () -> Unit) {
             TextInput(conditions, { conditions = it }, "Medical conditions (e.g. Asthma, Hypothyroidism)", singleLine = false, minLines = 2)
             Spacer(Modifier.height(8.dp))
             TextInput(drugAllergies, { drugAllergies = it }, "Medicine / drug allergies (e.g. Penicillin, Sulfa)", singleLine = false, minLines = 2)
-            userProfile?.allergies?.takeIf { it.isNotBlank() }?.let { food ->
-                Text("Diet / food allergies from Profile: $food", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
-            }
+            Spacer(Modifier.height(8.dp))
+            TextInput(foodAllergies, { foodAllergies = it }, "Food allergies (synced with Nutrition)", singleLine = false, minLines = 2)
             Spacer(Modifier.height(8.dp))
             TextInput(vaccinations, { vaccinations = it }, "Vaccinations (e.g. Tetanus 2024, Flu 2025)", singleLine = false, minLines = 2)
             Spacer(Modifier.height(8.dp))
@@ -295,7 +297,11 @@ fun MedicalProfileScreen(back: () -> Unit) {
         PrimaryButton(
             "Save medical info",
             {
-                actions.run("Medical info saved", onDone = back) {
+                actions.run("Medical info saved", guardKey = "save_med_profile", onDone = back) {
+                    userProfile?.let { p ->
+                        val cleanFood = foodAllergies.trim()
+                        if (p.allergies != cleanFood) repo.updateProfile(p.copy(allergies = cleanFood))
+                    }
                     repo.saveMedicalProfile(
                         MedicalProfile(
                             bloodGroup = bloodGroup,
@@ -347,13 +353,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
 
     ScreenScaffold("Medications & schedule", back, fab = {
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            containerColor = FD.Accent,
-            contentColor = FD.OnAccent,
-            icon = { Icon(Icons.Default.Add, null) },
-            text = { Text("Add med") },
-        )
+        FDFab("Add med", Icons.Default.Add, { adding = true })
     }) {
         Disclaimer("FitDecoded never prescribes medications or dosages. Record only prescriptions & instructions from your clinician, and double-check labels before every dose.")
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) })
@@ -453,7 +453,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
             val takesToday = medIntakeToday.count { it.medicationId == m.id && it.status == "taken" }
             val lowStock = m.stockCount != null && m.stockCount <= m.refillThreshold
             val scheduleText = when {
-                m.isAsNeeded -> "As needed (PRN)"
+                m.isAsNeeded -> "As needed"
                 medSchedules.isEmpty() -> "No reminders set · tap to add"
                 else -> medSchedules.filter { it.enabled }.joinToString(", ") { formatScheduleTime(it.hour, it.minute) }
                     .ifBlank { "Reminders paused" }
@@ -513,45 +513,39 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = FD.Panel,
-        title = { Text(if (existing == null) "Add medication" else "Edit medication") },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextInput(name, { name = it }, "Medication name (e.g. Metformin)")
-                TextInput(dosage, { dosage = it }, "Strength / dose (e.g. 500 mg, 50 mcg)")
-                Text("Form", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-                ChoiceChips(MED_FORMS.map { it.first }, form, { k -> MED_FORMS.toMap()[k] ?: k }, { newForm ->
-                    val oldDefault = FORM_DEFAULT_UNITS[form]
-                    form = newForm
-                    if (unitLabel == oldDefault || unitLabel.isBlank()) unitLabel = FORM_DEFAULT_UNITS[newForm] ?: "dose"
-                }, scrollable = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(dosePerTake, { dosePerTake = it }, "Qty / dose", Modifier.weight(1f))
-                    TextInput(unitLabel, { unitLabel = it }, "Unit", Modifier.weight(1f))
-                }
-                TextInput(instructions, { instructions = it }, "Timing rule (e.g. After breakfast, With food)")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(stockStr, { stockStr = it }, "Current stock", Modifier.weight(1f), unitLabel)
-                    NumberField(refillStr, { refillStr = it }, "Refill alert at", Modifier.weight(1f), unitLabel)
-                }
-                TextInput(prescribedBy, { prescribedBy = it }, "Prescribed by (doctor, optional)")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("As needed only (PRN)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Switch(isAsNeeded, { isAsNeeded = it }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
-                }
-                if (existing != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Currently taking (active)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(isActive, { isActive = it }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
-                    }
-                }
-                TextInput(notes, { notes = it }, "Notes (optional)", singleLine = false, minLines = 2)
+    FDBottomSheet(
+        onDismiss = onDismiss,
+        title = if (existing == null) "Add medication" else "Edit medication",
+    ) {
+        Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextInput(name, { name = it }, "Medication name (e.g. Metformin)")
+            TextInput(dosage, { dosage = it }, "Strength / dose (e.g. 500 mg, 50 mcg)")
+            Text("Form", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            ChoiceChips(MED_FORMS.map { it.first }, form, { k -> MED_FORMS.toMap()[k] ?: k }, { newForm ->
+                val oldDefault = FORM_DEFAULT_UNITS[form]
+                form = newForm
+                if (unitLabel == oldDefault || unitLabel.isBlank()) unitLabel = FORM_DEFAULT_UNITS[newForm] ?: "dose"
+            }, scrollable = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(dosePerTake, { dosePerTake = it }, "Qty / dose", Modifier.weight(1f))
+                TextInput(unitLabel, { unitLabel = it }, "Unit", Modifier.weight(1f))
             }
-        },
-        confirmButton = {
-            TextButton(
+            TextInput(instructions, { instructions = it }, "Timing rule (e.g. After breakfast, With food)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(stockStr, { stockStr = it }, "Current stock", Modifier.weight(1f), unitLabel)
+                NumberField(refillStr, { refillStr = it }, "Refill alert at", Modifier.weight(1f), unitLabel)
+            }
+            TextInput(prescribedBy, { prescribedBy = it }, "Prescribed by (doctor, optional)")
+            FDSwitchRow("As needed only", isAsNeeded, { isAsNeeded = it })
+            if (existing != null) {
+                FDSwitchRow("Currently taking (active)", isActive, { isActive = it })
+            }
+            TextInput(notes, { notes = it }, "Notes (optional)", singleLine = false, minLines = 2)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+            PrimaryButton(
+                "Save",
                 {
                     onSave(
                         (existing ?: Medication(name = "")).copy(
@@ -570,11 +564,11 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
                         ),
                     )
                 },
+                Modifier.weight(1f),
                 enabled = name.isNotBlank(),
-            ) { Text("Save", color = FD.Accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+            )
+        }
+    }
 }
 
 @Composable
@@ -625,7 +619,7 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
         ItemSchedulesSection(
             itemType = "medication",
             itemId = m.id,
-            emptyHint = if (m.isAsNeeded) "Marked as PRN (as needed). Add a timed reminder anytime if you move to a schedule." else "Add one or more daily/weekday reminder times for this medication.",
+            emptyHint = if (m.isAsNeeded) "Marked as needed. Add a timed reminder anytime if you move to a daily schedule." else "Add one or more daily/weekday reminder times for this medication.",
         )
 
         SectionTitle("Recent dose history")
@@ -740,6 +734,7 @@ fun ItemSchedulesSection(
                             if (on && !canNotify && Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             actions.run {
                                 repo.saveItemSchedule(s.copy(enabled = on))
+                                if (!on) MedReminders.cancel(ctx, s.id)
                                 MedReminders.syncAll(ctx)
                             }
                         },
@@ -781,7 +776,10 @@ private fun ScheduleDialog(
     onDismiss: () -> Unit,
     onSave: (ItemSchedule) -> Unit,
 ) {
-    val st = rememberTimePickerState(existing?.hour ?: 8, existing?.minute ?: 30, true)
+    var seedHour by remember { mutableIntStateOf(existing?.hour ?: 8) }
+    var seedMinute by remember { mutableIntStateOf(existing?.minute ?: 30) }
+    var clockKey by remember { mutableIntStateOf(0) }
+    val st = key(clockKey) { rememberTimePickerState(seedHour, seedMinute, true) }
     var label by remember { mutableStateOf(existing?.label ?: "") }
     var selectedDays by remember { mutableStateOf(MedReminders.parseDaysMask(existing?.daysMask ?: "1,2,3,4,5,6,7")) }
     val presets = remember(itemType) {
@@ -789,52 +787,61 @@ private fun ScheduleDialog(
         else listOf("Morning", "Pre-workout", "Post-workout", "With dinner", "Before bed")
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = FD.Panel,
-        title = { Text(if (existing == null) "Add dose reminder" else "Edit reminder") },
-        text = {
-            Column(Modifier.heightIn(max = 500.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TimePicker(st)
-                TextInput(label, { label = it }, "Label (optional, e.g. After food)")
-                ChoiceChips(presets, label.takeIf { it in presets }, { it }, { label = it }, scrollable = true)
-                Text("Repeat days", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (1..7).forEach { day ->
-                        val active = day in selectedDays
-                        val short = DayOfWeek.of(day).getDisplayName(TextStyle.NARROW, Locale.getDefault())
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) FD.Accent else FD.BgSecondary)
-                                .clickable {
-                                    selectedDays = if (active) {
-                                        if (selectedDays.size > 1) selectedDays - day else selectedDays
-                                    } else selectedDays + day
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(short, color = if (active) FD.OnAccent else FD.TextMuted, fontWeight = FontWeight.Bold)
-                        }
+    FDBottomSheet(
+        onDismiss = onDismiss,
+        title = if (existing == null) "Add dose reminder" else "Edit reminder",
+    ) {
+        Column(Modifier.heightIn(max = 500.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(Triple("Morning 8:00", 8, 0), Triple("Lunch 13:00", 13, 0), Triple("Night 21:00", 21, 0)).forEach { (lbl, h, m) ->
+                    FDChip(lbl, st.hour == h && st.minute == m) {
+                        seedHour = h; seedMinute = m; clockKey++
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton({
-                onSave(
-                    (existing ?: ItemSchedule(itemType = itemType, itemId = itemId, hour = st.hour, minute = st.minute)).copy(
-                        hour = st.hour,
-                        minute = st.minute,
-                        label = label.trim(),
-                        daysMask = selectedDays.sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" },
-                        enabled = existing?.enabled ?: true,
-                    ),
-                )
-            }) { Text("Save", color = FD.Accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+            TimePicker(st)
+            TextInput(label, { label = it }, "Label (optional, e.g. After food)")
+            ChoiceChips(presets, label.takeIf { it in presets }, { it }, { label = it }, scrollable = true)
+            Text("Repeat days", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (1..7).forEach { day ->
+                    val active = day in selectedDays
+                    val short = DayOfWeek.of(day).getDisplayName(TextStyle.NARROW, Locale.getDefault())
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) FD.Accent else FD.BgSecondary)
+                            .clickable {
+                                selectedDays = if (active) {
+                                    if (selectedDays.size > 1) selectedDays - day else selectedDays
+                                } else selectedDays + day
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(short, color = if (active) FD.OnAccent else FD.TextMuted, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+            PrimaryButton(
+                "Save",
+                {
+                    onSave(
+                        (existing ?: ItemSchedule(itemType = itemType, itemId = itemId, hour = st.hour, minute = st.minute)).copy(
+                            hour = st.hour,
+                            minute = st.minute,
+                            label = label.trim(),
+                            daysMask = selectedDays.sorted().joinToString(",").ifBlank { "1,2,3,4,5,6,7" },
+                            enabled = existing?.enabled ?: true,
+                        ),
+                    )
+                },
+                Modifier.weight(1f),
+            )
+        }
+    }
 }
