@@ -70,8 +70,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (query.isBlank()) list
         else {
             val base = allFoodsCache.ifEmpty { list }
-            base.filter { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
+            base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, query, expandedQueries) }
                 .sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+                    .thenByDescending { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }
                     .thenBy { it.name.length })

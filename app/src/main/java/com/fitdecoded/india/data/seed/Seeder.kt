@@ -13,9 +13,10 @@ import com.fitdecoded.india.domain.MUSCLE_GROUPS
 object Seeder {
     /**
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
-     * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports.
+     * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports,
+     * 7 = Gujarati and Indian lunch / dinner foods (FoodSeedMeals).
      */
-    const val FOOD_SEED_VERSION = 5
+    const val FOOD_SEED_VERSION = 7
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {

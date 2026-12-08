@@ -11,7 +11,8 @@ private const val USDA = "USDA FDC ref. (approx.)"
 private const val LABEL = "Varies by brand: check label"
 
 object FoodSeedExtra {
-    val categories = listOf("Breakfast", "Breads", "Rice dishes", "Dals & curries", "Snacks & street food", "Sweets & desserts", "Fast food")
+    val categories = listOf("Breakfast", "Breads", "Rice dishes", "Dals & curries", "Snacks & street food", "Sweets & desserts", "Fast food") +
+        FoodSeedMeals.categories
 
     val foods = listOf(
         // Breakfast
@@ -216,5 +217,5 @@ object FoodSeedExtra {
         SeedFood("Beetroot", "Vegetables", 43.0, 1.6, 9.6, 0.2, 2.8, "1 medium (80 g)", 80.0, USDA, vegan = true),
         SeedFood("Methi / fenugreek leaves", "Vegetables", 49.0, 4.4, 6.0, 0.9, 1.1, "1 cup (40 g)", 40.0, IFCT, vegan = true),
         SeedFood("Green salad (cucumber, tomato, onion)", "Vegetables", 20.0, 0.9, 4.2, 0.2, 1.3, "1 bowl (150 g)", 150.0, EST, vegan = true),
-    )
+    ) + FoodSeedMeals.foods
 }
