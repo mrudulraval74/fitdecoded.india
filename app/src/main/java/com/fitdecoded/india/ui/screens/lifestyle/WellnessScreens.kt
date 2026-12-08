@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.BiomarkerEntry
 import com.fitdecoded.india.data.db.CycleLog
@@ -96,6 +97,13 @@ fun BreathworkScreen(back: () -> Unit) {
     )
 
     ScreenScaffold("Breathwork & mobility", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Guided calm & recovery breathing",
+            subtitle = "Down-regulate stress after hard training or before sleep",
+            badge = "${Breathwork.PROTOCOLS.size} Protocols",
+            height = 100.dp,
+        )
         ChoiceChips(Breathwork.PROTOCOLS, selected, { it.name }, { p ->
             selected = p
             reset(p)
@@ -179,6 +187,13 @@ fun BiomarkersScreen(back: () -> Unit) {
     ScreenScaffold("Vitals & lab biomarkers", back, fab = {
         FDFab("Add result", Icons.Default.Add, { adding = true })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Blood labs & vital trends",
+            subtitle = "Monitor BP, HbA1c, lipids, thyroid, Vitamin D & B12 longitudinally",
+            badge = "${entries.size} Results",
+            height = 100.dp,
+        )
         Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
         ChoiceChips(
             listOf<String?>(null) + Biomarkers.TYPES.map { it.key },
@@ -325,6 +340,13 @@ fun CycleScreen(back: () -> Unit) {
     var notes by remember(existingForDay?.id, selectedDay) { mutableStateOf(existingForDay?.notes ?: "") }
 
     ScreenScaffold("Cycle & symptoms", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Cycle & symptom insights",
+            subtitle = "Private opt-in cycle calendar stored locally on this phone",
+            badge = if (enabled) "Active" else "Opt-In",
+            height = 100.dp,
+        )
         if (!enabled) {
             FDCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

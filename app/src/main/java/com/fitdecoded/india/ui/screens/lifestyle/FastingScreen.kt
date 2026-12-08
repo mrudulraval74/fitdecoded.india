@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FastingSession
 import com.fitdecoded.india.domain.Fasting
@@ -58,7 +59,13 @@ fun FastingScreen(back: () -> Unit) {
 
     ScreenScaffold("Fasting", back) {
         val a = active
-        FDCard {
+        FDHeroCoverCard(
+            imageRes = AppR.drawable.hero_fasting_habits,
+            title = if (a == null) "Intermittent fasting" else "${a.targetHours}h fast active",
+            subtitle = if (a == null) "Pick a window, track metabolic stages & log with hydration" else "Stay hydrated · break cleanly with protein & fibre",
+            badge = if (a == null) "Clean Energy" else "Live Timer",
+            coverHeight = 104.dp,
+        ) {
             if (a == null) {
                 Text("INTERMITTENT FASTING", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 Spacer(Modifier.height(6.dp))

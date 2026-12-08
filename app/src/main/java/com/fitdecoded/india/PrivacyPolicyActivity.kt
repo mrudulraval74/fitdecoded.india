@@ -15,7 +15,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ui.components.AppBackground
+import com.fitdecoded.india.ui.components.FDHeroBanner
 import com.fitdecoded.india.ui.components.ScreenScaffold
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FitDecodedTheme
@@ -36,6 +38,13 @@ class PrivacyPolicyActivity : ComponentActivity() {
             FitDecodedTheme(prefs?.themeMode ?: ThemeMode.SYSTEM) {
                 AppBackground {
                     ScreenScaffold("Privacy policy", onBack = { finish() }, bottomPadding = 32.dp) {
+                        FDHeroBanner(
+                            imageRes = AppR.drawable.hero_profile_identity,
+                            title = "Privacy & local-first control",
+                            subtitle = "Zero ads, zero trackers, local encrypted storage by default",
+                            badge = "Zero Trackers",
+                            height = 104.dp,
+                        )
                         text.lines().forEach { raw ->
                             val line = raw.replace("**", "").replace("*", "")
                             val trimmed = line.trimStart()

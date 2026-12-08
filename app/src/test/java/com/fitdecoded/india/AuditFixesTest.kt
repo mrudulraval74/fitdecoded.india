@@ -204,7 +204,9 @@ class AuditFixesTest {
 
     @Test
     fun brandPaletteWcagContrastAndEncodedRoutesWork() {
-        assertEquals(FDBrand.Charcoal, DarkPalette.bg)
+        // Modern redesign: a deeper charcoal ground than the brand Charcoal, never lighter.
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0C1214), DarkPalette.bg)
+        assertTrue(DarkPalette.bg.luminance() <= FDBrand.Charcoal.luminance())
         assertEquals(FDBrand.NeonLime, DarkPalette.accent)
         assertEquals(FDBrand.White, DarkPalette.text)
         assertEquals(FDBrand.NeonLime, LightPalette.accentFill)

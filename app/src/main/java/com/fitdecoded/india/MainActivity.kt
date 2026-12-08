@@ -111,7 +111,11 @@ class MainActivity : FragmentActivity() {
                                     Box(Modifier.fillMaxSize()) {
                                         when (cloudCheck) {
                                             null -> InlineLoader(modifier = Modifier.align(Alignment.Center))
-                                            true -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                            true -> Column(Modifier.fillMaxSize().verticalScrollSafe().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                FDBrandHero(R.drawable.hero_auth_welcome, Modifier.bleed(24.dp), height = 360.dp) {
+                                                    HeroPill("Welcome back")
+                                                    BrandHeadline()
+                                                }
                                                 com.fitdecoded.india.ui.screens.account.RestoreCard(onSkip = { cloudCheck = false })
                                             }
                                             false -> OnboardingScreen(onDone = {})

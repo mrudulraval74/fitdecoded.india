@@ -114,7 +114,7 @@ fun Wordmark(modifier: Modifier = Modifier, fontSize: Int = 30) {
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.fillMaxSize().background(FD.Bg).drawBehind {
         val w = size.width
-        drawRect(Brush.radialGradient(listOf(FD.Accent.copy(alpha = 0.07f), Color.Transparent), center = Offset(w * 0.5f, 0f), radius = w * 1.1f))
+        drawRect(Brush.radialGradient(listOf(FD.Accent.copy(alpha = 0.035f), Color.Transparent), center = Offset(w * 0.5f, 0f), radius = w * 1.1f))
     }) {
         // No Surface sits under screens any more, so set the default text/icon colour here.
         CompositionLocalProvider(LocalContentColor provides FD.Text) { content() }
@@ -135,7 +135,7 @@ val AccentFillBrush get() = Brush.linearGradient(listOf(FD.AccentFill, FD.Accent
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
     if (strong) this.clip(shape).background(tileFill, shape)
-    else this.shadow(if (FD.isDark) 8.dp else 4.dp, shape, ambientColor = FD.palette.shadow, spotColor = FD.palette.shadow).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else (if (FD.isDark) this else this.shadow(3.dp, shape, ambientColor = FD.palette.shadow, spotColor = FD.palette.shadow)).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
 
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -202,11 +202,15 @@ fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, cont
     }
 }
 
+/** "THIS WEEK" -> "This week": section titles read as calm sentence-case headings. */
+private fun sentenceCase(t: String): String =
+    if (t.any { it.isLowerCase() }) t else t.lowercase().replaceFirstChar { it.uppercase() }
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f).semantics { heading() })
-        if (action != null && onAction != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action, color = FD.Accent) }
+    Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(sentenceCase(text), style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, color = FD.Text, modifier = Modifier.weight(1f).semantics { heading() })
+        if (action != null && onAction != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action, color = FD.Accent, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -268,12 +272,10 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    val shape = RoundedCornerShape(FDRadius.Card)
-    // Brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
-    val look = if (enabled) Modifier.shadow(10.dp, shape, ambientColor = FD.AccentFill, spotColor = FD.AccentFill).background(AccentFillBrush, shape)
-        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)), shape)
-        else Modifier.background(FD.Border, shape)
-    Button(onClick, modifier.heightIn(min = 50.dp).then(look), enabled = enabled, shape = shape,
+    val shape = RoundedCornerShape(FDRadius.Button)
+    // Solid brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
+    val look = if (enabled) Modifier.background(FD.AccentFill, shape) else Modifier.background(FD.Border, shape)
+    Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccentFill, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -282,10 +284,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
-    OutlinedButton(onClick, modifier.heightIn(min = 50.dp).glass(RoundedCornerShape(FDRadius.Card)), enabled = enabled, shape = RoundedCornerShape(FDRadius.Card), border = null,
+    OutlinedButton(onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = RoundedCornerShape(FDRadius.Button), border = BorderStroke(1.dp, FD.Border),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

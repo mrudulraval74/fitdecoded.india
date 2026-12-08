@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
@@ -111,6 +112,15 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
 
     LazyScreenScaffold("All features", back, bottomPadding = 24.dp) {
+        item {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_coach_ai,
+                title = "All FitDecoded tools",
+                subtitle = "Workouts, nutrition, Medical ID, labs, reports & privacy",
+                badge = "40+ TOOLS",
+                height = 116.dp,
+            )
+        }
         item {
             FDSearchField(
                 query = query,

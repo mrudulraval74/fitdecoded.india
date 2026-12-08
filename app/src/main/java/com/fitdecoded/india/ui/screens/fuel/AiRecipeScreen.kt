@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.RecipeAi
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Recipe
@@ -54,17 +55,13 @@ fun AiRecipeScreen(back: () -> Unit) {
     }
 
     ScreenScaffold("Create a recipe with AI", back) {
-        FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Your diet: ${diet.label}", style = MaterialTheme.typography.titleSmall)
-                    Text("The AI only uses foods that fit your diet, and every ingredient is checked again before you see it.",
-                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-            }
-        }
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_coach_ai,
+            title = "AI recipe creator",
+            subtitle = "Every suggested ingredient is verified against your ${diet.label} preferences",
+            badge = diet.label,
+            height = 104.dp,
+        )
         val hintExample = when (diet) {
             DietType.VEGAN -> "high-protein tofu dinner under 500 kcal"
             DietType.VEGETARIAN -> "high-protein paneer dinner under 500 kcal"

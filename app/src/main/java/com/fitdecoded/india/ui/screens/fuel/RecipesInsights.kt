@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DayNutrition
 import com.fitdecoded.india.data.db.FoodItem
@@ -35,6 +36,13 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Recipes", back, fab = {
         FDFab("New recipe", Icons.Default.Add, { nav(R.recipeEdit()) })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Your kitchen & recipes",
+            subtitle = "Save home-cooked dal, paneer sabzi & shakes to log per serving",
+            badge = "${recipes.size} Recipes",
+            height = 104.dp,
+        )
         PrimaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
         if (recipes.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.MenuBook, "No recipes yet", "Save your home-cooked dishes (e.g. dal, paneer sabzi, protein shake) once and log them per serving.")
         recipes.forEach { r ->
@@ -151,6 +159,13 @@ fun NutritionInsightsScreen(back: () -> Unit) {
         itemsInRange = repo.mealDao.itemsInRange(t - range + 1, t)
     }
     ScreenScaffold("Nutrition insights", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_coach_ai,
+            title = "Nutrition insights & TDEE",
+            subtitle = "Average macros, micronutrients & adaptive calorie check-ins",
+            badge = "$range Days",
+            height = 104.dp,
+        )
         ChoiceChips(listOf(7, 30, 90), range, { "$it days" }, { range = it })
         if (days.isEmpty()) { EmptyState(Icons.Default.Insights, "No food logged", "Log meals for a few days to see your nutrition trends."); return@ScreenScaffold }
         val avg = NutritionMath.Macros(days.map { it.kcal }.average(), days.map { it.protein }.average(), days.map { it.carbs }.average(), days.map { it.fat }.average(), days.map { it.fibre }.average())

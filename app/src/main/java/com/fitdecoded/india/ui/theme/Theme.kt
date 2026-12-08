@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import com.fitdecoded.india.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,22 +47,25 @@ object FDBrand {
     val White = Color(0xFFFFFFFF)
 }
 
+/** Modern redesign radii: soft, generous corners. */
 object FDRadius {
-    val Field = 12.dp
-    val Card = 16.dp
-    val Sheet = 24.dp
+    val Field = 16.dp
+    val Button = 18.dp
+    val Card = 24.dp
+    val Tile = 20.dp
+    val Sheet = 28.dp
 }
 
 val DarkPalette = Palette(
     isDark = true,
-    bg = FDBrand.Charcoal, bgSecondary = Color(0xFF192427), card = Color(0xFF192427), cardRaised = Color(0xFF212E32), panel = Color(0xFF151E21),
+    bg = Color(0xFF0C1214), bgSecondary = Color(0xFF162024), card = Color(0xFF162024), cardRaised = Color(0xFF1E2B2F), panel = Color(0xFF121A1D),
     accent = FDBrand.NeonLime, accent2 = Color(0xFF56E3B0), onAccent = FDBrand.Charcoal,
-    accentFill = FDBrand.NeonLime, accentFill2 = Color(0xFF6FE6A8), onAccentFill = FDBrand.Charcoal,
-    text = FDBrand.White, textMuted = Color(0xFFC9D4D3), textFaint = Color(0xFF93A3A2), border = Color(0xFF2B3A3E),
+    accentFill = FDBrand.NeonLime, accentFill2 = FDBrand.NeonLime, onAccentFill = FDBrand.Charcoal,
+    text = FDBrand.White, textMuted = Color(0xFFC9D4D3), textFaint = Color(0xFF93A3A2), border = Color(0xFF24333A),
     success = Color(0xFF8FE365), warning = Color(0xFFF4BD50), error = Color(0xFFFF7A76),
     errorFill = Color(0xFFC62828), onErrorFill = FDBrand.White,
     carbs = Color(0xFF6BC5F3), fat = Color(0xFFF4BD50), fibre = Color(0xFFC08BF3), water = Color(0xFF58B9EC),
-    cardTop = Color(0xFF1A2528), cardBottom = Color(0xFF141D20), tileTop = Color(0xFF202D31), tileBottom = Color(0xFF192427),
+    cardTop = Color(0xFF172226), cardBottom = Color(0xFF151F22), tileTop = Color(0xFF1E2B2F), tileBottom = Color(0xFF1B272B),
     edge = FDBrand.White, shadow = Color.Black,
 )
 
@@ -70,7 +74,7 @@ val LightPalette = Palette(
     isDark = false,
     bg = Color(0xFFF4F7F5), bgSecondary = Color(0xFFE8EFEA), card = FDBrand.White, cardRaised = Color(0xFFEAF0ED), panel = FDBrand.White,
     accent = Color(0xFF2F6B00), accent2 = Color(0xFF006E50), onAccent = FDBrand.White,
-    accentFill = FDBrand.NeonLime, accentFill2 = Color(0xFF9BE84E), onAccentFill = FDBrand.Charcoal,
+    accentFill = FDBrand.NeonLime, accentFill2 = FDBrand.NeonLime, onAccentFill = FDBrand.Charcoal,
     text = FDBrand.Charcoal, textMuted = Color(0xFF394745), textFaint = Color(0xFF566561), border = Color(0xFFC7D3CE),
     success = Color(0xFF266E12), warning = Color(0xFF8E5500), error = Color(0xFFC12020),
     errorFill = Color(0xFFC12020), onErrorFill = FDBrand.White,
@@ -137,32 +141,33 @@ private fun schemeFor(p: Palette) = run {
     )
 }
 
-/** Poppins (SIL Open Font License 1.1), bundled in res/font. */
-private val poppins = FontFamily(
-    Font(R.font.poppins_regular, FontWeight.Normal),
-    Font(R.font.poppins_medium, FontWeight.Medium),
-    Font(R.font.poppins_semibold, FontWeight.SemiBold),
-    Font(R.font.poppins_bold, FontWeight.Bold),
-    Font(R.font.poppins_extrabold, FontWeight.ExtraBold),
-    Font(R.font.poppins_extrabold, FontWeight.Black),
-)
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun variable(res: Int, vararg weights: FontWeight) = weights.map { w ->
+    Font(res, w, variationSettings = FontVariation.Settings(FontVariation.weight(w.weight)))
+}.toTypedArray()
+
+/** Space Grotesk (SIL OFL 1.1), variable font in res/font: headings and big numbers. */
+val FDDisplay = FontFamily(*variable(R.font.space_grotesk, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold, FontWeight.Black))
+/** Inter (SIL OFL 1.1), variable font in res/font: body and UI text. */
+val FDBody = FontFamily(*variable(R.font.inter, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold, FontWeight.Black))
+
 private val typography = Typography(
-    displaySmall = TextStyle(fontFamily = poppins, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 38.sp),
-    headlineMedium = TextStyle(fontFamily = poppins, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp),
-    headlineSmall = TextStyle(fontFamily = poppins, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = poppins, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = poppins, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = poppins, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 21.sp),
-    bodyLarge = TextStyle(fontFamily = poppins, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = poppins, fontSize = 15.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontFamily = poppins, fontSize = 13.sp, lineHeight = 19.sp),
-    labelLarge = TextStyle(fontFamily = poppins, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.2.sp),
-    labelMedium = TextStyle(fontFamily = poppins, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 0.6.sp),
-    labelSmall = TextStyle(fontFamily = poppins, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.3.sp),
+    displaySmall = TextStyle(fontFamily = FDDisplay, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-1).sp),
+    headlineMedium = TextStyle(fontFamily = FDDisplay, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.6).sp),
+    headlineSmall = TextStyle(fontFamily = FDDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontFamily = FDDisplay, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+    titleMedium = TextStyle(fontFamily = FDBody, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    titleSmall = TextStyle(fontFamily = FDBody, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 21.sp),
+    bodyLarge = TextStyle(fontFamily = FDBody, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = FDBody, fontSize = 15.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontFamily = FDBody, fontSize = 13.sp, lineHeight = 19.sp),
+    labelLarge = TextStyle(fontFamily = FDBody, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.1.sp),
+    labelMedium = TextStyle(fontFamily = FDBody, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 0.6.sp),
+    labelSmall = TextStyle(fontFamily = FDBody, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.3.sp),
 )
 
 private val shapes = Shapes(
-    small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp),
+    small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp),
 )
 
 @Composable

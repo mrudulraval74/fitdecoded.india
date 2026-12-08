@@ -14,3 +14,7 @@ keystore.properties
 
 # store screenshots contain real personal data
 /docs/store/screenshots/
+
+# build outputs
+*.apk
+*.aab

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.domain.MealPlanner
@@ -49,6 +50,13 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         val weekPlans = remember(foods, seed, t.calories, t.proteinG, profile?.dietType, profile?.allergies, profile?.intolerances, profile?.foodsToAvoid) {
             MealPlanner.planWeek(foods, fits, t.calories, seed, t.proteinG)
         }
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = if (weekly) "Weekly meal plan" else "Today's meal plan",
+            subtitle = "Home-style Indian meals sized to ${t.calories} kcal & ${t.proteinG}g protein",
+            badge = if (weekly) "7 Days" else "1 Day",
+            height = 104.dp,
+        )
         ChoiceChips(listOf(false, true), weekly, { if (it) "7-day plan" else "Today's plan" }, { weekly = it; if (!it) dayIdx = 0 })
         if (weekly) {
             ChoiceChips((0..6).toList(), dayIdx, { "Day ${it + 1}" }, { dayIdx = it })

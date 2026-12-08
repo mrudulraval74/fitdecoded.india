@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.MealItem
@@ -108,6 +109,14 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, recipes, combos (e.g. tofu, taak, batata)" else "Search foods, recipes, combos (e.g. paneer, suji, roti)"
             FDSearchField(query, { query = it }, foodPlaceholder)
             if (query.isBlank()) {
+                Spacer(Modifier.height(6.dp))
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_fuel_nutrition,
+                    title = "Add to ${mealLabel(mealKey)}",
+                    subtitle = "Search verified foods, regional Indian aliases & saved combos",
+                    badge = "Unified Search",
+                    height = 96.dp,
+                )
                 Spacer(Modifier.height(8.dp))
                 ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null }, scrollable = true)
                 if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }, scrollable = true) }

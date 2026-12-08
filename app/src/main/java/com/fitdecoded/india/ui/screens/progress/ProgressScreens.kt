@@ -25,8 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.backup.Exporter
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.BodyMeasurement
@@ -81,11 +83,35 @@ fun ProgressScreen(nav: (String) -> Unit) {
         addingPhoto = false
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column {
-            Text("PROGRESS", style = MaterialTheme.typography.headlineMedium)
-            Text("Every change you've logged, in one place", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 110.dp)) {
+        FDHeroHeader(
+            imageRes = AppR.drawable.hero_progress_transform,
+            title = "Progress",
+            height = 250.dp,
+            actions = { HeroIconButton(Icons.Default.AddAPhoto, "Add progress photo") { addingPhoto = true } },
+        ) {
+            val now = weights.maxByOrNull { it.timestamp }
+            val first = weights.minByOrNull { it.timestamp }
+            if (now == null) {
+                HeroEyebrow("Body transformation")
+                Text("Every change you've logged, in one place", style = MaterialTheme.typography.headlineSmall)
+            } else {
+                HeroEyebrow("Weight now")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Units.fmtWeight(now.weightKg, unitSys, withUnit = false), style = MaterialTheme.typography.displaySmall, fontSize = 44.sp)
+                    Text(" $wUnit", style = MaterialTheme.typography.titleMedium, color = FD.TextMuted, modifier = Modifier.padding(bottom = 6.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (first != null && first.id != now.id) {
+                        val d = now.weightKg - first.weightKg
+                        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), color = FD.Accent2.copy(alpha = 0.16f), modifier = Modifier.padding(bottom = 6.dp)) {
+                            Text(Units.fmtSignedWeight(d, unitSys) + " overall", color = FD.Accent2, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
+                }
+            }
         }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
         // Quick actions — always visible, so uploading a photo or measuring is one tap away.
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -110,9 +136,12 @@ fun ProgressScreen(nav: (String) -> Unit) {
 
         if (progressTab == "Overview") {
             // ---------- Body transformation hero ----------
-            FDCard {
-                Text("BODY TRANSFORMATION", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-                Spacer(Modifier.height(10.dp))
+            val startKgHero = start?.weightKg ?: current?.weightKg ?: 0.0
+            val heroSub = if (current == null) "Log your weigh-ins & trend to visualize body transformation" else "${Units.fmtWeight(current.weightKg, unitSys)} · ${Units.fmtSignedWeight(current.weightKg - startKgHero, unitSys)} overall"
+            FDCard(padding = 18.dp) {
+                Text("Body transformation", style = MaterialTheme.typography.titleLarge)
+                Text(heroSub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Spacer(Modifier.height(12.dp))
                 if (current == null) {
                     EmptyState(Icons.Default.MonitorWeight, "No weigh-ins yet", "Log your weight to see your transformation here.", action = "Log weight", onAction = { nav(R.weightAdd()) })
                 } else {
@@ -250,6 +279,13 @@ fun ProgressScreen(nav: (String) -> Unit) {
         }
 
         if (progressTab == "Performance") {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_train_workout,
+                title = "Training, nutrition & habit stats",
+                subtitle = "Volume progression, calorie consistency & recovery check-ins",
+                badge = period.label,
+                height = 104.dp,
+            )
             // ---------- Training ----------
             r?.workouts?.let { wk ->
                 FDCard(onClick = { nav(R.HISTORY) }) {
@@ -324,6 +360,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
             }
         }
     }
+    }
 
     if (addingPhoto) {
         AlertDialog({ addingPhoto = false }, containerColor = FD.Panel,
@@ -368,6 +405,13 @@ fun MeasurementsScreen(back: () -> Unit) {
     ScreenScaffold("Body measurements", back, fab = {
         FDFab("Measure", Icons.Default.Add, { editing = BodyMeasurement(epochDay = Dates.today()) })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_onboarding_setup,
+            title = "Tape & body fat %",
+            subtitle = "Track chest, waist, limbs & relative fat mass cleanly over time",
+            badge = "${list.size} Entries",
+            height = 104.dp,
+        )
         if (list.isEmpty()) { EmptyState(Icons.Default.Straighten, "No measurements", "Measure in the morning, relaxed, with a soft tape. Use the same spot each time."); return@ScreenScaffold }
         ChoiceChips(Analytics.MEASUREMENT_FIELDS.map { it.first }, chartField, { it }, { chartField = it })
         FDCard {
@@ -445,6 +489,13 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
     }
     ScreenScaffold("Transformation photos", back, actions = { if (photos.size >= 2) IconButton({ nav(R.COMPARE) }) { Icon(Icons.Default.Compare, "Compare photos", tint = FD.Accent) } }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_progress_transform,
+            title = "Private progress photos",
+            subtitle = "Saved exclusively inside FitDecoded with EXIF location removed",
+            badge = "${photos.size} Stored",
+            height = 104.dp,
+        )
         Disclaimer("Photos are stored only inside FitDecoded's private storage: not in your gallery, not backed up to the cloud. They're included in your own encrypted backups if you choose.")
         Text("Pose & date for the next photo", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
         ChoiceChips(POSES, pose, { it.replaceFirstChar { c -> c.uppercase() } }, { pose = it }, scrollable = true)
@@ -502,6 +553,15 @@ fun CompareScreen(back: () -> Unit) {
             }) { Icon(Icons.Default.Share, "Share comparison", tint = FD.Accent) }
         }
     }) {
+        if (!canCompare) {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_progress_transform,
+                title = "Side-by-side compare",
+                subtitle = "Take two photos in matching light to blend & share your transformation",
+                badge = "Before & After",
+                height = 104.dp,
+            )
+        }
         ChoiceChips(POSES, pose, { it.replaceFirstChar { c -> c.uppercase() } }, { pose = it })
         if (!canCompare || before == null || after == null) { EmptyState(Icons.Default.Compare, "Need two $pose photos", "Take at least two photos with the same pose on different days."); return@ScreenScaffold }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,6 +606,13 @@ fun ReportsScreen(back: () -> Unit) {
         report = Analytics(c.repo).report(from, t)
     }
     ScreenScaffold("Reports", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_coach_ai,
+            title = "Full analytics & exports",
+            subtitle = "Export print-ready PDF summaries & spreadsheet CSV datasets",
+            badge = period.replaceFirstChar { it.uppercase() },
+            height = 104.dp,
+        )
         ChoiceChips(listOf("day", "week", "month", "year"), period, { mapOf("day" to "Today", "week" to "This week", "month" to "This month", "year" to "This year")[it]!! }, { period = it })
         val r = report ?: run { InlineLoader(); return@ScreenScaffold }
         Text("${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)}", color = FD.TextMuted)

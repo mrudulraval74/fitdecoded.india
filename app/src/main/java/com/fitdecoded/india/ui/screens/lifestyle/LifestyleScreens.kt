@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
@@ -47,7 +48,14 @@ fun WaterScreen(back: () -> Unit) {
     LaunchedEffect(total) { history = repo.lifestyleDao.waterByDay(today - 13, today) }
     ScreenScaffold("Water", back) {
         val target = targets?.waterMl ?: 2500
-        FDCard {
+        FDHeroCoverCard(
+            imageRes = AppR.drawable.hero_fasting_habits,
+            title = "Daily hydration",
+            subtitle = "${Units.fmtWater(total, unitSys)} of ${Units.fmtWater(target, unitSys)} goal today",
+            badge = "${(total * 100 / target.coerceAtLeast(1)).coerceAtMost(999)}%",
+            coverHeight = 100.dp,
+        ) {
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProgressRing(total / target.toFloat(), size = 120.dp, color = FD.Water) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -107,6 +115,13 @@ fun SleepScreen(back: () -> Unit) {
     val bedMs = bedDate.atTime(bed).atZone(Dates.zone).toInstant().toEpochMilli()
     val hours = (wakeMs - bedMs) / 3_600_000.0
     ScreenScaffold("Sleep", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Sleep & recovery quality",
+            subtitle = "Track duration, bedtime consistency & quality trends",
+            badge = "${entries.size} Nights",
+            height = 100.dp,
+        )
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (editingSleep != null) "Edit sleep" else "Record sleep", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -179,6 +194,13 @@ fun RecoveryScreen(back: () -> Unit) {
     var motivation by remember { mutableIntStateOf(3) }; var overall by remember { mutableIntStateOf(3) }
     var sore by remember { mutableStateOf(setOf<String>()) }; var rest by remember { mutableStateOf(false) }; var notes by remember { mutableStateOf("") }
     ScreenScaffold("Recovery check-in", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Readiness & muscle recovery",
+            subtitle = "Guide coach intensity using soreness, fatigue & energy",
+            badge = "Check-In",
+            height = 100.dp,
+        )
         FDCard {
             RatingRow("Muscle soreness", soreness, { soreness = it }, "None", "Very sore")
             Spacer(Modifier.height(8.dp)); RatingRow("Fatigue", fatigue, { fatigue = it }, "Fresh", "Exhausted")
@@ -228,6 +250,13 @@ fun ActivityScreen(back: () -> Unit) {
     var type by remember { mutableStateOf("walking") }
     var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
     ScreenScaffold("Activity", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_home_today,
+            title = "Steps & daily cardio",
+            subtitle = "Sync Watch & Health Connect activity or log movement manually",
+            badge = "Movement",
+            height = 100.dp,
+        )
         FDCard {
             Text("Watch & Health Connect", style = MaterialTheme.typography.titleMedium)
             when {

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.backup.BackupManager
 import com.fitdecoded.india.backup.Exporter
@@ -42,6 +43,13 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val canBio = remember { BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }
     var tab by rememberSaveable { mutableStateOf("Preferences") }
     ScreenScaffold("Settings", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_profile_identity,
+            title = "Preferences & security",
+            subtitle = "Units, appearance, AI providers, alerts & encrypted data vaults",
+            badge = "Settings",
+            height = 100.dp,
+        )
         SegmentBar(listOf("Preferences", "AI & Alerts", "Privacy & Data"), tab, { it }, { tab = it })
         when (tab) {
             "Preferences" -> {
@@ -105,6 +113,13 @@ fun AiSettingsScreen(back: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasKey = !c.secure.get(SecureStore.GEMINI_KEY).isNullOrBlank() }
     ScreenScaffold("AI configuration", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_coach_ai,
+            title = "On-device & cloud AI",
+            subtitle = "Offline works everywhere; optionally connect Gemini or local Ollama",
+            badge = st.aiProvider.label,
+            height = 100.dp,
+        )
         Disclaimer("Core tracking works fully offline. AI adds food-photo recognition, open-ended coach answers and a fallback for hard-to-read scales. Workout recommendations and weight OCR always work offline.")
         Text("Provider", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
         ChoiceChips(AiProvider.entries, st.aiProvider, { it.label }, { p -> actions.run { settings.setAiProvider(p) } })
@@ -164,6 +179,13 @@ fun RemindersScreen(back: () -> Unit) {
     var editing by remember { mutableStateOf<ReminderSetting?>(null) }
     fun save(r: ReminderSetting) = actions.run { repo.habitDao.upsertReminder(r); Reminders.schedule(ctx, r) }
     ScreenScaffold("Reminders", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fasting_habits,
+            title = "Smart daily reminders",
+            subtitle = "Habit alerts that skip automatically once today's goal is logged",
+            badge = "Alerts",
+            height = 100.dp,
+        )
         if (!canNotify && Build.VERSION.SDK_INT >= 33) FDCard {
             Text("Notifications are off for FitDecoded.", style = MaterialTheme.typography.titleSmall)
             PrimaryButton("Allow notifications", { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -218,6 +240,13 @@ fun BackupScreen(back: () -> Unit) {
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
     ScreenScaffold("Backup & restore", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_onboarding_setup,
+            title = "Encrypted local archive",
+            subtitle = "Export a password-protected ZIP of all records & private photos",
+            badge = "FDENC Vault",
+            height = 100.dp,
+        )
         Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
         SectionTitle("Create backup")
         FDCard {
@@ -264,6 +293,13 @@ fun PrivacyScreen(back: () -> Unit) {
     val actions = rememberActions()
     var step by remember { mutableIntStateOf(0) }
     ScreenScaffold("Privacy", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_profile_identity,
+            title = "Zero ads · Local-first privacy",
+            subtitle = "Read our policy, inspect what leaves the phone or erase local data",
+            badge = "Privacy First",
+            height = 100.dp,
+        )
         SecondaryButton("Read the full privacy policy", { ctx.startActivity(android.content.Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Policy)
         FDCard {
             Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)

@@ -53,7 +53,6 @@ private val tabs = listOf(
     Tab(R.FUEL, "FUEL", Icons.Default.Restaurant),
     Tab(R.HEALTH_HUB, "HEALTH", Icons.Default.MonitorHeart),
     Tab(R.PROGRESS, "PROGRESS", Icons.AutoMirrored.Filled.ShowChart),
-    Tab(R.PROFILE, "PROFILE", Icons.Default.Person),
 )
 
 private const val PICKED = "picked_exercise"
@@ -106,7 +105,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.FUEL) { FuelScreen(go) }
         composable(R.HEALTH_HUB) { HealthHubScreen(go) }
         composable(R.PROGRESS) { ProgressScreen(go) }
-        composable(R.PROFILE) { ProfileScreen(go) }
+        composable(R.PROFILE) { ProfileScreen(go, onBack = back) }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
         composable(R.RECIPE_LIBRARY) { RecipeLibraryScreen(go, back) }
         composable(R.RECIPE_AI) { com.fitdecoded.india.ui.screens.fuel.AiRecipeScreen(back) }
@@ -191,39 +190,42 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
     }
 }
 
-/** Floating frosted-glass tab bar; the selected tab is a raised accent-gradient pill. */
+/**
+ * Floating pill tab bar. Unselected tabs are icon-only; the selected tab expands into a Neon Lime pill
+ * with its label, so the current place is obvious at a glance.
+ */
 @Composable
 private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 4.dp)) {
         Row(
-            Modifier.fillMaxWidth()
-                .glass(shape).padding(horizontal = 3.dp, vertical = 5.dp),
+            Modifier.fillMaxWidth().height(68.dp)
+                .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
+                .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             tabs.forEach { t ->
                 val sel = route == t.route
-                val pill = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                Column(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(pill)
-                        .then(if (sel) Modifier.background(AccentFillBrush) else Modifier)
+                val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                val label = t.label.lowercase().replaceFirstChar { it.uppercase() }
+                Row(
+                    Modifier.height(50.dp).widthIn(min = 50.dp).clip(pill)
+                        .then(if (sel) Modifier.background(FD.AccentFill) else Modifier)
                         .clickable(role = Role.Tab) { onSelect(t.route) }
-                        .semantics { selected = sel; contentDescription = t.label }
-                        .padding(vertical = 7.dp, horizontal = 1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                        .semantics { selected = sel; contentDescription = label }
+                        .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
+                        .padding(horizontal = if (sel) 14.dp else 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextMuted, modifier = Modifier.size(19.dp))
-                    Text(
-                        t.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        color = if (sel) FD.OnAccentFill else FD.TextMuted,
-                        fontSize = 10.sp,
-                    )
+                    Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
+                    if (sel) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            color = FD.OnAccentFill, fontSize = 13.sp)
+                    }
                 }
             }
         }

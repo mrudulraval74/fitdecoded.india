@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.HealthMetric
 import com.fitdecoded.india.health.HealthConnectSync
@@ -56,6 +57,13 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
     LaunchedEffect(Unit) { granted = runCatching { hc.granted() }.getOrDefault(emptySet()) }
 
     ScreenScaffold("Watch & health", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Watch & Health Connect",
+            subtitle = "Two-way telemetry sync across steps, heart rate, sleep & vitals",
+            badge = "Sensor Sync",
+            height = 104.dp,
+        )
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Watch, null, tint = FD.Accent, modifier = Modifier.size(30.dp)); Spacer(Modifier.width(10.dp))

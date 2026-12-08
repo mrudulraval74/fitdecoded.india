@@ -12,7 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.SupplementIntake
 import com.fitdecoded.india.domain.ReadinessEngine
@@ -66,22 +68,40 @@ fun HealthHubScreen(nav: (String) -> Unit) {
         readiness = repo.computeReadinessToday(today)
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScrollSafe()
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("HEALTH", style = MaterialTheme.typography.headlineMedium)
-                Text("Daily wellness, medications & medical ID", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            }
-            IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "First aid & emergency", tint = FD.Error) }
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
+        val (hRes, hBadge, hTitle, hSub) = when (tab) {
+            "Today" -> listOf(AppR.drawable.hero_health_wellness, "Daily wellness", "Readiness, hydration & recovery", "Track water, sleep, steps & scheduled daily doses")
+            "Meds & ID" -> listOf(AppR.drawable.hero_health_wellness, "Medical vault", "Medical ID, ICE & medications", "Keep emergency contacts, prescriptions & stock ready offline")
+            else -> listOf(AppR.drawable.hero_fasting_habits, "Vitality", "Labs, breathwork & daily habits", "Biomarkers, guided breathing, fasting & Watch sync")
         }
-
+        FDHeroHeader(
+            imageRes = hRes as Int,
+            title = "Health",
+            height = 260.dp,
+            actions = {
+                HeroIconButton(Icons.Default.LocalHospital, "First aid & emergency") { nav(R.CARE) }
+                HeroIconButton(Icons.Default.Badge, "Medical ID") { nav(R.MEDICAL_PROFILE) }
+            },
+        ) {
+            val rdNow = readiness
+            if (tab == "Today" && rdNow?.score != null) {
+                val sc = rdNow.score
+                val col = when { sc >= 75 -> FD.Accent2; sc >= 55 -> FD.Accent; else -> FD.Warning }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$sc", style = MaterialTheme.typography.displaySmall, fontSize = 58.sp, lineHeight = 58.sp, color = col)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.padding(bottom = 6.dp)) {
+                        HeroEyebrow("Readiness · ${rdNow.band}", col)
+                        Text("Tap Recovery below for what's driving it", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            } else {
+                HeroEyebrow(hBadge as String)
+                Text(hTitle as String, style = MaterialTheme.typography.headlineMedium)
+                Text(hSub as String, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SegmentBar(listOf("Today", "Meds & ID", "Wellness"), tab, { it }, { tab = it })
 
         when (tab) {
@@ -214,5 +234,6 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                 }
             }
         }
+    }
     }
 }

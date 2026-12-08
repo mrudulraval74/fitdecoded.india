@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.repo.saveGeneratedPlan
 import com.fitdecoded.india.domain.Goal
@@ -70,16 +71,15 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("AI plan builder", back) {
         val d = draft
         if (d == null) {
-            FDCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Your plan, built around you", style = MaterialTheme.typography.titleMedium)
-                }
-                Text("We've filled this in from your profile. Change anything for this plan, then tap Build.",
-                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
-                Text(if (aiReady) "Built by your AI coach using exercises from your library." else "AI is off, so the built-in coach engine will build it (works offline). Turn on AI in Profile › Settings › AI for a fully AI-designed plan.",
-                    style = MaterialTheme.typography.bodySmall, color = if (aiReady) FD.Accent else FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            FDHeroCoverCard(
+                imageRes = AppR.drawable.hero_onboarding_setup,
+                title = "Your plan, built around you",
+                subtitle = if (aiReady) "Built by your AI coach using exercises from your catalog" else "Built offline using recovery & equipment logic",
+                badge = if (aiReady) "AI Engine" else "Smart Engine",
+                coverHeight = 108.dp,
+            ) {
+                Text("We've filled this in from your profile. Adjust preferences below, then tap Build.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
             SectionTitle("Goals")
             MultiChips(Goal.entries.toList(), goals, { it.label }, { g -> goals = if (g in goals) goals - g else goals + g })

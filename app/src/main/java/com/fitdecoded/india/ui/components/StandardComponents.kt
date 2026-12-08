@@ -1,5 +1,9 @@
 package com.fitdecoded.india.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,8 +17,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,12 +36,196 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.ui.theme.FDBrand
 import com.fitdecoded.india.ui.theme.FDRadius
 import com.fitdecoded.india.util.Dates
 import java.time.Instant
 import java.time.ZoneOffset
+
+/** Photo scrim used by every hero: clear at the top, deepening to charcoal where text sits. */
+private fun heroScrim(fadeTo: Color = FDBrand.Charcoal) = Brush.verticalGradient(
+    0.0f to FDBrand.Charcoal.copy(alpha = 0.35f),
+    0.28f to Color.Transparent,
+    0.55f to FDBrand.Charcoal.copy(alpha = 0.55f),
+    1.0f to fadeTo.copy(alpha = 0.96f),
+)
+
+@Composable
+private fun HeroBadge(text: String) {
+    Surface(color = FDBrand.NeonLime, shape = RoundedCornerShape(50)) {
+        Text(
+            text.uppercase(), color = FDBrand.Charcoal, style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** White pill CTA with a play/arrow glyph, the primary action inside a hero photo. */
+@Composable
+fun HeroCta(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = Icons.Default.ArrowForward) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(FDRadius.Button), color = FDBrand.White, modifier = modifier.heightIn(min = 44.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = FDBrand.Charcoal, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = FDBrand.Charcoal, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/**
+ * Editorial hero card: full photo, soft top-to-bottom charcoal scrim (safe in both themes), lime pill
+ * badge, large display title and an optional white CTA pill.
+ */
+@Composable
+fun FDHeroBanner(
+    @DrawableRes imageRes: Int,
+    title: String,
+    subtitle: String? = null,
+    badge: String? = null,
+    ctaLabel: String? = null,
+    onCta: (() -> Unit)? = null,
+    height: Dp = 180.dp,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    leadingOverlay: (@Composable () -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(FDRadius.Card)
+    val boxContent: @Composable () -> Unit = {
+        Box(Modifier.fillMaxWidth().heightIn(min = height.coerceAtLeast(168.dp))) {
+            Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(heroScrim()))
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (leadingOverlay != null) leadingOverlay()
+                if (!badge.isNullOrBlank()) HeroBadge(badge)
+                Text(
+                    title, color = FDBrand.White, style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(subtitle, color = Color(0xFFD6E0DE), style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    } else Spacer(Modifier.weight(1f))
+                    if (!ctaLabel.isNullOrBlank() && onCta != null) {
+                        Spacer(Modifier.width(10.dp))
+                        HeroCta(ctaLabel, onCta)
+                    }
+                }
+            }
+        }
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FDBrand.Charcoal) { boxContent() }
+    } else {
+        Surface(modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FDBrand.Charcoal) { boxContent() }
+    }
+}
+
+/**
+ * Hero cover card: a photo header that fades into an [FD.Card] body holding rings, metrics or buttons.
+ */
+@Composable
+fun FDHeroCoverCard(
+    @DrawableRes imageRes: Int,
+    title: String,
+    subtitle: String? = null,
+    badge: String? = null,
+    coverHeight: Dp = 140.dp,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(FDRadius.Card)
+    val inner: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = coverHeight.coerceAtLeast(132.dp))) {
+                Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(heroScrim(FD.Card)))
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (!badge.isNullOrBlank()) HeroBadge(badge)
+                    if (title.isNotBlank()) {
+                        Text(
+                            title, color = if (FD.isDark) FDBrand.White else FD.Text, style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                        )
+                    }
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(subtitle, color = FD.TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp, top = 4.dp), content = body)
+        }
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FD.Card, border = BorderStroke(1.dp, FD.Border)) { inner() }
+    } else {
+        Surface(modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FD.Card, border = BorderStroke(1.dp, FD.Border)) { inner() }
+    }
+}
+
+/**
+ * Full-bleed hero header for the main tabs: edge-to-edge photo under the status bar, screen title and
+ * actions on top, and [content] (eyebrow, big number, CTA...) anchored at the bottom over the scrim.
+ * The photo fades into the screen background so the cards below continue seamlessly.
+ */
+@Composable
+fun FDHeroHeader(
+    @DrawableRes imageRes: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+    height: Dp = 280.dp,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    Box(modifier.fillMaxWidth().heightIn(min = height)) {
+        Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
+            0.30f to Color.Transparent,
+            0.62f to FD.Bg.copy(alpha = 0.72f),
+            1.0f to FD.Bg,
+        )))
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = FDBrand.White,
+                modifier = Modifier.weight(1f).semantics { heading() })
+            CompositionLocalProvider(LocalContentColor provides FDBrand.White) { actions() }
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+        }
+    }
+}
+
+/** Small uppercase eyebrow line used inside hero headers ("WEEK 3 OF 8 · STRENGTH"). */
+@Composable
+fun HeroEyebrow(text: String, color: Color = FD.Accent) {
+    Text(text.uppercase(), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+}
+
+/** Round translucent icon button that sits on top of hero photos. */
+@Composable
+fun HeroIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = FDBrand.Charcoal.copy(alpha = 0.55f), modifier = Modifier.padding(start = 6.dp).size(44.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription, tint = FDBrand.White, modifier = Modifier.size(22.dp)) }
+    }
+}
 
 enum class FDBannerTone { INFO, WARNING, ERROR }
 
@@ -124,7 +318,7 @@ fun FDFab(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifi
         modifier = modifier,
         containerColor = FD.AccentFill,
         contentColor = FD.OnAccentFill,
-        shape = RoundedCornerShape(FDRadius.Card),
+        shape = RoundedCornerShape(FDRadius.Button),
         icon = { Icon(icon, null) },
         text = { Text(text, fontWeight = FontWeight.Bold) },
     )
@@ -396,5 +590,81 @@ fun LazyScreenScaffold(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+/** Lets a child of a padded column run edge to edge by cancelling [horizontal] padding on each side. */
+fun Modifier.bleed(horizontal: Dp): Modifier = this.layout { measurable, constraints ->
+    val extra = horizontal.roundToPx() * 2
+    val placeable = measurable.measure(
+        if (constraints.hasBoundedWidth) constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra) else constraints
+    )
+    val w = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+    layout(w, placeable.height) { placeable.place(-(placeable.width - w) / 2, 0) }
+}
+
+/** Full-bleed brand hero for welcome / sign-in: big photo, logo row on top, headline anchored at the bottom. */
+@Composable
+fun FDBrandHero(
+    @DrawableRes imageRes: Int,
+    modifier: Modifier = Modifier,
+    height: Dp = 460.dp,
+    leading: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(modifier.fillMaxWidth().height(height)) {
+        Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0.0f to FDBrand.Charcoal.copy(alpha = 0.45f),
+            0.28f to Color.Transparent,
+            0.55f to FD.Bg.copy(alpha = 0.80f),
+            0.80f to FD.Bg,
+            1.0f to FD.Bg,
+        )))
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            leading()
+            BrandLogo(34.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("FitDecoded", style = MaterialTheme.typography.titleLarge, color = FDBrand.White)
+        }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+        }
+    }
+}
+
+/** Soft lime pill used above hero headlines ("BUILT FOR INDIA"). */
+@Composable
+fun HeroPill(text: String) {
+    Surface(shape = RoundedCornerShape(999.dp), color = FD.Accent.copy(alpha = 0.16f)) {
+        Text(text.uppercase(), color = FD.Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    }
+}
+
+/** "Train smarter. / Eat desi. / Feel decoded." with the lime accent word. */
+@Composable
+fun BrandHeadline(modifier: Modifier = Modifier) {
+    androidx.compose.material3.Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append("Train smarter.\nEat ")
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent)) { append("desi") }
+            append(".\nFeel decoded.")
+        },
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, lineHeight = 42.sp, letterSpacing = (-1.2).sp),
+        color = if (FD.isDark) FDBrand.White else FD.Text,
+    )
+}
+
+/** Glassy stat tile for hero feature strips. */
+@Composable
+fun HeroStat(value: String, caption: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(FD.Text.copy(alpha = 0.06f)).padding(12.dp)) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = FD.Text)
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     }
 }

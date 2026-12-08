@@ -20,7 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DailyNutrition
 import com.fitdecoded.india.data.db.FoodItem
@@ -92,22 +95,61 @@ fun FuelScreen(nav: (String) -> Unit) {
         )
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("FUEL", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton({ nav(R.GROCERY) }) { Icon(Icons.Default.ShoppingCart, "Grocery list", tint = FD.Accent) }
-            IconButton({ nav(R.NUTRITION_INSIGHTS) }) { Icon(Icons.Default.Insights, "Nutrition insights", tint = FD.Accent) }
-            IconButton({ nav(R.RECIPES) }) { Icon(Icons.AutoMirrored.Filled.MenuBook, "Recipes", tint = FD.Accent) }
+    val ringTarget = effectiveCalTarget ?: targets?.calories
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 96.dp)) {
+        FDHeroHeader(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Fuel",
+            height = 270.dp,
+            actions = {
+                HeroIconButton(Icons.Default.ShoppingCart, "Grocery list") { nav(R.GROCERY) }
+                HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
+                HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }
+            },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
+                Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium)
+                IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
+            }
+            val rem = ringTarget?.let { (it - totals.kcal).toInt() }
+            Text("%,d".format(if (rem == null) totals.kcal.toInt() else kotlin.math.abs(rem)), style = MaterialTheme.typography.displaySmall, fontSize = 42.sp)
+            Text(when {
+                rem == null -> "kcal logged"
+                rem >= 0 -> "kcal left of %,d".format(ringTarget)
+                else -> "kcal over your %,d target".format(ringTarget)
+            }, style = MaterialTheme.typography.bodySmall, color = if (rem != null && rem < 0) FD.Warning else FD.TextMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                MacroPill("P ${totals.protein.fmt0()}g", FD.Accent2)
+                MacroPill("C ${totals.carbs.fmt0()}g", FD.Carbs)
+                MacroPill("F ${totals.fat.fmt0()}g", FD.Fat)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
-            Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Log bar: describe/voice, barcode, snap photo
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                onClick = { showQuickNl = !showQuickNl },
+                shape = RoundedCornerShape(16.dp), color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border),
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, tint = FD.TextFaint, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (showQuickNl || nlText.isNotBlank()) "Hide type / voice" else "2 roti, dal, bhindi…", color = FD.TextFaint,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+            }
+            Surface(onClick = { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
+                color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(52.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Text) }
+            }
+            Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
+                color = FD.AccentFill, modifier = Modifier.size(52.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.PhotoCamera, "Snap meal photo", tint = FD.OnAccentFill) }
+            }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FDChip("Snap meal", false) { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }
-            FDChip("Barcode", false) { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }
-            FDChip(if (showQuickNl || nlText.isNotBlank()) "Hide type / voice" else "Type or speak meal", showQuickNl || nlText.isNotBlank()) { showQuickNl = !showQuickNl }
             FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
             FDChip("Combos", false) { nav(R.SAVED_MEALS) }
             FDChip("Fasting", false) { nav(R.FASTING) }
@@ -121,17 +163,12 @@ fun FuelScreen(nav: (String) -> Unit) {
             FDChip("Copy date", false) { copyFullDay = true }
         }
 
-        FDCard {
-            val ringTarget = effectiveCalTarget ?: targets?.calories
+        FDCard(padding = 18.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ProgressRing(ringTarget?.let { (totals.kcal / it).toFloat() } ?: 0f, size = 100.dp) {
+                ProgressRing(ringTarget?.let { (totals.kcal / it).toFloat() } ?: 0f, size = 96.dp) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(totals.kcal.fmt0(), style = MaterialTheme.typography.titleLarge)
-                        val calSub = ringTarget?.let {
-                            val rem = (it - totals.kcal).toInt()
-                            if (rem >= 0) "$rem left" else "${-rem} over"
-                        } ?: "kcal"
-                        Text(calSub, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        Text("kcal eaten", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                     }
                 }
                 Spacer(Modifier.width(16.dp))
@@ -140,9 +177,9 @@ fun FuelScreen(nav: (String) -> Unit) {
             if (ringTarget != null && targets != null && ringTarget != targets!!.calories) {
                 Text("Adjusted target: $ringTarget kcal (base ${targets!!.calories} kcal · cycling/activity)", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Meter("Protein", totals.protein, targets?.proteinG?.toDouble(), "g", FD.Protein, Modifier.weight(1f))
+                Meter("Protein", totals.protein, targets?.proteinG?.toDouble(), "g", FD.Accent2, Modifier.weight(1f))
                 Meter("Carbs", totals.carbs, targets?.carbsG?.toDouble(), "g", FD.Carbs, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
@@ -224,6 +261,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 )
             }
         }
+    }
     }
 
     editItem?.let { item ->
@@ -425,3 +463,12 @@ fun parseMealKey(key: String): Pair<String, String> =
     if (key.startsWith("CUSTOM:")) MealType.CUSTOM.name to key.removePrefix("CUSTOM:") else MealType.of(key).name to ""
 
 fun mealLabel(key: String) = parseMealKey(key).let { (t, c) -> if (t == MealType.CUSTOM.name) c else MealType.of(t).label }
+
+/** Tinted macro chip shown over the Fuel hero ("P 82g"). */
+@Composable
+private fun MacroPill(text: String, color: androidx.compose.ui.graphics.Color) {
+    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), color = color.copy(alpha = 0.18f)) {
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+    }
+}

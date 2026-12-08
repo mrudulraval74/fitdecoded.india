@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.domain.CareGuide
 import com.fitdecoded.india.ui.components.*
@@ -67,6 +68,13 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<CareGuide.Group?>(null) }
     ScreenScaffold("Health & first aid", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Health, triage & emergency",
+            subtitle = "First-aid guidance, SOS helplines & offline Medical ID vault",
+            badge = "Safety Vault",
+            height = 104.dp,
+        )
         EmergencyBar()
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")
         FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {

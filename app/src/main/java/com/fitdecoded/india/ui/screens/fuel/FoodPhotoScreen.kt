@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.AiService
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.MealItem
@@ -95,6 +96,15 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
     val picker = rememberImagePicker { uri -> photo = uri; if (availability is AiService.Availability.Ready) analyse(uri) }
 
     ScreenScaffold("Meal photo · ${mealLabel(selectedMealKey)}", back) {
+        if (photo == null) {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_fuel_nutrition,
+                title = "Snap your meal",
+                subtitle = "Log foods cleanly from a photo or pick verified DB items below",
+                badge = "Meal Camera",
+                height = 108.dp,
+            )
+        }
         if (!selectedMealKey.startsWith("CUSTOM:")) {
             ChoiceChips(
                 com.fitdecoded.india.domain.MealType.entries.filter { it != com.fitdecoded.india.domain.MealType.CUSTOM },

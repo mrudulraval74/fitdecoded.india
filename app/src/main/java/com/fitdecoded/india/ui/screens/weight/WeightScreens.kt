@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.ScaleReading
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.WeightEntry
@@ -47,6 +48,13 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Weight", back, fab = {
         ExtendedFloatingActionButton(onClick = { nav(R.weightAdd()) }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add") })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_progress_transform,
+            title = "Weight trend & scale log",
+            subtitle = "Track smoothed EWMA progress, milestones & scale photo logs",
+            badge = "${entries.size} Logs",
+            height = 104.dp,
+        )
         ChoiceChips(listOf(7, 30, 90, 365, 0), period, { if (it == 0) "All" else if (it == 365) "1 year" else "$it days" }, { period = it })
         FDCard {
             LineChart(inPeriod.map { ChartPoint(it.epochDay + Dates.dateTime(it.timestamp).hour / 24.0, Units.kgToDisplay(it.weightKg, unitSys), Dates.fmtShort(it.epochDay)) },
@@ -155,6 +163,15 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
     }
 
     ScreenScaffold("Add weight", back) {
+        if (photo == null) {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_onboarding_setup,
+                title = "Weigh-in & scale scanner",
+                subtitle = "Snap a 7-segment LED/LCD scale photo or enter manually",
+                badge = "On-Device OCR",
+                height = 100.dp,
+            )
+        }
         FDCard {
             Text("Read from scale photo", style = MaterialTheme.typography.titleMedium)
             Text("On-device text recognition reads the display. Nothing is uploaded unless you've enabled a cloud AI fallback.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

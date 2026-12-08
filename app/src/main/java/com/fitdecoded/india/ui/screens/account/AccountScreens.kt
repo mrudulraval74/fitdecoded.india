@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.BuildConfig
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.auth.AuthException
@@ -76,18 +77,21 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (onBack != null) {
-            Row(Modifier.fillMaxWidth()) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = FD.Text) }
-            }
-        } else {
-            Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(start = 24.dp, end = 24.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        FDBrandHero(
+            AppR.drawable.hero_auth_welcome,
+            Modifier.bleed(24.dp),
+            height = 400.dp,
+            leading = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }
+                    Spacer(Modifier.width(4.dp))
+                }
+            },
+        ) {
+            HeroPill(if (createMode) "Create your account" else "Welcome back")
+            BrandHeadline()
         }
-        BrandLogo(96.dp)
-        Wordmark(fontSize = 28)
-        Text(Brand.TAGLINE, style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
         if (offerRestore) {
             RestoreCard(onSkip = onDone)
             return@Column

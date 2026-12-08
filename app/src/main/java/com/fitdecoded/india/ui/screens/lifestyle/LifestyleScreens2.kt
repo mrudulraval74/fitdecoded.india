@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.AiService
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
@@ -56,6 +57,13 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     }, fab = {
         FDFab("Add", Icons.Default.Add, { adding = true })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Supplements & stock",
+            subtitle = "Track daily whey, creatine, vitamins, expiry dates & reminders",
+            badge = "${list.size} Active",
+            height = 100.dp,
+        )
         Disclaimer("FitDecoded doesn't prescribe supplement doses. Record only what your clinician or the manufacturer's label directs. Supplements aren't a substitute for a balanced diet.")
         if (list.isEmpty()) EmptyState(Icons.Default.Medication, "No supplements", "Track whey, creatine, vitamins and more, with stock and expiry reminders.")
         list.forEach { s ->
@@ -221,6 +229,13 @@ fun ChallengesScreen(back: () -> Unit) {
     ScreenScaffold("Challenges & habits", back, fab = {
         FDFab("New challenge", Icons.Default.Add, { creating = true })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fasting_habits,
+            title = "Habits & consistency",
+            subtitle = "Build 30/60/100-day transformation streaks with automated tracking",
+            badge = "${challenges.size} Challenges",
+            height = 100.dp,
+        )
         com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
         SectionTitle("Today's habits")
         FDCard {
@@ -357,6 +372,15 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_coach_ai,
+                    title = "AI trainer & dietitian",
+                    subtitle = "Grounded in your real workouts, meals, labs & sleep logs",
+                    badge = "Coach Chat",
+                    height = 104.dp,
+                )
+            }
             item {
                 val note = when (val a = availability) {
                     is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data and recent chat."

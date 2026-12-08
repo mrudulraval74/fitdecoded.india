@@ -25,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.BarcodeService
 import com.fitdecoded.india.ai.NutritionLabelParser
 import com.fitdecoded.india.container
@@ -229,6 +230,15 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }
 
     ScreenScaffold("Scan barcode", back) {
+        if (!liveActive && found == null) {
+            FDHeroBanner(
+                imageRes = AppR.drawable.hero_fuel_nutrition,
+                title = "Scan packaged foods",
+                subtitle = "On-device barcode lookup & verified diet confirmation",
+                badge = "Barcode Scanner",
+                height = 104.dp,
+            )
+        }
         if (liveActive && hasCameraPerm && found == null) {
             Text("Point camera at the barcode (runs on-device)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             LiveBarcodeViewfinder(

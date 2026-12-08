@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.data.db.UserProfile
 import com.fitdecoded.india.domain.ActivityLevel
 import com.fitdecoded.india.domain.BodyCalculator
@@ -189,8 +190,20 @@ fun OnboardingScreen(onDone: () -> Unit) {
             }
         }
     }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (step > 0) FDStepProgress(step, 4)
+        Column(Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (step > 0) {
+                val (heroImg, heroBadge, heroTitle) = when (step) {
+                    1 -> Triple(AppR.drawable.hero_onboarding_setup, "Step 1 · Baseline", "Personal stats & units")
+                    2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
+                    3 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 3 · Fuel", "Diet, allergies & staples")
+                    else -> Triple(AppR.drawable.hero_coach_ai, "Step 4 · Launch", "Daily targets & starter plan")
+                }
+                FDHeroHeader(imageRes = heroImg, title = "", modifier = Modifier.bleed(20.dp), height = 210.dp) {
+                    HeroEyebrow(heroBadge)
+                    Text(heroTitle, style = MaterialTheme.typography.headlineMedium)
+                }
+                FDStepProgress(step, 4)
+            }
             when (step) {
                 0 -> Welcome { step = 1 }
                 1 -> PersonalStep(form)
@@ -213,25 +226,31 @@ fun OnboardingScreen(onDone: () -> Unit) {
 @Composable
 private fun Welcome(onStart: () -> Unit) {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BrandLogo(180.dp)
-        Wordmark(fontSize = 34)
-        Text(Brand.TAGLINE, style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Lock, null, tint = FD.Accent)
-                Spacer(Modifier.width(10.dp))
-                Text(if (com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED) "Private by design. Your data stays on this phone, and optional cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device." else "Private by design. Your data stays on this phone: no account needed, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
-                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 500.dp) {
+            HeroPill("Built for India")
+            BrandHeadline()
+            Text("Workouts, Indian food tracking, fasting, sleep and health records in one calm app.",
+                style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroStat("Desi", "Food library", Modifier.weight(1f))
+            HeroStat("AI", "Photo logging", Modifier.weight(1f))
+            HeroStat("Coach", "Daily plan", Modifier.weight(1f))
         }
         PrimaryButton("Get started", onStart, Modifier.fillMaxWidth())
-        TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
-            Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(if (com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED) "Private by design. Your data stays on this phone, and optional cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device." else "Private by design. Your data stays on this phone: no account needed, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
-        Spacer(Modifier.height(12.dp))
-        DeveloperCredit { openUrl(ctx, Brand.DEVELOPER_URL) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
+                Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+            }
+            DeveloperCredit { openUrl(ctx, Brand.DEVELOPER_URL) }
+        }
     }
 }
 

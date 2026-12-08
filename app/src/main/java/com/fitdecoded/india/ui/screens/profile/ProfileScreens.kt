@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.BuildConfig
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.NutritionTargets
@@ -85,23 +86,28 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
         when (profileTab) {
             "Account" -> {
                 p?.let { pr ->
-                    FDCard(onClick = { nav(R.EDIT_PROFILE) }) {
+                    FDHeroCoverCard(
+                        imageRes = AppR.drawable.hero_profile_identity,
+                        title = pr.name,
+                        subtitle = "${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}",
+                        badge = "Athlete Profile",
+                        coverHeight = 96.dp,
+                        onClick = { nav(R.EDIT_PROFILE) },
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.clickable { photoMenu = true }) {
-                                ProfileAvatar(pr.name, 64.dp)
-                                Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(3.dp), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(14.dp))
+                                ProfileAvatar(pr.name, 56.dp)
+                                Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(3.dp), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(13.dp))
                                 }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(pr.name, style = MaterialTheme.typography.titleLarge)
-                                Text("${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall)
                                 Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp)) } }
                             }
                             Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
                         }
-                        latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp)) } }
                     }
                 }
                 val session by ctx.container.auth.session.collectAsStateWithLifecycle()
@@ -135,6 +141,13 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             }
 
             "Settings" -> {
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_profile_identity,
+                    title = "Preferences & security",
+                    subtitle = "Language, theme, units, app lock, reminders & AI engine",
+                    badge = "Preferences",
+                    height = 96.dp,
+                )
                 com.fitdecoded.india.ui.i18n.LanguagePicker()
                 FDCard(padding = 14.dp) {
                     Text("Appearance", style = MaterialTheme.typography.titleSmall)
@@ -166,6 +179,13 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             }
 
             else -> {
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_onboarding_setup,
+                    title = "Your data, under your control",
+                    subtitle = "Encrypted backups, CSV spreadsheets & local privacy guarantees",
+                    badge = "Data Vault",
+                    height = 96.dp,
+                )
                 FDSettingRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
                 FDSettingRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals, fasting & meds") {
                     actions.run { shareFile(appContext, com.fitdecoded.india.backup.Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
@@ -232,6 +252,13 @@ fun GoalsScreen(back: () -> Unit) {
     var goals by remember(current?.id) { mutableStateOf(saved.ifEmpty { setOf(Goal.GENERAL_FITNESS) }) }
     LaunchedEffect(current?.id) { history = repo.profileDao.goalHistory() }
     ScreenScaffold("Fitness goals", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_progress_transform,
+            title = "Fitness goal mix",
+            subtitle = "Blend strength, recomposition, endurance or longevity priorities",
+            badge = "Goals",
+            height = 100.dp,
+        )
         Text("Your goals (pick one or more)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
         GoalPicker(goals) { goals = it }
         Disclaimer("Changing goal recalculates your calorie and macro targets (unless you've set custom targets). Previous goals are kept in history.")
@@ -258,6 +285,13 @@ fun TargetsScreen(back: () -> Unit) {
     var explanation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cur.updatedAt) { repo.profileDao.get()?.let { explanation = repo.computeTargets(it).explanation } }
     ScreenScaffold("Nutrition targets", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Calories, macros & cycling",
+            subtitle = "Adaptive maintenance, protein targets & active calorie credit",
+            badge = if (cur.isCustom) "Custom Targets" else "Calculated",
+            height = 100.dp,
+        )
         FDCard {
             KeyValue("Estimated maintenance", "${cur.maintenanceCalories} kcal")
             KeyValue("Target type", if (cur.isCustom) "Custom (set by you)" else "Calculated")

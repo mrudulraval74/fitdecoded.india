@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DailyNutrition
 import com.fitdecoded.india.domain.AdaptiveCoach
@@ -132,8 +134,10 @@ fun HomeScreen(nav: (String) -> Unit) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(Dates.fmtDow(today).uppercase(), style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-                Text("Hi ${profile?.name?.split(" ")?.firstOrNull().orEmpty()}", style = MaterialTheme.typography.headlineMedium)
+                Text(Dates.fmtDow(today), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                val first = profile?.name?.split(" ")?.firstOrNull().orEmpty()
+                Text(if (first.isBlank()) "Namaste" else "Namaste, $first", style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
                     modifier = Modifier.padding(top = 2.dp).heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
             }
@@ -143,18 +147,17 @@ fun HomeScreen(nav: (String) -> Unit) {
                     shape = RoundedCornerShape(14.dp),
                     color = FD.AccentFill.copy(alpha = 0.25f),
                 ) {
-                    Text(
-                        "🔥 ${activeStreak}d",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FD.Text,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.LocalFireDepartment, "Streak", tint = FD.Warning, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("${activeStreak}d", style = MaterialTheme.typography.labelMedium, color = FD.Text)
+                    }
                 }
                 Spacer(Modifier.width(4.dp))
             }
             IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
             Spacer(Modifier.width(4.dp))
-            ProfileAvatar(profile?.name, 46.dp, Modifier.clickable(role = Role.Button) { nav(R.PROFILE) })
+            ProfileAvatar(profile?.name, 46.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
         }
 
         SegmentBar(listOf("Today", "Trends"), homeTab, { it }, { homeTab = it })
@@ -203,8 +206,8 @@ fun HomeScreen(nav: (String) -> Unit) {
             )
         }
 
-        // Resume in-progress workout (always pinned when active)
-        openSession?.let { s ->
+        // Resume in-progress workout (pinned on Trends; Today already showcases it in the top Hero Banner)
+        if (homeTab != "Today") openSession?.let { s ->
             FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(34.dp))
@@ -219,90 +222,92 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         when (homeTab) {
             "Today" -> {
-                // Daily Trio Hero: Nutrition + Readiness + Workout status side by side
-                FDCard(padding = 14.dp) {
-                    val t = targets
-                    val homeCalTarget = effectiveCalTarget ?: t?.calories
-                    val rd = readiness
-                    val stepGoal = settings?.stepGoal ?: 8000
-                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f).clickable { nav(R.FUEL) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            ProgressRing(if (homeCalTarget != null) (nutrition.kcal / homeCalTarget).toFloat() else 0f, size = 76.dp, stroke = 8.dp) {
-                                Text(nutrition.kcal.fmt0(), style = MaterialTheme.typography.titleSmall)
+                val sdHome = scheduledTodayDay
+                val heroBadge = when {
+                    openSession != null -> "In Progress"
+                    sdHome != null -> "Today's Workout"
+                    activeStreak >= 2 -> "${activeStreak}d Streak"
+                    else -> Dates.fmtDow(today)
+                }
+                val heroTitle = when {
+                    openSession != null -> "Resume ${openSession!!.name}"
+                    todaySessions.isNotEmpty() -> "Workout complete today"
+                    sdHome != null -> "Ready for ${sdHome.name}"
+                    else -> "Today's daily hub"
+                }
+                val rdScore = readiness?.score
+                val heroSub = when {
+                    rdScore != null -> "Readiness $rdScore% (${readiness!!.band}) · ${nutrition.kcal.fmt0()} kcal fueled"
+                    hasNutrition -> "${nutrition.kcal.fmt0()} kcal and ${nutrition.protein.fmt0()}g protein logged today"
+                    openSession != null -> "Active session ready · log meals, sleep & steps to track readiness"
+                    else -> "Stay hydrated, hit protein, and move well today"
+                }
+                val heroCta = when {
+                    openSession != null -> "Resume"
+                    todaySessions.isEmpty() && sdHome != null -> "Start workout"
+                    else -> "Log meal"
+                }
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_home_today,
+                    title = heroTitle,
+                    subtitle = heroSub,
+                    badge = heroBadge,
+                    ctaLabel = heroCta,
+                    onCta = {
+                        when {
+                            openSession != null -> nav(R.SESSION)
+                            todaySessions.isEmpty() && sdHome != null -> actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(sdHome.name, sdHome.id) }
+                            else -> nav(R.foodAdd(defaultMeal().name, today))
+                        }
+                    },
+                    height = 200.dp,
+                )
+                // Calories ring + macro bars (tap opens Fuel)
+                val t = targets
+                val homeCalTarget = effectiveCalTarget ?: t?.calories
+                val rd = readiness
+                val stepGoal = settings?.stepGoal ?: 8000
+                val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+                FDCard(onClick = { nav(R.FUEL) }, padding = 18.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProgressRing(if (homeCalTarget != null) (nutrition.kcal / homeCalTarget).toFloat() else 0f, size = 112.dp, stroke = 11.dp) {
+                            val rem = homeCalTarget?.let { (it - nutrition.kcal).toInt() }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("%,d".format(if (rem == null) nutrition.kcal.toInt() else kotlin.math.abs(rem)), style = MaterialTheme.typography.headlineSmall)
+                                Text(when { rem == null -> "kcal eaten"; rem >= 0 -> "kcal left"; else -> "kcal over" },
+                                    style = MaterialTheme.typography.labelSmall, color = if (rem != null && rem < 0) FD.Warning else FD.TextFaint)
                             }
-                            Spacer(Modifier.height(4.dp))
-                            val calCaption = homeCalTarget?.let {
-                                val rem = (it - nutrition.kcal).toInt()
-                                if (rem >= 0) "$rem left" else "${-rem} over"
-                            } ?: "Calories"
-                            Text(calCaption, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1)
                         }
-                        Column(Modifier.weight(1f).clickable { nav(R.RECOVERY) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            ProgressRing((rd?.score ?: 0) / 100f, size = 76.dp, stroke = 8.dp, color = when {
-                                rd?.score == null -> FD.TextFaint
-                                rd.score >= 80 -> FD.Accent
-                                rd.score >= 60 -> FD.Accent2
-                                rd.score >= 40 -> FD.Warning
-                                else -> FD.Error
-                            }) {
-                                Text(rd?.score?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(rd?.band ?: "Readiness", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1)
-                        }
-                        Column(Modifier.weight(1f).clickable { nav(R.WATER) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            val wGoal = t?.waterMl ?: 3000
-                            ProgressRing(water / wGoal.toFloat(), size = 76.dp, stroke = 8.dp, color = FD.Water) {
-                                Text(Units.fmtWater(water, unitSys, withUnit = false), style = MaterialTheme.typography.titleSmall)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text("${Units.waterUnit(unitSys)} water", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
-                        }
-                    }
-                    if (t != null) {
-                        Spacer(Modifier.height(10.dp))
-                        Meter("Protein", nutrition.protein, t.proteinG.toDouble(), "g", FD.Protein)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            formatRemainingMacrosSummary(
-                                pLeft = (t.proteinG - nutrition.protein).toInt(),
-                                cLeft = (t.carbsG - nutrition.carbs).toInt(),
-                                fLeft = (t.fatG - nutrition.fat).toInt(),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FD.TextFaint,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    steps?.let {
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { nav(R.ACTIVITY) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, tint = FD.Accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Steps: %,d / %,d (%d%%)".format(it, stepGoal, it * 100 / stepGoal), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.weight(1f).clickable { nav(R.WATER) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.WaterDrop, null, tint = FD.Water, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Water ${Units.fmtWater(water, unitSys)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        }
-                        val w1 = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
-                        val w2 = if (Units.isImperial(unitSys)) 473 to "+16 oz" else 500 to "+500 ml"
-                        listOf(w1, w2).forEach { (ml, lbl) ->
-                            Surface(
-                                onClick = { actions.run("Logged $lbl", guardKey = "home_water_$ml") { repo.addWater(ml) } },
-                                shape = RoundedCornerShape(10.dp),
-                                color = FD.Water.copy(alpha = 0.14f),
-                                modifier = Modifier.heightIn(min = 36.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                    Text(lbl, style = MaterialTheme.typography.labelMedium, color = FD.Water)
-                                }
+                        Spacer(Modifier.width(18.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (t != null) {
+                                Meter("Protein", nutrition.protein, t.proteinG.toDouble(), "g", FD.Accent2)
+                                Meter("Carbs", nutrition.carbs, t.carbsG.toDouble(), "g", FD.Carbs)
+                                Meter("Fat", nutrition.fat, t.fatG.toDouble(), "g", FD.Fat)
+                            } else {
+                                Text("Set your daily targets to track protein, carbs and fat.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                                TextButton({ nav(R.TARGETS) }, contentPadding = PaddingValues(0.dp)) { Text("Set targets", color = FD.Accent) }
                             }
                         }
                     }
+                }
+
+                // Water / steps / readiness tiles
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val wGoal = t?.waterMl ?: 3000
+                    val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
+                    HomeTile(Icons.Default.WaterDrop, FD.Water, Units.fmtWater(water, unitSys),
+                        "of ${Units.fmtWater(wGoal, unitSys)}", Modifier.weight(1f), onClick = { nav(R.WATER) },
+                        action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } })
+                    HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
+                        "of %,d steps".format(stepGoal), Modifier.weight(1f), onClick = { nav(R.ACTIVITY) })
+                    HomeTile(Icons.Default.Bolt, when {
+                        rd?.score == null -> FD.TextFaint
+                        rd.score >= 80 -> FD.Accent
+                        rd.score >= 60 -> FD.Accent2
+                        rd.score >= 40 -> FD.Warning
+                        else -> FD.Error
+                    }, rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f), onClick = { nav(R.RECOVERY) })
                 }
 
                 // Single clean primary actions row (avoids duplicating Header, Water, Coach, and Health tab)
@@ -378,6 +383,13 @@ fun HomeScreen(nav: (String) -> Unit) {
             }
 
             else -> {
+                FDHeroBanner(
+                    imageRes = AppR.drawable.hero_progress_transform,
+                    title = "Consistency & momentum",
+                    subtitle = "Weight trajectory, weekly training frequency & readiness trends",
+                    badge = "Trends",
+                    height = 116.dp,
+                )
                 FDCard(onClick = { nav(R.HEALTH_HUB) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.MonitorHeart, null, tint = FD.Accent)
@@ -486,6 +498,31 @@ internal fun computeActiveStreak(today: Long, activeDays: Set<Long>): Int {
 internal fun formatRemainingMacrosSummary(pLeft: Int, cLeft: Int, fLeft: Int): String {
     fun fmt(name: String, v: Int) = if (v >= 0) "$name ${v}g left" else "$name +${-v}g"
     return listOf(fmt("P", pLeft), fmt("C", cLeft), fmt("F", fLeft)).joinToString(" · ")
+}
+
+/** Compact metric tile from the redesign: tinted icon, big number, caption, optional quick-add chip. */
+@Composable
+private fun HomeTile(
+    icon: ImageVector, tint: androidx.compose.ui.graphics.Color, value: String, caption: String, modifier: Modifier = Modifier,
+    onClick: () -> Unit, action: Pair<String, () -> Unit>? = null,
+) {
+    FDCard(modifier, onClick = onClick, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.weight(1f))
+            if (action != null) {
+                Surface(onClick = action.second, shape = RoundedCornerShape(10.dp), color = tint.copy(alpha = 0.16f),
+                    modifier = Modifier.heightIn(min = 32.dp).semantics { contentDescription = "Add ${action.first}" }) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Icon(Icons.Default.Add, null, tint = tint, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(caption, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, maxLines = 2)
+    }
 }
 
 @Composable

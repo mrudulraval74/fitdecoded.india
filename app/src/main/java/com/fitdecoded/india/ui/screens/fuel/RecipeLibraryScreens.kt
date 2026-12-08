@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.Recipe
@@ -60,6 +61,13 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
 
     ScreenScaffold("Recipe library", back) {
         if (all == null) { InlineLoader("Loading recipes"); return@ScreenScaffold }
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Indian fitness recipes",
+            subtitle = "Tailored to your diet preferences & allergen safety rules",
+            badge = "${userDiet.label} Safe",
+            height = 108.dp,
+        )
         val dietSafe = all.filter { RecipeLibrary.fits(it.diet, userDiet) }
         val allergies = profile?.allergies.orEmpty()
         val intolerances = profile?.intolerances.orEmpty()
@@ -137,6 +145,13 @@ fun LibraryRecipeScreen(index: Int, nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold(r?.recipe?.name ?: "Recipe", back) {
         if (r == null) { InlineLoader(); return@ScreenScaffold }
         val n = r.nutrition
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = r.recipe.name,
+            subtitle = "${r.recipe.meal} · ${r.recipe.minutes} min · ${r.diet.label}",
+            badge = "${n.protein.fmt0()}g Protein / Serve",
+            height = 112.dp,
+        )
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${r.recipe.meal} · ${r.recipe.minutes} min", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f))

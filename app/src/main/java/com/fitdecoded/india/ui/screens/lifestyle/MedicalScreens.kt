@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.notify.MedReminders
@@ -251,6 +252,13 @@ fun MedicalProfileScreen(back: () -> Unit) {
     )
 
     ScreenScaffold("Medical info & ICE", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Medical ID & emergency contacts",
+            subtitle = "Blood group, allergies, clinical history & offline ICE dialer",
+            badge = "Private Vault",
+            height = 104.dp,
+        )
         Disclaimer("Stored privately on this phone (included only in encrypted backups you create). General personal record — not clinical medical advice.")
         MedicalIdSummaryCard(preview, foodAllergies.trim(), onEdit = null)
 
@@ -355,6 +363,13 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Medications & schedule", back, fab = {
         FDFab("Add med", Icons.Default.Add, { adding = true })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_health_wellness,
+            title = "Medications & dose schedule",
+            subtitle = "Timed dose alerts, adherence log & refill stock tracking",
+            badge = "${dueToday.size} Due Today",
+            height = 104.dp,
+        )
         Disclaimer("FitDecoded never prescribes medications or dosages. Record only prescriptions & instructions from your clinician, and double-check labels before every dose.")
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) })
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
 import com.fitdecoded.india.data.db.PersonalRecord
@@ -54,15 +55,66 @@ fun TrainScreen(nav: (String) -> Unit) {
         else actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TRAIN", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            TextButton({ nav(R.HISTORY) }) { Text("History", color = FD.Accent) }
-            TextButton({ nav(R.RECORDS) }) { Text("PRs", color = FD.Accent2) }
+    val musclesTab = section == "Muscles" || section == "Muscles & PRs"
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 96.dp)) {
+        val todayDow = Dates.date(Dates.today()).dayOfWeek.value
+        val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
+        val restOrEmptyDays = days.filter { it !in trainingDays }
+        val todayDay = trainingDays.firstOrNull { isScheduledToday(it.weekdays, todayDow) }
+        val nextUp = todayDay ?: trainingDays.firstOrNull()
+
+        val heroBadge = when {
+            open != null -> "In Progress"
+            todayDay != null -> "Scheduled Today"
+            nextUp != null -> "Next in Plan"
+            coachTip?.isRestDay == true -> "Recovery Day"
+            else -> "Suggested Workout"
         }
+        val heroTitle = when {
+            open != null -> open!!.name
+            nextUp != null -> nextUp.name
+            coachTip != null -> coachTip!!.title
+            else -> "Ready to train"
+        }
+        val heroSub = when {
+            open != null -> if (open!!.status == "paused") "Paused workout · tap Resume to continue" else "Active session · tap Resume to continue"
+            nextUp != null -> "${dayExCounts[nextUp.id] ?: 0} exercises ready"
+            coachTip?.isRestDay == true -> coachTip!!.explanation
+            coachTip != null -> coachTip!!.focus.joinToString().ifBlank { coachTip!!.explanation }
+            else -> "Pick a plan workout, Coach suggestion, or empty session."
+        }
+        FDHeroHeader(
+            imageRes = if (musclesTab) AppR.drawable.hero_progress_transform else AppR.drawable.hero_train_workout,
+            title = "Train",
+            height = 300.dp,
+            actions = {
+                HeroIconButton(Icons.Default.History, "Workout history") { nav(R.HISTORY) }
+                HeroIconButton(Icons.Default.EmojiEvents, "Personal records") { nav(R.RECORDS) }
+            },
+        ) {
+            if (musclesTab) {
+                HeroEyebrow("Strength map")
+                Text("Muscles & personal records", style = MaterialTheme.typography.headlineMedium)
+                Text("Weekly volume heatmap and lifetime strength milestones", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            } else {
+                HeroEyebrow(heroBadge)
+                Text(heroTitle, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(heroSub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        open != null -> PrimaryButton("Resume workout", { nav(R.SESSION) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
+                        nextUp != null -> PrimaryButton("Start workout", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
+                        else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                    }
+                    SecondaryButton("Empty", { start("Workout", null) }, icon = Icons.Default.Add)
+                }
+            }
+        }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { it }, { section = it })
 
-        open?.let { s ->
+        if (section == "Muscles" || section == "Muscles & PRs") open?.let { s ->
             FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(10.dp))
@@ -72,53 +124,6 @@ fun TrainScreen(nav: (String) -> Unit) {
         }
 
         if (section != "Muscles" && section != "Muscles & PRs") {
-                val todayDow = Dates.date(Dates.today()).dayOfWeek.value
-                val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
-                val restOrEmptyDays = days.filter { it !in trainingDays }
-                val todayDay = trainingDays.firstOrNull { isScheduledToday(it.weekdays, todayDow) }
-                val nextUp = todayDay ?: trainingDays.firstOrNull()
-
-                // Hero card: one unmistakable primary action (Resume -> Scheduled -> Coach Pick) + Quick Start options.
-                FDCard(padding = 14.dp) {
-                    Text(
-                        when {
-                            open != null -> "IN PROGRESS"
-                            todayDay != null -> "SCHEDULED FOR TODAY"
-                            nextUp != null -> "NEXT IN YOUR PLAN"
-                            coachTip?.isRestDay == true -> "RECOVERY RECOMMENDED"
-                            else -> "SUGGESTED WORKOUT"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FD.Accent,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        when {
-                            open != null -> open!!.name
-                            nextUp != null -> nextUp.name
-                            coachTip != null -> coachTip!!.title
-                            else -> "Ready to train"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    val heroSub = when {
-                        open != null -> if (open!!.status == "paused") "Paused workout · tap Resume to continue" else "Active session · tap Resume to continue"
-                        nextUp != null -> "${dayExCounts[nextUp.id] ?: 0} exercises ready"
-                        coachTip?.isRestDay == true -> coachTip!!.explanation
-                        coachTip != null -> coachTip!!.focus.joinToString().ifBlank { coachTip!!.explanation }
-                        else -> "Pick a plan workout, Coach suggestion, or empty session."
-                    }
-                    Text(heroSub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when {
-                            open != null -> PrimaryButton("Resume workout", { nav(R.SESSION) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
-                            nextUp != null -> PrimaryButton("Start ${nextUp.name}", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
-                            else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
-                        }
-                        SecondaryButton("Empty", { start("Workout", null) }, icon = Icons.Default.Add)
-                    }
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     SecondaryButton("AI builder", { nav(R.PLAN_BUILDER) }, Modifier.weight(1f), icon = Icons.Default.Psychology)
@@ -217,6 +222,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             }
         }
     }
+    }
     pendingStart?.let { (newName, newDayId) ->
         FDDialog(
             title = "Active workout in progress",
@@ -293,6 +299,15 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             Text("${list.size} exercises" + if (activeFilterCount > 0 || query.isNotBlank()) " match" else " in your library", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
+                item {
+                    FDHeroBanner(
+                        imageRes = AppR.drawable.hero_train_workout,
+                        title = if (pickMode) "Pick exercises" else "Exercise library",
+                        subtitle = "Filter by muscle group, equipment & experience level",
+                        badge = "Exercise Catalog",
+                        height = 104.dp,
+                    )
+                }
                 if (list.isEmpty()) item {
                     val hasFilters = activeFilterCount > 0 || query.isNotBlank()
                     EmptyState(
@@ -351,13 +366,17 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     LaunchedEffect(id) { history = repo.sessionDao.exerciseHistory(id); prs = repo.sessionDao.records(id) }
     val e = ex ?: return
     ScreenScaffold(e.name, back, actions = { IconButton({ nav(R.exerciseEdit(e.id)) }) { Icon(Icons.Default.Edit, "Edit exercise") } }) {
-        FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { MuscleIcon(e.primaryMuscle); Spacer(Modifier.width(12.dp)); Column { Text(e.primaryMuscle, style = MaterialTheme.typography.titleMedium, color = FD.Accent); if (e.secondaryMuscles.isNotBlank()) Text("Also: ${e.secondaryMuscles}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
-            Spacer(Modifier.height(10.dp))
+        FDHeroCoverCard(
+            imageRes = AppR.drawable.hero_train_workout,
+            title = e.name,
+            subtitle = "${e.primaryMuscle} · ${e.equipment} · ${e.difficulty.replaceFirstChar { it.uppercase() }}",
+            badge = e.primaryMuscle,
+            coverHeight = 104.dp,
+        ) {
+            if (e.secondaryMuscles.isNotBlank()) Text("Also works: ${e.secondaryMuscles}", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+            Spacer(Modifier.height(6.dp))
             Text(e.description, color = FD.TextMuted)
             Spacer(Modifier.height(10.dp))
-            KpiRow(2) { StatTile("Equipment", e.equipment, Modifier); StatTile("Level", e.difficulty.replaceFirstChar { it.uppercase() }, Modifier) }
-            Spacer(Modifier.height(8.dp))
             val (tLabel, tValue, tUnit) = targetText(e)
             KpiRow(3) { StatTile("Sets", "${e.defaultSets}", Modifier); StatTile(tLabel, tValue, Modifier, tUnit); StatTile("Rest", "${e.restSeconds}", Modifier, "s") }
         }

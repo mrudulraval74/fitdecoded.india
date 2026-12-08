@@ -3,6 +3,7 @@ package com.fitdecoded.india.ui.screens.train
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.backup.ShareCardExporter
 import com.fitdecoded.india.backup.WorkoutImporter
 import kotlinx.coroutines.launch
@@ -83,6 +84,13 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var custom by remember { mutableStateOf(false) }
     ScreenScaffold("Workout plans", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_train_workout,
+            title = "Training plans & splits",
+            subtitle = "Use science-backed templates, AI mesocycles or custom schedules",
+            badge = "${plans.size} Saved",
+            height = 104.dp,
+        )
         PrimaryButton("Build my plan with AI", { nav(R.PLAN_BUILDER) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         SectionTitle("Your plans")
         if (plans.isEmpty()) Text("No plans yet. Start from a template below or build your own.", color = FD.TextFaint)
@@ -258,6 +266,13 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
             Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV", tint = FD.Accent)
         }
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_train_workout,
+            title = "Workout history",
+            subtitle = "Review past sets, share milestone cards & import Strong/Hevy CSVs",
+            badge = "${sessions.size} Sessions",
+            height = 104.dp,
+        )
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here, or import a Strong/Hevy CSV above.")
         val byMonth = sessions.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }
         byMonth.forEach { (m, list) ->
@@ -388,6 +403,13 @@ fun RecordsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val names = remember { mutableStateMapOf<Long, String>() }
     LaunchedEffect(records) { records.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "" } }
     ScreenScaffold("Personal records", back) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_progress_transform,
+            title = "Personal records",
+            subtitle = "Lifetime heavies, volume milestones & Epley estimated 1RM",
+            badge = "PR Wall",
+            height = 108.dp,
+        )
         if (records.isEmpty()) EmptyState(Icons.Default.EmojiEvents, "No records yet", "Records are calculated automatically from completed sets.")
         records.groupBy { it.exerciseId }.forEach { (exId, list) ->
             val exName = names[exId] ?: ""
@@ -434,10 +456,13 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
         openSession?.let { op ->
             FDBanner("Workout already open: ${op.name}", "Finish or resume your open session before starting a Coach pick.", FDBannerTone.WARNING, actionLabel = "Resume", onAction = { nav(R.SESSION) })
         }
-        FDCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent); Spacer(Modifier.width(8.dp)); Text(r.title, style = MaterialTheme.typography.headlineSmall) }
-            if (r.focus.isNotEmpty()) Text(r.focus.joinToString(" · "), color = FD.TextMuted)
-            Spacer(Modifier.height(8.dp))
+        FDHeroCoverCard(
+            imageRes = AppR.drawable.hero_coach_ai,
+            title = r.title,
+            subtitle = r.focus.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Tailored to recovery & training history",
+            badge = if (r.isRestDay) "Recovery Pick" else "Coach Pick",
+            coverHeight = 112.dp,
+        ) {
             Text("Why", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
             Text(r.explanation, style = MaterialTheme.typography.bodyMedium)
         }

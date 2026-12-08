@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.GroceryItem
 import com.fitdecoded.india.data.db.SavedMeal
@@ -39,6 +40,13 @@ fun SavedMealsScreen(back: () -> Unit) {
     ScreenScaffold("Saved meal combos", back, fab = {
         FDFab("New combo", Icons.Default.Add, { creating = true })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "1-tap meal combos",
+            subtitle = "Save recurring meal stacks for instant daily logging",
+            badge = "${meals.size} Combos",
+            height = 100.dp,
+        )
         Disclaimer("Save any logged meal or build a multi-food combo (e.g. breakfast stack, shake) to log in one tap.")
         if (meals.isEmpty()) {
             EmptyState(Icons.Default.Bookmark, "No saved combos yet", "Tap New combo below or use Save combo on any meal in FUEL.")
@@ -155,6 +163,13 @@ fun GroceryScreen(back: () -> Unit) {
     }, fab = {
         FDFab("Add item", Icons.Default.Add, { adding = true }, Modifier.semantics(mergeDescendants = true) { contentDescription = "Add item" })
     }) {
+        FDHeroBanner(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Smart grocery checklist",
+            subtitle = "Auto-built from weekly meal plans & Indian fitness recipes",
+            badge = "${items.count { !it.checked }} Left",
+            height = 100.dp,
+        )
         if (items.isEmpty()) {
             EmptyState(Icons.Default.ShoppingCart, "Your grocery list is empty", "Generate items from Meal Plan or Recipe Library, or tap Add item below.")
         }
