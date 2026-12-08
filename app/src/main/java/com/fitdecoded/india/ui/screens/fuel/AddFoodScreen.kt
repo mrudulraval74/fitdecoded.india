@@ -85,6 +85,15 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
     val savedMeals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var saveComboDialog by remember { mutableStateOf(false) }
+    // Picking a food logs it straight to the meal (one step). Anything already in the basket goes with it.
+    fun logNow(item: MealItem) {
+        val items = basket.toList() + item
+        val (type, custom) = parseMealKey(mealKey)
+        val what = if (items.size == 1) item.name else "${items.size} items"
+        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "log_direct", onDone = { basket.clear(); back() }) {
+            repo.addToMeal(day, type, custom, items)
+        }
+    }
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
         IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
@@ -98,7 +107,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     Text("Tap to review · P ${basket.sumOf { it.protein }.fmt0()}g · C ${basket.sumOf { it.carbs }.fmt0()}g · F ${basket.sumOf { it.fat }.fmt0()}g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 IconButton({ saveComboDialog = true }) { Icon(Icons.Default.BookmarkAdd, "Save combo", tint = FD.Accent) }
-                PrimaryButton("Add to meal", {
+                PrimaryButton("Log ${basket.size} item(s)", {
                     val (type, custom) = parseMealKey(mealKey)
                     actions.run(guardKey = "add_basket_to_meal", onDone = back) { repo.addToMeal(day, type, custom, basket.toList()) }
                 })
@@ -179,8 +188,12 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         onClick = { portionFor = f },
                         onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } },
                         onQuickAdd = {
-                            basket += repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}")
-                            actions.toast("Added ${f.name} to basket")
+                            // One tap logs one serving right away; stay here so more foods can be logged.
+                            val item = repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}")
+                            val (type, custom) = parseMealKey(mealKey)
+                            actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}") {
+                                repo.addToMeal(day, type, custom, listOf(item))
+                            }
                         },
                     )
                 }
@@ -230,7 +243,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             allergenWarning = allergenWarning,
             onDismiss = { portionFor = null },
             onEdit = { portionFor = null; nav(R.foodEdit(f.id)) },
-        ) { item -> basket += item; portionFor = null }
+            confirmLabel = if (basket.isEmpty()) "Log" else "Log ${basket.size + 1} items",
+            onAddMore = { item -> basket += item; portionFor = null },
+        ) { item -> portionFor = null; logNow(item) }
     }
     if (showBasketSheet) {
         FDBottomSheet({ showBasketSheet = false }, title = "Meal basket (${basket.size})") {
@@ -302,7 +317,7 @@ fun FoodRow(
                 }
             }
             if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove favourite" else "Add favourite", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
-            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Quick add ${f.servingName}", tint = FD.Accent) }
+            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Log 1 ${f.servingName} now", tint = FD.Accent) }
         }
     }
 }
@@ -314,6 +329,8 @@ fun PortionDialog(
     allergenWarning: Boolean = false,
     onDismiss: () -> Unit,
     onEdit: (() -> Unit)? = null,
+    confirmLabel: String = "Add",
+    onAddMore: ((MealItem) -> Unit)? = null,
     onAdd: (MealItem) -> Unit,
 ) {
     val repo = LocalContext.current.container.repo
@@ -322,7 +339,7 @@ fun PortionDialog(
     var grams by remember { mutableStateOf(f.servingGrams.trimmed()) }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
     val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
-    FDDialog(f.name, onDismiss, "Add", confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {
+    FDDialog(f.name, onDismiss, confirmLabel, confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (allergenWarning) {
                 FDBanner("Matches avoided ingredient", "This food matches your allergies, intolerances, or foods to avoid.", FDBannerTone.WARNING)
@@ -343,6 +360,11 @@ fun PortionDialog(
                 Text("${com.fitdecoded.india.domain.MealTextParser.nutritionTier(f.source)}: ${f.source}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f))
                 if (onEdit != null) {
                     TextButton(onEdit) { Text("Edit", color = FD.Accent) }
+                }
+            }
+            if (onAddMore != null) {
+                TextButton({ onAddMore(item) }, enabled = g > 0, modifier = Modifier.fillMaxWidth()) {
+                    Text("+ Add and pick more foods", color = if (g > 0) FD.Accent else FD.TextFaint)
                 }
             }
         }
