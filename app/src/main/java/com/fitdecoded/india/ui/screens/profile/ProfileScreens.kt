@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.BuildConfig
 import com.fitdecoded.india.container
+import kotlinx.coroutines.launch
 import com.fitdecoded.india.data.db.NutritionTargets
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.DietType
@@ -337,14 +339,36 @@ fun TargetsScreen(back: () -> Unit) {
 }
 
 @Composable
-fun AboutScreen(back: () -> Unit) {
+fun AboutScreen(back: () -> Unit, nav: (String) -> Unit = {}) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     ScreenScaffold("About FitDecoded", back) {
         Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BrandLogo(150.dp)
             Wordmark(fontSize = 30)
             Text(Brand.TAGLINE, style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, textAlign = TextAlign.Center)
             Text("Personal Fitness & Body Transformation OS", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        }
+        SectionTitle("Help")
+        FDCard(onClick = { nav(R.GUIDE) }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("How to use FitDecoded", fontWeight = FontWeight.SemiBold)
+                    Text("Step-by-step guide to every tab and tool", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+            }
+        }
+        FDCard(onClick = { scope.launch { ctx.container.settings.setTourSeen(false) } }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.PlayCircle, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Replay app tour", fontWeight = FontWeight.SemiBold)
+                    Text("The quick walkthrough of all five tabs", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+            }
         }
         SectionTitle("Developer")
         FDCard(onClick = { openUrl(ctx, Brand.DEVELOPER_URL) }) {

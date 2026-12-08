@@ -51,5 +51,5 @@ object R {
     const val BIOMARKERS = "biomarkers"
     const val CYCLE = "cycle"
     const val AUTH = "auth"; const val ACCOUNT = "account"
-    const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"
+    const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"; const val GUIDE = "guide"
 }

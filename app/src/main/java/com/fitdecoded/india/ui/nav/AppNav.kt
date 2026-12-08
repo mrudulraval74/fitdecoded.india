@@ -45,6 +45,8 @@ import com.fitdecoded.india.ui.screens.train.*
 import com.fitdecoded.india.ui.screens.weight.AddWeightScreen
 import com.fitdecoded.india.ui.screens.weight.WeightHistoryScreen
 import com.fitdecoded.india.ui.theme.FD
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
@@ -81,13 +83,27 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         }
         onRouteConsumed()
     }
+    val settingsState by appCtx.container.settings.settings.collectAsStateWithLifecycle(null)
+    val scope = rememberCoroutineScope()
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
+      Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
                 if (showBar) GlassTabBar(route) { t ->
                     nav.navigate(t) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
                 }
-            }) { pad -> Graph(nav, Modifier.padding(pad)) }
+            }) { pad ->
+                Box(Modifier.fillMaxSize()) {
+                    Graph(nav, Modifier.padding(pad))
+                    com.fitdecoded.india.ui.help.PageTipBar(route, { nav.navigate(R.GUIDE) { launchSingleTop = true } },
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding()))
+                }
+            }
+        val s = settingsState
+        AnimatedVisibility(s != null && !s.tourSeen, enter = fadeIn(), exit = fadeOut()) {
+            com.fitdecoded.india.ui.help.AppTour(onDone = { scope.launch { appCtx.container.settings.setTourSeen(true) } })
+        }
+      }
     }
 }
 
@@ -106,6 +122,11 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.HEALTH_HUB) { HealthHubScreen(go) }
         composable(R.PROGRESS) { ProgressScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go, onBack = back) }
+        composable(R.GUIDE) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            val sc = rememberCoroutineScope()
+            com.fitdecoded.india.ui.help.UserGuideScreen(go, back, onReplayTour = { sc.launch { ctx.container.settings.setTourSeen(false) } })
+        }
         composable(R.PHOTO, listOf(navArgument("id") { type = NavType.LongType })) { com.fitdecoded.india.ui.screens.progress.PhotoDetailScreen(it.arguments!!.getLong("id"), go, back) }
         composable(R.RECIPE_LIBRARY) { RecipeLibraryScreen(go, back) }
         composable(R.RECIPE_AI) { com.fitdecoded.india.ui.screens.fuel.AiRecipeScreen(back) }
@@ -186,7 +207,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.FEATURES) { com.fitdecoded.india.ui.screens.home.FeaturesScreen(go, back) }
         composable(R.BACKUP) { BackupScreen(back) }
         composable(R.PRIVACY) { PrivacyScreen(back) }
-        composable(R.ABOUT) { AboutScreen(back) }
+        composable(R.ABOUT) { AboutScreen(back, go) }
     }
 }
 

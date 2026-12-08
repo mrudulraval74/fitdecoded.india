@@ -50,6 +50,8 @@ data class Settings(
     val unitSystem: String = "metric",
     /** Encoded per-plan mesocycle week count: "planId:weeks,..." (avoids DB bump). */
     val planMesoWeeks: String = "",
+    val tourSeen: Boolean = false,
+    val dismissedTips: Set<String> = emptySet(),
 ) {
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
         .mapNotNull { entry ->
@@ -79,6 +81,8 @@ class SettingsStore(private val context: Context) {
         val lastCheckInDay = longPreferencesKey("last_adaptive_checkin_day")
         val unitSystem = stringPreferencesKey("unit_system")
         val planMesoWeeks = stringPreferencesKey("plan_meso_weeks")
+        val tourSeen = booleanPreferencesKey("app_tour_seen")
+        val dismissedTips = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_tips")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -107,8 +111,13 @@ class SettingsStore(private val context: Context) {
         lastAdaptiveCheckInDay = this[K.lastCheckInDay] ?: 0L,
         unitSystem = this[K.unitSystem] ?: "metric",
         planMesoWeeks = this[K.planMesoWeeks] ?: "",
+        tourSeen = this[K.tourSeen] ?: false,
+        dismissedTips = this[K.dismissedTips] ?: emptySet(),
     )
 
+    suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
+    suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
+    suspend fun resetTips() = context.dataStore.edit { it.remove(K.dismissedTips) }
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
     suspend fun setAiProvider(p: AiProvider) = context.dataStore.edit { it[K.aiProvider] = p.name }
     suspend fun setCloudConsent(v: Boolean) = context.dataStore.edit { it[K.cloudConsent] = v }

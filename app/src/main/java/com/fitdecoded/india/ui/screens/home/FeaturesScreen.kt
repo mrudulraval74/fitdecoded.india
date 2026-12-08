@@ -98,6 +98,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
             add(FeatureEntry("App", "Backup & restore", "Encrypted local ZIP backups", Icons.Default.Backup, R.BACKUP))
             if (c.auth.configured) add(FeatureEntry("App", "Account & cloud sync", "Encrypted Supabase sync", Icons.Default.CloudSync, R.ACCOUNT))
             add(FeatureEntry("App", "Privacy & delete data", "Privacy policy & full data wipe", Icons.Default.Shield, R.PRIVACY))
+            add(FeatureEntry("App", "How to use the app", "Step-by-step guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE))
             add(FeatureEntry("App", "About FitDecoded", "Developer info & app version", Icons.Default.Info, R.ABOUT))
         }
     }
