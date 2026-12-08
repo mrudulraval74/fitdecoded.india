@@ -51,6 +51,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:theme="@style/Theme.FitDecoded.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

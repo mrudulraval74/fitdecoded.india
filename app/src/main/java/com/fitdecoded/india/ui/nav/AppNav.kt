@@ -65,7 +65,10 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showBar = tabs.any { it.route == route }
+    // The floating tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    val imeOpen = WindowInsets.isImeVisible
+    val showBar = tabs.any { it.route == route } && !imeOpen
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect

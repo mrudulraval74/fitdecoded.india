@@ -88,7 +88,7 @@ class MainActivity : FragmentActivity() {
                     }
                     owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
                 }
-                AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                     val s = settings
                     val stage = resolveLaunchStage(
                         splashDone = splashDone,
