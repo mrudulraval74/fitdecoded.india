@@ -527,12 +527,31 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
     var isAsNeeded by remember { mutableStateOf(existing?.isAsNeeded ?: false) }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    val ctx = LocalContext.current
+    val actions = rememberActions()
+    var scanning by remember { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf(false) }
 
     FDBottomSheet(
         onDismiss = onDismiss,
         title = if (existing == null) "Add medication" else "Edit medication",
     ) {
         Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (existing == null) {
+                ScanFromPhotoButtons("Fill from strip / prescription", scanning, { uri ->
+                    scanning = true
+                    actions.run(guardKey = "scan_medication", onFinally = { scanning = false }) {
+                        val r = com.fitdecoded.india.ai.DocumentScan.readMedication(ctx.container.ai, uri)
+                        name = r.name; if (r.dosage.isNotBlank()) dosage = r.dosage
+                        form = r.form; unitLabel = FORM_DEFAULT_UNITS[r.form] ?: "dose"
+                        if (r.instructions.isNotBlank()) instructions = r.instructions
+                        if (r.prescribedBy.isNotBlank()) prescribedBy = r.prescribedBy
+                        scanned = true
+                    }
+                }, busyLabel = "Reading medicine…")
+                if (scanned) Text("Filled from the photo. Check the name and strength against the pack before saving.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+            }
             TextInput(name, { name = it }, "Medication name (e.g. Metformin)")
             TextInput(dosage, { dosage = it }, "Strength / dose (e.g. 500 mg, 50 mcg)")
             Text("Form", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)

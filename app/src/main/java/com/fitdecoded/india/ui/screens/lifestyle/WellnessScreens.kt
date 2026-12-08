@@ -179,6 +179,11 @@ fun BiomarkersScreen(back: () -> Unit) {
     val entries by repo.habitDao.observeBiomarkers().collectAsStateWithLifecycle(emptyList())
     var selectedType by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val ai = LocalContext.current.container.ai
+    var scanning by remember { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf<List<ScanRow>?>(null) }
+    var scanDay by remember { mutableLongStateOf(Dates.today()) }
+    var scanLab by remember { mutableStateOf("") }
 
     val filtered = remember(entries, selectedType) {
         if (selectedType == null) entries else entries.filter { it.type == selectedType }
@@ -195,6 +200,24 @@ fun BiomarkersScreen(back: () -> Unit) {
             height = 100.dp,
         )
         Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
+        FDCard {
+            Text("Add from a photo", style = MaterialTheme.typography.titleMedium)
+            Text("Snap a lab report, BP monitor or glucometer screen. The values are read for you to check before saving.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(8.dp))
+            ScanFromPhotoButtons("Scan report", scanning, { uri ->
+                scanning = true
+                actions.run(guardKey = "scan_report", onFinally = { scanning = false }) {
+                    val found = com.fitdecoded.india.ai.DocumentScan.readHealthReport(ai, uri)
+                    if (found.isEmpty()) actions.toast("No supported results found. Try a sharper, well-lit photo, or tap Add result.")
+                    else {
+                        scanDay = found.firstNotNullOfOrNull { it.epochDay } ?: Dates.today()
+                        scanLab = found.first().labName
+                        scanned = found.map { ScanRow(it.type, it.value.trimmed(), it.secondary?.trimmed().orEmpty()) }
+                    }
+                }
+            }, busyLabel = "Reading report…")
+        }
         ChoiceChips(
             listOf<String?>(null) + Biomarkers.TYPES.map { it.key },
             selectedType,
@@ -270,6 +293,19 @@ fun BiomarkersScreen(back: () -> Unit) {
                     IconButton({ actions.run("Removed") { repo.habitDao.deleteBiomarker(b) } }) {
                         Icon(Icons.Default.DeleteOutline, "Remove", tint = FD.TextFaint)
                     }
+                }
+            }
+        }
+    }
+
+    scanned?.let { rows ->
+        ScannedReportSheet(rows, scanDay, scanLab, { scanDay = it }, { scanned = null }) { chosen ->
+            actions.run("Saved ${chosen.size} result(s)", guardKey = "save_scanned", onDone = { scanned = null }) {
+                chosen.forEach { r ->
+                    val spec = Biomarkers.byKey(r.type) ?: return@forEach
+                    repo.habitDao.upsertBiomarker(BiomarkerEntry(epochDay = scanDay, type = spec.key, value = r.value.toDouble(),
+                        secondaryValue = if (spec.key == "blood_pressure") r.secondary.toDoubleOrNull() else null, unit = spec.unit,
+                        source = "manual", notes = listOf("From photo", scanLab).filter { it.isNotBlank() }.joinToString(" · ")))
                 }
             }
         }
@@ -455,4 +491,45 @@ fun CycleScreen(back: () -> Unit) {
         Disclaimer("Phase estimates are general wellness information and assume typical cycles. Do not use for contraception, fertility planning, or medical diagnosis.")
     }
     if (pickingCycleDate) FDDatePickerDialog(selectedDay, allowFuture = false, onSelect = { selectedDay = it; pickingCycleDate = false }, onDismiss = { pickingCycleDate = false })
+}
+
+
+/** One editable row in the scanned-report review sheet. */
+class ScanRow(val type: String, value: String, secondary: String) {
+    var include by mutableStateOf(true)
+    var value by mutableStateOf(value)
+    var secondary by mutableStateOf(secondary)
+    fun valid() = (value.toDoubleOrNull() ?: 0.0) > 0 && (type != "blood_pressure" || (secondary.toDoubleOrNull() ?: 0.0) > 0)
+}
+
+@Composable
+private fun ScannedReportSheet(rows: List<ScanRow>, day: Long, lab: String, onDay: (Long) -> Unit, onDismiss: () -> Unit, onSave: (List<ScanRow>) -> Unit) {
+    var pickingDate by remember { mutableStateOf(false) }
+    FDBottomSheet(onDismiss, title = "Check what was read") {
+        Text("Compare each value with your report and fix anything that's wrong. Untick results you don't want to save.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        SecondaryButton("Date: ${Dates.fmtDay(day)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
+        if (lab.isNotBlank()) Text("Source: $lab", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        Column(Modifier.heightIn(max = 380.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEach { r ->
+                val spec = Biomarkers.byKey(r.type) ?: return@forEach
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(r.include, { r.include = it })
+                    Column(Modifier.weight(1f)) {
+                        Text(spec.label, style = MaterialTheme.typography.titleSmall)
+                        if (r.type == "blood_pressure") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NumberField(r.value, { r.value = it }, "Systolic", Modifier.weight(1f), "mmHg", decimal = false)
+                            NumberField(r.secondary, { r.secondary = it }, "Diastolic", Modifier.weight(1f), "mmHg", decimal = false)
+                        } else NumberField(r.value, { r.value = it }, "Result", Modifier.fillMaxWidth(), spec.unit)
+                    }
+                }
+            }
+        }
+        val chosen = rows.filter { it.include && it.valid() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+            PrimaryButton("Save ${chosen.size}", { onSave(chosen) }, Modifier.weight(1f), enabled = chosen.isNotEmpty())
+        }
+    }
+    if (pickingDate) FDDatePickerDialog(day, allowFuture = false, onSelect = { onDay(it); pickingDate = false }, onDismiss = { pickingDate = false })
 }

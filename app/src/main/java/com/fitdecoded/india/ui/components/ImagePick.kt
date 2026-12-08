@@ -69,3 +69,17 @@ fun ImageSourceButtons(picker: ImagePicker, modifier: Modifier = Modifier) {
         SecondaryButton("Gallery", picker.pickGallery, Modifier.weight(1f), icon = Icons.Default.PhotoLibrary)
     }
 }
+
+/**
+ * "Take photo / Gallery" pair for screens that read details from a photo (lab report, supplement label, medicine pack).
+ * Shows a loader with [busyLabel] while the photo is being read.
+ */
+@Composable
+fun ScanFromPhotoButtons(label: String, busy: Boolean, onImage: (Uri) -> Unit, modifier: Modifier = Modifier, busyLabel: String = "Reading photo…") {
+    val picker = rememberImagePicker(onImage)
+    if (busy) InlineLoader(busyLabel, modifier)
+    else Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton(label, picker.takePhoto, Modifier.weight(1.4f), icon = Icons.Default.PhotoCamera)
+        SecondaryButton("Gallery", picker.pickGallery, Modifier.weight(1f), icon = Icons.Default.PhotoLibrary)
+    }
+}

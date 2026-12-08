@@ -187,7 +187,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
             actions.run(onDone = { askConsent = false }) { settings.setCloudConsent(true); availability = ai.availability() }
         }) {
             Text("When you analyse a meal or scale photo, the image (with location data removed) is sent to Google's Gemini API, which processes it under Google's terms. " +
-                "Coach questions send a summary of your relevant fitness data. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI.", color = FD.TextMuted)
+                "Coach answers, workout plans and AI recipes send a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals and lab results) so suggestions are safe for you. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI.", color = FD.TextMuted)
         }
     }
 }

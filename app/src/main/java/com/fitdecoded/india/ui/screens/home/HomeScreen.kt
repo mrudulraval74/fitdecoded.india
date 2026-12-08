@@ -321,6 +321,9 @@ fun HomeScreen(nav: (String) -> Unit) {
                     quick.forEach { (label, icon, route) -> QuickAction(label, icon, Modifier.weight(1f)) { nav(route) } }
                 }
 
+                // Daily challenge lives on the dashboard so it's seen every day, not buried in Health › Wellness.
+                DailyChallengeCard()
+
                 // Personal coach concise card
                 FDCard(padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

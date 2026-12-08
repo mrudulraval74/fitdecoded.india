@@ -74,6 +74,8 @@ class AiService(
         }
     }
 
+    internal val appContext: Context get() = context
+
     internal suspend fun client(vision: Boolean): LlmClient? {
         val s = settings.current()
         if (availability() !is Availability.Ready) return null
@@ -221,7 +223,8 @@ class AiService(
     /**
      * Builds a weekly plan from the user's choices. With an AI provider the model designs the plan but may only
      * use exercises from the allowed library list; its answer is validated. Without AI, or if the answer is
-     * unusable, the offline rules engine builds it. No name, email or health records are sent.
+     * unusable, the offline rules engine builds it. The health summary (conditions, medicines, flagged vitals,
+     * readiness) is sent so the plan avoids what could be unsafe; no name, email or contacts are sent.
      */
     suspend fun buildPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
         val pb = com.fitdecoded.india.domain.PlanBuilder
@@ -232,7 +235,8 @@ class AiService(
             "Order each day with big compound lifts first, then accessories, then core. Balance push and pull and train each muscle about twice a week where days allow. " +
             "Fit the session length (about 10 minutes per exercise). Use sensible sets (2-5), rep ranges and rest seconds for the goals; for timed holds the reps are seconds. " +
             "Return ONLY JSON: {\"name\":string,\"rationale\":[string],\"days\":[{\"name\":string,\"exercises\":[{\"name\":string,\"sets\":int,\"repMin\":int,\"repMax\":int,\"restSeconds\":int}]}]}. " +
-            "Give exactly the requested number of training days and 3-5 short rationale points written to the user."
+            "Give exactly the requested number of training days and 3-5 short rationale points written to the user. " +
+            HealthContext.RULES + " If the health context changes the plan, make one rationale point say how."
         val prompt = buildString {
             appendLine("Goals: ${c.goals.joinToString { it.label }}")
             appendLine("Experience: ${c.experience}")
@@ -242,6 +246,7 @@ class AiService(
             if (c.focus.isNotEmpty()) appendLine("Muscles to emphasise: ${c.focus.joinToString()}")
             if (c.limitations.isNotBlank()) appendLine("Injuries / limitations: ${c.limitations.take(200)}")
             if (c.notes.isNotBlank()) appendLine("Preferences: ${c.notes.take(300)}")
+            appendLine(runCatching { HealthContext.build(repo) }.getOrDefault(""))
             appendLine("ALLOWED exercises (name | muscle | equipment | level):")
             allowed.forEach { appendLine("${it.name} | ${it.primaryMuscle} | ${it.equipment} | ${it.difficulty}") }
         }
@@ -274,10 +279,11 @@ class AiService(
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
         val c = client(vision = false) ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
-        val deadline = System.currentTimeMillis() + 20_000L
+        val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
+        val deadline = System.currentTimeMillis() + 25_000L
         for (attempt in 0..1) {
             val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1_000L)
-            val raw = runCatching { kotlinx.coroutines.withTimeout(remaining) { c.generate(RecipeAi.system(diet), RecipeAi.prompt(request, meal, allowed), json = true) } }.getOrNull()
+            val raw = runCatching { kotlinx.coroutines.withTimeout(remaining) { c.generate(RecipeAi.system(diet) + " " + HealthContext.RULES, health + "\n" + RecipeAi.prompt(request, meal, allowed), json = true) } }.getOrNull()
                 ?: break // Network timeout or transport error — avoid stacking another blocking call
             RecipeAi.parse(raw, allowed, diet, meal)?.let { return it }
         }
@@ -351,6 +357,7 @@ class AiService(
             care?.let { com.fitdecoded.india.domain.CareGuide.format(it) } ?: engine.answer(question)
         }
         val c = client(vision = false) ?: return CoachAnswer(offline, "offline", action)
+        val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val system = "You are FitDecoded's personal coach for an Indian user: a personal trainer, a dietitian and a careful first-aid / everyday-health helper in one. " +
             "For questions about the user's own numbers, answer ONLY from the DATA provided; never invent records, and if data is missing say so (missing is not zero). " +
             "For general training, nutrition or health questions you may use sound, mainstream evidence-based knowledge. " +
@@ -360,11 +367,12 @@ class AiService(
             "If anything suggests an emergency (chest pain, trouble breathing, stroke signs, severe bleeding, unconsciousness, seizure, severe allergic reaction, poisoning, snake bite, thoughts of self-harm) " +
             "start with: call 112 or 108 now (Tele-MANAS 14416 for mental-health crises). Only mention common over-the-counter medicines such as paracetamol or ORS and say to follow the label; " +
             "never give prescription drugs, antibiotics or doses beyond the label. Advise no training with fever or chest symptoms. " +
+            HealthContext.RULES + " " +
             "Be warm, concise and practical, with short bullet points. Use kg, cm, kcal, g." + com.fitdecoded.india.ui.i18n.Translator.aiInstruction()
         val recentHistory = history.takeLast(6).joinToString("\n") { m ->
             "${if (m.isUser) "User" else "Coach"}: ${m.text.take(280)}"
         }
-        val prompt = "DATA (from the user's FitDecoded app, today is ${java.time.LocalDate.now()}):\n$facts\n\n" +
+        val prompt = "DATA (from the user's FitDecoded app, today is ${java.time.LocalDate.now()}):\n$facts\n\n$health\n\n" +
             (if (recentHistory.isNotBlank()) "RECENT CONVERSATION:\n$recentHistory\n\n" else "") +
             (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
             "QUESTION: $question"

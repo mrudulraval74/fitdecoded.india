@@ -23,7 +23,6 @@ import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.screens.care.EmergencyBar
-import com.fitdecoded.india.ui.screens.home.DailyChallengeCard
 import com.fitdecoded.india.ui.screens.home.FeatureTile
 import com.fitdecoded.india.ui.screens.home.MiniCard
 import com.fitdecoded.india.ui.theme.FD
@@ -219,7 +218,6 @@ fun HealthHubScreen(nav: (String) -> Unit) {
             }
 
             else -> {
-                DailyChallengeCard()
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FeatureTile("Watch & sync", "Health Connect 2-way", Icons.Default.Watch, Modifier.weight(1f)) { nav(R.HEALTH) }
                     FeatureTile("Breathwork", "Box, 4-7-8, stretch", Icons.Default.SelfImprovement, Modifier.weight(1f)) { nav(R.BREATHWORK) }

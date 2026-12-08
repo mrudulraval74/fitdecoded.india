@@ -141,7 +141,7 @@ fun AiSettingsScreen(back: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Allow sending data to Google", style = MaterialTheme.typography.titleSmall)
-                            Text("When you tap Analyse or Ask: meal/scale photos (location stripped) and a summary of relevant fitness data are sent to Google's Gemini API and processed under Google's terms. Nothing is sent in the background.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            Text("When you tap Analyse or Ask: meal/scale/report photos (location stripped) and a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) are sent to Google's Gemini API and processed under Google's terms. Nothing is sent in the background.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
                         Switch(st.cloudAiConsent, { v -> actions.run(if (v) "Consent given" else "Consent withdrawn") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
                     }

@@ -97,8 +97,25 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
     var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
     var reorder by remember { mutableStateOf(existing?.reorderThreshold?.trimmed() ?: "5") }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
+    val ctx = LocalContext.current
+    val actions = rememberActions()
+    var scanning by remember { mutableStateOf(false) }
+    var scannedNote by remember { mutableStateOf<String?>(null) }
     FDBottomSheet(onDismiss, title = if (existing == null) "Add supplement" else "Edit supplement") {
         Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (existing == null) {
+                ScanFromPhotoButtons("Fill from label photo", scanning, { uri ->
+                    scanning = true
+                    actions.run(guardKey = "scan_supplement", onFinally = { scanning = false }) {
+                        val r = com.fitdecoded.india.ai.DocumentScan.readSupplementLabel(ctx.container.ai, uri)
+                        name = r.name; if (r.brand.isNotBlank()) brand = r.brand; cat = r.category
+                        r.servingSize?.let { serving = it.trimmed() }; unit = r.servingUnit
+                        if (r.directions.isNotBlank()) dose = "Label: " + r.directions
+                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.trimmed()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
+                    }
+                }, busyLabel = "Reading label…")
+                scannedNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent) }
+            }
             TextInput(name, { name = it }, "Product name"); TextInput(brand, { brand = it }, "Brand")
             ChoiceChips(SUPP_CATEGORIES.map { it.first }, cat, { k -> SUPP_CATEGORIES.toMap()[k]!! }, { cat = it }, scrollable = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(serving, { serving = it }, "Serving", Modifier.weight(1f)); TextInput(unit, { unit = it }, "Unit", Modifier.weight(1f)) }
