@@ -26,7 +26,7 @@ interface LlmClient {
 }
 
 private val http = OkHttpClient.Builder()
-    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS)
+    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).callTimeout(80, TimeUnit.SECONDS)
     .build()
 private val JSON_MT = "application/json".toMediaType()
 internal val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -53,13 +53,14 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
             }
         }
         val payload = body.toString()
-        // 5xx (usually 503 "model overloaded") is temporary on Google's side: retry with backoff,
-        // then fall back to the lighter flash-lite model before giving up.
-        val models = listOf(model, FALLBACK_MODEL).distinct()
+        // 5xx (usually 503 "model overloaded") is temporary on Google's side and often hits one model while others
+        // are free: retry once, then move down a chain of capable flash models. Flash-lite is the last resort because
+        // it is much weaker at recognising food in photos.
+        val models = (listOf(model) + FALLBACK_CHAIN).distinct()
         var last: AiException? = null
         for (m in models) {
-            for (attempt in 0 until 3) {
-                if (attempt > 0) kotlinx.coroutines.delay(1500L * attempt * attempt)
+            for (attempt in 0 until 2) {
+                if (attempt > 0) kotlinx.coroutines.delay(1200L)
                 try {
                     return@withContext call(m, payload)
                 } catch (e: Transient) {
@@ -96,7 +97,11 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
         }
     }
 
-    companion object { const val FALLBACK_MODEL = "gemini-flash-lite-latest" }
+    companion object {
+        const val FALLBACK_MODEL = "gemini-flash-lite-latest"
+        /** Tried in order after the user's chosen model when Google reports it busy or unavailable. */
+        val FALLBACK_CHAIN = listOf("gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", FALLBACK_MODEL)
+    }
 }
 
 /** Ollama local server (/api/chat). Runs on the user's own computer/LAN, so data stays private. */

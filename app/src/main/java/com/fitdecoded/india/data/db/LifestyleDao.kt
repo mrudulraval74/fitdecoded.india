@@ -54,6 +54,10 @@ interface LifestyleDao {
     /** Health Connect imports: replace on (source, externalId) so re-syncing never double counts. */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertImported(a: ActivityEntry): Long
     @Delete suspend fun deleteActivity(a: ActivityEntry)
+    /** Removes watch workouts that were deleted in Health Connect (only within the window that was just re-read). */
+    @Query("""DELETE FROM activity_entries WHERE source = 'health_connect' AND type != 'steps' AND epochDay BETWEEN :from AND :to
+              AND (externalId IS NULL OR externalId NOT IN (:keep))""")
+    suspend fun deleteImportedWorkoutsExcept(from: Long, to: Long, keep: List<String>): Int
 }
 
 data class SupplementStock(val supplementId: Long, val purchased: Double, val consumed: Double)

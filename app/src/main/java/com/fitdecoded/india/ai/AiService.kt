@@ -30,6 +30,12 @@ import kotlin.coroutines.resumeWithException
 data class DetectedFood(
     val name: String, val grams: Double, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double,
     val fibre: Double, val confidence: Double,
+    /** Exact food-database entry the model matched, if any. */
+    val dbName: String? = null,
+    /** Household measure, e.g. "2 rotis" or "1 katori". */
+    val portion: String = "",
+    /** Set when the nutrition was computed from the app's food database instead of the AI's own estimate. */
+    val foodId: Long? = null,
 )
 
 data class ScaleReading(val weightKg: Double, val confidence: Double, val rawText: String, val method: String)
@@ -82,23 +88,25 @@ class AiService(
         AiProvider.GEMINI -> "gemini"; AiProvider.OLLAMA -> "ollama"; else -> "rules"
     }
 
-    internal fun toBase64(bmp: Bitmap): String {
+    internal fun toBase64(bmp: Bitmap, quality: Int = 80): String {
         val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     // ---------------- Food photo recognition ----------------
     suspend fun analyseFood(image: Uri, dietNote: String): List<DetectedFood> {
         val c = client(vision = true) ?: throw AiException("Food photo recognition needs an AI provider. Enable Gemini or Ollama in Settings › AI, or add foods manually.")
-        val bmp = withContext(Dispatchers.IO) { repo.let { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) } }
+        val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
-        val system = "You are a nutrition estimation assistant for an Indian fitness app. You estimate, you do not measure. " +
-            "Return ONLY JSON: {\"items\":[{\"name\":string,\"grams\":number,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"fibre\":number,\"confidence\":number 0-1}]}. " +
-            "Nutrition values are totals for the estimated portion, not per 100 g. Prefer common Indian dish names (e.g. roti, dal tadka, paneer bhurji). " +
-            "If no food is visible return {\"items\":[]}."
-        val raw = c.generate(system, "Identify each separate food item in this meal photo and estimate portion and nutrition. User diet: $dietNote.", toBase64(bmp), json = true)
-        return parseFoods(raw)
+        val foods = repo.foodDao.allFoods()
+        // Most-used foods first so the list stays useful if it is ever cut short.
+        val names = foods.sortedWith(compareByDescending<com.fitdecoded.india.data.db.FoodItem> { it.lastUsedAt ?: 0L }.thenBy { it.name })
+            .map { it.name }.distinct().take(700)
+        val raw = c.generate(FOOD_PHOTO_SYSTEM,
+            "Identify each food in this meal photo and estimate its portion and nutrition. The user eats: $dietNote.\n\nFOOD DATABASE:\n" + names.joinToString("\n"),
+            toBase64(bmp, quality = 88), json = true)
+        return FoodJson.withDatabase(parseFoods(raw), foods)
     }
 
     internal fun parseFoods(raw: String): List<DetectedFood> = FoodJson.parse(raw)
@@ -418,19 +426,54 @@ object ScaleParser {
     }
 }
 
+internal const val FOOD_PHOTO_SYSTEM = """You are an expert Indian dietitian estimating the nutrition of a meal from one photo.
+Work in this order:
+1. Look at the whole photo. Identify every separate food or drink, including chutney, raita, pickle, salad, papad and drinks. Use the specific common Indian name (e.g. "dal tadka", "jeera rice", "aloo gobi", "paneer butter masala"), not a generic word like "curry" or "vegetables". If a dish has visible oil, ghee, butter or cream, account for it in fat and kcal.
+2. Estimate each portion in grams from visual cues: a steel katori holds about 150 g, a dinner plate is about 26 cm across, a roti is about 40 g, a tablespoon is about 15 g. Count pieces when you can (rotis, idlis, eggs, pieces of paneer).
+3. If an item is the same food as an entry in the FOOD DATABASE list, put that exact entry text in "db_name"; otherwise set "db_name" to null. Only match the same food (e.g. "Dal tadka (homemade)" for dal tadka), never a merely similar one.
+4. Give total nutrition for the estimated portion (not per 100 g). kcal must agree with 4*protein + 4*carbs + 9*fat within about 15%.
+Return ONLY JSON:
+{"items":[{"name":string,"db_name":string|null,"portion":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number,"confidence":number}]}
+"portion" is a household measure such as "2 rotis" or "1 katori". "confidence" is 0-1: how sure you are of the identity of the food. If no food is visible return {"items":[]}."""
+
 /** Parses the model's food JSON. Tolerates ```json fences and surrounding prose; clamps implausible values. */
 object FoodJson {
+    private val NUMBER = Regex("""-?\d+(\.\d+)?""")
     fun parse(raw: String): List<DetectedFood> = runCatching {
         val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
         require(a >= 0 && b > a)
         val root = lenientJson.parseToJsonElement(raw.substring(a, b + 1)).jsonObject
-        root["items"]!!.jsonArray.mapNotNull { el ->
+        (root["items"] ?: root["foods"])!!.jsonArray.mapNotNull { el ->
             val o = el.jsonObject
-            fun d(k: String) = o[k]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val name = o["name"]?.jsonPrimitive?.content?.trim().orEmpty()
-            if (name.isEmpty()) null else DetectedFood(name, d("grams").coerceIn(0.0, 3000.0), d("kcal").coerceIn(0.0, 5000.0),
-                d("protein").coerceIn(0.0, 300.0), d("carbs").coerceIn(0.0, 600.0), d("fat").coerceIn(0.0, 300.0), d("fibre").coerceIn(0.0, 100.0),
-                d("confidence").coerceIn(0.0, 1.0))
+            // Models sometimes rename keys ("calories", "protein_g"); accept the common variants and numeric strings.
+            fun d(vararg keys: String) = keys.firstNotNullOfOrNull { k -> o[k]?.jsonPrimitive?.content?.let { NUMBER.find(it)?.value?.toDoubleOrNull() } } ?: 0.0
+            fun str(k: String) = o[k]?.jsonPrimitive?.takeIf { it.isString }?.content?.trim().orEmpty()
+            val name = str("name")
+            if (name.isEmpty()) return@mapNotNull null
+            val protein = d("protein", "protein_g").coerceIn(0.0, 300.0)
+            val carbs = d("carbs", "carbs_g", "carbohydrates").coerceIn(0.0, 600.0)
+            val fat = d("fat", "fat_g").coerceIn(0.0, 300.0)
+            var kcal = d("kcal", "calories", "energy_kcal").coerceIn(0.0, 5000.0)
+            // Missing calories but known macros: derive them instead of logging a zero-calorie food.
+            if (kcal <= 0.0) kcal = protein * 4 + carbs * 4 + fat * 9
+            DetectedFood(name, d("grams", "weight_g", "grams_estimate").coerceIn(0.0, 3000.0), kcal, protein, carbs, fat,
+                d("fibre", "fiber", "fibre_g").coerceIn(0.0, 100.0), d("confidence").coerceIn(0.0, 1.0),
+                dbName = str("db_name").ifBlank { null }, portion = str("portion"))
         }
     }.getOrElse { throw AiException("The AI response couldn't be understood. Please add foods manually.") }
+
+    /**
+     * Where the model matched an entry in the food database, uses that entry's per-100 g values for its portion:
+     * the database values are checked, while the model's own numbers are a guess. The AI keeps the portion size.
+     */
+    fun withDatabase(items: List<DetectedFood>, foods: List<com.fitdecoded.india.data.db.FoodItem>): List<DetectedFood> {
+        val byName = foods.associateBy { it.name.lowercase().trim() }
+        return items.map { d ->
+            val f = d.dbName?.let { byName[it.lowercase().trim()] } ?: return@map d
+            val grams = d.grams.takeIf { it > 0 } ?: f.servingGrams
+            val k = grams / 100.0
+            d.copy(name = f.name, grams = grams, kcal = f.kcalPer100 * k, protein = f.proteinPer100 * k, carbs = f.carbsPer100 * k,
+                fat = f.fatPer100 * k, fibre = f.fibrePer100 * k, foodId = f.id)
+        }
+    }
 }

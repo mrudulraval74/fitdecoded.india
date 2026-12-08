@@ -77,6 +77,8 @@ class MainActivity : FragmentActivity() {
                 // Live sync while the app is on screen.
                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                 LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { c.sync.live() } }
+                // Health Connect: sync on open / return to the app, then every minute while it is on screen.
+                LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.fitdecoded.india.health.HealthAutoSync.live(this@MainActivity) } }
                 // Re-lock when the app goes to the background.
                 val owner = LocalLifecycleOwner.current
                 DisposableEffect(owner) {

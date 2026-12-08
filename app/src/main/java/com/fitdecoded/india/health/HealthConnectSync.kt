@@ -2,6 +2,7 @@ package com.fitdecoded.india.health
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BloodGlucoseRecord
@@ -33,6 +34,9 @@ import com.fitdecoded.india.data.db.SleepEntry
 import com.fitdecoded.india.data.db.WeightEntry
 import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.util.Dates
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
@@ -44,10 +48,14 @@ import kotlin.reflect.KClass
  * Two-way Health Connect sync. Health Connect is where watches (Galaxy Watch / Samsung Health, Pixel Watch / Fitbit,
  * Amazfit / Zepp, Mi Fitness, Noise, Garmin via apps, etc.) and the phone's health app share data.
  *
- * READ (watch → FitDecoded): steps, distance, active calories, workouts, heart rate, resting HR, HRV, SpO₂, sleep, weight.
- * WRITE (FitDecoded → phone health): weight, workouts, water, meals. Writes use stable clientRecordIds, so re-syncing
- * updates instead of duplicating, and our own records are skipped when reading back (no echo).
+ * READ (watch → FitDecoded): steps, distance, active calories, workouts, heart rate, resting HR, HRV, SpO₂, sleep,
+ * blood pressure, blood glucose, weight. Watch workouts deleted in Health Connect are removed here too.
+ * WRITE (FitDecoded → Health Connect): weight, gym sessions, manual cardio, sleep, water, meals. Every record has a
+ * stable clientRecordId, so an edit here updates the same record there, and a delete here deletes it there.
+ * Our own records are skipped when reading back (no echo).
  *
+ * Runs automatically: when the app opens or returns to the screen, every minute while it is open, a few seconds after
+ * you log something, and every 15 minutes in the background (see [HealthSyncWorker]).
  * Every part runs only if the user granted that specific permission; partial grants work.
  */
 class HealthConnectSync(private val context: Context, private val repo: FitRepository) {
@@ -56,25 +64,40 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         HeartRateRecord::class, RestingHeartRateRecord::class, HeartRateVariabilityRmssdRecord::class,
         OxygenSaturationRecord::class, SleepSessionRecord::class, BloodPressureRecord::class, BloodGlucoseRecord::class, WeightRecord::class,
     )
-    private val writeTypes: List<KClass<out Record>> = listOf(WeightRecord::class, ExerciseSessionRecord::class, HydrationRecord::class, NutritionRecord::class)
+    private val writeTypes: List<KClass<out Record>> = listOf(
+        WeightRecord::class, ExerciseSessionRecord::class, HydrationRecord::class, NutritionRecord::class, SleepSessionRecord::class,
+    )
 
+    /** Data permissions, plus background reading where this phone's Health Connect supports it. */
     val permissions: Set<String> = readTypes.map { HealthPermission.getReadPermission(it) }.toSet() +
-        writeTypes.map { HealthPermission.getWritePermission(it) }.toSet()
+        writeTypes.map { HealthPermission.getWritePermission(it) }.toSet() +
+        (if (supportsBackgroundRead()) setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND) else emptySet())
 
     fun status(): Int = HealthConnectClient.getSdkStatus(context)
     fun isAvailable() = status() == HealthConnectClient.SDK_AVAILABLE
+
+    private fun supportsBackgroundRead(): Boolean = runCatching {
+        isAvailable() && HealthConnectClient.getOrCreate(context).features
+            .getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }.getOrDefault(false)
 
     suspend fun granted(): Set<String> = if (!isAvailable()) emptySet() else HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
     suspend fun hasPermissions(): Boolean = granted().any { it in permissions }
 
     data class Result(val imported: Int, val exported: Int, val skipped: List<String>)
 
-    /** Syncs the last [days] days both ways. */
-    suspend fun sync(days: Int = 14): Result {
+    /**
+     * Syncs the last [days] days both ways. With [background] true (no app on screen), reads happen only if the user
+     * allowed background reading; writes always do.
+     */
+    suspend fun sync(days: Int = 14, background: Boolean = false): Result = lock.withLock { syncLocked(days, background) }
+
+    private suspend fun syncLocked(days: Int, background: Boolean): Result {
         val g = granted()
-        if (g.isEmpty()) return Result(0, 0, listOf("No Health Connect permissions"))
+        if (g.none { it in permissions }) return Result(0, 0, listOf("No Health Connect permissions"))
         val client = HealthConnectClient.getOrCreate(context)
-        fun canRead(k: KClass<out Record>) = HealthPermission.getReadPermission(k) in g
+        val mayRead = !background || HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in g
+        fun canRead(k: KClass<out Record>) = mayRead && HealthPermission.getReadPermission(k) in g
         fun canWrite(k: KClass<out Record>) = HealthPermission.getWritePermission(k) in g
         val zone = ZoneId.systemDefault()
         val today = Dates.today()
@@ -84,6 +107,10 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         val own = context.packageName
         var imported = 0; var exported = 0
         val skipped = mutableListOf<String>()
+        // One failing data type (e.g. a permission revoked mid-sync) must not stop the others.
+        suspend fun part(label: String, block: suspend () -> Unit) {
+            runCatching { block() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; skipped += label }
+        }
 
         suspend fun metric(day: Long, type: String, v: Double?) { if (v != null && v > 0) { repo.healthDao.upsert(HealthMetric(epochDay = day, type = type, value = v)); imported++ } }
 
@@ -95,7 +122,7 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
             if (canRead(HeartRateRecord::class)) { add(HeartRateRecord.BPM_AVG); add(HeartRateRecord.BPM_MIN); add(HeartRateRecord.BPM_MAX) }
             if (canRead(RestingHeartRateRecord::class)) add(RestingHeartRateRecord.BPM_AVG)
         }
-        if (metrics.isNotEmpty()) {
+        if (metrics.isNotEmpty()) part("Steps & heart rate") {
             val start = LocalDate.ofEpochDay(fromDay).atStartOfDay(); val end = LocalDate.ofEpochDay(today + 1).atStartOfDay()
             client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(metrics, TimeRangeFilter.between(start, end), Period.ofDays(1))).forEach { b ->
                 val day = b.startTime.toLocalDate().toEpochDay(); val r = b.result
@@ -114,77 +141,61 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         }
 
         // ---- HRV and SpO₂: daily averages of samples ----
-        if (canRead(HeartRateVariabilityRmssdRecord::class)) {
+        if (canRead(HeartRateVariabilityRmssdRecord::class)) part("HRV") {
             readAll(client, HeartRateVariabilityRmssdRecord::class, range).groupBy { Dates.dayOf(it.time.toEpochMilli()) }
                 .forEach { (d, l) -> metric(d, "hrv_ms", l.map { it.heartRateVariabilityMillis }.average()) }
-        } else skipped += "HRV"
-        if (canRead(OxygenSaturationRecord::class)) {
+        } else if (mayRead) skipped += "HRV"
+        if (canRead(OxygenSaturationRecord::class)) part("Blood oxygen") {
             readAll(client, OxygenSaturationRecord::class, range).groupBy { Dates.dayOf(it.time.toEpochMilli()) }
                 .forEach { (d, l) -> metric(d, "spo2", l.map { it.percentage.value }.average()) }
-        } else skipped += "Blood oxygen"
+        } else if (mayRead) skipped += "Blood oxygen"
 
         // ---- Sleep: total minutes per wake-up day; also fills the Sleep log when the user hasn't logged that night ----
-        if (canRead(SleepSessionRecord::class)) {
+        if (canRead(SleepSessionRecord::class)) part("Sleep") {
             readAll(client, SleepSessionRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }
                 .groupBy { Dates.dayOf(it.endTime.toEpochMilli()) }.forEach { (d, l) ->
                     metric(d, "sleep_min", l.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000.0 })
                     val main = l.maxBy { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() }
                     if (repo.healthDao.sleepCount(d) == 0) repo.lifestyleDao.insertSleep(SleepEntry(epochDay = d, sleepStart = main.startTime.toEpochMilli(),
-                        sleepEnd = main.endTime.toEpochMilli(), quality = 3, notes = "From Health Connect (quality not rated)"))
+                        sleepEnd = main.endTime.toEpochMilli(), quality = 3, notes = HC_SLEEP_NOTE))
                 }
-        } else skipped += "Sleep"
+        } else if (mayRead) skipped += "Sleep"
 
-        // ---- Workouts recorded on the watch ----
-        if (canRead(ExerciseSessionRecord::class)) {
-            readAll(client, ExerciseSessionRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { s ->
+        // ---- Workouts recorded on the watch (and removal of ones deleted there) ----
+        if (canRead(ExerciseSessionRecord::class)) part("Workouts") {
+            val sessions = readAll(client, ExerciseSessionRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }
+            sessions.forEach { s ->
                 repo.lifestyleDao.upsertImported(ActivityEntry(epochDay = Dates.dayOf(s.startTime.toEpochMilli()), type = exerciseLabel(s.exerciseType),
                     durationMin = ((s.endTime.toEpochMilli() - s.startTime.toEpochMilli()) / 60_000).toInt(),
-                    source = "health_connect", externalId = s.metadata.id, notes = s.title.orEmpty()))
+                    source = "health_connect", externalId = s.metadata.id, notes = s.title.orEmpty(), timestamp = s.startTime.toEpochMilli()))
                 imported++
             }
+            repo.lifestyleDao.deleteImportedWorkoutsExcept(fromDay, today, sessions.map { it.metadata.id })
         }
 
         // ---- Blood pressure and blood glucose ----
-        if (canRead(BloodPressureRecord::class)) {
+        if (canRead(BloodPressureRecord::class)) part("Blood pressure") {
             readAll(client, BloodPressureRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { bp ->
                 val ts = bp.time.toEpochMilli()
-                repo.habitDao.upsertBiomarker(
-                    BiomarkerEntry(
-                        epochDay = Dates.dayOf(ts),
-                        type = "blood_pressure",
-                        value = bp.systolic.inMillimetersOfMercury,
-                        secondaryValue = bp.diastolic.inMillimetersOfMercury,
-                        unit = "mmHg",
-                        source = "health_connect",
-                        externalId = bp.metadata.id,
-                        timestamp = ts,
-                    ),
-                )
+                repo.habitDao.upsertBiomarker(BiomarkerEntry(epochDay = Dates.dayOf(ts), type = "blood_pressure",
+                    value = bp.systolic.inMillimetersOfMercury, secondaryValue = bp.diastolic.inMillimetersOfMercury, unit = "mmHg",
+                    source = "health_connect", externalId = bp.metadata.id, timestamp = ts))
                 imported++
             }
-        } else skipped += "Blood pressure"
+        } else if (mayRead) skipped += "Blood pressure"
 
-        if (canRead(BloodGlucoseRecord::class)) {
+        if (canRead(BloodGlucoseRecord::class)) part("Blood glucose") {
             readAll(client, BloodGlucoseRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { bg ->
                 val ts = bg.time.toEpochMilli()
                 val type = if (bg.relationToMeal == BloodGlucoseRecord.RELATION_TO_MEAL_AFTER_MEAL) "postmeal_glucose" else "fasting_glucose"
-                repo.habitDao.upsertBiomarker(
-                    BiomarkerEntry(
-                        epochDay = Dates.dayOf(ts),
-                        type = type,
-                        value = bg.level.inMilligramsPerDeciliter,
-                        unit = "mg/dL",
-                        source = "health_connect",
-                        externalId = bg.metadata.id,
-                        timestamp = ts,
-                    ),
-                )
+                repo.habitDao.upsertBiomarker(BiomarkerEntry(epochDay = Dates.dayOf(ts), type = type, value = bg.level.inMilligramsPerDeciliter,
+                    unit = "mg/dL", source = "health_connect", externalId = bg.metadata.id, timestamp = ts))
                 imported++
             }
-        } else skipped += "Blood glucose"
+        } else if (mayRead) skipped += "Blood glucose"
 
         // ---- Weight from smart scales / other apps (skip our own writes, skip duplicates) ----
-        if (canRead(WeightRecord::class)) {
+        if (canRead(WeightRecord::class)) part("Weight") {
             readAll(client, WeightRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { w ->
                 val kg = w.weight.inKilograms; val ts = w.time.toEpochMilli()
                 if (kg in 20.0..350.0 && repo.weightDao.findNear(kg, ts, 60_000) == null) {
@@ -194,45 +205,98 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         }
 
         // ================= WRITE: FitDecoded → Health Connect =================
+        // Only new or changed records are written; records deleted here are deleted there.
         fun offset(ms: Long): ZoneOffset = zone.rules.getOffset(Instant.ofEpochMilli(ms))
-        if (canWrite(WeightRecord::class)) {
-            val recs = repo.healthDao.weights(fromDay, today).filter { it.source != "health_connect" }.map { w ->
-                WeightRecord(time = Instant.ofEpochMilli(w.timestamp), zoneOffset = offset(w.timestamp), weight = Mass.kilograms(w.weightKg),
-                    metadata = Metadata.manualEntry(clientRecordId = "fd-weight-${w.id}"))
-            }
-            if (recs.isNotEmpty()) { client.insertRecords(recs); exported += recs.size }
+        val version = System.currentTimeMillis()
+        fun meta(id: String) = Metadata.manualEntry(clientRecordId = id, clientRecordVersion = version)
+
+        if (canWrite(WeightRecord::class)) part("Write weight") {
+            exported += export(client, WeightRecord::class, "weight", fromDay, today,
+                repo.healthDao.weights(fromDay, today).filter { it.source != "health_connect" }.map { w ->
+                    Out("fd-weight-${w.id}", w.epochDay, "${w.timestamp}|${w.weightKg}") {
+                        WeightRecord(time = Instant.ofEpochMilli(w.timestamp), zoneOffset = offset(w.timestamp), weight = Mass.kilograms(w.weightKg), metadata = meta(it))
+                    }
+                })
         }
-        if (canWrite(ExerciseSessionRecord::class)) {
-            val recs = repo.sessionDao.completedInRange(fromDay, today).filter { it.endedAt != null && it.endedAt > it.startedAt }.map { s ->
-                ExerciseSessionRecord(startTime = Instant.ofEpochMilli(s.startedAt), startZoneOffset = offset(s.startedAt),
-                    endTime = Instant.ofEpochMilli(s.endedAt!!), endZoneOffset = offset(s.endedAt),
-                    exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, title = s.name,
-                    metadata = Metadata.manualEntry(clientRecordId = "fd-session-${s.id}"))
+        if (canWrite(ExerciseSessionRecord::class)) part("Write workouts") {
+            val gym = repo.sessionDao.completedInRange(fromDay, today).filter { it.endedAt != null && it.endedAt > it.startedAt }.map { s ->
+                Out("fd-session-${s.id}", s.epochDay, "${s.startedAt}|${s.endedAt}|${s.name}") {
+                    ExerciseSessionRecord(startTime = Instant.ofEpochMilli(s.startedAt), startZoneOffset = offset(s.startedAt),
+                        endTime = Instant.ofEpochMilli(s.endedAt!!), endZoneOffset = offset(s.endedAt),
+                        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, title = s.name, metadata = meta(it))
+                }
             }
-            if (recs.isNotEmpty()) { client.insertRecords(recs); exported += recs.size }
+            // Cardio logged by hand in the Activity screen (watch workouts are already in Health Connect).
+            val cardio = repo.lifestyleDao.activityRange(fromDay, today)
+                .filter { it.source != "health_connect" && it.type != "steps" && (it.durationMin ?: 0) > 0 }.map { a ->
+                    val end = a.timestamp; val start = end - a.durationMin!! * 60_000L
+                    Out("fd-activity-${a.id}", a.epochDay, "${a.timestamp}|${a.durationMin}|${a.type}") {
+                        ExerciseSessionRecord(startTime = Instant.ofEpochMilli(start), startZoneOffset = offset(start),
+                            endTime = Instant.ofEpochMilli(end), endZoneOffset = offset(end),
+                            exerciseType = exerciseType(a.type), title = a.type.replaceFirstChar { c -> c.uppercase() }, metadata = meta(it))
+                    }
+                }
+            exported += export(client, ExerciseSessionRecord::class, "exercise", fromDay, today, gym + cardio)
         }
-        if (canWrite(HydrationRecord::class)) {
-            val recs = repo.healthDao.waterEntries(fromDay, today).filter { it.amountMl > 0 }.map { w ->
-                HydrationRecord(startTime = Instant.ofEpochMilli(w.timestamp), startZoneOffset = offset(w.timestamp),
-                    endTime = Instant.ofEpochMilli(w.timestamp + 60_000), endZoneOffset = offset(w.timestamp),
-                    volume = Volume.milliliters(w.amountMl.toDouble()), metadata = Metadata.manualEntry(clientRecordId = "fd-water-${w.id}"))
-            }
-            if (recs.isNotEmpty()) { client.insertRecords(recs); exported += recs.size }
+        if (canWrite(SleepSessionRecord::class)) part("Write sleep") {
+            exported += export(client, SleepSessionRecord::class, "sleep", fromDay, today,
+                repo.lifestyleDao.sleepRange(fromDay, today).filter { it.notes != HC_SLEEP_NOTE && it.sleepEnd > it.sleepStart }.map { s ->
+                    Out("fd-sleep-${s.id}", s.epochDay, "${s.sleepStart}|${s.sleepEnd}") {
+                        SleepSessionRecord(startTime = Instant.ofEpochMilli(s.sleepStart), startZoneOffset = offset(s.sleepStart),
+                            endTime = Instant.ofEpochMilli(s.sleepEnd), endZoneOffset = offset(s.sleepEnd), metadata = meta(it))
+                    }
+                })
         }
-        if (canWrite(NutritionRecord::class)) {
-            val recs = repo.healthDao.mealTotals(fromDay, today).filter { it.kcal > 0 }.map { m ->
-                val startMs = mealEpochMillis(m.epochDay, m.mealType, m.timestamp)
-                NutritionRecord(startTime = Instant.ofEpochMilli(startMs), startZoneOffset = offset(startMs),
-                    endTime = Instant.ofEpochMilli(startMs + 60_000), endZoneOffset = offset(startMs),
-                    energy = Energy.kilocalories(m.kcal), protein = Mass.grams(m.protein), totalCarbohydrate = Mass.grams(m.carbs),
-                    totalFat = Mass.grams(m.fat), dietaryFiber = Mass.grams(m.fibre),
-                    name = m.customName.ifBlank { m.mealType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() } },
-                    mealType = mapHcMealType(m.mealType),
-                    metadata = Metadata.manualEntry(clientRecordId = "fd-meal-${m.id}"))
-            }
-            if (recs.isNotEmpty()) { client.insertRecords(recs); exported += recs.size }
+        if (canWrite(HydrationRecord::class)) part("Write water") {
+            exported += export(client, HydrationRecord::class, "water", fromDay, today,
+                repo.healthDao.waterEntries(fromDay, today).filter { it.amountMl > 0 }.map { w ->
+                    Out("fd-water-${w.id}", w.epochDay, "${w.timestamp}|${w.amountMl}") {
+                        HydrationRecord(startTime = Instant.ofEpochMilli(w.timestamp), startZoneOffset = offset(w.timestamp),
+                            endTime = Instant.ofEpochMilli(w.timestamp + 60_000), endZoneOffset = offset(w.timestamp),
+                            volume = Volume.milliliters(w.amountMl.toDouble()), metadata = meta(it))
+                    }
+                })
         }
-        return Result(imported, exported, skipped)
+        if (canWrite(NutritionRecord::class)) part("Write meals") {
+            exported += export(client, NutritionRecord::class, "meals", fromDay, today,
+                repo.healthDao.mealTotals(fromDay, today).filter { it.kcal > 0 }.map { m ->
+                    val startMs = mealEpochMillis(m.epochDay, m.mealType, m.timestamp)
+                    Out("fd-meal-${m.id}", m.epochDay, "$startMs|${m.kcal}|${m.protein}|${m.carbs}|${m.fat}|${m.fibre}|${m.customName}") {
+                        NutritionRecord(startTime = Instant.ofEpochMilli(startMs), startZoneOffset = offset(startMs),
+                            endTime = Instant.ofEpochMilli(startMs + 60_000), endZoneOffset = offset(startMs),
+                            energy = Energy.kilocalories(m.kcal), protein = Mass.grams(m.protein), totalCarbohydrate = Mass.grams(m.carbs),
+                            totalFat = Mass.grams(m.fat), dietaryFiber = Mass.grams(m.fibre),
+                            name = m.customName.ifBlank { m.mealType.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() } },
+                            mealType = mapHcMealType(m.mealType), metadata = meta(it))
+                    }
+                })
+        }
+        return Result(imported, exported, skipped.distinct())
+    }
+
+    /** One record to write: its stable id, its day, a fingerprint of its content, and how to build it. */
+    private class Out(val id: String, val day: Long, val fingerprint: String, val build: (String) -> Record)
+
+    /**
+     * Writes new and changed records and deletes ones that were removed here. A per-type ledger remembers what was
+     * last written (id → day + fingerprint), so unchanged records are not rewritten every minute.
+     */
+    private suspend fun <T : Record> export(client: HealthConnectClient, type: KClass<T>, key: String, fromDay: Long, toDay: Long, current: List<Out>): Int {
+        val prefs = context.getSharedPreferences(LEDGER, Context.MODE_PRIVATE)
+        val ledger = runCatching { JSONObject(prefs.getString(key, "{}")!!) }.getOrDefault(JSONObject())
+        val currentIds = current.map { it.id }.toHashSet()
+        val changed = current.filter { ledger.optString(it.id) != "${it.day}|${it.fingerprint}" }
+        val stale = ledger.keys().asSequence().toList().filter { id ->
+            id !in currentIds && (ledger.optString(id).substringBefore('|').toLongOrNull() ?: Long.MIN_VALUE) in fromDay..toDay
+        }
+        if (changed.isNotEmpty()) changed.chunked(500).forEach { batch -> client.insertRecords(batch.map { it.build(it.id) }) }
+        if (stale.isNotEmpty()) client.deleteRecords(type, recordIdsList = emptyList(), clientRecordIdsList = stale)
+        changed.forEach { ledger.put(it.id, "${it.day}|${it.fingerprint}") }
+        stale.forEach { ledger.remove(it) }
+        // Forget entries far outside any sync window so the ledger stays small.
+        ledger.keys().asSequence().toList().filter { (ledger.optString(it).substringBefore('|').toLongOrNull() ?: 0) < toDay - 120 }.forEach { ledger.remove(it) }
+        prefs.edit().putString(key, ledger.toString()).apply()
+        return changed.size + stale.size
     }
 
     /** Reads all pages of a record type. */
@@ -252,7 +316,19 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         else -> "cardio"
     }
 
+    private fun exerciseType(label: String) = when (label) {
+        "running" -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+        "walking" -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
+        "cycling" -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
+        else -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+    }
+
     companion object {
+        private const val LEDGER = "hc_export_ledger"
+        const val HC_SLEEP_NOTE = "From Health Connect (quality not rated)"
+        /** One sync at a time across the screen loop, the "Sync now" button and the background worker. */
+        private val lock = Mutex()
+
         /** Steps for a day without double counting: Health Connect total wins over manual step entries. */
         fun effectiveSteps(entries: List<ActivityEntry>): Int? {
             val hc = entries.filter { it.type == "steps" && it.source == "health_connect" }.mapNotNull { it.steps }

@@ -67,11 +67,6 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val route = entry?.destination?.route
     val showBar = tabs.any { it.route == route }
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    // Pull fresh watch data each time the app opens (Health Connect reads are foreground-only).
-    LaunchedEffect(Unit) {
-        val c = appCtx.container
-        if (c.settings.current().healthConnectEnabled) runCatching { com.fitdecoded.india.health.HealthConnectSync(appCtx, c.repo).sync(3) }
-    }
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect
         if (target.isNotBlank() && target != route) {

@@ -26,6 +26,9 @@ class FitDecodedApp : Application() {
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)
             if (container.sync.enabled) { container.sync.schedulePeriodic(); container.sync.schedule(delaySeconds = 5) }
+            // Health Connect: push app changes within seconds and keep a 15-minute background sync.
+            com.fitdecoded.india.health.HealthAutoSync.attach(this@FitDecodedApp, container.db)
+            com.fitdecoded.india.health.HealthAutoSync.schedulePeriodic(this@FitDecodedApp)
             runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
             // A key supplied at build time (local.properties) is moved into encrypted storage once;
             // the user can replace or remove it in Settings > AI.

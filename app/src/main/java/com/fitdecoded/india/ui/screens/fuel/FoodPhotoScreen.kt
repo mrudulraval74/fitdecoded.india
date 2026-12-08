@@ -30,7 +30,8 @@ import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
 
 /** Editable row; editing grams rescales nutrition proportionally relative to the latest edited macros & portion. */
-class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Double, val c0: Double, val f0: Double, val fi0: Double, val grams0: Double, val confidence: Double?) {
+class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Double, val c0: Double, val f0: Double, val fi0: Double, val grams0: Double, val confidence: Double?,
+    val foodId: Long? = null, val portion: String = "") {
     var name by mutableStateOf(name)
     var grams by mutableStateOf(grams.trimmed())
     var kcal by mutableStateOf(kcal0.fmt0()); var protein by mutableStateOf(p0.fmt1()); var carbs by mutableStateOf(c0.fmt1())
@@ -62,7 +63,8 @@ class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Doubl
         val k = g / refGrams
         kcal = (refKcal * k).fmt0(); protein = (refP * k).fmt1(); carbs = (refC * k).fmt1(); fat = (refF * k).fmt1(); fibre = (refFi * k).fmt1()
     }
-    fun toItem() = MealItem(mealId = 0, foodId = null, name = name.trim(), grams = grams.toDoubleOrNull() ?: 0.0, servingLabel = "${grams} g (estimated)",
+    fun toItem() = MealItem(mealId = 0, foodId = foodId, name = name.trim(), grams = grams.toDoubleOrNull() ?: 0.0,
+        servingLabel = if (portion.isNotBlank()) "$portion (${grams} g, estimated)" else "${grams} g (estimated)",
         kcal = kcal.toDoubleOrNull() ?: 0.0, protein = protein.toDoubleOrNull() ?: 0.0, carbs = carbs.toDoubleOrNull() ?: 0.0,
         fat = fat.toDoubleOrNull() ?: 0.0, fibre = fibre.toDoubleOrNull() ?: 0.0, isEstimate = true)
 }
@@ -88,7 +90,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         actions.run(guardKey = "analyse_food_photo", onFinally = { analysing = false }) {
             val diet = DietType.of(repo.profileDao.get()?.dietType).label
             val found = ai.analyseFood(uri, diet)
-            rows += found.map { EditableFood(it.name, it.grams, it.kcal, it.protein, it.carbs, it.fat, it.fibre, it.grams, it.confidence) }
+            rows += found.map { EditableFood(it.name, it.grams, it.kcal, it.protein, it.carbs, it.fat, it.fibre, it.grams, it.confidence, it.foodId, it.portion) }
             analysed = true
             if (found.isEmpty()) actions.toast("No food detected. Add items manually or pick from database below.")
         }
@@ -170,7 +172,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
                 dbFoods.take(30).forEach { f ->
                     val k = f.servingGrams / 100.0
                     FDCard(onClick = {
-                        rows += EditableFood(f.name, f.servingGrams, f.kcalPer100 * k, f.proteinPer100 * k, f.carbsPer100 * k, f.fatPer100 * k, f.fibrePer100 * k, f.servingGrams, null)
+                        rows += EditableFood(f.name, f.servingGrams, f.kcalPer100 * k, f.proteinPer100 * k, f.carbsPer100 * k, f.fatPer100 * k, f.fibrePer100 * k, f.servingGrams, null, f.id, f.servingName)
                         pickingFromDb = false; dbQuery = ""
                     }, padding = 10.dp) {
                         Text(f.name, style = MaterialTheme.typography.titleSmall)
@@ -197,7 +199,14 @@ fun FoodEditorCard(r: EditableFood, onRemove: () -> Unit) {
             OutlinedTextField(r.name, { r.name = it }, Modifier.weight(1f), label = { Text("Food") }, singleLine = true, colors = fieldColors())
             IconButton(onRemove) { Icon(Icons.Default.DeleteOutline, "Remove item", tint = FD.Error) }
         }
-        r.confidence?.let { Spacer(Modifier.height(4.dp)); Badge("AI confidence ${(it * 100).toInt()}%", if (it >= 0.7) FD.Success else FD.Warning) }
+        if (r.confidence != null || r.portion.isNotBlank() || r.foodId != null) {
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                r.confidence?.let { Badge("AI confidence ${(it * 100).toInt()}%", if (it >= 0.7) FD.Success else FD.Warning) }
+                if (r.foodId != null && r.confidence != null) Badge("Values from food DB", FD.Accent)
+                if (r.portion.isNotBlank()) Text("≈ ${r.portion}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(r.grams, { r.rescale(it) }, "Portion", Modifier.weight(1f), "g")

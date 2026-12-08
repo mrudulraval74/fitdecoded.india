@@ -80,7 +80,8 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
             }
             Spacer(Modifier.height(10.dp))
             Text("Your watch app (Samsung Health, Fitbit / Pixel Watch, Zepp, Mi Fitness, Noise, Garmin Connect…) shares data with Health Connect. " +
-                "FitDecoded reads it from there, and writes your weight, workouts, water and meals back so your phone's health app stays in sync.",
+                "FitDecoded reads it from there and writes your weight, workouts, sleep, water and meals back. Sync runs by itself: when you open the app, " +
+                "every minute while it's open, seconds after you log something, and every 15 minutes in the background. Edits and deletions carry over too.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             Spacer(Modifier.height(12.dp))
             when (sdk) {
@@ -94,6 +95,9 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
                 }, Modifier.fillMaxWidth(), icon = Icons.Default.Download)
                 else -> {}
             }
+            if (sdk == HealthConnectClient.SDK_AVAILABLE && granted.isNotEmpty() && granted.count { it in hc.permissions } < hc.permissions.size)
+                Text("Tap Allow more and turn everything on, including \"Access data in the background\", so watch data keeps flowing in while the app is closed.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 8.dp))
             lastResult?.skipped?.takeIf { it.isNotEmpty() }?.let { Text("Not allowed: ${it.joinToString()}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp)) }
         }
 

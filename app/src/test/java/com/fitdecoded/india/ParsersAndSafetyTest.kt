@@ -97,6 +97,26 @@ class ParsersAndSafetyTest {
 
     @Test(expected = AiException::class) fun foodJsonGarbageThrowsFriendlyError() { FoodJson.parse("sorry, I can't see food") }
 
+    @Test fun foodJsonDerivesMissingCaloriesAndReadsVariantKeys() {
+        val f = FoodJson.parse("{\"items\":[{\"name\":\"Poha\",\"grams\":\"180 g\",\"calories\":0,\"protein_g\":5,\"carbs\":40,\"fat\":6,\"portion\":\"1 plate\",\"db_name\":\"Poha\"}]}").single()
+        assertEquals(180.0, f.grams, 0.0)
+        assertEquals(5 * 4 + 40 * 4 + 6 * 9.0, f.kcal, 0.001)
+        assertEquals("1 plate", f.portion)
+        assertEquals("Poha", f.dbName)
+    }
+
+    @Test fun foodJsonUsesDatabaseValuesForMatchedItems() {
+        val roti = com.fitdecoded.india.data.db.FoodItem(id = 7, name = "Roti / Chapati (plain, whole wheat)", categoryId = null,
+            kcalPer100 = 264.0, proteinPer100 = 8.7, carbsPer100 = 49.0, fatPer100 = 3.7, fibrePer100 = 4.9, source = "test")
+        val ai = FoodJson.parse("{\"items\":[{\"name\":\"Chapati\",\"db_name\":\"roti / chapati (plain, whole wheat)\",\"grams\":80,\"kcal\":500,\"protein\":1,\"carbs\":1,\"fat\":1},{\"name\":\"Mystery curry\",\"db_name\":null,\"grams\":150,\"kcal\":220}]}")
+        val out = FoodJson.withDatabase(ai, listOf(roti))
+        assertEquals(7L, out[0].foodId)
+        assertEquals(264.0 * 0.8, out[0].kcal, 0.001)
+        assertEquals(roti.name, out[0].name)
+        assertEquals(null, out[1].foodId)
+        assertEquals(220.0, out[1].kcal, 0.0)
+    }
+
     // ---- Backup encryption ----
     @Test fun backupEncryptionRoundTrip() {
         val data = ByteArray(5000) { (it % 251).toByte() }
