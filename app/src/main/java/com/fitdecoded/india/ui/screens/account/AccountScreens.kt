@@ -352,10 +352,12 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text(if (conflict) "Sync conflict" else "Update available", style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(status.message.orEmpty() + if (conflict) " Choose which data to keep. The other copy is saved as a safety backup on this phone." else "",
+                    Text(status.message.orEmpty() + " Try combining again, or choose one copy to keep. The other copy is saved as a safety backup on this phone.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(10.dp))
-                    PrimaryButton("Use cloud data on this phone", { confirm = "cloud" }, Modifier.fillMaxWidth(), icon = Icons.Default.CloudDownload)
+                    PrimaryButton("Combine both (keep everything)", { actions.run { sync.syncNow() } }, Modifier.fillMaxWidth(), icon = Icons.Default.Sync)
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Use cloud data on this phone", { confirm = "cloud" }, Modifier.fillMaxWidth(), icon = Icons.Default.CloudDownload)
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("Keep this phone's data", { confirm = "phone" }, Modifier.fillMaxWidth(), icon = Icons.Default.PhoneAndroid)
                 }
@@ -367,9 +369,9 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Text(when { syncing -> "Syncing…"; status.state == CloudSync.State.ERROR -> "Sync problem"; else -> "Sync is on" }, style = MaterialTheme.typography.titleMedium)
                     }
                     SyncStatusLine(modifier = Modifier.padding(top = 2.dp))
-                    status.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Error) }
+                    status.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (status.state == CloudSync.State.ERROR) FD.Error else FD.TextMuted) }
                     Text(if (status.state == CloudSync.State.ERROR) "It will retry automatically. You don't need to do anything once the problem is fixed."
-                        else "Live: changes upload within seconds, and updates from your other devices show up within 30 seconds while the app is open. When the app is closed, Android lets it check every 15 minutes.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                        else "Live: changes upload within seconds, and updates from your other devices show up within 30 seconds while the app is open. When the app is closed, Android lets it check every 15 minutes. If two devices change data at the same time, both sets of changes are combined.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Sync now", { actions.run { sync.syncNow() } }, Modifier.weight(1f), enabled = !syncing, icon = Icons.Default.Sync)
