@@ -98,13 +98,9 @@ class WorkoutRecommender(private val repo: FitRepository) {
         }
 
         // 4. Otherwise pick the split whose muscles are most recovered and least recently trained.
-        val scored = splits.map { (name, muscles) ->
-            val readyCount = muscles.count { ready(it) }
-            val staleness = muscles.sumOf { hoursSince(it) ?: 24.0 * 14 }
-            Triple(name, muscles, readyCount * 1000 + staleness)
-        }.sortedByDescending { it.third }
-        val (name, muscles, _) = scored.first()
         val recent = sessions.lastOrNull()
+        val lastSplitName = recent?.name?.let { n -> splits.firstOrNull { it.first.equals(n.trim(), ignoreCase = true) }?.first }
+        val (name, muscles) = pickSplit(splits, { ready(it) }, { hoursSince(it) }, lastSplitName)
         if (recent != null) {
             val recentMuscles = history.filter { it.sessionId == recent.id }.map { it.primaryMuscle }.distinct()
             reasons += "You trained ${recentMuscles.joinToString().ifBlank { "earlier" }} on ${Dates.relative(recent.epochDay).lowercase()}. " +
@@ -125,6 +121,26 @@ class WorkoutRecommender(private val repo: FitRepository) {
     }
 
     companion object {
+        /** Cap on how "stale" a muscle can count, so a never-trained group doesn't win every single day. */
+        internal const val MAX_STALE_HOURS = 24.0 * 7
+
+        /**
+         * Picks the split to suggest. Scores are averaged per muscle so a split with more muscle groups (Legs has
+         * four, Push and Pull have three) gets no built-in advantage, and the split of the last session is skipped
+         * on ties so suggestions rotate instead of repeating.
+         */
+        internal fun pickSplit(
+            splits: List<Pair<String, List<String>>>,
+            ready: (String) -> Boolean,
+            hoursSince: (String) -> Double?,
+            lastSplitName: String?,
+        ): Pair<String, List<String>> = splits.maxWith(
+            compareBy<Pair<String, List<String>>> { (_, m) -> m.count(ready).toDouble() / m.size }
+                .thenBy { (_, m) -> m.sumOf { minOf(hoursSince(it) ?: MAX_STALE_HOURS, MAX_STALE_HOURS) } / m.size }
+                .thenBy { (n, _) -> if (n == lastSplitName) 0 else 1 }
+                .thenByDescending { (n, _) -> splits.indexOfFirst { it.first == n } },
+        )
+
         /** Picks the next active non-rest plan day that actually has exercises programmed. */
         internal fun nextNonEmptyPlanDay(days: List<PlanDay>, exerciseCount: (Long) -> Int, doneDayIds: List<Long?>): PlanDay? {
             val playable = days.filter { !it.isRestDay && exerciseCount(it.id) > 0 }
