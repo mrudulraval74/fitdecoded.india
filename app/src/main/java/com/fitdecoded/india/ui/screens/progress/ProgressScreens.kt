@@ -35,6 +35,7 @@ import com.fitdecoded.india.data.db.BodyMeasurement
 import com.fitdecoded.india.data.db.ProgressPhoto
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.DailyLog
+import com.fitdecoded.india.domain.ReportPeriod
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -597,28 +598,45 @@ fun ReportsScreen(back: () -> Unit) {
     val unitSys = settings?.unitSystem
     val wUnit = Units.weightUnit(unitSys)
     val lUnit = Units.lengthUnit(unitSys)
-    var period by remember { mutableStateOf("week") }
+    var period by rememberSaveable { mutableStateOf(ReportPeriod.WEEK) }
+    var offset by rememberSaveable { mutableStateOf(0) }
     var report by remember { mutableStateOf<Analytics.Report?>(null) }
-    LaunchedEffect(period) {
-        val t = Dates.today(); val d = Dates.date(t)
-        val from = when (period) {
-            "day" -> t; "week" -> t - Math.floorMod(t + 3, 7); "month" -> d.withDayOfMonth(1).toEpochDay(); else -> d.withDayOfYear(1).toEpochDay()
-        }
-        report = Analytics(c.repo).report(from, t)
+    LaunchedEffect(period, offset) {
+        report = null
+        val t = Dates.today()
+        val earliest = if (period == ReportPeriod.ALL) listOfNotNull(
+            c.repo.weightDao.all().firstOrNull()?.epochDay,
+            c.repo.mealDao.mealsInRange(0, t).firstOrNull()?.epochDay,
+            c.repo.sessionDao.completedInRange(0, t).minOfOrNull { it.epochDay },
+        ).minOrNull() else null
+        val (from, to) = ReportPeriod.range(period, t, offset, earliest)
+        report = Analytics(c.repo).report(from, to)
     }
     ScreenScaffold("Reports", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "Full analytics & exports",
             subtitle = "Export print-ready PDF summaries & spreadsheet CSV datasets",
-            badge = period.replaceFirstChar { it.uppercase() },
+            badge = ReportPeriod.LABELS[period]!!,
             height = 104.dp,
         )
-        ChoiceChips(listOf("day", "week", "month", "year"), period, { mapOf("day" to "Today", "week" to "This week", "month" to "This month", "year" to "This year")[it]!! }, { period = it })
+        ChoiceChips(ReportPeriod.PERIODS, period, { ReportPeriod.LABELS[it]!! }, { period = it; offset = 0 }, scrollable = true)
+        if (period != ReportPeriod.ALL) Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ offset-- }) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = FD.Text) }
+            Text(
+                when {
+                    offset == 0 -> mapOf(ReportPeriod.DAY to "Today", ReportPeriod.WEEK to "This week", ReportPeriod.MONTH to "This month", ReportPeriod.YEAR to "This year")[period]!!
+                    offset == -1 -> mapOf(ReportPeriod.DAY to "Yesterday", ReportPeriod.WEEK to "Last week", ReportPeriod.MONTH to "Last month", ReportPeriod.YEAR to "Last year")[period]!!
+                    else -> ReportPeriod.range(period, Dates.today(), offset).let { (a, b) -> if (a == b) Dates.fmtDay(a) else "${Dates.fmtShort(a)} – ${Dates.fmtDay(b)}" }
+                },
+                style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            IconButton({ offset++ }, enabled = offset < 0) { Icon(Icons.Default.ChevronRight, contentDescription = "Next", tint = if (offset < 0) FD.Text else FD.TextFaint) }
+        }
         val r = report ?: run { InlineLoader(); return@ScreenScaffold }
         Text("${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)}", color = FD.TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report ($period)", unitSys), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
+            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report (${ReportPeriod.LABELS[period]})", unitSys), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
             SecondaryButton("Export CSV", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportCsv(), "application/zip", "Export data") } }, Modifier.weight(1f), icon = Icons.Default.TableChart)
         }
         SectionTitle("Weight")
