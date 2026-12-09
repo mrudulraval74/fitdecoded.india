@@ -34,6 +34,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.BodyMeasurement
 import com.fitdecoded.india.data.db.ProgressPhoto
 import com.fitdecoded.india.domain.Analytics
+import com.fitdecoded.india.domain.DailyLog
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -658,6 +659,82 @@ fun ReportsScreen(back: () -> Unit) {
             if (r.measurements.isEmpty()) Text("Fewer than two measurement entries in this period.", color = FD.TextFaint)
             r.measurements.forEach { KeyValue(it.label, "${Units.cmToDisplay(it.first, unitSys).fmt1()} → ${Units.cmToDisplay(it.last, unitSys).fmt1()} $lUnit") }
             KeyValue("Progress photos", "${r.photoCount}")
+        }
+        SectionTitle("Day by day")
+        if (r.daily.isEmpty()) FDCard { Text("No meals, workouts or activity logged in this period.", color = FD.TextFaint) }
+        r.daily.forEachIndexed { i, day ->
+            key(r.from, day.epochDay) { DayLogCard(day, unitSys, initiallyOpen = i == 0) }
+        }
+    }
+}
+
+/** One day of the report: calories and macros eaten per meal, and every exercise done. Tap to expand. */
+@Composable
+private fun DayLogCard(day: DailyLog.Day, unitSys: String?, initiallyOpen: Boolean) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val wUnit = Units.weightUnit(unitSys)
+    val fmtW: (Double) -> String = { "${Units.kgToDisplay(it, unitSys).fmt1().removeSuffix(".0")} $wUnit" }
+    FDCard(onClick = { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(Dates.fmtDay(day.epochDay), style = MaterialTheme.typography.titleSmall)
+                val bits = buildList {
+                    if (day.hasFood) add("${day.totals.kcal.fmt0()} kcal · P ${day.totals.protein.fmt0()} g · C ${day.totals.carbs.fmt0()} g · F ${day.totals.fat.fmt0()} g")
+                    else add("No food logged")
+                    if (day.workouts.isNotEmpty()) add("${day.exerciseCount} exercise" + (if (day.exerciseCount == 1) "" else "s"))
+                }
+                Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (open) "Collapse" else "Expand", tint = FD.TextMuted)
+        }
+        if (!open) return@FDCard
+        Spacer(Modifier.height(8.dp))
+        if (day.hasFood) {
+            Text("Meals", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.meals.forEach { m ->
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    Text(m.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${m.totals.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("P ${m.totals.protein.fmt0()} g · C ${m.totals.carbs.fmt0()} g · F ${m.totals.fat.fmt0()} g · fibre ${m.totals.fibre.fmt0()} g",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                m.foods.forEach { f ->
+                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
+                        Text("• ${f.name}" + (if (f.serving.isNotBlank()) " (${f.serving})" else "") + (if (f.isEstimate) " ~" else ""),
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Text("${f.macros.kcal.fmt0()} kcal · P ${f.macros.protein.fmt0()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            KeyValue("Day total", "${day.totals.kcal.fmt0()} kcal")
+            KeyValue("Protein · Carbs · Fat", "${day.totals.protein.fmt0()} · ${day.totals.carbs.fmt0()} · ${day.totals.fat.fmt0()} g")
+            KeyValue("Fibre", "${day.totals.fibre.fmt0()} g")
+        }
+        if (day.workouts.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Exercise", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.workouts.forEach { w ->
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    Text(w.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${w.activeMinutes} min", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (w.totalVolumeKg > 0) Text("${w.totalSets} working sets · volume ${Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                w.exercises.forEach { e ->
+                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
+                        Text("• ${e.name}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Text(DailyLog.exerciseSummary(e, fmtW), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+        }
+        if (day.activities.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Activity", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.activities.forEach { a -> KeyValue(a.type.replaceFirstChar { it.uppercase() }, DailyLog.activitySummary(a).ifBlank { "Logged" }) }
         }
     }
 }

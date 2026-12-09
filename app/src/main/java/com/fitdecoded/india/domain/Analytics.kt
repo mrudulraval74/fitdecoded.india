@@ -37,6 +37,7 @@ class Analytics(private val repo: FitRepository) {
     data class Report(
         val from: Long, val to: Long, val weight: WeightStats, val nutrition: NutritionStats, val workouts: WorkoutStats,
         val lifestyle: LifestyleStats, val measurements: List<MeasurementChange>, val photoCount: Int,
+        val daily: List<DailyLog.Day> = emptyList(),
     )
 
     suspend fun report(from: Long, to: Long): Report {
@@ -105,7 +106,11 @@ class Analytics(private val repo: FitRepository) {
             if (vals.size >= 2) MeasurementChange(label, vals.first(), vals.last()) else null
         }
         val photos = repo.bodyDao.photos().count { it.epochDay in from..to }
-        return Report(from, to, weight, nutrition, workouts, lifestyle, measurements, photos)
+        val daily = DailyLog.build(
+            meals = repo.mealDao.mealsInRange(from, to), items = repo.mealDao.itemsInRange(from, to),
+            sessions = sessions, sets = sets, activity = activity,
+        )
+        return Report(from, to, weight, nutrition, workouts, lifestyle, measurements, photos, daily)
     }
 
     /** Habit completion for a day, derived from real records plus manual check-ins. */
