@@ -112,6 +112,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                         }
                     }
                 }
+                com.fitdecoded.india.ui.screens.pro.ProStatusCard { nav(R.PAYWALL) }
                 val session by ctx.container.auth.session.collectAsStateWithLifecycle()
                 var confirmSignOut by remember { mutableStateOf(false) }
                 if (ctx.container.auth.configured) FDCard(padding = 14.dp) {

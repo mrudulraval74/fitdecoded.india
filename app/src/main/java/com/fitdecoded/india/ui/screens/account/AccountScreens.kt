@@ -299,6 +299,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val session by c.auth.session.collectAsStateWithLifecycle()
     val status by c.sync.status.collectAsStateWithLifecycle()
+    val isPro by c.billing.isPro.collectAsStateWithLifecycle()
     var pass by remember { mutableStateOf("") }
     var pass2 by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -327,7 +328,13 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
         SectionTitle("Encrypted live sync")
         FDCard {
             when (status.state) {
-                CloudSync.State.OFF -> {
+                CloudSync.State.OFF -> if (!isPro) {
+                    Text("Cloud sync is a Pro feature", style = MaterialTheme.typography.titleMedium)
+                    Text("Keep an end-to-end encrypted copy of your data in the cloud and in sync across phones. Local backups stay free.",
+                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton("See Pro plans", { nav(com.fitdecoded.india.ui.nav.R.PAYWALL) }, Modifier.fillMaxWidth(), icon = Icons.Default.WorkspacePremium)
+                } else {
                     Text("Turn on sync", style = MaterialTheme.typography.titleMedium)
                     Text("Choose a sync passphrase. Your data is encrypted on this phone with it before upload, so nobody else (not even the server) can read it. " +
                         "You'll need it to restore on another phone. It can't be recovered if forgotten.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

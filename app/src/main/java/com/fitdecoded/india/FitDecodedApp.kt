@@ -12,6 +12,7 @@ class FitDecodedApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.fitdecoded.india.util.CrashReporter.install(this)
         container = AppContainer(this)
         com.fitdecoded.india.ui.i18n.Translator.init(this)
         Reminders.createChannels(this)
