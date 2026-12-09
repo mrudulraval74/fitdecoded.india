@@ -7,6 +7,7 @@ import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.backup.ShareCardExporter
 import com.fitdecoded.india.backup.WorkoutImporter
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -318,7 +319,17 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     var sets by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var deleting by remember { mutableStateOf(false) }
     var pickingShareStyle by remember { mutableStateOf(false) }
-    LaunchedEffect(id) { session = repo.sessionDao.get(id); sets = repo.sessionDao.sessionSets(id) }
+    var reload by remember { mutableIntStateOf(0) }
+    var blocks by remember { mutableStateOf<List<Triple<WorkoutExercise, Exercise?, List<WorkoutSet>>>>(emptyList()) }
+    var editingSet by remember { mutableStateOf<Triple<WorkoutExercise, String, WorkoutSet>?>(null) }
+    var removingExercise by remember { mutableStateOf<Pair<WorkoutExercise, String>?>(null) }
+    LaunchedEffect(id, reload) {
+        session = repo.sessionDao.get(id)
+        sets = repo.sessionDao.sessionSets(id)
+        blocks = repo.sessionDao.exercises(id)
+            .map { we -> Triple(we, repo.exerciseDao.get(we.exerciseId), repo.sessionDao.sets(we.id).filter { it.completed }) }
+            .filter { it.third.isNotEmpty() }
+    }
     val s = session ?: return
     fun launchShare(style: ShareCardExporter.CardStyle) {
         actions.run { ShareCardExporter(ctx).shareSession(s, sets, style = style, prCount = celebratePrs).getOrThrow() }
@@ -356,25 +367,55 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
             }
             Text("Volume = Σ weight × reps of completed weighted sets (bodyweight and cardio listed separately).", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
         }
-        sets.groupBy { it.exerciseId }.forEach { (_, rows) ->
+        if (blocks.isNotEmpty()) Text("Tap a set to edit or delete it. Use ⋮ to add a set or remove an exercise.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+        blocks.forEach { (we, ex, rows) -> key(we.id) {
+            val exName = ex?.name ?: "Exercise"
+            val tracking = ex?.trackingType ?: "weight_reps"
+            var menu by remember { mutableStateOf(false) }
             FDCard(padding = 12.dp) {
-                Text(rows.first().exerciseName, style = MaterialTheme.typography.titleSmall)
-                rows.forEachIndexed { i, r ->
-                    val tag = when (r.setType) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(exName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Box {
+                        IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Exercise options") }
+                        DropdownMenu(menu, { menu = false }, containerColor = FD.CardRaised) {
+                            DropdownMenuItem({ Text("Add set") }, { menu = false; actions.run("Set added", onDone = { reload++ }) { repo.addCompletedSet(we) } }, leadingIcon = { Icon(Icons.Default.Add, null) })
+                            DropdownMenuItem({ Text("Remove exercise", color = FD.Error) }, { menu = false; removingExercise = we to exName }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = FD.Error) })
+                        }
+                    }
+                }
+                rows.forEachIndexed { i, set ->
+                    val tag = when (set.setType) {
                         "warmup" -> " [W]"
                         "dropset" -> " [D]"
                         "failure" -> " [F]"
-                        else -> if (r.isWarmup) " [W]" else ""
+                        else -> if (set.isWarmup) " [W]" else ""
                     }
-                    val rpeTag = r.rpe?.let { " · RPE ${it.trimmed()}" } ?: ""
-                    Text("Set ${i + 1}$tag: ${setText(r, unitSys)}$rpeTag", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    val rpeTag = set.rpe?.let { " · RPE ${it.trimmed()}" } ?: ""
+                    Row(
+                        Modifier.fillMaxWidth().clickable { editingSet = Triple(we, tracking, set) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Set ${i + 1}$tag: ${completedSetText(set, tracking, unitSys)}$rpeTag", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.Edit, "Edit set ${i + 1}", tint = FD.TextFaint, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
-        }
+        } }
         if (s.notes.isNotBlank()) FDCard { Text("Notes", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted); Text(s.notes) }
     }
     if (deleting) ConfirmDialog("Delete workout?", "This workout's sets will be removed and personal records recalculated from your remaining history.", "Delete",
         { actions.run("Workout deleted", onDone = back) { repo.deleteCompletedSession(s.id) } }, { deleting = false }, destructive = true)
+    editingSet?.let { (we, tracking, set) ->
+        EditCompletedSetDialog(set, tracking, unitSys,
+            onDismiss = { editingSet = null },
+            onSave = { updated -> editingSet = null; actions.run("Set updated", onDone = { reload++ }) { repo.updateCompletedSet(we, updated) } },
+            onDelete = { editingSet = null; actions.run("Set deleted", onDone = { reload++ }) { repo.deleteCompletedSet(we, set) } },
+        )
+    }
+    removingExercise?.let { (we, name) ->
+        ConfirmDialog("Remove $name?", "All of its sets in this workout will be deleted and personal records recalculated.", "Remove",
+            { actions.run("Exercise removed", onDone = { reload++ }) { repo.deleteCompletedExercise(we) } }, { removingExercise = null }, destructive = true)
+    }
     if (pickingShareStyle) AlertDialog(
         { pickingShareStyle = false },
         containerColor = FD.Panel,
@@ -389,6 +430,52 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
         },
         confirmButton = { TextButton({ pickingShareStyle = false }) { Text("Close") } },
     )
+}
+
+private fun completedSetText(set: WorkoutSet, tracking: String, unitSys: String?): String = when (tracking) {
+    "duration" -> "${set.durationSec ?: 0}s"
+    "distance_duration" -> "${Units.kmToDisplay((set.distanceM ?: 0.0) / 1000, unitSys).trimmed()} ${Units.distanceUnit(unitSys)}/${(set.durationSec ?: 0) / 60} min"
+    else -> listOfNotNull(set.weightKg?.takeIf { it > 0 }?.let { "${Units.kgToDisplay(it, unitSys).trimmed()} ${Units.weightUnit(unitSys)}" }, set.reps?.let { "× $it" }).joinToString(" ")
+}
+
+/** Edits the values of one set in a finished workout, with the fields that fit the exercise's tracking type. */
+@Composable
+private fun EditCompletedSetDialog(set: WorkoutSet, tracking: String, unitSys: String?, onDismiss: () -> Unit, onSave: (WorkoutSet) -> Unit, onDelete: () -> Unit) {
+    var w by remember(set.id) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
+    var reps by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
+    var mins by remember(set.id) { mutableStateOf(set.durationSec?.let { if (tracking == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
+    var dist by remember(set.id) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
+    var confirmDelete by remember(set.id) { mutableStateOf(false) }
+    if (confirmDelete) {
+        ConfirmDialog("Delete set?", "This set will be removed from the workout and personal records recalculated.", "Delete", onDelete, { confirmDelete = false }, destructive = true)
+        return
+    }
+    AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Edit set") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (tracking) {
+                "duration" -> NumberField(mins, { mins = it }, "Time", Modifier.fillMaxWidth(), "s", decimal = false)
+                "distance_duration" -> {
+                    NumberField(dist, { dist = it }, "Distance", Modifier.fillMaxWidth(), Units.distanceUnit(unitSys))
+                    NumberField(mins, { mins = it }, "Time", Modifier.fillMaxWidth(), "min", decimal = false)
+                }
+                else -> {
+                    if (tracking == "weight_reps" || set.weightKg != null) NumberField(w, { w = it }, "Weight", Modifier.fillMaxWidth(), Units.weightUnit(unitSys))
+                    NumberField(reps, { reps = it }, "Reps", Modifier.fillMaxWidth(), decimal = false)
+                }
+            }
+            TextButton({ confirmDelete = true }) {
+                Icon(Icons.Default.Delete, null, tint = FD.Error); Spacer(Modifier.width(6.dp)); Text("Delete set", color = FD.Error)
+            }
+        }
+    }, confirmButton = {
+        TextButton({
+            onSave(when (tracking) {
+                "duration" -> set.copy(durationSec = mins.toIntOrNull())
+                "distance_duration" -> set.copy(distanceM = dist.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 }, durationSec = mins.toIntOrNull()?.let { it * 60 })
+                else -> set.copy(weightKg = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = reps.toIntOrNull())
+            })
+        }) { Text("Save", color = FD.Accent) }
+    }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable

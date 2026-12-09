@@ -441,6 +441,42 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         exIds.forEach { sessionDao.replaceRecords(it, TrainingMath.personalRecords(it, sessionDao.exerciseHistory(it))) }
     }
 
+    private suspend fun refreshRecords(exerciseId: Long) =
+        sessionDao.replaceRecords(exerciseId, TrainingMath.personalRecords(exerciseId, sessionDao.exerciseHistory(exerciseId)))
+
+    /** Edits one set of a finished workout and recalculates that exercise's personal records. */
+    suspend fun updateCompletedSet(we: WorkoutExercise, set: WorkoutSet) = db.withTransaction {
+        if (set.reps != null && set.reps < 0) throw ValidationException("Reps can't be negative")
+        if (set.weightKg != null && set.weightKg < 0) throw ValidationException("Weight can't be negative")
+        sessionDao.updateSet(set.copy(completed = true, completedAt = set.completedAt ?: System.currentTimeMillis()))
+        refreshRecords(we.exerciseId)
+    }
+
+    /** Adds a set to an exercise of a finished workout, copying the last set's values as a starting point. */
+    suspend fun addCompletedSet(we: WorkoutExercise) = db.withTransaction {
+        val existing = sessionDao.sets(we.id)
+        val last = existing.lastOrNull()
+        sessionDao.insertSets(listOf(WorkoutSet(
+            workoutExerciseId = we.id, setIndex = (existing.maxOfOrNull { it.setIndex } ?: -1) + 1,
+            weightKg = last?.weightKg, reps = last?.reps, durationSec = last?.durationSec, distanceM = last?.distanceM,
+            completed = true, completedAt = System.currentTimeMillis(),
+        )))
+        refreshRecords(we.exerciseId)
+    }
+
+    /** Deletes one set of a finished workout. Removing the last set removes the exercise from the workout. */
+    suspend fun deleteCompletedSet(we: WorkoutExercise, set: WorkoutSet) = db.withTransaction {
+        sessionDao.deleteSet(set)
+        if (sessionDao.sets(we.id).isEmpty()) sessionDao.deleteExercise(we)
+        refreshRecords(we.exerciseId)
+    }
+
+    /** Removes an exercise (and its sets) from a finished workout. */
+    suspend fun deleteCompletedExercise(we: WorkoutExercise) = db.withTransaction {
+        sessionDao.deleteExercise(we)
+        refreshRecords(we.exerciseId)
+    }
+
     suspend fun saveExercise(e: Exercise): Long {
         val clean = e.copy(
             name = e.name.trim(),
