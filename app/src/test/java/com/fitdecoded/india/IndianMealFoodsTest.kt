@@ -35,7 +35,7 @@ class IndianMealFoodsTest {
         assertTrue(FoodSeedMore.foods.size >= 1000)
         FoodSeedMore.foods.forEach { assertTrue("${it.name} -> ${it.category}", it.category in cats) }
         assertTrue(FoodSeedExtra.foods.containsAll(FoodSeedMore.foods))
-        assertTrue(names.size >= 1500)
+        assertTrue(names.size >= 2000)
     }
 
     @Test fun nonVegFlagsAreConsistent() {
@@ -44,7 +44,7 @@ class IndianMealFoodsTest {
             assertTrue(f.name, !f.egg || !f.veg)
         }
         val meat = listOf("chicken", "mutton", "fish", "prawn", "keema", "crab")
-        (FoodSeedMeals.foods + FoodSeedMore.foods).filter { f -> meat.any { f.name.contains(it, true) } }.forEach { assertFalse(it.name, it.veg) }
+        (FoodSeedMeals.foods + FoodSeedMore.foods).filter { f -> meat.any { f.name.contains(it, true) } && listOf("soya", "mushroom").none { f.name.contains(it, true) } }.forEach { assertFalse(it.name, it.veg) }
     }
 
     @Test fun findsWhatGujaratiUsersType() {
@@ -69,6 +69,15 @@ class IndianMealFoodsTest {
         assertFinds("surmai", "Surmai fry")
         assertFinds("bajra", "Bajra flour")
         assertFinds("mosambi", "Mosambi")
+        assertFinds("fafda", "Fafda")
+        assertFinds("gantiya", "gathiya")
+        assertFinds("ganthiya", "gathiya")
+        assertFinds("bhajiya", "bhajiya")
+        assertFinds("bhajia", "bhajiya")
+        assertFinds("bataka bhajiya", "Bataka na bhajiya")
+        assertFinds("kanda pakoda", "Kanda na bhajiya")
+        assertFinds("methi gota", "Methi na gota")
+        assertFinds("dal vada", "Dal vada")
     }
 
     @Test fun searchIsNotTooLoose() {
