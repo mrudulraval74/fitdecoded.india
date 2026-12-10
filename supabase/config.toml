@@ -1,0 +1,10 @@
+# Supabase CLI settings for deploying the FitDecoded edge functions.
+# The app calls these with the anon key and its own install ID, so the gateway's JWT check is off;
+# each function validates its own input. See docs/OWNER_CONSOLE.md.
+project_id = "fitdecoded"
+
+[functions.app-sync]
+verify_jwt = false
+
+[functions.ai-proxy]
+verify_jwt = false

@@ -1,0 +1,136 @@
+package com.fitdecoded.india.owner
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.BuildConfig
+import com.fitdecoded.india.container
+import com.fitdecoded.india.ui.components.FDCard
+import com.fitdecoded.india.ui.components.PrimaryButton
+import com.fitdecoded.india.ui.components.fieldColors
+import com.fitdecoded.india.ui.theme.FD
+import kotlinx.coroutines.launch
+
+/** Settings card where a gym member enters the referral code their gym gave them. */
+@Composable
+fun GymReferralCard() {
+    val c = LocalContext.current.container
+    if (!c.owner.configured) return
+    val state by c.owner.state.collectAsStateWithLifecycle()
+    if (!state.referralsEnabled && state.gym == null) return
+    val scope = rememberCoroutineScope()
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    FDCard(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.FitnessCenter, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Gym referral code", style = MaterialTheme.typography.titleSmall)
+                Text(state.gym?.let { "Linked to ${it.name} (${it.code})" } ?: "Joined through your gym? Enter their code.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        }
+        if (state.gym == null) {
+            Spacer(Modifier.width(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(code, { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(16) }, Modifier.fillMaxWidth(),
+                    label = { Text("Code") }, singleLine = true, colors = fieldColors(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+                PrimaryButton(if (busy) "Checking…" else "Apply code", {
+                    busy = true; message = null
+                    scope.launch {
+                        message = try { "Linked to ${c.owner.claimReferral(code)}. Thanks!" } catch (e: Exception) { e.message ?: "Couldn't apply the code." }
+                        busy = false
+                    }
+                }, Modifier.fillMaxWidth(), enabled = !busy && code.length >= 4)
+                message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                Text("Only an anonymous install ID is shared with the FitDecoded server, never your health data.",
+                    style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            }
+        }
+    }
+}
+
+/** Owner announcement (home screen) and "update available" hint, both set from the owner console. */
+@Composable
+fun OwnerNotices() {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    if (!c.owner.configured) return
+    val state by c.owner.state.collectAsStateWithLifecycle()
+    var dismissed by rememberSaveable { mutableStateOf(false) }
+    val a = state.announcement
+    if (a != null && !dismissed) {
+        FDCard(padding = 12.dp, onClick = a.url?.let { u -> { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } } }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Campaign, null, tint = FD.Accent); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    if (a.title.isNotBlank()) Text(a.title, style = MaterialTheme.typography.titleSmall)
+                    if (a.message.isNotBlank()) Text(a.message, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                TextButton({ dismissed = true }) { Text("Hide") }
+            }
+        }
+    }
+    if (state.latestVersionCode > BuildConfig.VERSION_CODE && state.minVersionCode <= BuildConfig.VERSION_CODE) {
+        FDCard(padding = 12.dp, onClick = { openStore(ctx) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.SystemUpdate, null, tint = FD.Accent); Spacer(Modifier.width(10.dp))
+                Text("A new version of FitDecoded is available. Tap to update.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** Blocking dialog when the owner requires a newer version. */
+@Composable
+fun ForceUpdateDialog() {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    if (!c.owner.configured) return
+    val state by c.owner.state.collectAsStateWithLifecycle()
+    if (state.minVersionCode <= BuildConfig.VERSION_CODE) return
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Update needed") },
+        text = { Text("This version of FitDecoded is no longer supported. Please update to keep using the app. Your data stays on your phone.") },
+        confirmButton = { TextButton({ openStore(ctx) }) { Text("Update") } },
+    )
+}
+
+private fun openStore(ctx: android.content.Context) {
+    val pkg = ctx.packageName
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}

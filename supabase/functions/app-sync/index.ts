@@ -1,0 +1,148 @@
+// app-sync: the only door the Android app uses into the owner database.
+//
+// POST JSON { action, device_id, ... }
+//   hello     -> registers/updates the install, returns remote config + entitlement + gym
+//   referral  -> { code } attaches the install to a gym
+//   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
+//   cancel    -> { order_id } marks a (test) subscription cancelled
+//
+// The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
+// token in x-user-token so the console can show their email. No health data is ever sent here.
+import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil, userFromRequest } from "../_shared/util.ts";
+
+const PLANS = new Set(["monthly", "quarterly", "half_yearly", "yearly"]);
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return fail("POST only", 405);
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return fail("bad json"); }
+  const deviceId = body.device_id;
+  if (!isUuid(deviceId)) return fail("device_id must be a UUID");
+  const db = admin();
+
+  try {
+    switch (body.action) {
+      case "hello": return await hello(db, req, deviceId, body);
+      case "referral": return await referral(db, deviceId, body);
+      case "purchase": return await purchase(db, deviceId, body);
+      case "cancel": return await cancel(db, deviceId, body);
+      default: return fail("unknown action");
+    }
+  } catch (e) {
+    console.error("app-sync", body.action, e);
+    return fail("server error", 500);
+  }
+});
+
+async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
+  const user = await userFromRequest(db, req);
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = {
+    id: deviceId,
+    app_version: clip(b.app_version, 32),
+    version_code: typeof b.version_code === "number" ? Math.trunc(b.version_code) : null,
+    android_sdk: typeof b.android_sdk === "number" ? Math.trunc(b.android_sdk) : null,
+    device_model: clip(b.device_model, 80),
+    locale: clip(b.locale, 16),
+    plan: typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null,
+    last_seen: now,
+  };
+  if (user) { row.user_id = user.id; row.email = user.email; }
+  // The app's own (test or cached Play) expiry is a hint; real Play purchases also arrive through "purchase".
+  if (typeof b.pro_until === "string" && !isNaN(Date.parse(b.pro_until))) row.pro_until = b.pro_until;
+
+  const { error: upErr } = await db.from("devices").upsert(row, { onConflict: "id" });
+  if (upErr) throw upErr;
+  await db.from("device_days").upsert({ device_id: deviceId, day: now.slice(0, 10) }, { onConflict: "device_id,day", ignoreDuplicates: true });
+
+  const { data: dev } = await db.from("devices")
+    .select("pro_until,granted_pro_until,blocked,gym_id,ai_limit_override,gyms(name,referral_code)")
+    .eq("id", deviceId).single();
+  const config = await loadConfig(db, true);
+  const until = proUntil(dev);
+  const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
+
+  return json({
+    config,
+    entitlement: {
+      pro: !!until && until.getTime() > Date.now(),
+      pro_until: until?.toISOString() ?? null,
+      granted: !!dev?.granted_pro_until && new Date(dev.granted_pro_until).getTime() > Date.now(),
+    },
+    blocked: dev?.blocked ?? false,
+    ai_daily_limit: dev?.ai_limit_override ?? null,
+    gym: gym ? { name: gym.name, code: gym.referral_code } : null,
+    server_time: now,
+  });
+}
+
+async function referral(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const cfg = await loadConfig(db, true);
+  if (cfg["referrals.enabled"] === false) return fail("Referral codes are switched off right now.");
+  const code = typeof b.code === "string" ? b.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+  if (code.length < 4) return fail("Enter the code your gym gave you.");
+
+  const { data: dev } = await db.from("devices").select("gym_id").eq("id", deviceId).maybeSingle();
+  if (!dev) return fail("Open the app once with internet first, then try again.");
+  const { data: gym } = await db.from("gyms").select("id,name,referral_code").eq("referral_code", code).eq("active", true).maybeSingle();
+  if (!gym) return fail("That code isn't valid. Check it with your gym.", 404);
+  if (dev.gym_id && dev.gym_id !== gym.id) return fail("This phone is already linked to another gym.", 409);
+  if (dev.gym_id === gym.id) return json({ gym: { name: gym.name, code: gym.referral_code } });
+
+  const { error } = await db.from("devices").update({ gym_id: gym.id, referred_at: new Date().toISOString() }).eq("id", deviceId);
+  if (error) throw error;
+  return json({ gym: { name: gym.name, code: gym.referral_code } });
+}
+
+async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const provider = b.provider === "google_play" ? "google_play" : b.provider === "test" ? "test" : null;
+  if (!provider) return fail("provider must be test or google_play");
+  const plan = typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null;
+  const orderId = clip(b.order_id, 120);
+  if (!orderId) return fail("order_id required");
+
+  const cfg = await loadConfig(db);
+  const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number }>;
+  // Test purchases are priced from the console's plan table, never from the request.
+  const amount = provider === "test"
+    ? num(plans[plan ?? ""]?.price_inr, 0)
+    : Math.max(0, Math.min(100000, num(b.amount_inr, num(plans[plan ?? ""]?.price_inr, 0))));
+  const feePct = provider === "google_play" ? num(cfg["payments.store_fee_percent"], 15) : 0;
+  const months = num(plans[plan ?? ""]?.months, 1);
+  const periodEnd = typeof b.period_end === "string" && !isNaN(Date.parse(b.period_end))
+    ? b.period_end
+    : new Date(new Date().setMonth(new Date().getMonth() + months)).toISOString();
+
+  // Ensure the install row exists (purchase can arrive before hello on a flaky network).
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+
+  const { data: existing } = await db.from("payments").select("id").eq("order_id", orderId).maybeSingle();
+  if (!existing) {
+    const { error } = await db.from("payments").insert({
+      device_id: deviceId, provider, plan, amount_inr: amount,
+      store_fee_inr: Math.round(amount * feePct) / 100,
+      order_id: orderId, purchase_token: clip(b.purchase_token, 400),
+      status: "paid", is_test: provider === "test", verified: false, period_end: periodEnd,
+    });
+    if (error) throw error;
+  }
+  const { data: dev } = await db.from("devices").select("pro_until").eq("id", deviceId).single();
+  const cur = dev?.pro_until ? new Date(dev.pro_until).getTime() : 0;
+  if (new Date(periodEnd).getTime() > cur) await db.from("devices").update({ pro_until: periodEnd, plan }).eq("id", deviceId);
+  return json({ ok: true, recorded: !existing });
+}
+
+async function cancel(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const orderId = clip(b.order_id, 120);
+  if (orderId) {
+    await db.from("payments").update({ status: "cancelled" }).eq("order_id", orderId).eq("device_id", deviceId).eq("provider", "test");
+  }
+  // Only test subscriptions can be ended from the app; Play cancellations come from Play itself.
+  const { data: play } = await db.from("payments").select("id").eq("device_id", deviceId).eq("provider", "google_play")
+    .eq("status", "paid").gt("period_end", new Date().toISOString()).limit(1);
+  if (!play?.length) await db.from("devices").update({ pro_until: null, plan: null }).eq("id", deviceId);
+  return json({ ok: true });
+}
