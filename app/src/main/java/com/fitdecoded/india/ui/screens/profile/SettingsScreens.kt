@@ -127,12 +127,17 @@ fun AiSettingsScreen(back: () -> Unit) {
             AiProvider.NONE -> FDCard { Text("Offline only. Nothing is sent anywhere. The coach answers common questions from your data on-device.", color = FD.TextMuted) }
             AiProvider.GEMINI -> {
                 FDCard {
-                    Text("Google Gemini API key", style = MaterialTheme.typography.titleSmall)
-                    Text(if (hasKey) "A key is stored, encrypted with the Android Keystore." else "No key stored. Get one at aistudio.google.com.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                    OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(if (hasKey) "Replace key" else "Paste key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
+                    val builtIn = com.fitdecoded.india.ai.AiService.hasBuiltInKey
+                    Text(if (builtIn) "Gemini is ready" else "Google Gemini API key", style = MaterialTheme.typography.titleSmall)
+                    Text(when {
+                        hasKey -> "Using your own key, stored encrypted with the Android Keystore." + if (builtIn) " Remove it to go back to the built-in key." else ""
+                        builtIn -> "FITDECODED's built-in key is active. No setup needed. Optionally add your own key (from aistudio.google.com) to use your own quota."
+                        else -> "No key stored. Get one at aistudio.google.com."
+                    }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(if (hasKey) "Replace your key" else if (builtIn) "Your own key (optional)" else "Paste key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         PrimaryButton("Save key", { actions.run("Key saved securely", onDone = { key = ""; hasKey = true }) { secure.put(SecureStore.GEMINI_KEY, key) } }, Modifier.weight(1f), enabled = key.length > 10)
-                        if (hasKey) SecondaryButton("Remove", { actions.run("Key removed", onDone = { hasKey = false }) { secure.put(SecureStore.GEMINI_KEY, null); appContext.getSharedPreferences("fd_flags", 0).edit().putBoolean("gemini_key_removed", true).apply() } }, Modifier.weight(1f), color = FD.Error)
+                        if (hasKey) SecondaryButton("Remove", { actions.run("Key removed", onDone = { hasKey = false }) { secure.put(SecureStore.GEMINI_KEY, null) } }, Modifier.weight(1f), color = FD.Error)
                     }
                     TextInput(gModel, { gModel = it }, "Model")
                     TextButton({ actions.run("Model saved") { settings.setGeminiModel(gModel) } }) { Text("Save model", color = FD.Accent) }

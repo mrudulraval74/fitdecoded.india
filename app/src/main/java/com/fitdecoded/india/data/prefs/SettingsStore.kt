@@ -93,7 +93,7 @@ class SettingsStore(private val context: Context) {
 
     private fun Preferences.toSettings() = Settings(
         onboarded = this[K.onboarded] ?: false,
-        aiProvider = runCatching { AiProvider.valueOf(this[K.aiProvider] ?: "NONE") }.getOrDefault(AiProvider.NONE),
+        aiProvider = runCatching { AiProvider.valueOf(this[K.aiProvider] ?: if (com.fitdecoded.india.ai.AiService.hasBuiltInKey) "GEMINI" else "NONE") }.getOrDefault(AiProvider.NONE),
         cloudAiConsent = this[K.cloudConsent] ?: false,
         ollamaUrl = this[K.ollamaUrl] ?: Settings().ollamaUrl,
         ollamaModel = this[K.ollamaModel] ?: Settings().ollamaModel,

@@ -51,7 +51,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     }
 
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
-    private val _isPro = MutableStateFlow(prefs.getBoolean(KEY_PRO, false) || debugPro)
+    private val _isPro = MutableStateFlow(prefs.getBoolean(KEY_PRO, false) || debugProPref)
     /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
     val isPro: StateFlow<Boolean> = _isPro
     private val _offers = MutableStateFlow<List<Offer>>(emptyList())
@@ -67,17 +67,17 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         .build()
     private val connectLock = Mutex()
 
-    private var debugPro: Boolean
+    private var debugProPref: Boolean
         get() = BuildConfig.DEBUG && prefs.getBoolean(KEY_DEBUG_PRO, false)
         set(v) { prefs.edit().putBoolean(KEY_DEBUG_PRO, v).apply() }
 
     /** Debug builds only: unlock Pro without Play so every screen can be tested. */
     fun setDebugPro(on: Boolean) {
         if (!BuildConfig.DEBUG) return
-        debugPro = on
+        debugProPref = on
         _isPro.value = on || prefs.getBoolean(KEY_PRO, false)
     }
-    val debugOverride: Boolean get() = debugPro
+    val debugOverride: Boolean get() = debugProPref
 
     fun clearEvent() { _events.value = null }
 
@@ -174,7 +174,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         val plan = active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) }
         prefs.edit().putBoolean(KEY_PRO, pro).putString(KEY_PLAN, plan?.basePlanId).apply()
         _activePlan.value = plan
-        _isPro.value = pro || debugPro
+        _isPro.value = pro || debugProPref
     }
 
     private fun errorText(r: BillingResult): String = when (r.responseCode) {

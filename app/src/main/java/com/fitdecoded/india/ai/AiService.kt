@@ -66,7 +66,7 @@ class AiService(
         return when (s.aiProvider) {
             AiProvider.NONE -> Availability.Offline
             AiProvider.GEMINI -> when {
-                secure.get(SecureStore.GEMINI_KEY).isNullOrBlank() -> Availability.NeedsKey(AiProvider.GEMINI)
+                geminiKey() == null -> Availability.NeedsKey(AiProvider.GEMINI)
                 !s.cloudAiConsent -> Availability.NeedsConsent(AiProvider.GEMINI)
                 else -> Availability.Ready(AiProvider.GEMINI)
             }
@@ -76,11 +76,20 @@ class AiService(
 
     internal val appContext: Context get() = context
 
+    /** The user's own key if they added one, otherwise the app's built-in key (null only if the build has none). */
+    fun geminiKey(): String? = secure.get(SecureStore.GEMINI_KEY)?.takeIf { it.isNotBlank() }
+        ?: com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }
+
+    companion object {
+        /** True when this build ships a Gemini key, so AI works without the user adding one. */
+        val hasBuiltInKey: Boolean get() = com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.isNotBlank()
+    }
+
     internal suspend fun client(vision: Boolean): LlmClient? {
         val s = settings.current()
         if (availability() !is Availability.Ready) return null
         return when (s.aiProvider) {
-            AiProvider.GEMINI -> GeminiClient(secure.get(SecureStore.GEMINI_KEY)!!, s.geminiModel)
+            AiProvider.GEMINI -> GeminiClient(geminiKey()!!, s.geminiModel)
             AiProvider.OLLAMA -> OllamaClient(s.ollamaUrl, if (vision) s.ollamaVisionModel else s.ollamaModel)
             AiProvider.NONE -> null
         }

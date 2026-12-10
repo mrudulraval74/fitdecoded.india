@@ -31,12 +31,16 @@ class FitDecodedApp : Application() {
             com.fitdecoded.india.health.HealthAutoSync.attach(this@FitDecodedApp, container.db)
             com.fitdecoded.india.health.HealthAutoSync.schedulePeriodic(this@FitDecodedApp)
             runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
-            // A key supplied at build time (local.properties) is moved into encrypted storage once;
-            // the user can replace or remove it in Settings > AI.
-            if (BuildConfig.GEMINI_API_KEY.isNotBlank() && container.secure.get(SecureStore.GEMINI_KEY) == null &&
-                !getSharedPreferences("fd_flags", MODE_PRIVATE).getBoolean("gemini_key_removed", false)
-            ) {
-                container.secure.put(SecureStore.GEMINI_KEY, BuildConfig.GEMINI_API_KEY)
+            // Builds with a built-in Gemini key use it by default (AiService.geminiKey); users don't need their own.
+            // Installs that were left on "Offline" before the built-in key existed are switched to Gemini once.
+            val aiFlags = getSharedPreferences("fd_flags", MODE_PRIVATE)
+            if (com.fitdecoded.india.ai.AiService.hasBuiltInKey && !aiFlags.getBoolean("ai_builtin_default", false)) {
+                // Older builds copied the built-in key into the user's key slot; clear that copy so Settings is accurate.
+                if (container.secure.get(SecureStore.GEMINI_KEY) == BuildConfig.GEMINI_API_KEY) container.secure.put(SecureStore.GEMINI_KEY, null)
+                if (container.settings.current().aiProvider == com.fitdecoded.india.data.prefs.AiProvider.NONE) {
+                    container.settings.setAiProvider(com.fitdecoded.india.data.prefs.AiProvider.GEMINI)
+                }
+                aiFlags.edit().putBoolean("ai_builtin_default", true).apply()
             }
         }
     }
