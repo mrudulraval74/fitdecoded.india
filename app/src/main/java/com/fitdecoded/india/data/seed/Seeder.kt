@@ -15,8 +15,9 @@ object Seeder {
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
      * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports,
      * 6 = regional Indian dishes (Gujarati farsan, sweets, state specialities).
+     * 7 = gym supplements (creatine, mass gainer, protein powders...) in a "Supplements" category.
      */
-    const val FOOD_SEED_VERSION = 6
+    const val FOOD_SEED_VERSION = 7
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
@@ -28,7 +29,7 @@ object Seeder {
         val catIds = foodDao.categories().associate { it.name to it.id }
         val existingFoods = foodDao.allFoods()
         val have = existingFoods.map { it.name.lowercase() }.toHashSet()
-        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods).filter { it.name.lowercase() !in have }.map {
+        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods + FoodSeedSupplements.foods).filter { it.name.lowercase() !in have }.map {
             com.fitdecoded.india.domain.Micronutrients.applySeedMicros(FoodItem(
                 name = it.name, categoryId = catIds[it.category],
                 kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
@@ -42,6 +43,15 @@ object Seeder {
                 val enriched = com.fitdecoded.india.domain.Micronutrients.applySeedMicros(f)
                 if (enriched !== f) foodDao.updateFood(enriched)
             }
+        }
+        // Move built-in whey, plant protein and protein bar (under "Protein & pulses" before v7) into Supplements,
+        // unless the user re-filed them.
+        if (foodSeedVersion in 1..6) {
+            val supCat = catIds[FoodSeedSupplements.CATEGORY]
+            val oldCat = catIds["Protein & pulses"]
+            val moving = FoodSeedSupplements.movedFromOtherCategories.map { it.lowercase() }.toSet()
+            if (supCat != null) existingFoods.filter { !it.isCustom && it.categoryId == oldCat && it.name.lowercase() in moving }
+                .forEach { old -> foodDao.get(old.id)?.let { foodDao.updateFood(it.copy(categoryId = supCat)) } }
         }
         }
         val exDao = db.exerciseDao()

@@ -250,7 +250,10 @@ fun FuelScreen(nav: (String) -> Unit) {
                 onCopyDate = { copyFromMealKey = it },
                 onCopyYesterday = { actions.run { val n = repo.copyMeal(day - 1, day, type.name, custom); actions.toast(if (n > 0) "Copied $n item${if (n > 1) "s" else ""} from the day before" else "Nothing logged for this meal the day before") } })
         }
-        SecondaryButton("Add custom meal", { customMealName = "" }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("Add custom meal", { customMealName = "" }, Modifier.weight(1f), icon = Icons.Default.Add)
+            SecondaryButton("Log supplements", { nav(R.foodAdd("CUSTOM:" + SUPPLEMENTS_MEAL, day)) }, Modifier.weight(1f), icon = Icons.Default.Medication)
+        }
         viewMealPhoto?.let { path ->
             FDDialog("Meal photo", { viewMealPhoto = null }, "Close", onConfirm = { viewMealPhoto = null }, dismissLabel = null) {
                 coil.compose.AsyncImage(
@@ -389,7 +392,14 @@ fun FuelScreen(nav: (String) -> Unit) {
     deleteMeal?.let { m -> ConfirmDialog("Delete meal?", "All items in this meal will be deleted.", "Delete", { actions.run("Meal deleted") { repo.deleteMeal(m) } }, { deleteMeal = null }, destructive = true) }
     customMealName?.let { n ->
         var name by remember { mutableStateOf(n) }
-        AlertDialog({ customMealName = null }, containerColor = FD.Panel, title = { Text("Custom meal") }, text = { TextInput(name, { name = it }, "Meal name, e.g. Pre-workout") },
+        AlertDialog({ customMealName = null }, containerColor = FD.Panel, title = { Text("Custom meal") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextInput(name, { name = it }, "Meal name, e.g. Pre-workout")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Pre-workout", "Post-workout", SUPPLEMENTS_MEAL).forEach { v -> FDChip(v, name == v) { name = v } }
+                }
+            }
+        },
             confirmButton = { TextButton({ customMealName = null; nav(R.foodAdd("CUSTOM:" + name.trim(), day)) }, enabled = name.isNotBlank()) { Text("Add food", color = FD.Accent) } },
             dismissButton = { TextButton({ customMealName = null }) { Text("Cancel") } })
     }
@@ -457,6 +467,9 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
         }
     }
 }
+
+/** Custom meal name used by "Log supplements"; its Add screen opens on the Supplements tab. */
+const val SUPPLEMENTS_MEAL = "Supplements"
 
 /** "CUSTOM:Pre-workout" -> (CUSTOM, "Pre-workout"); "LUNCH" -> (LUNCH, ""). */
 fun parseMealKey(key: String): Pair<String, String> =

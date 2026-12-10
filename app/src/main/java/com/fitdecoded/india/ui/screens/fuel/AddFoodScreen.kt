@@ -19,6 +19,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.MealItem
 import com.fitdecoded.india.data.db.UserProfile
+import com.fitdecoded.india.data.seed.FoodSeedSupplements
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -27,6 +28,9 @@ import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
 import kotlinx.coroutines.flow.flowOf
+
+/** Chip value for the Supplements tab (kept after the older tabs so their numbers don't change). */
+private const val TAB_SUPPLEMENTS = 6
 
 /** True if this food fits the user's diet (strict vegetarian never sees meat/fish/egg). */
 fun FoodItem.fitsDiet(p: UserProfile?): Boolean = when (DietType.of(p?.dietType)) {
@@ -41,11 +45,13 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var query by remember { mutableStateOf("") }
-    var tab by remember { mutableIntStateOf(0) }
-    var autoSwitched by remember { mutableStateOf(false) }
+    val supplementMeal = remember(mealKey) { FoodSeedSupplements.isSupplementMealName(mealLabel(mealKey)) }
+    var tab by remember { mutableIntStateOf(if (supplementMeal) TAB_SUPPLEMENTS else 0) }
+    var autoSwitched by remember { mutableStateOf(supplementMeal) }
     var category by remember { mutableStateOf<Long?>(null) }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
+    val supplementCat = categories.firstOrNull { it.name == FoodSeedSupplements.CATEGORY }?.id
     val recentFoods by remember { repo.foodDao.recent() }.collectAsStateWithLifecycle<List<FoodItem>?>(null)
     var allFoodsCache by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     LaunchedEffect(Unit) { allFoodsCache = repo.foodDao.allFoods() }
@@ -55,9 +61,10 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             if (recentFoods!!.none { it.fitsDiet(profile) }) tab = 3
         }
     }
-    val list by remember(query, tab, category) {
+    val list by remember(query, tab, category, supplementCat) {
         when {
             query.isNotBlank() -> flowOf(emptyList())
+            tab == TAB_SUPPLEMENTS -> supplementCat?.let { repo.foodDao.byCategory(it) } ?: flowOf(emptyList())
             tab == 1 -> repo.foodDao.favourites()
             tab == 2 && category != null -> repo.foodDao.byCategory(category!!)
             tab == 2 -> flowOf(emptyList())
@@ -160,7 +167,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     height = 96.dp,
                 )
                 Spacer(Modifier.height(8.dp))
-                ChoiceChips(listOf(0, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos")[it] }, { tab = it; category = null }, scrollable = true)
+                ChoiceChips(listOf(0, TAB_SUPPLEMENTS, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos", "Supplements")[it] }, { tab = it; category = null }, scrollable = true)
                 if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }, scrollable = true) }
             }
             Spacer(Modifier.height(8.dp))
@@ -196,7 +203,16 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 val matchingLib = if (query.isBlank()) emptyList() else com.fitdecoded.india.data.seed.RecipeLibrary.all.withIndex().filter {
                     it.value.name.contains(query.trim(), true)
                 }.take(5)
-                if (visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty() && libraryVisible.isEmpty() && onlineHits.isNullOrEmpty()) item {
+                if (tab == TAB_SUPPLEMENTS && query.isBlank()) item {
+                    FDCard(padding = 12.dp) {
+                        Text("Creatine, whey, mass gainer & more", style = MaterialTheme.typography.titleSmall)
+                        Text("Tap + to log one scoop now, or tap a row to change the amount. Calories and protein count toward your day. Values are typical labels: edit them to match your brand.",
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton("Add my own supplement", { nav(R.foodEdit(category = FoodSeedSupplements.CATEGORY)) }, Modifier.fillMaxWidth(), icon = Icons.Default.AddBox)
+                    }
+                }
+                if (tab != TAB_SUPPLEMENTS && visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty() && libraryVisible.isEmpty() && onlineHits.isNullOrEmpty()) item {
                     EmptyState(Icons.Default.SearchOff, if (query.isBlank() && tab == 0) "No recent foods" else "No foods found",
                         if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Create a custom food, scan a barcode, or browse recipes.",
                         action = if (query.isNotBlank()) "Create '${query.trim()}'" else "Create custom food") { nav(R.foodEdit()) }

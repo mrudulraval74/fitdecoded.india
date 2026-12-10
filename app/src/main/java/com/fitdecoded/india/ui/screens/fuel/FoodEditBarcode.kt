@@ -42,7 +42,7 @@ import java.util.concurrent.Executors
 
 /** Create or edit a custom food. Supports on-device Nutrition Facts label OCR and optional micronutrients. */
 @Composable
-fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
+fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String = "") {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val actions = rememberActions()
@@ -90,6 +90,16 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit) {
         }
     }
 
+    // A new food opened from a category (e.g. "Add my own supplement") starts in that category.
+    LaunchedEffect(categories, category) {
+        if (id == 0L && cat == null && category.isNotBlank()) {
+            cat = categories.firstOrNull { it.name.equals(category, true) }?.id
+            // Supplement labels list nutrition per scoop, so start there.
+            if (cat != null && category.equals(com.fitdecoded.india.data.seed.FoodSeedSupplements.CATEGORY, true)) {
+                perServing = true; servingName = "1 scoop"; servingGrams = "30"
+            }
+        }
+    }
     LaunchedEffect(id) {
         if (id != 0L) repo.foodDao.get(id)?.let { e ->
             existing = e; name = e.name; servingName = e.servingName; servingGrams = e.servingGrams.trimmed(); kcal = e.kcalPer100.trimmed()

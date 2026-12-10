@@ -22,6 +22,7 @@ object FoodSeed {
     val categories = listOf(
         "Grains & carbs", "Protein & pulses", "Dairy", "Fruits", "Vegetables",
         "Nuts & seeds", "Fats & oils", "Shakes & beverages", "Indian dishes", "Eggs", "Non-vegetarian",
+        FoodSeedSupplements.CATEGORY,
     )
 
     val foods = listOf(
@@ -50,7 +51,7 @@ object FoodSeed {
         SeedFood("Rajma / kidney beans (boiled)", "Protein & pulses", 127.0, 8.7, 22.8, 0.5, 6.4, "1 katori (150 g)", 150.0, USDA, vegan = true),
         SeedFood("Chana / chickpeas (boiled)", "Protein & pulses", 164.0, 8.9, 27.4, 2.6, 7.6, "1 katori (150 g)", 150.0, USDA, vegan = true),
         SeedFood("Moong sprouts (raw)", "Protein & pulses", 30.0, 3.0, 5.9, 0.2, 1.8, "1 cup (100 g)", 100.0, USDA, vegan = true),
-        SeedFood("Whey protein (generic)", "Protein & pulses", 400.0, 78.0, 8.0, 6.0, 0.0, "1 scoop (30 g)", 30.0, LABEL),
+        SeedFood("Whey protein (generic)", FoodSeedSupplements.CATEGORY, 400.0, 78.0, 8.0, 6.0, 0.0, "1 scoop (30 g)", 30.0, LABEL),
 
         // Dairy
         SeedFood("Milk, whole (≈3.3% fat)", "Dairy", 61.0, 3.2, 4.8, 3.3, 0.0, "1 glass (250 ml)", 250.0, USDA),
