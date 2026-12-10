@@ -34,6 +34,8 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.BodyMeasurement
 import com.fitdecoded.india.data.db.ProgressPhoto
 import com.fitdecoded.india.domain.Analytics
+import com.fitdecoded.india.domain.DailyLog
+import com.fitdecoded.india.domain.ReportPeriod
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -596,28 +598,45 @@ fun ReportsScreen(back: () -> Unit) {
     val unitSys = settings?.unitSystem
     val wUnit = Units.weightUnit(unitSys)
     val lUnit = Units.lengthUnit(unitSys)
-    var period by remember { mutableStateOf("week") }
+    var period by rememberSaveable { mutableStateOf(ReportPeriod.WEEK) }
+    var offset by rememberSaveable { mutableStateOf(0) }
     var report by remember { mutableStateOf<Analytics.Report?>(null) }
-    LaunchedEffect(period) {
-        val t = Dates.today(); val d = Dates.date(t)
-        val from = when (period) {
-            "day" -> t; "week" -> t - Math.floorMod(t + 3, 7); "month" -> d.withDayOfMonth(1).toEpochDay(); else -> d.withDayOfYear(1).toEpochDay()
-        }
-        report = Analytics(c.repo).report(from, t)
+    LaunchedEffect(period, offset) {
+        report = null
+        val t = Dates.today()
+        val earliest = if (period == ReportPeriod.ALL) listOfNotNull(
+            c.repo.weightDao.all().firstOrNull()?.epochDay,
+            c.repo.mealDao.mealsInRange(0, t).firstOrNull()?.epochDay,
+            c.repo.sessionDao.completedInRange(0, t).minOfOrNull { it.epochDay },
+        ).minOrNull() else null
+        val (from, to) = ReportPeriod.range(period, t, offset, earliest)
+        report = Analytics(c.repo).report(from, to)
     }
     ScreenScaffold("Reports", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "Full analytics & exports",
             subtitle = "Export print-ready PDF summaries & spreadsheet CSV datasets",
-            badge = period.replaceFirstChar { it.uppercase() },
+            badge = ReportPeriod.LABELS[period]!!,
             height = 104.dp,
         )
-        ChoiceChips(listOf("day", "week", "month", "year"), period, { mapOf("day" to "Today", "week" to "This week", "month" to "This month", "year" to "This year")[it]!! }, { period = it })
+        ChoiceChips(ReportPeriod.PERIODS, period, { ReportPeriod.LABELS[it]!! }, { period = it; offset = 0 }, scrollable = true)
+        if (period != ReportPeriod.ALL) Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ offset-- }) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = FD.Text) }
+            Text(
+                when {
+                    offset == 0 -> mapOf(ReportPeriod.DAY to "Today", ReportPeriod.WEEK to "This week", ReportPeriod.MONTH to "This month", ReportPeriod.YEAR to "This year")[period]!!
+                    offset == -1 -> mapOf(ReportPeriod.DAY to "Yesterday", ReportPeriod.WEEK to "Last week", ReportPeriod.MONTH to "Last month", ReportPeriod.YEAR to "Last year")[period]!!
+                    else -> ReportPeriod.range(period, Dates.today(), offset).let { (a, b) -> if (a == b) Dates.fmtDay(a) else "${Dates.fmtShort(a)} – ${Dates.fmtDay(b)}" }
+                },
+                style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            IconButton({ offset++ }, enabled = offset < 0) { Icon(Icons.Default.ChevronRight, contentDescription = "Next", tint = if (offset < 0) FD.Text else FD.TextFaint) }
+        }
         val r = report ?: run { InlineLoader(); return@ScreenScaffold }
         Text("${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)}", color = FD.TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report ($period)", unitSys), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
+            PrimaryButton("Export PDF", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportPdf(r, "Progress report (${ReportPeriod.LABELS[period]})", unitSys), "application/pdf", "Share report") } }, Modifier.weight(1f), icon = Icons.Default.PictureAsPdf)
             SecondaryButton("Export CSV", { actions.run { shareFile(ctx, Exporter(ctx, repo).exportCsv(), "application/zip", "Export data") } }, Modifier.weight(1f), icon = Icons.Default.TableChart)
         }
         SectionTitle("Weight")
@@ -658,6 +677,82 @@ fun ReportsScreen(back: () -> Unit) {
             if (r.measurements.isEmpty()) Text("Fewer than two measurement entries in this period.", color = FD.TextFaint)
             r.measurements.forEach { KeyValue(it.label, "${Units.cmToDisplay(it.first, unitSys).fmt1()} → ${Units.cmToDisplay(it.last, unitSys).fmt1()} $lUnit") }
             KeyValue("Progress photos", "${r.photoCount}")
+        }
+        SectionTitle("Day by day")
+        if (r.daily.isEmpty()) FDCard { Text("No meals, workouts or activity logged in this period.", color = FD.TextFaint) }
+        r.daily.forEachIndexed { i, day ->
+            key(r.from, day.epochDay) { DayLogCard(day, unitSys, initiallyOpen = i == 0) }
+        }
+    }
+}
+
+/** One day of the report: calories and macros eaten per meal, and every exercise done. Tap to expand. */
+@Composable
+private fun DayLogCard(day: DailyLog.Day, unitSys: String?, initiallyOpen: Boolean) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val wUnit = Units.weightUnit(unitSys)
+    val fmtW: (Double) -> String = { "${Units.kgToDisplay(it, unitSys).fmt1().removeSuffix(".0")} $wUnit" }
+    FDCard(onClick = { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(Dates.fmtDay(day.epochDay), style = MaterialTheme.typography.titleSmall)
+                val bits = buildList {
+                    if (day.hasFood) add("${day.totals.kcal.fmt0()} kcal · P ${day.totals.protein.fmt0()} g · C ${day.totals.carbs.fmt0()} g · F ${day.totals.fat.fmt0()} g")
+                    else add("No food logged")
+                    if (day.workouts.isNotEmpty()) add("${day.exerciseCount} exercise" + (if (day.exerciseCount == 1) "" else "s"))
+                }
+                Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (open) "Collapse" else "Expand", tint = FD.TextMuted)
+        }
+        if (!open) return@FDCard
+        Spacer(Modifier.height(8.dp))
+        if (day.hasFood) {
+            Text("Meals", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.meals.forEach { m ->
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    Text(m.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${m.totals.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("P ${m.totals.protein.fmt0()} g · C ${m.totals.carbs.fmt0()} g · F ${m.totals.fat.fmt0()} g · fibre ${m.totals.fibre.fmt0()} g",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                m.foods.forEach { f ->
+                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
+                        Text("• ${f.name}" + (if (f.serving.isNotBlank()) " (${f.serving})" else "") + (if (f.isEstimate) " ~" else ""),
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Text("${f.macros.kcal.fmt0()} kcal · P ${f.macros.protein.fmt0()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            KeyValue("Day total", "${day.totals.kcal.fmt0()} kcal")
+            KeyValue("Protein · Carbs · Fat", "${day.totals.protein.fmt0()} · ${day.totals.carbs.fmt0()} · ${day.totals.fat.fmt0()} g")
+            KeyValue("Fibre", "${day.totals.fibre.fmt0()} g")
+        }
+        if (day.workouts.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Exercise", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.workouts.forEach { w ->
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    Text(w.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${w.activeMinutes} min", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (w.totalVolumeKg > 0) Text("${w.totalSets} working sets · volume ${Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                w.exercises.forEach { e ->
+                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
+                        Text("• ${e.name}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Text(DailyLog.exerciseSummary(e, fmtW), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+        }
+        if (day.activities.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Activity", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
+            day.activities.forEach { a -> KeyValue(a.type.replaceFirstChar { it.uppercase() }, DailyLog.activitySummary(a).ifBlank { "Logged" }) }
         }
     }
 }

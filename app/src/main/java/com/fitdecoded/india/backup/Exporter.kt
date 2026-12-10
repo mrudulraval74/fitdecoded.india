@@ -48,6 +48,13 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
             repo.sessionDao.allRecords().map { r -> csv(r.exerciseId, repo.exerciseDao.get(r.exerciseId)?.name, r.recordType, r.value.fmt1(), r.weightKg, r.reps, Dates.date(Dates.dayOf(r.achievedAt))) }
         files["measurements.csv"] = listOf(csv("date", *Analytics.MEASUREMENT_FIELDS.map { it.first + " (cm)" }.toTypedArray(), "notes")) +
             repo.bodyDao.measurements().map { m -> csv(Dates.date(m.epochDay), *Analytics.MEASUREMENT_FIELDS.map { it.second(m) }.toTypedArray(), m.notes) }
+        val dailySets = repo.sessionDao.completedSets(far, now)
+        files["daily_summary.csv"] = listOf(csv("date", "meals", "kcal", "protein_g", "carbs_g", "fat_g", "fibre_g", "workouts", "exercises", "working_sets", "active_minutes", "volume_kg")) +
+            com.fitdecoded.india.domain.DailyLog.build(meals.values.toList(), repo.mealDao.itemsInRange(far, now), repo.sessionDao.completedInRange(far, now), dailySets)
+                .sortedBy { it.epochDay }.map { d ->
+                    csv(Dates.date(d.epochDay), d.meals.size, d.totals.kcal.fmt1(), d.totals.protein.fmt1(), d.totals.carbs.fmt1(), d.totals.fat.fmt1(), d.totals.fibre.fmt1(),
+                        d.workouts.size, d.exerciseCount, d.workouts.sumOf { it.totalSets }, d.workouts.sumOf { it.activeMinutes }, d.workouts.sumOf { it.totalVolumeKg }.fmt1())
+                }
         files["water.csv"] = listOf(csv("date", "total_ml")) + repo.lifestyleDao.waterByDay(far, now).map { csv(Dates.date(it.epochDay), it.amount.fmt0()) }
         files["sleep.csv"] = listOf(csv("wake_date", "sleep_start", "wake_up", "hours", "quality", "notes")) +
             repo.lifestyleDao.sleepRange(far, now).map { csv(Dates.date(it.epochDay), Dates.dateTime(it.sleepStart), Dates.dateTime(it.sleepEnd), ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1(), it.quality, it.notes) }
@@ -150,6 +157,28 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
             line("${it.label}: ${a.fmt1()} → ${b.fmt1()} $lUnit (${if (d > 0) "+" else ""}${d.fmt1()})")
         }
         line("Progress photos taken: ${r.photoCount} (photos stay private on your device and are not included in this report)")
+
+        head("Day-by-day log")
+        if (r.daily.isEmpty()) line("No meals, workouts or activity logged in this period.")
+        val dayP = Paint().apply { textSize = 12f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = Color.BLACK }
+        val fmtW: (Double) -> String = { "${com.fitdecoded.india.domain.Units.kgToDisplay(it, unitSys).fmt1().removeSuffix(".0")} $wUnit" }
+        fun clip(t: String) = if (t.length > 100) t.take(97) + "..." else t
+        r.daily.forEach { d ->
+            if (y > h - 120) newPage()
+            y += 4; line(Dates.fmtDay(d.epochDay), dayP, 16f)
+            if (d.hasFood) {
+                line("Total: ${d.totals.kcal.fmt0()} kcal · Protein ${d.totals.protein.fmt0()} g · Carbs ${d.totals.carbs.fmt0()} g · Fat ${d.totals.fat.fmt0()} g · Fibre ${d.totals.fibre.fmt0()} g")
+                d.meals.forEach { m ->
+                    line(clip("  ${m.label}: ${m.totals.kcal.fmt0()} kcal · P ${m.totals.protein.fmt0()} g · C ${m.totals.carbs.fmt0()} g · F ${m.totals.fat.fmt0()} g"))
+                    m.foods.forEach { f -> line(clip("      ${f.name}${if (f.serving.isNotBlank()) " (${f.serving})" else ""}: ${f.macros.kcal.fmt0()} kcal, P ${f.macros.protein.fmt0()} g${if (f.isEstimate) " (estimate)" else ""}"), footP, 13f) }
+                }
+            } else line("No food logged.")
+            d.workouts.forEach { w ->
+                line(clip("  Workout: ${w.name} · ${w.activeMinutes} min" + (if (w.totalVolumeKg > 0) " · volume ${com.fitdecoded.india.domain.Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit" else "")))
+                w.exercises.forEach { e -> line(clip("      ${e.name}: ${com.fitdecoded.india.domain.DailyLog.exerciseSummary(e, fmtW)}"), footP, 13f) }
+            }
+            d.activities.forEach { a -> line(clip("  Activity: ${a.type} ${com.fitdecoded.india.domain.DailyLog.activitySummary(a)}")) }
+        }
 
         page?.let { p -> p.canvas.drawText("FITDECODED · Developed by VERIQON TECHNOLOGIES · page $pageNo", margin, h - 20f, footP); doc.finishPage(p) }
         val out = File(dir, "FitDecoded_report_${Dates.date(r.from)}_${Dates.date(r.to)}.pdf")
