@@ -144,7 +144,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(52.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Text) }
             }
-            Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
+            Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day, camera = true)) }, shape = RoundedCornerShape(16.dp),
                 color = FD.AccentFill, modifier = Modifier.size(52.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.PhotoCamera, "Snap meal photo", tint = FD.OnAccentFill) }
             }
@@ -436,7 +436,7 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 else Text("No foods logged · tap + or expand", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
-            IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Photo of ${type.label}", tint = FD.TextMuted) }
+            IconButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, "Photo of ${type.label}", tint = FD.TextMuted) }
             IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.TextMuted) }
             IconButton({ nav(R.foodAdd(mealKey, day)) }) { Icon(Icons.Default.AddCircle, "Add food to ${type.label}", tint = FD.Accent) }
             IconButton({ expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "More options", tint = FD.TextFaint) }

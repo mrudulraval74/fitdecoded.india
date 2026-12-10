@@ -49,7 +49,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
         buildList {
             // Fuel & Nutrition
             add(FeatureEntry("Fuel", "Barcode scanner", "Live camera & Open Food Facts", Icons.Default.QrCodeScanner, R.barcode(slot, today)))
-            add(FeatureEntry("Fuel", "Snap food / Label OCR", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today)))
+            add(FeatureEntry("Fuel", "Snap food / Label OCR", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true)))
             add(FeatureEntry("Fuel", "7-day meal plan", "Diet & allergy-filtered weekly plan", Icons.Default.RestaurantMenu, R.MEAL_PLAN))
             add(FeatureEntry("Fuel", "Grocery list", "Auto checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY))
             add(FeatureEntry("Fuel", "Saved combos", "1-tap log for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS))
