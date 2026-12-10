@@ -113,6 +113,15 @@ class AiService(
 
     internal fun parseFoods(raw: String): List<DetectedFood> = FoodJson.parse(raw)
 
+    // ---------------- Typed food not in the database ----------------
+    /** Estimates one typed food (e.g. "kaju kari nu shaak 1 katori"). Only the text is sent, never photos or history. */
+    suspend fun estimateTypedFood(description: String, dietNote: String): com.fitdecoded.india.domain.AiFoodGuess {
+        val c = client(vision = false) ?: throw AiException("AI estimates need an AI provider. Turn on Gemini or Ollama in Settings › AI, or create the food yourself.")
+        val raw = c.generate(com.fitdecoded.india.domain.AiFoodGuesses.SYSTEM_PROMPT, com.fitdecoded.india.domain.AiFoodGuesses.prompt(description, dietNote), json = true)
+        return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)
+            ?: throw AiException("The AI couldn't estimate \"${description.trim()}\". Try adding a quantity (e.g. 1 katori) or create the food yourself.")
+    }
+
     // ---------------- Weighing-scale OCR (on-device 7-seg + multi-pass ML Kit) ----------------
     /** Reads a scale display on-device with 7-segment vision + multi-pass ML Kit. Never auto-saved: user confirms. */
     suspend fun readScale(image: Uri): ScaleReading? = readScaleDetailed(image).reading

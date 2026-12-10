@@ -307,6 +307,10 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         FoodRow(f = f, onClick = { openPortion(f) }, onQuickAdd = { quickLog(f) })
                     }
                 }
+                // Anything not in the list: AI estimates it and saves it as the user's own food.
+                if (query.isNotBlank()) item(key = "ai_food_fallback") {
+                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = back)
+                }
             }
         }
     }
