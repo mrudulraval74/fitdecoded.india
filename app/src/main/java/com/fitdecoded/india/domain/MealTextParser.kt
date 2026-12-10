@@ -49,6 +49,7 @@ object MealTextParser {
         "avalakki" to "poha", "murgh" to "chicken", "jhinga" to "prawns", "prawn" to "prawns",
         "besan" to "gram flour", "til" to "sesame", "methi" to "fenugreek",
         "palak" to "spinach", "bhindi" to "okra", "matar" to "peas", "jeera" to "cumin",
+        "bhat" to "rice", "bhaat" to "rice", "rotli" to "roti", "rotlis" to "roti",
     )
 
     private val REGIONAL_SEARCH_ALIASES = mapOf(
@@ -110,6 +111,118 @@ object MealTextParser {
             if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
         }
         return d[a.length][b.length]
+    }
+
+    /**
+     * Spellings people type for the same thing (Gujarati / Hindi / English). Any word in a group
+     * also finds foods named with another word of that group: "mag nu sak" finds "Mag nu shaak",
+     * "tuver tameta sabji" finds "Tuver tameta nu shaak".
+     */
+    private val SPELLING_GROUPS = listOf(
+        listOf("sabzi", "sabji", "subzi", "shaak", "shak", "sak", "saak", "bhaji"),
+        listOf("mag", "moong", "mung", "green gram"),
+        listOf("tuver", "tuvar", "toor", "arhar", "pigeon"),
+        listOf("tameta", "tamatar", "tomato"),
+        listOf("bhat", "rice", "chawal", "chaval", "bhaat"),
+        listOf("dal", "daal", "dhal"),
+        listOf("khichdi", "khichadi", "khichri", "khichdee"),
+        listOf("rotli", "roti", "chapati", "phulka", "chapatti"),
+        listOf("rotlo", "rotla", "bajra"),
+        listOf("kobi", "cabbage", "patta gobhi"),
+        listOf("flower", "cauliflower", "gobi", "gobhi"),
+        listOf("ringan", "ringna", "baingan", "brinjal", "eggplant"),
+        listOf("bhinda", "bhindi", "okra"),
+        listOf("dudhi", "lauki", "bottle gourd"),
+        listOf("turiya", "turai", "ridge gourd"),
+        listOf("karela", "bitter gourd"),
+        listOf("tindora", "tendli", "ivy gourd"),
+        listOf("gavar", "guar", "cluster beans"),
+        listOf("fansi", "french beans", "beans"),
+        listOf("vatana", "matar", "peas"),
+        listOf("batata", "bateta", "aloo", "alu", "potato"),
+        listOf("kanda", "pyaz", "pyaaz", "onion"),
+        listOf("fangavela", "sprouts", "sprout", "sprouted", "fangaveli"),
+        listOf("chana", "chhole", "chole", "chickpea"),
+        listOf("chora", "lobia", "chawli"),
+        listOf("papad", "papadum", "papar", "papadam"),
+        listOf("fryums", "fryms", "fryum", "fryams"),
+        listOf("kachumber", "kachumbar", "salad"),
+        listOf("chaas", "chhas", "buttermilk", "taak"),
+        listOf("athanu", "achar", "achaar", "pickle"),
+        listOf("murgh", "chicken"),
+        listOf("gosht", "mutton"),
+        listOf("machli", "macchi", "fish"),
+        listOf("anda", "egg", "eggs", "ande"),
+        listOf("kheema", "keema", "qeema"),
+        listOf("gathiya", "ganthiya", "gantiya", "gathia", "ganthia", "gathiyaa"),
+        listOf("bhajiya", "bhajia", "bhajiyu", "bhajiye", "pakoda", "pakora", "pakode", "pakore", "bajji"),
+        listOf("gota", "gote", "bhajiya"),
+        listOf("fafda", "fafada", "phafda"),
+        listOf("khaman", "dhokla"),
+        listOf("muthia", "muthiya", "muthiyu"),
+        listOf("thepla", "theplu", "thepala"),
+        listOf("khakhra", "khakra", "khakhara"),
+        listOf("chevdo", "chevda", "chivda", "chiwda"),
+        listOf("namkeen", "farsan", "nasta", "mixture"),
+        listOf("kachori", "kachodi", "kachauri"),
+        listOf("samosa", "samosu", "samose"),
+        listOf("vada", "vado", "wada", "vadu"),
+        listOf("puri", "poori", "puri"),
+        listOf("paratha", "parotha", "parantha", "parota"),
+        listOf("biryani", "biriyani", "biryaani"),
+        listOf("paneer", "panir"),
+        listOf("dahi", "curd", "yogurt", "yoghurt"),
+        listOf("ladoo", "laddu", "ladu", "ladva"),
+        listOf("halwa", "halvo", "shiro", "sheera"),
+        listOf("chakri", "chakli"),
+        listOf("sev", "shev"),
+        listOf("idli", "idly"),
+        listOf("upma", "uppuma"),
+        listOf("handvo", "handwa"),
+        listOf("patra", "patarveliya", "alu vadi", "aluvadi"),
+    )
+    private val SPELLING_ALIASES: Map<String, List<String>> = buildMap {
+        SPELLING_GROUPS.forEach { g -> g.forEach { w -> put(w, (get(w).orEmpty() + g.filter { it != w }).distinct()) } }
+    }
+    private val FILLER_WORDS = setOf("nu", "ni", "no", "na", "ne", "ka", "ki", "ke", "di", "da", "the", "and", "with", "of", "&", "+")
+
+    /**
+     * True when a food name matches what the user typed: the whole query (or a regional variant of it) appears
+     * in the name, or every word does, allowing other spellings ("sabji" = "shaak") and one typo per word
+     * ("rixce" = "rice", "fryms" = "fryums").
+     */
+    fun matchesSearch(name: String, rawQuery: String, expanded: List<String> = expandSearchQueries(rawQuery)): Boolean {
+        val n = name.lowercase()
+        if (expanded.any { n.contains(it) }) return true
+        val tokens = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() && it !in FILLER_WORDS }
+        if (tokens.isEmpty()) return false
+        val words = n.split(Regex("[^a-z]+")).filter { it.isNotBlank() }
+        return tokens.all { t -> tokenMatches(t, n, words) }
+    }
+
+    private fun tokenMatches(t: String, name: String, words: List<String>): Boolean {
+        val options = listOf(t) + SPELLING_ALIASES[t].orEmpty() + REGIONAL_SEARCH_ALIASES[t].orEmpty() + listOfNotNull(SYNONYMS[t])
+        if (options.any { o -> if (o.length <= 3) words.any { it == o || it.startsWith(o) } else name.contains(o) }) return true
+        // One typo (missing, extra, wrong or swapped letter) for words of 4+ letters, also through spelling aliases.
+        if (t.length < 4) return false
+        val fuzzyTargets = words.filter { it.length >= 4 }
+        return fuzzyTargets.any { w -> editDistanceAtMostOne(t, w) } ||
+            SPELLING_ALIASES.entries.any { (k, v) -> k.length >= 4 && editDistanceAtMostOne(t, k) && (listOf(k) + v).any { name.contains(it) } }
+    }
+
+    /** Optimal-string-alignment distance <= 1 (insert, delete, substitute or swap two neighbours). */
+    internal fun editDistanceAtMostOne(a: String, b: String): Boolean {
+        if (a == b) return true
+        val la = a.length; val lb = b.length
+        if (kotlin.math.abs(la - lb) > 1) return false
+        if (la == lb) {
+            val diff = a.indices.filter { a[it] != b[it] }
+            return diff.size == 1 || (diff.size == 2 && diff[1] == diff[0] + 1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]])
+        }
+        val (s, l) = if (la < lb) a to b else b to a
+        var i = 0
+        while (i < s.length && s[i] == l[i]) i++
+        return s.substring(i) == l.substring(i + 1)
     }
 
     /** Expands a user query with Indian regional equivalents for unified offline food search. */

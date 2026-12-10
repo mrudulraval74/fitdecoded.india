@@ -15,9 +15,10 @@ object Seeder {
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
      * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports,
      * 6 = regional Indian dishes (Gujarati farsan, sweets, state specialities).
-     * 7 = gym supplements (creatine, mass gainer, protein powders...) in a "Supplements" category.
+     * 7 = gym supplements (creatine, mass gainer...) and Gujarati / Indian lunch & dinner foods (FoodSeedMeals).
+     * 8 = all of the above merged; installs that ran any one of those builds get the rest.
      */
-    const val FOOD_SEED_VERSION = 7
+    const val FOOD_SEED_VERSION = 8
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
@@ -27,6 +28,15 @@ object Seeder {
         // so updates add new foods without touching user-created or edited ones.
         (FoodSeed.categories + FoodSeedExtra.categories + FoodSeedRegional.categories).forEach { foodDao.insertCategory(FoodCategory(name = it)) }
         val catIds = foodDao.categories().associate { it.name to it.id }
+        // Seed v6 builds shipped regional dishes that the v8 lists now carry under other names: drop the old
+        // copies so they don't show twice, but only if the user never used, favourited, edited or linked them.
+        if (foodSeedVersion == 6) {
+            val drop = FoodSeedRegional.removedInV8.map { it.lowercase() }.toHashSet()
+            foodDao.allFoods().filter {
+                !it.isCustom && !it.isFavourite && it.lastUsedAt == null && it.name.lowercase() in drop &&
+                    it.source == "Typical recipe (estimate)" && !foodDao.isFoodReferenced(it.id)
+            }.forEach { foodDao.deleteFood(it) }
+        }
         val existingFoods = foodDao.allFoods()
         val have = existingFoods.map { it.name.lowercase() }.toHashSet()
         foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods + FoodSeedSupplements.foods).filter { it.name.lowercase() !in have }.map {
@@ -44,9 +54,9 @@ object Seeder {
                 if (enriched !== f) foodDao.updateFood(enriched)
             }
         }
-        // Move built-in whey, plant protein and protein bar (under "Protein & pulses" before v7) into Supplements,
+        // Move built-in whey, plant protein and protein bar (under "Protein & pulses" before v8) into Supplements,
         // unless the user re-filed them.
-        if (foodSeedVersion in 1..6) {
+        if (foodSeedVersion in 1..7) {
             val supCat = catIds[FoodSeedSupplements.CATEGORY]
             val oldCat = catIds["Protein & pulses"]
             val moving = FoodSeedSupplements.movedFromOtherCategories.map { it.lowercase() }.toSet()

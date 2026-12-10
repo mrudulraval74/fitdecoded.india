@@ -52,6 +52,9 @@ interface FoodDao {
     @Query("SELECT * FROM food_categories") suspend fun categories(): List<FoodCategory>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCategory(c: FoodCategory): Long
     @Query("SELECT COUNT(*) FROM food_items") suspend fun foodCount(): Int
+    /** True when any logged meal, recipe or saved combo points at this food. */
+    @Query("""SELECT EXISTS(SELECT 1 FROM meal_items WHERE foodId = :id) OR EXISTS(SELECT 1 FROM recipe_ingredients WHERE foodId = :id)
+              OR EXISTS(SELECT 1 FROM saved_meal_items WHERE foodId = :id)""") suspend fun isFoodReferenced(id: Long): Boolean
     @Query("SELECT * FROM food_items WHERE name LIKE '%' || :q || '%' ORDER BY isFavourite DESC, lastUsedAt DESC, name LIMIT 400")
     fun search(q: String): Flow<List<FoodItem>>
     @Query("SELECT * FROM food_items WHERE categoryId = :cat ORDER BY name") fun byCategory(cat: Long): Flow<List<FoodItem>>

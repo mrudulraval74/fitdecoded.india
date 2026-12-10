@@ -77,12 +77,13 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (query.isBlank()) list
         else {
             val base = allFoodsCache.ifEmpty { list }
-            val exact = base.filter { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
-            // Few or no exact hits: also show near spellings ("jalebo" -> Jalebi, "bhajia" -> bhajiya).
+            // Spelling groups + one-typo match (matchesSearch), then near spellings for anything still missing.
+            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, query, expandedQueries) }
             val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
                 f !in exact && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(query, f.name)
             }
             exact.sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+                    .thenByDescending { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }
                     .thenBy { it.name.length }) + fuzzy.sortedBy { it.name.length }
