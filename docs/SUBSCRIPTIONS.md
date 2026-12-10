@@ -2,6 +2,19 @@
 
 The app sells one auto-renewing subscription through **Google Play Billing** (Billing Library 8). Play's checkout offers Google Pay, UPI, cards and carrier billing, so no separate payment gateway is needed. Google Play policy requires Play Billing for in-app digital subscriptions.
 
+## Test payments (current setting)
+
+Builds currently use **test payments**: tapping a plan opens a simulated checkout (UPI / Google Pay / Card). **Pay** unlocks Pro
+for the plan's length and **Simulate failure** shows the declined message. Nothing is charged and no payment details are collected.
+Pro users see **Cancel test subscription** to go back to the free experience. A banner on the plans screen says test mode is on.
+
+To switch to real Google Play payments, once the Play Console steps below are done:
+
+1. Add `payments.test=false` to `local.properties` (the default is `true`).
+2. Rebuild. The same screen then opens Google Play's checkout, and "Restore purchase" and "Manage in Google Play" work as normal.
+
+Don't publish a production build with test payments on: anyone could unlock Pro for free.
+
 ## Plans
 
 | Base plan ID | Length | Suggested price | Per month | Saving vs monthly |

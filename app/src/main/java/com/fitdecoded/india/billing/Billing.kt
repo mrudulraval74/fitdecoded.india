@@ -40,8 +40,8 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         val priceMicros: Long,
         val currency: String,
         val trial: String?,
-        internal val details: ProductDetails,
-        internal val offerToken: String,
+        internal val details: ProductDetails?,
+        internal val offerToken: String?,
     )
 
     sealed interface Event {
@@ -51,7 +51,9 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     }
 
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
-    private val _isPro = MutableStateFlow(prefs.getBoolean(KEY_PRO, false) || debugProPref)
+    /** Test payments (BuildConfig.TEST_PAYMENTS): a dummy in-app checkout stands in for Google Play; nothing is charged. */
+    val testMode: Boolean = BuildConfig.TEST_PAYMENTS
+    private val _isPro = MutableStateFlow((if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)) || debugProPref)
     /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
     val isPro: StateFlow<Boolean> = _isPro
     private val _offers = MutableStateFlow<List<Offer>>(emptyList())
@@ -75,7 +77,38 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     fun setDebugPro(on: Boolean) {
         if (!BuildConfig.DEBUG) return
         debugProPref = on
-        _isPro.value = on || prefs.getBoolean(KEY_PRO, false)
+        _isPro.value = on || (if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false))
+    }
+
+    // ---------------- Test payments ----------------
+    private fun testProActive(): Boolean = prefs.getLong(KEY_TEST_EXPIRY, 0L) > System.currentTimeMillis()
+
+    /** When the current test subscription ends (epoch ms), or null. */
+    val testExpiry: Long? get() = prefs.getLong(KEY_TEST_EXPIRY, 0L).takeIf { it > System.currentTimeMillis() }
+
+    private fun testOffers(): List<Offer> = ProPlans.Plan.entries.map { plan ->
+        Offer(plan, ProPlans.suggestedPrice(plan), plan.suggestedInr * 1_000_000L, "INR", null, null, null)
+    }
+
+    /** Dummy checkout succeeded: unlock Pro for the plan's length. No money moves. */
+    fun completeTestPurchase(plan: ProPlans.Plan) {
+        if (!testMode) return
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, plan.months) }
+        prefs.edit().putLong(KEY_TEST_EXPIRY, cal.timeInMillis).putString(KEY_PLAN, plan.basePlanId).apply()
+        _activePlan.value = plan
+        _isPro.value = true
+        _events.value = Event.Purchased
+    }
+
+    /** Dummy checkout declined, to test the failure message. */
+    fun failTestPurchase() { if (testMode) _events.value = Event.Failed("Test payment declined. No money was charged.") }
+
+    /** Ends the test subscription now, so the free experience can be tested again. */
+    fun cancelTestPurchase() {
+        if (!testMode) return
+        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_PLAN).apply()
+        _activePlan.value = null
+        _isPro.value = debugProPref
     }
     val debugOverride: Boolean get() = debugProPref
 
@@ -99,6 +132,12 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     fun refresh() { scope.launch { runCatching { refreshNow() } } }
 
     suspend fun refreshNow() {
+        if (testMode) {
+            _offers.value = testOffers()
+            if (!testProActive()) { _activePlan.value = null; prefs.edit().remove(KEY_PLAN).apply() }
+            _isPro.value = testProActive() || debugProPref
+            return
+        }
         if (!connect()) return
         loadOffers()
         val purchases = suspendCancellableCoroutine<List<Purchase>?> { cont ->
@@ -134,6 +173,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
 
     /** Opens Play's checkout for [offer]. The result arrives in [events] and [isPro]. */
     fun buy(activity: Activity, offer: Offer) {
+        if (testMode || offer.details == null || offer.offerToken == null) return // test mode uses the dummy checkout
         scope.launch {
             if (!connect()) { _events.value = Event.Failed("Google Play isn't available on this phone right now. Try again in a moment."); return@launch }
             val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
@@ -189,5 +229,6 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         private const val KEY_PRO = "pro_active"
         private const val KEY_PLAN = "pro_plan"
         private const val KEY_DEBUG_PRO = "debug_pro"
+        private const val KEY_TEST_EXPIRY = "test_pro_until"
     }
 }

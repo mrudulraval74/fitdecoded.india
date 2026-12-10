@@ -69,8 +69,12 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     }
     val monthlyMicros = offers.firstOrNull { it.plan == ProPlans.Plan.MONTHLY }?.priceMicros ?: 0L
     var selected by remember { mutableStateOf(ProPlans.Plan.YEARLY) }
+    var testCheckout by remember { mutableStateOf<Billing.Offer?>(null) }
 
     ScreenScaffold(if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
+        if (billing.testMode) {
+            FDBanner("Test payments", "Checkout is simulated for testing. No money is charged and no payment details are collected.", FDBannerTone.WARNING)
+        }
         FDCard(padding = 18.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (lockedFeature != null && !pro) Icons.Default.Lock else Icons.Default.WorkspacePremium, null, tint = FD.Accent, modifier = Modifier.size(32.dp))
@@ -109,7 +113,13 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
         Text("Always free: workout, food, weight, water, sleep and fasting logs, history and PRs, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
-        if (pro) {
+        if (pro && billing.testMode) {
+            billing.testExpiry?.let { until ->
+                Text("Test plan active until ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(until))}.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            SecondaryButton("Cancel test subscription", { billing.cancelTestPurchase() }, Modifier.fillMaxWidth(), color = FD.Error)
+        } else if (pro) {
             SecondaryButton("Manage or cancel in Google Play", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth())
         } else {
             SectionTitle("Choose a plan")
@@ -135,14 +145,17 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                     chosen != null -> "Continue with ${selected.label} · ${chosen.price}"
                     else -> "Loading plans from Google Play…"
                 },
-                { ctx.findActivity()?.let { a -> chosen?.let { billing.buy(a, it) } } },
+                {
+                    if (billing.testMode) testCheckout = chosen
+                    else ctx.findActivity()?.let { a -> chosen?.let { billing.buy(a, it) } }
+                },
                 Modifier.fillMaxWidth(), enabled = chosen != null,
             )
             if (offers.isEmpty()) {
                 TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Couldn't load plans? Tap to retry", color = FD.Accent) }
             }
             TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Restore purchase", color = FD.TextMuted) }
-            Text(
+            if (!billing.testMode) Text(
                 "Paid through Google Play (Google Pay, UPI, cards). Your plan renews automatically at the same price until you cancel. " +
                     "Cancel any time in Google Play › Payments & subscriptions, at least 24 hours before renewal. Prices include taxes where applicable.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
@@ -162,6 +175,41 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             }
         }
     }
+    testCheckout?.let { o ->
+        TestCheckoutDialog(o,
+            onPay = { testCheckout = null; billing.completeTestPurchase(o.plan) },
+            onDecline = { testCheckout = null; billing.failTestPurchase() },
+            onDismiss = { testCheckout = null })
+    }
+}
+
+/** Simulated checkout for test payments: looks like a payment step, charges nothing, collects no details. */
+@Composable
+private fun TestCheckoutDialog(offer: Billing.Offer, onPay: () -> Unit, onDecline: () -> Unit, onDismiss: () -> Unit) {
+    val methods = listOf("UPI", "Google Pay", "Card")
+    var method by remember { mutableStateOf(methods.first()) }
+    var paying by remember { mutableStateOf(false) }
+    LaunchedEffect(paying) { if (paying) { kotlinx.coroutines.delay(1200); onPay() } }
+    AlertDialog(
+        onDismissRequest = { if (!paying) onDismiss() },
+        containerColor = FD.Panel,
+        title = { Text("Test checkout") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("FITDECODED Pro · ${offer.plan.label}", style = MaterialTheme.typography.titleSmall)
+                Text(offer.price, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = FD.Accent)
+                Text("Pay with", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { methods.forEach { m -> FDChip(m, method == m) { method = m } } }
+                Text("Simulated payment: nothing is charged.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                if (paying) Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = FD.Accent)
+                    Spacer(Modifier.width(8.dp)); Text("Processing $method payment…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton({ paying = true }, enabled = !paying) { Text("Pay ${offer.price}", color = FD.Accent) } },
+        dismissButton = { TextButton(onDecline, enabled = !paying) { Text("Simulate failure", color = FD.Error) } },
+    )
 }
 
 @Composable
