@@ -10,8 +10,8 @@ the user's foods only when they pick it.
 | [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets) SR Legacy + Foundation | 6,717 | Public domain | Generic foods. Fast food, restaurant, baby foods and US brands dropped. |
 | [Open Food Facts](https://world.openfoodfacts.org) products sold in India | 9,509 | **ODbL 1.0** | 26,645 Indian products exist, but most have no nutrition values or no name. |
 
-The 100 hand-written regional dishes (fafda, gathiya, patra, khichu, ghughra…) live in
-`app/.../data/seed/FoodSeedRegional.kt`, not in this library. They're labelled as recipe estimates.
+Hand-written dishes (about 1,800, including fafda, gathiya, patra, khichu, ghughra) live in the seed lists, e.g.
+`app/.../data/seed/FoodSeedMore.kt` and `FoodSeedRegional.kt`, not in this library. They're labelled as recipe estimates.
 
 ## Rebuild
 
