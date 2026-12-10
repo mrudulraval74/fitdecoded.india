@@ -52,6 +52,11 @@ When you open an exercise from the open exercise library, its demonstration phot
 
 If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.
 
+## 5a. Subscriptions and crash reports
+
+- FITDECODED Pro is sold through Google Play Billing. Google handles the payment (Google Pay, UPI, cards) under Google's own privacy policy. The app only receives a purchase token and whether your subscription is active; it never sees your card or UPI details.
+- If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose **Send report** on the next launch, which opens your phone's share sheet so you decide where it goes.
+
 ## 6. What we never do
 
 - No advertising, no analytics or tracking SDKs, no selling of data.

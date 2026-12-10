@@ -28,5 +28,6 @@ class AppContainer(context: Context) {
     val ai: AiService by lazy { AiService(appContext, settings, secure, repo) }
     val backup: BackupManager by lazy { BackupManager(appContext, db, images) }
     val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }
+    val billing: com.fitdecoded.india.billing.Billing by lazy { com.fitdecoded.india.billing.Billing(appContext, appScope) }
     val sync: CloudSync by lazy { CloudSync(appContext, auth, backup, secure) { db } }
 }

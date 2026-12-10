@@ -1,0 +1,204 @@
+package com.fitdecoded.india.ui.screens.pro
+
+import com.fitdecoded.india.ui.i18n.Text
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fitdecoded.india.BuildConfig
+import com.fitdecoded.india.billing.Billing
+import com.fitdecoded.india.billing.ProPlans
+import com.fitdecoded.india.container
+import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.theme.FD
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Shows [content] when the user has Pro; otherwise the paywall, explaining which [feature] is locked. */
+@Composable
+fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, content: @Composable () -> Unit) {
+    if (feature == null) { content(); return }
+    val billing = LocalContext.current.container.billing
+    val pro by billing.isPro.collectAsStateWithLifecycle()
+    if (pro) content() else PaywallScreen(onBack, lockedFeature = feature)
+}
+
+/** FITDECODED Pro plans: monthly from ₹79, 3 months, 6 months and yearly, bought through Google Play. */
+@Composable
+fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
+    val ctx = LocalContext.current
+    val billing = ctx.container.billing
+    val pro by billing.isPro.collectAsStateWithLifecycle()
+    val offers by billing.offers.collectAsStateWithLifecycle()
+    val event by billing.events.collectAsStateWithLifecycle()
+    val activePlan by billing.activePlan.collectAsStateWithLifecycle()
+    val snackbar = LocalSnackbar.current
+    LaunchedEffect(Unit) { billing.refresh() }
+    LaunchedEffect(event) {
+        when (val e = event) {
+            Billing.Event.Purchased -> snackbar.showSnackbar("Welcome to FITDECODED Pro!")
+            Billing.Event.Pending -> snackbar.showSnackbar("Payment pending. Pro unlocks as soon as Google Play confirms it.")
+            is Billing.Event.Failed -> snackbar.showSnackbar(e.message)
+            null -> return@LaunchedEffect
+        }
+        billing.clearEvent()
+    }
+    val monthlyMicros = offers.firstOrNull { it.plan == ProPlans.Plan.MONTHLY }?.priceMicros ?: 0L
+    var selected by remember { mutableStateOf(ProPlans.Plan.YEARLY) }
+
+    ScreenScaffold(if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
+        FDCard(padding = 18.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (lockedFeature != null && !pro) Icons.Default.Lock else Icons.Default.WorkspacePremium, null, tint = FD.Accent, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            pro -> "You're on Pro"
+                            lockedFeature != null -> "${lockedFeature.title} is a Pro feature"
+                            else -> "Unlock everything FITDECODED does"
+                        },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
+                        else "Plans from ${offers.firstOrNull { it.plan == ProPlans.Plan.MONTHLY }?.price ?: ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
+                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
+                    )
+                }
+            }
+        }
+
+        SectionTitle("What you get with Pro")
+        FDCard(padding = 14.dp) {
+            ProPlans.Feature.entries.forEach { f ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.CheckCircle, null, tint = if (f == lockedFeature) FD.Accent else FD.Success, modifier = Modifier.size(18.dp).padding(top = 2.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(f.title, style = MaterialTheme.typography.titleSmall, fontWeight = if (f == lockedFeature) FontWeight.Bold else null)
+                        Text(f.blurb, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                }
+            }
+        }
+        Text("Always free: workout, food, weight, water, sleep and fasting logs, history and PRs, first aid, medical ID, medication reminders and local backups.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+
+        if (pro) {
+            SecondaryButton("Manage or cancel in Google Play", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth())
+        } else {
+            SectionTitle("Choose a plan")
+            ProPlans.Plan.entries.forEach { plan ->
+                val offer = offers.firstOrNull { it.plan == plan }
+                val save = offer?.let { ProPlans.savingPercent(it.priceMicros, plan, monthlyMicros) }
+                    ?: ProPlans.savingPercent(plan.suggestedInr * 1_000_000L, plan, ProPlans.Plan.MONTHLY.suggestedInr * 1_000_000L)
+                PlanRow(
+                    plan = plan,
+                    price = offer?.price ?: ProPlans.suggestedPrice(plan),
+                    perMonth = if (plan.months > 1) (offer?.let { ProPlans.formatMicros(ProPlans.perMonthMicros(it.priceMicros, plan), it.currency) }
+                        ?: ProPlans.formatMicros(ProPlans.perMonthMicros(plan.suggestedInr * 1_000_000L, plan), "INR")) + "/month" else null,
+                    saving = save,
+                    trial = offer?.trial,
+                    selected = selected == plan,
+                    best = plan == ProPlans.Plan.YEARLY,
+                ) { selected = plan }
+            }
+            val chosen = offers.firstOrNull { it.plan == selected }
+            PrimaryButton(
+                when {
+                    chosen?.trial != null -> "Start ${chosen.trial}"
+                    chosen != null -> "Continue with ${selected.label} · ${chosen.price}"
+                    else -> "Loading plans from Google Play…"
+                },
+                { ctx.findActivity()?.let { a -> chosen?.let { billing.buy(a, it) } } },
+                Modifier.fillMaxWidth(), enabled = chosen != null,
+            )
+            if (offers.isEmpty()) {
+                TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Couldn't load plans? Tap to retry", color = FD.Accent) }
+            }
+            TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Restore purchase", color = FD.TextMuted) }
+            Text(
+                "Paid through Google Play (Google Pay, UPI, cards). Your plan renews automatically at the same price until you cancel. " +
+                    "Cancel any time in Google Play › Payments & subscriptions, at least 24 hours before renewal. Prices include taxes where applicable.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (BuildConfig.DEBUG) {
+            var dbg by remember { mutableStateOf(billing.debugOverride) }
+            FDCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Developer: unlock Pro", style = MaterialTheme.typography.titleSmall)
+                        Text("Debug builds only, for testing locked screens.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    }
+                    Switch(dbg, { dbg = it; billing.setDebugPro(it) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanRow(plan: ProPlans.Plan, price: String, perMonth: String?, saving: Int, trial: String?, selected: Boolean, best: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (selected) FD.Accent.copy(alpha = 0.12f) else FD.CardRaised)
+            .border(BorderStroke(if (selected) 2.dp else 1.dp, if (selected) FD.Accent else FD.Border), shape)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = FD.Accent))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(plan.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (best) { Spacer(Modifier.width(8.dp)); Badge("Best value") }
+                if (saving > 0) { Spacer(Modifier.width(6.dp)); Badge("Save $saving%", FD.Success) }
+            }
+            val sub = listOfNotNull(perMonth, trial).joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        }
+        Text(price, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Small "Go Pro" / "Pro" card for Profile. */
+@Composable
+fun ProStatusCard(onOpen: () -> Unit) {
+    val billing = LocalContext.current.container.billing
+    val pro by billing.isPro.collectAsStateWithLifecycle()
+    FDSettingRow(
+        Icons.Default.WorkspacePremium,
+        if (pro) "FITDECODED Pro · active" else "Go Pro · from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}/month",
+        if (pro) "Manage your plan" else "AI coach, snap a meal, plans, watch sync & more",
+        onClick = onOpen,
+    )
+}

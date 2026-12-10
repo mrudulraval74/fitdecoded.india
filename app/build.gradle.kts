@@ -116,6 +116,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
+    implementation(libs.billing)
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)

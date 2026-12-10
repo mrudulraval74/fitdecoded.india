@@ -165,6 +165,12 @@ class MainActivity : FragmentActivity() {
         intent.getStringExtra("route")?.let { pendingRoute.value = it }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Re-check the Pro subscription with Google Play (renewals, cancellations, purchases made on another phone).
+        container.billing.refresh()
+    }
+
     override fun onStop() {
         super.onStop()
         com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this)

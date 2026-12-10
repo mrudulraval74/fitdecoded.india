@@ -1,0 +1,193 @@
+package com.fitdecoded.india.billing
+
+import android.app.Activity
+import android.content.Context
+import com.android.billingclient.api.AcknowledgePurchaseParams
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.PurchasesUpdatedListener
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import com.fitdecoded.india.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.resume
+
+/**
+ * FITDECODED Pro subscription through Google Play Billing (Play's checkout offers Google Pay / UPI, cards and
+ * carrier billing). One subscription product, [ProPlans.PRODUCT_ID], with four auto-renewing base plans
+ * (monthly, 3 months, 6 months, yearly). Prices live in Play Console, so the app always shows Play's own
+ * localized price; [ProPlans.SUGGESTED_INR] is only the fallback text while Play hasn't answered yet.
+ *
+ * Entitlement: Play is the source of truth. The last answer is cached so Pro keeps working offline, and it is
+ * re-checked every time the app starts or returns to the foreground. Purchases are acknowledged right away
+ * (Play refunds unacknowledged purchases after 3 days).
+ */
+class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUpdatedListener {
+    data class Offer(
+        val plan: ProPlans.Plan,
+        val price: String,
+        val priceMicros: Long,
+        val currency: String,
+        val trial: String?,
+        internal val details: ProductDetails,
+        internal val offerToken: String,
+    )
+
+    sealed interface Event {
+        data object Purchased : Event
+        data object Pending : Event
+        data class Failed(val message: String) : Event
+    }
+
+    private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
+    private val _isPro = MutableStateFlow(prefs.getBoolean(KEY_PRO, false) || debugPro)
+    /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
+    val isPro: StateFlow<Boolean> = _isPro
+    private val _offers = MutableStateFlow<List<Offer>>(emptyList())
+    val offers: StateFlow<List<Offer>> = _offers
+    private val _events = MutableStateFlow<Event?>(null)
+    val events: StateFlow<Event?> = _events
+    private val _activePlan = MutableStateFlow(prefs.getString(KEY_PLAN, null)?.let(ProPlans::fromBasePlanId))
+    val activePlan: StateFlow<ProPlans.Plan?> = _activePlan
+
+    private val client = BillingClient.newBuilder(context.applicationContext)
+        .setListener(this)
+        .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .build()
+    private val connectLock = Mutex()
+
+    private var debugPro: Boolean
+        get() = BuildConfig.DEBUG && prefs.getBoolean(KEY_DEBUG_PRO, false)
+        set(v) { prefs.edit().putBoolean(KEY_DEBUG_PRO, v).apply() }
+
+    /** Debug builds only: unlock Pro without Play so every screen can be tested. */
+    fun setDebugPro(on: Boolean) {
+        if (!BuildConfig.DEBUG) return
+        debugPro = on
+        _isPro.value = on || prefs.getBoolean(KEY_PRO, false)
+    }
+    val debugOverride: Boolean get() = debugPro
+
+    fun clearEvent() { _events.value = null }
+
+    private suspend fun connect(): Boolean = connectLock.withLock {
+        if (client.isReady) return true
+        suspendCancellableCoroutine { cont ->
+            client.startConnection(object : BillingClientStateListener {
+                override fun onBillingSetupFinished(result: BillingResult) {
+                    if (cont.isActive) cont.resume(result.responseCode == BillingClient.BillingResponseCode.OK)
+                }
+                override fun onBillingServiceDisconnected() {
+                    if (cont.isActive) cont.resume(false)
+                }
+            })
+        }
+    }
+
+    /** Re-reads the active subscription and the plan prices from Play. Safe to call often. */
+    fun refresh() { scope.launch { runCatching { refreshNow() } } }
+
+    suspend fun refreshNow() {
+        if (!connect()) return
+        loadOffers()
+        val purchases = suspendCancellableCoroutine<List<Purchase>?> { cont ->
+            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { r, list ->
+                if (cont.isActive) cont.resume(if (r.responseCode == BillingClient.BillingResponseCode.OK) list else null)
+            }
+        } ?: return // Play unreachable: keep the cached answer.
+        applyPurchases(purchases)
+    }
+
+    private suspend fun loadOffers() {
+        val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(
+            QueryProductDetailsParams.Product.newBuilder().setProductId(ProPlans.PRODUCT_ID).setProductType(BillingClient.ProductType.SUBS).build(),
+        )).build()
+        val details = suspendCancellableCoroutine<List<ProductDetails>> { cont ->
+            client.queryProductDetailsAsync(params) { r, result ->
+                if (cont.isActive) cont.resume(if (r.responseCode == BillingClient.BillingResponseCode.OK) result.productDetailsList else emptyList())
+            }
+        }
+        val pd = details.firstOrNull { it.productId == ProPlans.PRODUCT_ID } ?: return
+        val all = pd.subscriptionOfferDetails.orEmpty()
+        _offers.value = ProPlans.Plan.entries.mapNotNull { plan ->
+            val forPlan = all.filter { it.basePlanId == plan.basePlanId }
+            // Play lists only the offers this user is eligible for; prefer a free-trial / intro offer over the plain base plan.
+            val best = forPlan.firstOrNull { it.offerId != null } ?: forPlan.firstOrNull() ?: return@mapNotNull null
+            val phases = best.pricingPhases.pricingPhaseList
+            val recurring = phases.lastOrNull() ?: return@mapNotNull null
+            val free = phases.firstOrNull { it.priceAmountMicros == 0L }
+            Offer(plan, recurring.formattedPrice, recurring.priceAmountMicros, recurring.priceCurrencyCode,
+                free?.let { ProPlans.trialLabel(it.billingPeriod) }, pd, best.offerToken)
+        }.sortedBy { it.plan.months }
+    }
+
+    /** Opens Play's checkout for [offer]. The result arrives in [events] and [isPro]. */
+    fun buy(activity: Activity, offer: Offer) {
+        scope.launch {
+            if (!connect()) { _events.value = Event.Failed("Google Play isn't available on this phone right now. Try again in a moment."); return@launch }
+            val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
+                BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details).setOfferToken(offer.offerToken).build(),
+            )).build()
+            val r = client.launchBillingFlow(activity, params)
+            if (r.responseCode != BillingClient.BillingResponseCode.OK && r.responseCode != BillingClient.BillingResponseCode.USER_CANCELED) {
+                _events.value = Event.Failed(errorText(r))
+            }
+        }
+    }
+
+    override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
+        when (result.responseCode) {
+            BillingClient.BillingResponseCode.OK -> scope.launch {
+                val list = purchases.orEmpty()
+                applyPurchases(list)
+                _events.value = when {
+                    list.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } -> Event.Purchased
+                    list.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> Event.Pending
+                    else -> null
+                }
+            }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> { refresh(); _events.value = Event.Purchased }
+            BillingClient.BillingResponseCode.USER_CANCELED -> Unit
+            else -> _events.value = Event.Failed(errorText(result))
+        }
+    }
+
+    private suspend fun applyPurchases(purchases: List<Purchase>) {
+        val active = purchases.filter { it.products.contains(ProPlans.PRODUCT_ID) && it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        active.filter { !it.isAcknowledged }.forEach { p ->
+            suspendCancellableCoroutine<Unit> { cont ->
+                client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { if (cont.isActive) cont.resume(Unit) }
+            }
+        }
+        val pro = active.isNotEmpty()
+        val plan = active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) }
+        prefs.edit().putBoolean(KEY_PRO, pro).putString(KEY_PLAN, plan?.basePlanId).apply()
+        _activePlan.value = plan
+        _isPro.value = pro || debugPro
+    }
+
+    private fun errorText(r: BillingResult): String = when (r.responseCode) {
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE, BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
+        BillingClient.BillingResponseCode.NETWORK_ERROR -> "No connection to Google Play. Check your internet and try again."
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE -> "Google Play billing isn't available for this account or country."
+        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE -> "This plan isn't available right now."
+        else -> "Payment didn't go through (${r.debugMessage.ifBlank { "code ${r.responseCode}" }})."
+    }
+
+    companion object {
+        private const val KEY_PRO = "pro_active"
+        private const val KEY_PLAN = "pro_plan"
+        private const val KEY_DEBUG_PRO = "debug_pro"
+    }
+}
