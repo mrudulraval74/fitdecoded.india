@@ -207,6 +207,8 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     suspend fun com.fitdecoded.india.AppContainer.resolveBarcode(barcode: String, consented: Boolean) {
         val local = repo.foodDao.byBarcode(barcode)
         if (local != null) { found = local; status = "Found in your foods"; return }
+        val offline = foodLibrary.byBarcode(barcode)
+        if (offline != null) { found = offline.toFoodItem(); status = "Found in the offline food library: confirm diet tag & label values before adding"; return }
         if (!consented) { askLookup = true; status = "Not in your foods yet"; return }
         val remote = service.lookupOpenFoodFacts(barcode)
         if (remote == null) status = "Product not found online. Enter values manually or scan the nutrition label."

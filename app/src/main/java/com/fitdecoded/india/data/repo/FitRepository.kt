@@ -160,6 +160,19 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         return if (clean.id == 0L) foodDao.insertFood(clean).also { require(it != -1L, "A food with this barcode already exists") } else { foodDao.updateFood(clean); clean.id }
     }
 
+    /**
+     * Brings a food from the bundled library (or an online result) into the user's foods so it can be logged,
+     * favourited and edited. Returns the existing copy when the same barcode or name is already there.
+     */
+    suspend fun adoptFood(f: FoodItem): FoodItem {
+        f.barcode?.takeIf { it.isNotBlank() }?.let { code -> foodDao.byBarcode(code)?.let { return it } }
+        foodDao.byName(f.name.trim())?.let { return it }
+        val id = foodDao.insertFood(f.copy(id = 0, name = f.name.trim()))
+        return (if (id != -1L) foodDao.get(id) else null)
+            ?: f.barcode?.let { foodDao.byBarcode(it) } ?: foodDao.byName(f.name.trim())
+            ?: throw ValidationException("Couldn't add \"${f.name}\" to your foods")
+    }
+
     fun itemFor(food: FoodItem, grams: Double, label: String, mealId: Long = 0): MealItem {
         val m = NutritionMath.forPortion(grams, food.kcalPer100, food.proteinPer100, food.carbsPer100, food.fatPer100, food.fibrePer100)
         val k = grams / 100.0

@@ -23,6 +23,8 @@ class AppContainer(context: Context) {
     val secure = SecureStore(appContext)
     val images = ImageStore(appContext)
     val repo: FitRepository by lazy { FitRepository(db, images) }
+    /** Bundled offline food library (INDB + USDA + Open Food Facts India); read-only, separate from the user's data. */
+    val foodLibrary: com.fitdecoded.india.data.library.FoodLibrary by lazy { com.fitdecoded.india.data.library.FoodLibrary(appContext) }
     val ai: AiService by lazy { AiService(appContext, settings, secure, repo) }
     val backup: BackupManager by lazy { BackupManager(appContext, db, images) }
     val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }

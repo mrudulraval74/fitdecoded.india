@@ -70,16 +70,49 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (query.isBlank()) list
         else {
             val base = allFoodsCache.ifEmpty { list }
-            base.filter { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
-                .sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+            val exact = base.filter { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
+            // Few or no exact hits: also show near spellings ("jalebo" -> Jalebi, "bhajia" -> bhajiya).
+            val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
+                f !in exact && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(query, f.name)
+            }
+            exact.sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }
-                    .thenBy { it.name.length })
+                    .thenBy { it.name.length }) + fuzzy.sortedBy { it.name.length }
         }
     }
+    val portionForState = remember { mutableStateOf<FoodItem?>(null) }
+    var portionFor by portionForState
     val visible = searchMatches.filter { it.fitsDiet(profile) }
+    // Bundled offline library (INDB Indian recipes, Indian packaged products, USDA generic foods).
+    val ctx = LocalContext.current
+    val library = ctx.container.foodLibrary
+    var libraryHits by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    LaunchedEffect(query) {
+        libraryHits = emptyList()
+        if (query.trim().length >= 2) {
+            kotlinx.coroutines.delay(200) // wait for typing to pause
+            libraryHits = library.search(query).map { it.toFoodItem() }
+        }
+    }
+    val ownNames = remember(searchMatches) { searchMatches.map { it.name.lowercase() }.toHashSet() }
+    val libraryVisible = libraryHits.filter { it.fitsDiet(profile) && it.name.lowercase() !in ownNames }
+    // Online search (Open Food Facts, worldwide) only when the user taps it; sends just the search words.
+    val barcodeService = remember { com.fitdecoded.india.ai.BarcodeService(ctx) }
+    var onlineHits by remember(query) { mutableStateOf<List<FoodItem>?>(null) }
+    var onlineBusy by remember(query) { mutableStateOf(false) }
+    fun openPortion(f: FoodItem) {
+        if (f.id != 0L) { portionForState.value = f; return }
+        actions.run(guardKey = "adopt_food") { portionForState.value = repo.adoptFood(f) }
+    }
+    fun quickLog(f: FoodItem) {
+        val (type, custom) = parseMealKey(mealKey)
+        actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}_${f.name}") {
+            val food = if (f.id != 0L) f else repo.adoptFood(f)
+            repo.addToMeal(day, type, custom, listOf(repo.itemFor(food, food.servingGrams, "1 × ${food.servingName}")))
+        }
+    }
     val basket = remember { mutableStateListOf<MealItem>() }
-    var portionFor by remember { mutableStateOf<FoodItem?>(null) }
     var showBasketSheet by remember { mutableStateOf(false) }
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
@@ -163,7 +196,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 val matchingLib = if (query.isBlank()) emptyList() else com.fitdecoded.india.data.seed.RecipeLibrary.all.withIndex().filter {
                     it.value.name.contains(query.trim(), true)
                 }.take(5)
-                if (visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty()) item {
+                if (visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty() && libraryVisible.isEmpty() && onlineHits.isNullOrEmpty()) item {
                     EmptyState(Icons.Default.SearchOff, if (query.isBlank() && tab == 0) "No recent foods" else "No foods found",
                         if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Create a custom food, scan a barcode, or browse recipes.",
                         action = if (query.isNotBlank()) "Create '${query.trim()}'" else "Create custom food") { nav(R.foodEdit()) }
@@ -225,6 +258,36 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                             Text(r.name, style = MaterialTheme.typography.titleSmall)
                             Text("${r.meal} · ${r.minutes} min · tap to view & log", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
+                    }
+                }
+                if (libraryVisible.isNotEmpty()) {
+                    item { SectionTitle("Food library (${libraryVisible.size}${if (libraryHits.size >= 60) "+" else ""})") }
+                    items(libraryVisible, key = { "libfood_${it.barcode ?: it.name}" }) { f ->
+                        FoodRow(f = f, onClick = { openPortion(f) }, onQuickAdd = { quickLog(f) })
+                    }
+                    item {
+                        Text(com.fitdecoded.india.data.library.FoodLibrary.ATTRIBUTION, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                    }
+                }
+                if (query.trim().length >= 2) {
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        if (onlineHits == null) {
+                            SecondaryButton(if (onlineBusy) "Searching online…" else "Search online for '${query.trim()}'", {
+                                if (!onlineBusy) {
+                                    onlineBusy = true
+                                    actions.run(onFinally = { onlineBusy = false }, guardKey = "off_search") {
+                                        onlineHits = barcodeService.searchOpenFoodFacts(query)
+                                    }
+                                }
+                            }, Modifier.fillMaxWidth(), icon = Icons.Default.TravelExplore)
+                            Text("Searches Open Food Facts (millions of products worldwide). Sends only your search words.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                        } else if (onlineHits!!.isEmpty()) {
+                            Text("Nothing found online either. Create it as a custom food, or snap the label.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        } else SectionTitle("Online · Open Food Facts (${onlineHits!!.size})")
+                    }
+                    items(onlineHits.orEmpty().filter { it.fitsDiet(profile) }, key = { "off_${it.barcode ?: it.name}" }) { f ->
+                        FoodRow(f = f, onClick = { openPortion(f) }, onQuickAdd = { quickLog(f) })
                     }
                 }
             }
@@ -356,6 +419,7 @@ fun PortionDialog(
                 Text("${item.kcal.fmt0()} kcal for ${g.trimmed()} g", style = MaterialTheme.typography.titleMedium, color = FD.Accent)
                 Text("Protein ${item.protein.fmt1()} g · Carbs ${item.carbs.fmt1()} g · Fat ${item.fat.fmt1()} g · Fibre ${item.fibre.fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
+            NutritionDetails(f, g)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${com.fitdecoded.india.domain.MealTextParser.nutritionTier(f.source)}: ${f.source}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f))
                 if (onEdit != null) {
@@ -370,3 +434,44 @@ fun PortionDialog(
         }
     }
 }
+
+/** Every nutrient recorded for [f], scaled to [grams]; hidden behind a toggle. Missing values are left out, never shown as 0. */
+@Composable
+fun NutritionDetails(f: FoodItem, grams: Double) {
+    val k = grams / 100.0
+    val rows = listOfNotNull(
+        f.sugarG?.let { "Sugar" to "${(it * k).fmt1()} g" },
+        f.satFatG?.let { "Saturated fat" to "${(it * k).fmt1()} g" },
+        f.cholesterolMg?.let { "Cholesterol" to "${(it * k).fmt0()} mg" },
+        f.sodiumMg?.let { "Sodium" to "${(it * k).fmt0()} mg" },
+        f.potassiumMg?.let { "Potassium" to "${(it * k).fmt0()} mg" },
+        f.calciumMg?.let { "Calcium" to "${(it * k).fmt0()} mg" },
+        f.ironMg?.let { "Iron" to "${(it * k).fmt1()} mg" },
+        f.magnesiumMg?.let { "Magnesium" to "${(it * k).fmt0()} mg" },
+        f.phosphorusMg?.let { "Phosphorus" to "${(it * k).fmt0()} mg" },
+        f.zincMg?.let { "Zinc" to "${(it * k).fmt1()} mg" },
+        f.vitAMcg?.let { "Vitamin A" to "${(it * k).fmt0()} mcg" },
+        f.vitCMg?.let { "Vitamin C" to "${(it * k).fmt1()} mg" },
+        f.vitDIu?.let { "Vitamin D" to "${(it * k).fmt0()} IU" },
+        f.vitB12Mcg?.let { "Vitamin B12" to "${(it * k).fmt1()} mcg" },
+        f.folateMcg?.let { "Folate" to "${(it * k).fmt0()} mcg" },
+    )
+    if (rows.isEmpty() && f.brand.isNullOrBlank()) return
+    var open by remember(f.id, f.name) { mutableStateOf(false) }
+    Column {
+        TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) {
+            Text(if (open) "Hide nutrition details ▴" else "Nutrition details (${rows.size}) ▾", color = FD.Accent)
+        }
+        if (open) {
+            f.brand?.takeIf { it.isNotBlank() }?.let { Text("Brand: $it", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+            rows.forEach { (label, value) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                    Text(value, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text("Per ${grams.trimmed()} g. Values not recorded for this food are left out.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        }
+    }
+}
+

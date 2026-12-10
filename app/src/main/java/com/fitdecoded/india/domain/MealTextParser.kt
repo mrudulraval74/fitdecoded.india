@@ -70,7 +70,47 @@ object MealTextParser {
         "badam" to listOf("almond"), "akhrot" to listOf("walnut"), "moongfali" to listOf("peanut"),
         "besan" to listOf("chickpea flour", "gram flour"), "palak" to listOf("spinach"),
         "bhindi" to listOf("okra", "lady finger"), "matar" to listOf("peas"),
+        // Gujarati / regional spellings of the same dish
+        "bhajiya" to listOf("bhajia", "pakoda", "pakora"), "bhajia" to listOf("bhajiya", "pakoda", "pakora"),
+        "bhajji" to listOf("bhajiya", "pakoda"), "pakoda" to listOf("pakora", "bhajiya"), "pakora" to listOf("pakoda", "bhajiya"),
+        "pakode" to listOf("pakoda", "pakora"), "ganthiya" to listOf("gathiya"), "gathia" to listOf("gathiya"), "ganthia" to listOf("gathiya"),
+        "bataka" to listOf("batata", "potato", "aloo"), "bateta" to listOf("bataka", "potato", "aloo"),
+        "ringan" to listOf("baingan", "brinjal"), "baingan" to listOf("ringan", "brinjal"),
+        "shaak" to listOf("sabzi", "nu shaak"), "sabzi" to listOf("shaak"), "rotli" to listOf("roti", "chapati"),
+        "bhaat" to listOf("rice"), "muthia" to listOf("muthiya"), "muthiya" to listOf("muthia"),
+        "khichu" to listOf("papdi no lot"), "dhokra" to listOf("dhokla"), "khakra" to listOf("khakhra"),
+        "peda" to listOf("penda"), "penda" to listOf("peda"), "ladoo" to listOf("laddu", "ladu"), "laddu" to listOf("ladoo"),
+        "barfi" to listOf("burfi"), "burfi" to listOf("barfi"), "chivda" to listOf("chevdo", "chiwda"), "chevdo" to listOf("chivda"),
+        "chakri" to listOf("chakli", "murukku"), "murukku" to listOf("chakli"), "gughra" to listOf("ghughra"), "gujiya" to listOf("ghughra"),
+        "patra" to listOf("patrode", "alu vadi"), "vada" to listOf("vadas", "wada"), "wada" to listOf("vada"),
     )
+
+    /**
+     * Typo-tolerant match for search ("jalebo" finds "Jalebi", "dhoklaa" finds "Dhokla"). Every query word of
+     * 3+ letters must be within a small edit distance of the start of some word in [name].
+     */
+    fun fuzzyMatches(query: String, name: String): Boolean {
+        val q = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+        if (q.isEmpty()) return false
+        val words = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        return q.all { t ->
+            val allowed = if (t.length <= 4) 1 else 2
+            words.any { w -> w.startsWith(t) || editDistance(t, w.take(t.length + 1)) <= allowed || editDistance(t, w) <= allowed }
+        }
+    }
+
+    /** Optimal string alignment distance (Levenshtein + adjacent swaps). */
+    fun editDistance(a: String, b: String): Int {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+        }
+        return d[a.length][b.length]
+    }
 
     /** Expands a user query with Indian regional equivalents for unified offline food search. */
     fun expandSearchQueries(rawQuery: String): List<String> {

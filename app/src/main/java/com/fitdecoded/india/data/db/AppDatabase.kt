@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
         CoachMessage::class, BiomarkerEntry::class, CycleLog::class,
         MedicalProfile::class, Medication::class, MedicationIntake::class, ItemSchedule::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val NAME = "fitdecoded.db"
         /** Future schema changes add explicit Migration objects here; destructive fallback is never enabled. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
@@ -112,5 +112,15 @@ val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_medication_intake_epochDay` ON `medication_intake` (`epochDay`)")
         db.execSQL("CREATE TABLE IF NOT EXISTS `item_schedules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemType` TEXT NOT NULL, `itemId` INTEGER NOT NULL, `label` TEXT NOT NULL, `hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `daysMask` TEXT NOT NULL, `enabled` INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_schedules_itemType_itemId` ON `item_schedules` (`itemType`, `itemId`)")
+    }
+}
+
+/** v6: extra per-food nutrition detail (brand, potassium, cholesterol, vitamins A/C, zinc, magnesium, folate, phosphorus). Additive only. */
+val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `food_items` ADD COLUMN `brand` TEXT")
+        listOf("potassiumMg", "cholesterolMg", "vitCMg", "vitAMcg", "zincMg", "magnesiumMg", "folateMcg", "phosphorusMg").forEach { col ->
+            db.execSQL("ALTER TABLE `food_items` ADD COLUMN `$col` REAL")
+        }
     }
 }

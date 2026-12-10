@@ -47,6 +47,16 @@ data class FoodItem(
     val ironMg: Double? = null,
     val vitB12Mcg: Double? = null,
     val vitDIu: Double? = null,
+    // v6: extra detail per 100 g / 100 ml, filled from the bundled food library (null = not recorded).
+    val brand: String? = null,
+    val potassiumMg: Double? = null,
+    val cholesterolMg: Double? = null,
+    val vitCMg: Double? = null,
+    val vitAMcg: Double? = null,
+    val zincMg: Double? = null,
+    val magnesiumMg: Double? = null,
+    val folateMcg: Double? = null,
+    val phosphorusMg: Double? = null,
 )
 
 @Entity(tableName = "meals", indices = [Index("epochDay")])

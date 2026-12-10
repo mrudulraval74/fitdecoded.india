@@ -13,9 +13,10 @@ import com.fitdecoded.india.domain.MUSCLE_GROUPS
 object Seeder {
     /**
      * Reference-data version. Bump when foods or exercises are added; installs below it get the missing
-     * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports.
+     * ones once (matched by name). 3 = second exercise batch, 4 = open exercise library + cardio/sports,
+     * 6 = regional Indian dishes (Gujarati farsan, sweets, state specialities).
      */
-    const val FOOD_SEED_VERSION = 5
+    const val FOOD_SEED_VERSION = 6
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
@@ -23,11 +24,11 @@ object Seeder {
         if (foodSeedVersion < FOOD_SEED_VERSION || foodDao.foodCount() == 0) {
         // Reference foods: insert any seed category/food this install doesn't have yet (matched by name),
         // so updates add new foods without touching user-created or edited ones.
-        (FoodSeed.categories + FoodSeedExtra.categories).forEach { foodDao.insertCategory(FoodCategory(name = it)) }
+        (FoodSeed.categories + FoodSeedExtra.categories + FoodSeedRegional.categories).forEach { foodDao.insertCategory(FoodCategory(name = it)) }
         val catIds = foodDao.categories().associate { it.name to it.id }
         val existingFoods = foodDao.allFoods()
         val have = existingFoods.map { it.name.lowercase() }.toHashSet()
-        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods).filter { it.name.lowercase() !in have }.map {
+        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods).filter { it.name.lowercase() !in have }.map {
             com.fitdecoded.india.domain.Micronutrients.applySeedMicros(FoodItem(
                 name = it.name, categoryId = catIds[it.category],
                 kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
