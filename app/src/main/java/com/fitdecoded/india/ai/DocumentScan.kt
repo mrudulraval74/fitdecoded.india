@@ -30,7 +30,7 @@ object DocumentScan {
     private const val NEEDS_AI = "Reading photos needs AI. Turn on Gemini or Ollama in Profile › Settings › AI, or enter the values by hand."
 
     private suspend fun ask(ai: AiService, image: Uri, system: String, prompt: String): JsonObject {
-        val c = ai.client(vision = true) ?: throw AiException(NEEDS_AI)
+        val c = ai.client(vision = true, feature = "document_scan") ?: throw AiException(NEEDS_AI)
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(ai.appContext).decodeScaled(image, 1600) }
             ?: throw AiException("Couldn't read that image")
         val raw = c.generate(system, prompt, ai.toBase64(bmp, quality = 90), json = true)

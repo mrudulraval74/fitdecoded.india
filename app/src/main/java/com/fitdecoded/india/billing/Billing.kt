@@ -33,7 +33,19 @@ import kotlin.coroutines.resume
  * re-checked every time the app starts or returns to the foreground. Purchases are acknowledged right away
  * (Play refunds unacknowledged purchases after 3 days).
  */
-class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUpdatedListener {
+class Billing(
+    context: Context,
+    private val scope: CoroutineScope,
+    /** Owner console settings (payments mode, plan prices, Pro granted by the owner); null before the first sync. */
+    private val remote: () -> com.fitdecoded.india.owner.OwnerSync.RemoteState? = { null },
+) : PurchasesUpdatedListener {
+    /** Receives purchases so the owner console can record income. */
+    interface Reporter {
+        fun purchase(provider: String, plan: String?, orderId: String, amountInr: Double?, purchaseToken: String?, periodEnd: Long?)
+        fun testCancelled(orderId: String?)
+    }
+    var reporter: Reporter? = null
+
     data class Offer(
         val plan: ProPlans.Plan,
         val price: String,
@@ -52,8 +64,12 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
 
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
     /** Test payments (BuildConfig.TEST_PAYMENTS): a dummy in-app checkout stands in for Google Play; nothing is charged. */
-    val testMode: Boolean = BuildConfig.TEST_PAYMENTS
-    private val _isPro = MutableStateFlow((if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)) || debugProPref)
+    // The owner can switch a test build to real Play payments from the console, never the other way round.
+    val testMode: Boolean get() = BuildConfig.TEST_PAYMENTS && remote()?.paymentsMode != "play"
+    private fun localPro(): Boolean = if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)
+    /** True while the owner has given this install Pro from the console. */
+    val grantedByOwner: Boolean get() = remote()?.grantActive == true
+    private val _isPro = MutableStateFlow(localPro() || debugProPref || grantedByOwner)
     /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
     val isPro: StateFlow<Boolean> = _isPro
     private val _offers = MutableStateFlow<List<Offer>>(emptyList())
@@ -77,7 +93,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     fun setDebugPro(on: Boolean) {
         if (!BuildConfig.DEBUG) return
         debugProPref = on
-        _isPro.value = on || (if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false))
+        recompute()
     }
 
     // ---------------- Test payments ----------------
@@ -86,18 +102,30 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     /** When the current test subscription ends (epoch ms), or null. */
     val testExpiry: Long? get() = prefs.getLong(KEY_TEST_EXPIRY, 0L).takeIf { it > System.currentTimeMillis() }
 
-    private fun testOffers(): List<Offer> = ProPlans.Plan.entries.map { plan ->
-        Offer(plan, ProPlans.suggestedPrice(plan), plan.suggestedInr * 1_000_000L, "INR", null, null, null)
+    /** Re-evaluates Pro after a purchase, cancellation or new owner settings. */
+    fun recompute() { _isPro.value = localPro() || debugProPref || grantedByOwner }
+
+    /** Whether the owner shows this plan, and its console price (test mode). */
+    private fun planSetting(plan: ProPlans.Plan): Pair<Int?, Boolean> =
+        remote()?.plan(com.fitdecoded.india.owner.OwnerSync.planKey(plan.basePlanId)!!) ?: (null to true)
+
+    private fun testOffers(): List<Offer> = ProPlans.Plan.entries.mapNotNull { plan ->
+        val (price, shown) = planSetting(plan)
+        if (!shown) return@mapNotNull null
+        val inr = price ?: plan.suggestedInr
+        Offer(plan, "₹$inr", inr * 1_000_000L, "INR", null, null, null)
     }
 
     /** Dummy checkout succeeded: unlock Pro for the plan's length. No money moves. */
     fun completeTestPurchase(plan: ProPlans.Plan) {
         if (!testMode) return
         val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, plan.months) }
-        prefs.edit().putLong(KEY_TEST_EXPIRY, cal.timeInMillis).putString(KEY_PLAN, plan.basePlanId).apply()
+        val orderId = "test-" + java.util.UUID.randomUUID()
+        prefs.edit().putLong(KEY_TEST_EXPIRY, cal.timeInMillis).putString(KEY_PLAN, plan.basePlanId).putString(KEY_TEST_ORDER, orderId).apply()
         _activePlan.value = plan
-        _isPro.value = true
+        recompute()
         _events.value = Event.Purchased
+        reporter?.purchase("test", com.fitdecoded.india.owner.OwnerSync.planKey(plan.basePlanId), orderId, null, null, cal.timeInMillis)
     }
 
     /** Dummy checkout declined, to test the failure message. */
@@ -106,9 +134,11 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
     /** Ends the test subscription now, so the free experience can be tested again. */
     fun cancelTestPurchase() {
         if (!testMode) return
-        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_PLAN).apply()
+        val order = prefs.getString(KEY_TEST_ORDER, null)
+        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_PLAN).remove(KEY_TEST_ORDER).apply()
         _activePlan.value = null
-        _isPro.value = debugProPref
+        recompute()
+        reporter?.testCancelled(order)
     }
     val debugOverride: Boolean get() = debugProPref
 
@@ -135,7 +165,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         if (testMode) {
             _offers.value = testOffers()
             if (!testProActive()) { _activePlan.value = null; prefs.edit().remove(KEY_PLAN).apply() }
-            _isPro.value = testProActive() || debugProPref
+            recompute()
             return
         }
         if (!connect()) return
@@ -160,6 +190,7 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         val pd = details.firstOrNull { it.productId == ProPlans.PRODUCT_ID } ?: return
         val all = pd.subscriptionOfferDetails.orEmpty()
         _offers.value = ProPlans.Plan.entries.mapNotNull { plan ->
+            if (!planSetting(plan).second) return@mapNotNull null
             val forPlan = all.filter { it.basePlanId == plan.basePlanId }
             // Play lists only the offers this user is eligible for; prefer a free-trial / intro offer over the plain base plan.
             val best = forPlan.firstOrNull { it.offerId != null } ?: forPlan.firstOrNull() ?: return@mapNotNull null
@@ -214,7 +245,14 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         val plan = active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) }
         prefs.edit().putBoolean(KEY_PRO, pro).putString(KEY_PLAN, plan?.basePlanId).apply()
         _activePlan.value = plan
-        _isPro.value = pro || debugProPref
+        recompute()
+        // Record each Play order as income in the owner console (the server ignores orders it already has).
+        active.forEach { p ->
+            val pPlan = ProPlans.planFromPurchaseJson(p.originalJson) ?: plan
+            val micros = _offers.value.firstOrNull { it.plan == pPlan && it.currency == "INR" }?.priceMicros
+            reporter?.purchase("google_play", com.fitdecoded.india.owner.OwnerSync.planKey(pPlan?.basePlanId), p.orderId ?: p.purchaseToken.take(60),
+                micros?.let { it / 1_000_000.0 }, p.purchaseToken, null)
+        }
     }
 
     private fun errorText(r: BillingResult): String = when (r.responseCode) {
@@ -230,5 +268,6 @@ class Billing(context: Context, private val scope: CoroutineScope) : PurchasesUp
         private const val KEY_PLAN = "pro_plan"
         private const val KEY_DEBUG_PRO = "debug_pro"
         private const val KEY_TEST_EXPIRY = "test_pro_until"
+        private const val KEY_TEST_ORDER = "test_order_id"
     }
 }

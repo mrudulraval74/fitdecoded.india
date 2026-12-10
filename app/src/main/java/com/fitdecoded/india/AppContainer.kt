@@ -25,9 +25,31 @@ class AppContainer(context: Context) {
     val repo: FitRepository by lazy { FitRepository(db, images) }
     /** Bundled offline food library (INDB + USDA + Open Food Facts India); read-only, separate from the user's data. */
     val foodLibrary: com.fitdecoded.india.data.library.FoodLibrary by lazy { com.fitdecoded.india.data.library.FoodLibrary(appContext) }
-    val ai: AiService by lazy { AiService(appContext, settings, secure, repo) }
+    /** Owner console link: anonymous install ID, remote settings, gym referral, income and AI usage reports. */
+    val owner: com.fitdecoded.india.owner.OwnerSync by lazy {
+        com.fitdecoded.india.owner.OwnerSync(appContext, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, auth, appScope)
+    }
+    val ai: AiService by lazy { AiService(appContext, settings, secure, repo, owner) }
     val backup: BackupManager by lazy { BackupManager(appContext, db, images) }
     val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }
-    val billing: com.fitdecoded.india.billing.Billing by lazy { com.fitdecoded.india.billing.Billing(appContext, appScope) }
+    val billing: com.fitdecoded.india.billing.Billing by lazy {
+        com.fitdecoded.india.billing.Billing(appContext, appScope) { owner.state.value.takeIf { it.syncedAt > 0 } }.also { b ->
+            b.reporter = object : com.fitdecoded.india.billing.Billing.Reporter {
+                override fun purchase(provider: String, plan: String?, orderId: String, amountInr: Double?, purchaseToken: String?, periodEnd: Long?) =
+                    owner.reportPurchase(provider, plan, orderId, amountInr, purchaseToken, periodEnd)
+                override fun testCancelled(orderId: String?) = owner.reportTestCancel(orderId)
+            }
+        }
+    }
+
+    /** Syncs with the owner console (throttled) and applies what comes back. Call on app open / foreground. */
+    fun ownerSync() {
+        if (!owner.configured) return
+        owner.flushQueue()
+        owner.helloSoon(
+            proUntil = { billing.testExpiry.takeIf { billing.testMode } },
+            plan = { com.fitdecoded.india.owner.OwnerSync.planKey(billing.activePlan.value?.basePlanId) },
+        )
+    }
     val sync: CloudSync by lazy { CloudSync(appContext, auth, backup, secure) { db } }
 }

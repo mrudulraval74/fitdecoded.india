@@ -162,6 +162,9 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         SegmentBar(listOf("Today", "Trends"), homeTab, { it }, { homeTab = it })
 
+        // Announcement / update hint from the owner console.
+        com.fitdecoded.india.owner.OwnerNotices()
+
         // One-tap sync conflict / update resolution banner with confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
         val ctx = LocalContext.current

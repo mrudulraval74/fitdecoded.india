@@ -89,6 +89,7 @@ class MainActivity : FragmentActivity() {
                     owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
                 }
                 AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                    com.fitdecoded.india.owner.ForceUpdateDialog()
                     val s = settings
                     val stage = resolveLaunchStage(
                         splashDone = splashDone,
@@ -169,6 +170,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         // Re-check the Pro subscription with Google Play (renewals, cancellations, purchases made on another phone).
         container.billing.refresh()
+        // Owner console: report this install, pick up remote settings and any Pro the owner granted.
+        container.ownerSync()
     }
 
     override fun onStop() {

@@ -71,6 +71,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
                 NavRow(Icons.Default.Person, "Personal profile", "Name, height, units, diet") { nav(R.EDIT_PROFILE) }
                 NavRow(Icons.Default.Flag, "Fitness goals", "Multi-goal mix & history") { nav(R.GOALS) }
                 NavRow(Icons.Default.Restaurant, "Nutrition targets", "Calories, macros & cycling") { nav(R.TARGETS) }
+                com.fitdecoded.india.owner.GymReferralCard()
             }
             "AI & Alerts" -> {
                 NavRow(Icons.Default.Notifications, "Habit reminders", "Workout, water, meals, sleep, weight") { nav(R.REMINDERS) }

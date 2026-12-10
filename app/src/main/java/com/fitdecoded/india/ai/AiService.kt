@@ -53,6 +53,7 @@ class AiService(
     private val settings: SettingsStore,
     private val secure: SecureStore,
     private val repo: FitRepository,
+    private val owner: com.fitdecoded.india.owner.OwnerSync? = null,
 ) {
     sealed interface Availability {
         data object Offline : Availability
@@ -66,7 +67,9 @@ class AiService(
         return when (s.aiProvider) {
             AiProvider.NONE -> Availability.Offline
             AiProvider.GEMINI -> when {
-                geminiKey() == null -> Availability.NeedsKey(AiProvider.GEMINI)
+                // The owner switched cloud AI off (or blocked this install): use the offline tools unless the user brought their own key.
+                ownKey() == null && owner?.configured == true && (!owner.state.value.aiEnabled || owner.state.value.blocked) -> Availability.Offline
+                geminiKey() == null && !usesProxy() -> Availability.NeedsKey(AiProvider.GEMINI)
                 !s.cloudAiConsent -> Availability.NeedsConsent(AiProvider.GEMINI)
                 else -> Availability.Ready(AiProvider.GEMINI)
             }
@@ -77,19 +80,30 @@ class AiService(
     internal val appContext: Context get() = context
 
     /** The user's own key if they added one, otherwise the app's built-in key (null only if the build has none). */
-    fun geminiKey(): String? = secure.get(SecureStore.GEMINI_KEY)?.takeIf { it.isNotBlank() }
-        ?: com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }
+    fun geminiKey(): String? = ownKey() ?: com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }
+
+    private fun ownKey(): String? = secure.get(SecureStore.GEMINI_KEY)?.takeIf { it.isNotBlank() }
+
+    /** Built-in AI goes through the owner's server (ai-proxy) unless the user added their own Gemini key. */
+    private fun usesProxy(): Boolean = ownKey() == null && owner?.configured == true
 
     companion object {
-        /** True when this build ships a Gemini key, so AI works without the user adding one. */
-        val hasBuiltInKey: Boolean get() = com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.isNotBlank()
+        /**
+         * True when AI works without the user adding a key: the build ships a Gemini key, or it can reach the
+         * owner's ai-proxy server function (which holds the key server-side).
+         */
+        val hasBuiltInKey: Boolean get() = com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.isNotBlank() ||
+            (com.fitdecoded.india.BuildConfig.SUPABASE_URL.startsWith("https://") && com.fitdecoded.india.BuildConfig.SUPABASE_KEY.isNotBlank())
     }
 
-    internal suspend fun client(vision: Boolean): LlmClient? {
+    /** [feature] names the AI feature for the owner's usage reports and per-feature switches. */
+    internal suspend fun client(vision: Boolean, feature: String = "other"): LlmClient? {
         val s = settings.current()
         if (availability() !is Availability.Ready) return null
         return when (s.aiProvider) {
-            AiProvider.GEMINI -> GeminiClient(geminiKey()!!, s.geminiModel)
+            AiProvider.GEMINI -> if (usesProxy()) {
+                com.fitdecoded.india.owner.ProxyLlmClient(owner!!, feature, geminiKey()?.let { GeminiClient(it, s.geminiModel) })
+            } else GeminiClient(geminiKey()!!, s.geminiModel)
             AiProvider.OLLAMA -> OllamaClient(s.ollamaUrl, if (vision) s.ollamaVisionModel else s.ollamaModel)
             AiProvider.NONE -> null
         }
@@ -107,7 +121,7 @@ class AiService(
 
     // ---------------- Food photo recognition ----------------
     suspend fun analyseFood(image: Uri, dietNote: String): List<DetectedFood> {
-        val c = client(vision = true) ?: throw AiException("Food photo recognition needs an AI provider. Enable Gemini or Ollama in Settings › AI, or add foods manually.")
+        val c = client(vision = true, feature = "food_photo") ?: throw AiException("Food photo recognition needs an AI provider. Enable Gemini or Ollama in Settings › AI, or add foods manually.")
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
         val foods = repo.foodDao.allFoods()
@@ -125,7 +139,7 @@ class AiService(
     // ---------------- Typed food not in the database ----------------
     /** Estimates one typed food (e.g. "kaju kari nu shaak 1 katori"). Only the text is sent, never photos or history. */
     suspend fun estimateTypedFood(description: String, dietNote: String): com.fitdecoded.india.domain.AiFoodGuess {
-        val c = client(vision = false) ?: throw AiException("AI estimates need an AI provider. Turn on Gemini or Ollama in Settings › AI, or create the food yourself.")
+        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need an AI provider. Turn on Gemini or Ollama in Settings › AI, or create the food yourself.")
         val raw = c.generate(com.fitdecoded.india.domain.AiFoodGuesses.SYSTEM_PROMPT, com.fitdecoded.india.domain.AiFoodGuesses.prompt(description, dietNote), json = true)
         return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)
             ?: throw AiException("The AI couldn't estimate \"${description.trim()}\". Try adding a quantity (e.g. 1 katori) or create the food yourself.")
@@ -213,7 +227,7 @@ class AiService(
             is Availability.Ready -> {
                 val aiBmp = bmp ?: withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) }
                     ?: return ScaleReadResult(null, "Couldn't decode image for AI reading.")
-                val c = client(vision = true) ?: return ScaleReadResult(null)
+                val c = client(vision = true, feature = "scale_read") ?: return ScaleReadResult(null)
                 val raw = try {
                     c.generate(
                         "Read the exact weight number shown on a digital bathroom scale display (including both decimal digits if shown, e.g. 76.65). " +
@@ -246,7 +260,7 @@ class AiService(
      */
     suspend fun buildPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
         val pb = com.fitdecoded.india.domain.PlanBuilder
-        val client = client(vision = false) ?: return pb.rulesPlan(c, library)
+        val client = client(vision = false, feature = "workout_plan") ?: return pb.rulesPlan(c, library)
         val allowed = pb.aiCandidates(pb.allowedExercises(c, library))
         val system = "You are an expert strength and conditioning coach designing a weekly gym plan for a fitness app. " +
             "Use ONLY exercise names copied exactly from the ALLOWED list. Respect the user's limitations: leave out anything that could aggravate them. " +
@@ -295,7 +309,7 @@ class AiService(
     // ---------------- Recipes ----------------
     /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
-        val c = client(vision = false) ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 25_000L
@@ -374,7 +388,7 @@ class AiService(
         } else {
             care?.let { com.fitdecoded.india.domain.CareGuide.format(it) } ?: engine.answer(question)
         }
-        val c = client(vision = false) ?: return CoachAnswer(offline, "offline", action)
+        val c = client(vision = false, feature = "coach") ?: return CoachAnswer(offline, "offline", action)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val system = "You are FitDecoded's personal coach for an Indian user: a personal trainer, a dietitian and a careful first-aid / everyday-health helper in one. " +
             "For questions about the user's own numbers, answer ONLY from the DATA provided; never invent records, and if data is missing say so (missing is not zero). " +
@@ -400,7 +414,7 @@ class AiService(
     }
 
     /** Generic short text generation for insights; returns null when AI is not available. */
-    suspend fun summarise(system: String, prompt: String): String? = client(vision = false)?.let { runCatching { it.generate(system, prompt) }.getOrNull() }
+    suspend fun summarise(system: String, prompt: String): String? = client(vision = false, feature = "summary")?.let { runCatching { it.generate(system, prompt) }.getOrNull() }
 }
 
 /** Picks the most plausible body weight from OCR tokens: 1–2 decimal places, spaced decimals, or lb conversion. */

@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 6 December 2026
+**Effective date:** 10 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
 
@@ -31,7 +31,7 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
 
 - **Camera permission:** Used strictly when you open the live barcode scanner, photograph a nutrition facts label, scale display, meal, or progress photo. Barcode scanning, nutrition-label OCR and scale reading run **on-device** using CameraX and ML Kit without uploading images.
 - **Optional cloud AI features** (meal-photo nutrition estimation, AI recipes, body-photo analysis, cloud coach chat answers) are **off by default**:
-  - With **Google Gemini**, the photo or question you choose is sent to Google only after you give explicit consent in *Settings › AI*. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing.
+  - With **Google Gemini**, the photo or question you choose is sent to Google only after you give explicit consent in *Settings › AI*. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. Unless you add your own Gemini key, the request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
   - With **Ollama**, requests go only to a server you operate yourself.
   - Without cloud AI configured, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
 
@@ -57,9 +57,21 @@ If you choose Hindi or Gujarati, the app downloads that language pack once from 
 - FITDECODED Pro is sold through Google Play Billing. Google handles the payment (Google Pay, UPI, cards) under Google's own privacy policy. The app only receives a purchase token and whether your subscription is active; it never sees your card or UPI details.
 - If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose **Send report** on the next launch, which opens your phone's share sheet so you decide where it goes.
 
+## 5b. App statistics and gym referrals
+
+To run the service, the app sends our server (Supabase) a small status message when it opens:
+
+- a **random install ID** created by the app (not your phone's advertising ID or IMEI; reinstalling makes a new one);
+- the app version, phone model, Android version and language;
+- whether you have FITDECODED Pro, your plan and purchase records (order ID, plan and price; never card or UPI details);
+- your account email, only if you're signed in; and
+- the gym you're linked to, only if you enter a gym referral code. The gym is told how many members joined with its code and earns a commission on their subscriptions; it never sees your health data.
+
+No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.
+
 ## 6. What we never do
 
-- No advertising, no analytics or tracking SDKs, no selling of data.
+- No advertising, no third-party analytics or tracking SDKs, no selling of data.
 - No access to your contacts, precise location or background photo library. Photos use the Android photo picker or explicit in-app capture.
 
 ## 7. Security

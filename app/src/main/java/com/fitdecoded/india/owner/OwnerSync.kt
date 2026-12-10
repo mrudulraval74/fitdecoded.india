@@ -1,0 +1,238 @@
+package com.fitdecoded.india.owner
+
+import android.content.Context
+import android.os.Build
+import com.fitdecoded.india.BuildConfig
+import com.fitdecoded.india.auth.SupabaseAuth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Talks to the owner backend (Supabase edge function app-sync). It sends an anonymous random install ID, the app
+ * and phone version, and (if signed in) the account email, and receives the owner's remote settings, any Pro the
+ * owner granted, and the linked gym. No health data is ever sent.
+ *
+ * Everything is best-effort: offline or before the backend is deployed, the app keeps its last answer (or the
+ * built-in defaults) and works as before.
+ */
+class OwnerSync(
+    context: Context,
+    private val baseUrl: String,
+    private val apiKey: String,
+    private val auth: SupabaseAuth,
+    private val scope: CoroutineScope,
+) {
+    data class Gym(val name: String, val code: String)
+
+    data class RemoteState(
+        val config: JsonObject = JsonObject(emptyMap()),
+        val grantedProUntil: Long? = null,
+        val gym: Gym? = null,
+        val blocked: Boolean = false,
+        val syncedAt: Long = 0,
+    ) {
+        private fun prim(key: String) = (config[key] as? JsonPrimitive)
+        fun bool(key: String, default: Boolean) = prim(key)?.booleanOrNull ?: default
+        fun int(key: String, default: Int) = prim(key)?.intOrNull ?: default
+        fun string(key: String): String? = prim(key)?.takeIf { it.isString }?.contentOrNull
+        fun obj(key: String): JsonObject? = config[key] as? JsonObject
+
+        val aiEnabled: Boolean get() = bool("ai.enabled", true)
+        fun aiFeatureEnabled(feature: String): Boolean =
+            (obj("ai.features")?.get(feature) as? JsonPrimitive)?.booleanOrNull ?: true
+        /** "test" or "play", or null when the owner hasn't said. */
+        val paymentsMode: String? get() = string("payments.mode")
+        val referralsEnabled: Boolean get() = bool("referrals.enabled", true)
+        val minVersionCode: Int get() = int("app.min_version_code", 0)
+        val latestVersionCode: Int get() = int("app.latest_version_code", 0)
+        val grantActive: Boolean get() = (grantedProUntil ?: 0) > System.currentTimeMillis()
+
+        /** Plan key (monthly, quarterly, half_yearly, yearly) -> (price in ₹, shown). */
+        fun plan(key: String): Pair<Int?, Boolean> {
+            val o = obj("plans")?.get(key) as? JsonObject ?: return null to true
+            return (o["price_inr"] as? JsonPrimitive)?.intOrNull to ((o["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true)
+        }
+
+        data class Announcement(val title: String, val message: String, val url: String?)
+        val announcement: Announcement? get() {
+            val o = obj("announcement") ?: return null
+            if ((o["enabled"] as? JsonPrimitive)?.booleanOrNull != true) return null
+            val t = (o["title"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val m = (o["message"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (t.isBlank() && m.isBlank()) return null
+            val u = (o["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
+            return Announcement(t, m, u)
+        }
+    }
+
+    val configured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
+
+    private val prefs = context.getSharedPreferences("fd_owner", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+    private val aiHttp = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS).callTimeout(100, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json".toMediaType()
+    private val helloLock = Mutex()
+
+    /** Random, anonymous ID for this install. Reinstalling the app makes a new one. */
+    val deviceId: String = prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE, it).apply() }
+
+    private val _state = MutableStateFlow(loadCached())
+    val state: StateFlow<RemoteState> = _state
+
+    private fun loadCached(): RemoteState = prefs.getString(KEY_STATE, null)?.let { runCatching { parse(json.parseToJsonElement(it).jsonObject, prefs.getLong(KEY_SYNCED, 0)) }.getOrNull() } ?: RemoteState()
+
+    private fun parse(o: JsonObject, syncedAt: Long): RemoteState {
+        val ent = o["entitlement"] as? JsonObject
+        val granted = (ent?.get("granted") as? JsonPrimitive)?.booleanOrNull == true
+        val until = (ent?.get("pro_until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val gym = (o["gym"] as? JsonObject)?.let { g ->
+            val n = g["name"]?.jsonPrimitive?.contentOrNull; val c = g["code"]?.jsonPrimitive?.contentOrNull
+            if (n != null && c != null) Gym(n, c) else null
+        }
+        return RemoteState(
+            config = o["config"] as? JsonObject ?: JsonObject(emptyMap()),
+            grantedProUntil = if (granted) until else null,
+            gym = gym,
+            blocked = (o["blocked"] as? JsonPrimitive)?.booleanOrNull == true,
+            syncedAt = syncedAt,
+        )
+    }
+
+    /** Called when the app opens or returns to the foreground; at most once every few minutes. */
+    fun helloSoon(proUntil: () -> Long?, plan: () -> String?) {
+        if (!configured) return
+        if (System.currentTimeMillis() - prefs.getLong(KEY_SYNCED, 0) < MIN_INTERVAL_MS) return
+        scope.launch { runCatching { hello(proUntil(), plan()) } }
+    }
+
+    suspend fun hello(proUntil: Long?, plan: String?) {
+        if (!configured || !helloLock.tryLock()) return
+        try {
+            val body = buildJsonObject {
+                put("action", "hello"); put("device_id", deviceId)
+                put("app_version", BuildConfig.VERSION_NAME); put("version_code", BuildConfig.VERSION_CODE)
+                put("android_sdk", Build.VERSION.SDK_INT); put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
+                put("locale", java.util.Locale.getDefault().toLanguageTag())
+                if (plan != null) put("plan", plan)
+                if (proUntil != null) put("pro_until", java.time.Instant.ofEpochMilli(proUntil).toString())
+            }
+            val (code, text) = post("app-sync", body, withUser = true)
+            if (code !in 200..299) return
+            val now = System.currentTimeMillis()
+            val o = json.parseToJsonElement(text).jsonObject
+            prefs.edit().putString(KEY_STATE, text).putLong(KEY_SYNCED, now).apply()
+            _state.value = parse(o, now)
+        } finally { helloLock.unlock() }
+    }
+
+    /** Links this install to a gym. Returns the gym name, or throws with a message for the user. */
+    suspend fun claimReferral(code: String): String {
+        if (!configured) throw IllegalStateException("Referral codes need an internet connection to the FitDecoded server.")
+        val (status, text) = try { post("app-sync", buildJsonObject { put("action", "referral"); put("device_id", deviceId); put("code", code) }) }
+            catch (e: java.io.IOException) { throw IllegalStateException("No internet connection. Try again.") }
+        val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+        if (status !in 200..299) {
+            if (status == 404 && o?.get("error") == null) throw IllegalStateException("Referral codes aren't available yet.")
+            throw IllegalStateException(o?.get("error")?.jsonPrimitive?.contentOrNull ?: "Couldn't apply the code (error $status).")
+        }
+        val gym = (o?.get("gym") as? JsonObject)?.let { Gym(it["name"]!!.jsonPrimitive.content, it["code"]!!.jsonPrimitive.content) }
+            ?: throw IllegalStateException("Couldn't apply the code.")
+        _state.value = _state.value.copy(gym = gym)
+        prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
+        return gym.name
+    }
+
+    /**
+     * Records a purchase as income. Queued in prefs and retried later if the phone is offline, so the owner
+     * console doesn't miss payments.
+     */
+    fun reportPurchase(provider: String, plan: String?, orderId: String, amountInr: Double?, purchaseToken: String?, periodEnd: Long?) {
+        if (!configured) return
+        val body = buildJsonObject {
+            put("action", "purchase"); put("device_id", deviceId); put("provider", provider); put("order_id", orderId)
+            if (plan != null) put("plan", plan)
+            if (amountInr != null) put("amount_inr", amountInr)
+            if (purchaseToken != null) put("purchase_token", purchaseToken)
+            if (periodEnd != null) put("period_end", java.time.Instant.ofEpochMilli(periodEnd).toString())
+        }
+        val sent = prefs.getStringSet(KEY_SENT_ORDERS, emptySet()).orEmpty()
+        if (orderId in sent) return
+        val queue = prefs.getStringSet(KEY_QUEUE, emptySet()).orEmpty() + body.toString()
+        prefs.edit().putStringSet(KEY_QUEUE, queue).apply()
+        flushQueue()
+    }
+
+    fun reportTestCancel(orderId: String?) {
+        if (!configured) return
+        scope.launch {
+            runCatching { post("app-sync", buildJsonObject { put("action", "cancel"); put("device_id", deviceId); if (orderId != null) put("order_id", orderId) }) }
+        }
+    }
+
+    /** Sends any purchases that couldn't be sent earlier. */
+    fun flushQueue() {
+        if (!configured) return
+        scope.launch {
+            val queue = prefs.getStringSet(KEY_QUEUE, emptySet()).orEmpty()
+            for (item in queue) {
+                val o = runCatching { json.parseToJsonElement(item).jsonObject }.getOrNull()
+                val ok = o != null && runCatching { post("app-sync", o).first in 200..299 }.getOrDefault(false)
+                if (ok || o == null) {
+                    val order = o?.get("order_id")?.jsonPrimitive?.contentOrNull
+                    prefs.edit()
+                        .putStringSet(KEY_QUEUE, prefs.getStringSet(KEY_QUEUE, emptySet()).orEmpty() - item)
+                        .putStringSet(KEY_SENT_ORDERS, (prefs.getStringSet(KEY_SENT_ORDERS, emptySet()).orEmpty() + listOfNotNull(order)).toList().takeLast(200).toSet())
+                        .apply()
+                }
+            }
+        }
+    }
+
+    /** Raw call to an edge function. Returns HTTP status and body. */
+    internal suspend fun post(function: String, body: JsonElement, withUser: Boolean = false, client: OkHttpClient = http): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val token = if (withUser && auth.session.value != null) runCatching { auth.accessToken() }.getOrNull() else null
+        val req = Request.Builder().url("${baseUrl.trimEnd('/')}/functions/v1/$function")
+            .header("apikey", apiKey)
+            .apply { if (token != null) header("x-user-token", token) }
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(req).execute().use { it.code to (it.body?.string().orEmpty()) }
+    }
+
+    internal suspend fun postAi(body: JsonElement): Pair<Int, String> = post("ai-proxy", body, client = aiHttp)
+
+    companion object {
+        private const val KEY_DEVICE = "device_id"
+        private const val KEY_STATE = "state_json"
+        private const val KEY_SYNCED = "synced_at"
+        private const val KEY_QUEUE = "purchase_queue"
+        private const val KEY_SENT_ORDERS = "sent_orders"
+        private const val MIN_INTERVAL_MS = 5 * 60_000L
+
+        /** App base plan ID ("half-yearly") to the console's plan key ("half_yearly"). */
+        fun planKey(basePlanId: String?): String? = basePlanId?.replace('-', '_')
+    }
+}
