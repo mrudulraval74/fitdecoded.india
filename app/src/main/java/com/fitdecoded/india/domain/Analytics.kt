@@ -19,6 +19,7 @@ class Analytics(private val repo: FitRepository) {
     data class NutritionStats(
         val daysLogged: Int, val avgKcal: Double?, val avgProtein: Double?, val avgCarbs: Double?, val avgFat: Double?, val avgFibre: Double?,
         val calorieTargetDays: Int, val proteinTargetDays: Int, val days: List<DayNutrition>,
+        val calorieMin: Int? = null, val calorieMax: Int? = null, val proteinTarget: Int? = null,
     )
 
     data class WorkoutStats(
@@ -69,6 +70,7 @@ class Analytics(private val repo: FitRepository) {
             calorieTargetDays = targets?.let { t -> days.count { it.kcal >= t.caloriesMin && it.kcal <= t.caloriesMax } } ?: 0,
             proteinTargetDays = targets?.let { t -> days.count { it.protein >= t.proteinG * 0.95 } } ?: 0,
             days = days,
+            calorieMin = targets?.caloriesMin, calorieMax = targets?.caloriesMax, proteinTarget = targets?.proteinG,
         )
 
         val sessions = repo.sessionDao.completedInRange(from, to)
