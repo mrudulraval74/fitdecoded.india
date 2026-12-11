@@ -47,6 +47,16 @@ class IndianMealFoodsTest {
         (FoodSeedMeals.foods + FoodSeedMore.foods).filter { f -> meat.any { f.name.contains(it, true) } && listOf("soya", "mushroom").none { f.name.contains(it, true) } }.forEach { assertFalse(it.name, it.veg) }
     }
 
+    @Test fun findsUserReportedSpellings() {
+        assertFinds("friyums", "Fryums")
+        assertFinds("fryums", "Fryums")
+        assertFinds("mag nu sak", "Mag nu shaak")
+        assertFinds("mag nu saak", "Mag nu shaak")
+        assertFinds("tuver nu sak", "tuver nu shaak")
+        assertFinds("tuvar nu shak", "tuver nu shaak")
+        assertFinds("tuver nu sask", "tuver nu shaak")
+    }
+
     @Test fun findsWhatGujaratiUsersType() {
         assertFinds("tuver tameta sabji", "Tuver tameta nu shaak")
         assertFinds("mag nu sak", "Mag nu shaak")

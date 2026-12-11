@@ -36,8 +36,10 @@ class ProxyLlmClient(
         if (code in 200..299) {
             return o?.get("text")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: throw AiException("The AI returned no answer")
         }
-        // Function not deployed yet (gateway 404 has no "error" field) or server key not set: use the build's key.
-        val notReady = (code == 404 && error == null) || errCode == "not_configured" || errCode == "unknown_device"
+        // Function not deployed yet (gateway 404 has no "error" field), server key not set, or the server key's
+        // Gemini credits are used up: use the build's key.
+        val notReady = (code == 404 && error == null) || errCode == "not_configured" || errCode == "unknown_device" ||
+            errCode == "provider_billing"
         if (notReady && fallback != null) {
             if (errCode == "unknown_device") owner.helloSoon({ null }, { null })
             return fallback.generate(system, prompt, imageJpegBase64, json)
