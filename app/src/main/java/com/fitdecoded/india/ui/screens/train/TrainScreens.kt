@@ -257,12 +257,6 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
     val all by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val lastDoneRows by repo.sessionDao.observeExerciseLastDone().collectAsStateWithLifecycle(emptyList())
     val lastDone = remember(lastDoneRows) { lastDoneRows.associate { it.exerciseId to it.lastDay } }
-    val thumbs by produceState(emptyMap<String, String>()) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.fitdecoded.india.data.seed.OpenExercises.load(ctx)
-                .mapNotNull { en -> en.images.firstOrNull()?.let { en.exercise.name.lowercase() to it } }.toMap()
-        }
-    }
     // Filters live outside this screen so they stay selected after picking an exercise and coming back.
     val f = ExerciseLibraryFilters
     var query by f.query
@@ -340,7 +334,7 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
                 items(list, key = { it.id }) { e ->
                     FDCard(padding = 12.dp, onClick = { if (pickMode) onPick(e.id) else nav(R.exercise(e.id)) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExerciseThumb(e.name, e.primaryMuscle, thumbs[e.name.lowercase()])
+                            MuscleIcon(e.primaryMuscle)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -381,27 +375,7 @@ object ExerciseLibraryFilters {
     }
 }
 
-/**
- * Small picture of the exercise (start position from the open exercise library) so it is easy to spot in a list.
- * Falls back to the muscle-group badge for custom exercises, offline, or while loading.
- */
-@Composable
-fun ExerciseThumb(name: String, muscle: String, imageUrl: String?) {
-    if (imageUrl == null) { Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { MuscleIcon(muscle) }; return }
-    var failed by remember(imageUrl) { mutableStateOf(false) }
-    var loaded by remember(imageUrl) { mutableStateOf(false) }
-    Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(FD.BgSecondary), contentAlignment = Alignment.Center) {
-        if (failed || !loaded) MuscleIcon(muscle)
-        if (!failed) coil.compose.AsyncImage(
-            imageUrl, "$name picture", Modifier.fillMaxSize(),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            onSuccess = { loaded = true },
-            onError = { failed = true },
-        )
-    }
-}
-
-/** Visual guidance: a muscle-group badge, used when no demo picture is available. */
+/** Visual guidance: a muscle-group badge, the same for every exercise in the list. */
 @Composable
 fun MuscleIcon(muscle: String) {
     val icon = when (muscle) {
