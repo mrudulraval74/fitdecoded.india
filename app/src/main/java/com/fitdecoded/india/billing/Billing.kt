@@ -63,9 +63,11 @@ class Billing(
     }
 
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
-    /** Test payments (BuildConfig.TEST_PAYMENTS): a dummy in-app checkout stands in for Google Play; nothing is charged. */
-    // The owner can switch a test build to real Play payments from the console, never the other way round.
-    val testMode: Boolean get() = BuildConfig.TEST_PAYMENTS && remote()?.paymentsMode != "play"
+    /**
+     * Test payments: a dummy in-app checkout stands in for Google Play and nothing is charged. Only on while the owner
+     * has switched "Test payments" on in the owner console; otherwise (and before the first sync) it's real Google Play.
+     */
+    val testMode: Boolean get() = remote()?.paymentsMode == "test"
     private fun localPro(): Boolean = if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)
     /** True while the owner has given this install Pro from the console. */
     val grantedByOwner: Boolean get() = remote()?.grantActive == true

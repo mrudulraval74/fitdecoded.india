@@ -4,9 +4,9 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 
 ## Test vs real payments
 
-- **Release builds use real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing). "Restore purchase" and "Manage in Google Play" work as normal.
-- **Debug builds use test payments:** a simulated checkout (UPI / Google Pay / Card). **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged. A banner says test mode is on.
-- `payments.test=true` or `false` in `local.properties` overrides both (for example `true` to try the dummy checkout in a sideloaded release build).
+- **By default every build uses real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing). "Restore purchase" and "Manage in Google Play" work as normal.
+- **Owner console › App settings › Payments & plans › "Test payments"** switches every phone to a simulated checkout (UPI / Google Pay / Card) the next time the app opens or returns to the foreground. **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged, a banner says test mode is on, and test purchases are stored as test (not income). Switch it off for real payments.
+- The server refuses test purchases while the switch is off, so an old phone can't unlock Pro for free.
 - Real Play checkout only works for an app installed from a Play testing or production track (or a sideloaded build with the same signature after the app is on a track), with a Google account that can buy. License testers buy without being charged.
 
 ## Plans

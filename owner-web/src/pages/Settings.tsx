@@ -24,13 +24,14 @@ export default function Settings() {
 }
 
 function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: () => void }) {
-  const [mode, setMode] = useState(String(cfg["payments.mode"]?.value ?? "test"));
+  const [mode, setMode] = useState(String(cfg["payments.mode"]?.value ?? "play"));
   const [fee, setFee] = useState(Number(cfg["payments.store_fee_percent"]?.value ?? 15));
   const [plans, setPlans] = useState<Plans>((cfg["plans"]?.value as Plans) ?? {});
   const [referrals, setReferrals] = useState(cfg["referrals.enabled"]?.value !== false);
   const { busy, run } = useAction();
   const save = () => run(async () => {
-    if (mode === "play" && !confirm("Switch the app to real Google Play payments? Only do this once the Play Console subscription is live.")) return;
+    const was = String(cfg["payments.mode"]?.value ?? "play");
+    if (mode === "test" && was !== "test" && !confirm("Turn test payments ON? Every phone gets a fake checkout and anyone can unlock Pro for free until you turn it off.")) return;
     await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, plans, "referrals.enabled": referrals }); onSaved();
   });
   const setPlan = (k: string, f: string, v: unknown) => setPlans({ ...plans, [k]: { ...plans[k], [f]: v } });
@@ -38,9 +39,18 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
     <div className="card stack">
       <h2>Payments & plans</h2>
       <div className="grid2">
-        <Field label="Payment mode" hint="Test = dummy checkout, nothing charged. Play = real Google Play Billing.">
-          <select value={mode} onChange={(e) => setMode(e.target.value)}><option value="test">Test (dummy checkout)</option><option value="play">Google Play (real money)</option></select>
-        </Field>
+        <div className={"pay-mode " + (mode === "test" ? "test" : "live")}>
+          <div>
+            <b>Test payments</b>
+            <div className="small muted">{mode === "test"
+              ? "ON: the app shows a fake checkout. Nothing is charged and anyone can unlock Pro for free."
+              : "OFF: the app uses real Google Play payments (UPI, Google Pay, cards)."}</div>
+          </div>
+          <label className="switch" aria-label="Test payments">
+            <input type="checkbox" checked={mode === "test"} onChange={(e) => setMode(e.target.checked ? "test" : "play")} />
+            <span />
+          </label>
+        </div>
         <Field label="Google Play fee %" hint="15% for subscriptions; used to work out net income"><input type="number" min={0} max={50} value={fee} onChange={(e) => setFee(Number(e.target.value))} /></Field>
       </div>
       <table><thead><tr><th>Plan</th><th>Shown</th><th className="num">Price (₹)</th><th className="num">Months</th></tr></thead>

@@ -122,6 +122,7 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
   }
 
   const cfg = await loadConfig(db);
+  if (provider === "test" && cfg["payments.mode"] !== "test") return fail("Test payments are switched off.", 403, { code: "test_off" });
   const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number }>;
   // Test purchases are priced from the console's plan table, never from the request.
   const amount = provider === "test"
