@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /**
  * Draws the progress report as an easy-to-read A4 PDF:
- *  - page 1: headline cards, a plain-language "Your week at a glance" checklist, calories-by-day chart and macro split;
+ *  - page 1: headline cards, a plain-language "at a glance" checklist, calories-by-day chart and macro split;
  *  - then training, lifestyle and body panels, followed by a day-by-day log laid out as large, striped tables.
  * Uses only the figures already in [Analytics.Report]; anything missing is shown as "no data", never invented.
  */
@@ -260,7 +260,13 @@ class ReportPdf(private val r: Analytics.Report, private val title: String, priv
         }
         if (items.isEmpty()) return
 
-        y = sectionTitle("Your week at a glance", m, y)
+        y = sectionTitle(when {
+            periodDays == 1 -> "Your day at a glance"
+            periodDays <= 7 -> "Your week at a glance"
+            periodDays <= 31 -> "Your month at a glance"
+            periodDays <= 366 -> "Your year at a glance"
+            else -> "At a glance"
+        }, m, y)
         val tp = p(10.5f, C.TEXT)
         val textX = m + 30f
         val maxW = right - 12f - textX
@@ -277,18 +283,52 @@ class ReportPdf(private val r: Analytics.Report, private val title: String, priv
         y = y - 4f + boxH + 26f
     }
 
-    private fun caloriesChart(x: Float, top: Float, width: Float): Float {
-        var yy = sectionTitle("Calories by day", x, top)
-        val nu = r.nutrition
-        val byDay = nu.days.associateBy { it.epochDay }
+    /** One chart bar: average kcal over the logged days in it (null = nothing logged), with axis labels. */
+    private class Bucket(val unit: String, val top: String, val bottom: String, val kcal: Double?)
+
+    /**
+     * Bars for the calorie chart: one per day up to a month, then per week, per month (up to two years)
+     * or per year, so long reports stay readable.
+     */
+    private fun calorieBuckets(): List<Bucket> {
+        val logged = r.nutrition.days.filter { it.kcal > 0 }.associate { it.epochDay to it.kcal }
         val days = (r.from..r.to).toList()
+        fun avg(ds: List<Long>) = ds.mapNotNull { logged[it] }.takeIf { it.isNotEmpty() }?.average()
+        val short = java.time.format.TextStyle.SHORT
+        val loc = Locale.getDefault()
+        val months = days.groupBy { Dates.date(it).let { d -> d.year * 12 + d.monthValue } }
+        val multiYear = Dates.date(r.from).year != Dates.date(r.to).year
+        return when {
+            days.size <= 31 -> days.map { d ->
+                val date = Dates.date(d)
+                Bucket("day", if (days.size <= 10) date.dayOfWeek.getDisplayName(short, loc) else "", date.dayOfMonth.toString(), avg(listOf(d)))
+            }
+            days.size <= 190 -> days.chunked(7).map { w ->
+                val date = Dates.date(w.first())
+                Bucket("week", "", "${date.dayOfMonth} ${date.month.getDisplayName(short, loc)}", avg(w))
+            }
+            months.size <= 24 -> months.values.map { ds ->
+                val date = Dates.date(ds.first())
+                Bucket("month", "", date.month.getDisplayName(short, loc) + if (multiYear) " ${date.year % 100}" else "", avg(ds))
+            }
+            else -> days.groupBy { Dates.date(it).year }.map { (year, ds) -> Bucket("year", "", year.toString(), avg(ds)) }
+        }
+    }
+
+    private fun caloriesChart(x: Float, top: Float, width: Float): Float {
+        val nu = r.nutrition
+        val buckets = calorieBuckets()
+        val perDay = buckets.size == periodDays
+        var yy = sectionTitle(if (perDay) "Calories by day" else "Average calories by ${buckets.firstOrNull()?.unit ?: "day"}", x, top)
         val chartTop = yy + 8f
         val chartH = 118f
         val base = chartTop + chartH
-        val maxVal = max((nu.days.maxOfOrNull { it.kcal } ?: 0.0), (nu.calorieMax ?: 0).toDouble()).coerceAtLeast(500.0) * 1.12
+        val maxVal = max((buckets.mapNotNull { it.kcal }.maxOrNull() ?: 0.0), (nu.calorieMax ?: 0).toDouble()).coerceAtLeast(500.0) * 1.12
         fun yOf(v: Double) = (base - (v / maxVal) * chartH).toFloat()
 
-        val step = listOf(250, 500, 1000, 2000).first { maxVal / it <= 5 }
+        // Gridline spacing that gives at most ~5 lines, however high a logged day goes.
+        var step = 250
+        while (maxVal / step > 5) step *= 2
         var g = step
         while (g < maxVal) {
             hline(x + 30f, x + width, yOf(g.toDouble()), 0xFFE3E9E6.toInt())
@@ -301,27 +341,26 @@ class ReportPdf(private val r: Analytics.Report, private val title: String, priv
             cv.drawRect(plotL - 4f, yOf(nu.calorieMax.toDouble()), x + width, yOf(nu.calorieMin.toDouble()), fill(C.BAND))
         }
         hline(x + 30f, x + width, base, C.SLATE)
-        val slot = plotW / days.size
+        val slot = plotW / buckets.size
         val barW = (slot * 0.6f).coerceAtMost(34f)
-        val showValues = days.size <= 10
-        val labelEvery = if (days.size <= 10) 1 else if (days.size <= 16) 2 else 4
-        days.forEachIndexed { i, d ->
+        val showValues = buckets.size <= 10
+        // At most ~12 axis labels so they never overlap.
+        val labelEvery = ((buckets.size + 11) / 12).coerceAtLeast(1)
+        buckets.forEachIndexed { i, b ->
             val cx = plotL + slot * i + slot / 2
-            val dn = byDay[d]
-            if (dn != null && dn.kcal > 0) {
-                val inRange = nu.calorieMin != null && nu.calorieMax != null && dn.kcal >= nu.calorieMin && dn.kcal <= nu.calorieMax
+            val kcal = b.kcal
+            if (kcal != null) {
+                val inRange = nu.calorieMin != null && nu.calorieMax != null && kcal >= nu.calorieMin && kcal <= nu.calorieMax
                 val col = if (inRange) C.GREEN else C.SLATE
-                round(cx - barW / 2, yOf(dn.kcal), cx + barW / 2, base, 3f, fill(col))
+                round(cx - barW / 2, yOf(kcal), cx + barW / 2, base, minOf(3f, barW / 2), fill(col))
                 cv.drawRect(cx - barW / 2, base - 3f, cx + barW / 2, base, fill(col))
-                if (showValues) text(n0(dn.kcal), cx, yOf(dn.kcal) - 5f, p(9f, C.TEXT, true, Paint.Align.CENTER))
+                if (showValues) text(n0(kcal), cx, yOf(kcal) - 5f, p(9f, C.TEXT, true, Paint.Align.CENTER))
             } else if (showValues) {
                 text("no log", cx, base - 5f, p(8f, C.FAINT, align = Paint.Align.CENTER))
             }
             if (i % labelEvery == 0) {
-                val date = Dates.date(d)
-                val lbl = if (days.size <= 10) date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()) else ""
-                if (lbl.isNotEmpty()) text(lbl, cx, base + 13f, p(9f, C.TEXT, true, Paint.Align.CENTER))
-                text(date.dayOfMonth.toString(), cx, base + (if (lbl.isNotEmpty()) 24f else 13f), p(8.5f, C.FAINT, align = Paint.Align.CENTER))
+                if (b.top.isNotEmpty()) text(b.top, cx, base + 13f, p(9f, C.TEXT, true, Paint.Align.CENTER))
+                text(b.bottom, cx, base + (if (b.top.isNotEmpty()) 24f else 13f), p(8.5f, C.FAINT, align = Paint.Align.CENTER))
             }
         }
         yy = base + 40f
