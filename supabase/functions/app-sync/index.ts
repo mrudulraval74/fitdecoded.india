@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
       case "purchase": return await purchase(db, deviceId, body);
       case "cancel": return await cancel(db, deviceId, body);
       case "crash": return await crash(db, deviceId, body);
+      case "refund_request": return await refundRequest(db, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
@@ -67,6 +68,9 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
   const config = await loadConfig(db, true);
   const until = proUntil(dev);
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
+  const since = new Date(Date.now() - 60 * 864e5).toISOString();
+  const { data: rr } = await db.from("refund_requests").select("status,owner_note,created_at,decided_at")
+    .eq("device_id", deviceId).gt("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
 
   return json({
     config,
@@ -78,6 +82,7 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     blocked: dev?.blocked ?? false,
     ai_daily_limit: dev?.ai_limit_override ?? null,
     gym: gym ? { name: gym.name, code: gym.referral_code } : null,
+    refund_request: rr ? { status: rr.status, note: rr.owner_note, created_at: rr.created_at } : null,
     server_time: now,
   });
 }
@@ -184,4 +189,17 @@ async function crash(db: ReturnType<typeof admin>, deviceId: string, b: Record<s
   });
   if (error) throw error;
   return json({ ok: true, stored: true });
+}
+
+/** "Request a refund" from the app: queued for the owner, who refunds or declines it in the console. */
+async function refundRequest(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const reason = clip(b.reason, 1000)?.trim() || null;
+  const { data: pay } = await db.from("payments").select("id,provider,is_test,paid_at").eq("device_id", deviceId)
+    .eq("status", "paid").order("paid_at", { ascending: false }).limit(1).maybeSingle();
+  if (!pay) return fail("We couldn't find a payment from this phone to refund.", 404, { code: "no_payment" });
+  const { data: open } = await db.from("refund_requests").select("id").eq("device_id", deviceId).eq("status", "pending").limit(1);
+  if (open?.length) return json({ ok: true, already: true });
+  const { error } = await db.from("refund_requests").insert({ device_id: deviceId, payment_id: pay.id, reason });
+  if (error) throw error;
+  return json({ ok: true });
 }

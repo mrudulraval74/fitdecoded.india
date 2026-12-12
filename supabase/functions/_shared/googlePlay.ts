@@ -80,3 +80,19 @@ export async function getSubscription(purchaseToken: string): Promise<PlaySub | 
     linkedPurchaseToken: s.linkedPurchaseToken ?? null,
   };
 }
+
+/**
+ * Refunds a Play order in full (Orders API). With [revoke], Google also ends the subscription and Pro straight away;
+ * without it the user keeps Pro until the paid period ends and then it doesn't renew. Throws with Google's message.
+ */
+export async function refundOrder(orderId: string, revoke: boolean): Promise<void> {
+  const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName())}` +
+    `/orders/${encodeURIComponent(orderId)}:refund?revoke=${revoke}`;
+  const res = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${await accessToken()}` } });
+  if (!res.ok) {
+    const t = await res.text();
+    let msg = t.slice(0, 300);
+    try { msg = JSON.parse(t)?.error?.message ?? msg; } catch { /* keep text */ }
+    throw new Error(`Google Play refused the refund (${res.status}): ${msg}`);
+  }
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
 import { byGym, useGymFilter } from "../gymFilter";
+import { RefundDialog } from "./Refunds";
 import { Badge, date, daysAgo, downloadCsv, Field, inr, Modal, Page, Stat, Status, useAction, useLoad } from "../ui";
 
 type Payment = { id: string; paid_at: string; provider: string; plan: string | null; amount_inr: number; store_fee_inr: number; net_inr: number;
@@ -22,8 +23,7 @@ export default function Income() {
   const paid = (data ?? []).filter((p) => p.status === "paid");
   const sum = (k: "amount_inr" | "store_fee_inr" | "net_inr") => paid.reduce((s, p) => s + Number(p[k]), 0);
 
-  const setStatus = (p: Payment, s: string) => confirm(`Mark this ${inr(p.amount_inr)} payment as ${s}? Any unpaid gym commission for it is voided.` + (p.provider === "google_play" ? "\n\nThis only changes your records. To give the money back, refund the order in Play Console › Order management; it is then marked refunded here and Pro ends on its own." : "")) &&
-    run(async () => { must(await supabase.from("payments").update({ status: s }).eq("id", p.id)); reload(); });
+  const [refunding, setRefunding] = useState<Payment | null>(null);
 
   return (
     <Page title="Income" actions={<>
@@ -52,10 +52,11 @@ export default function Income() {
             <td className="num">{inr(p.amount_inr)}</td><td className="num">{inr(p.store_fee_inr, 2)}</td><td className="num">{inr(p.net_inr, 2)}</td>
             <td>{p.status === "paid" ? <Badge tone="good">paid</Badge> : <Badge tone="warn">{p.status}</Badge>}</td>
             <td className="muted small">{p.order_id?.slice(0, 22) ?? ""}</td>
-            <td>{p.status === "paid" && <button className="ghost small" disabled={busy} onClick={() => setStatus(p, "refunded")}>Refund</button>}</td>
+            <td>{p.status === "paid" && <button className="ghost small" disabled={busy} onClick={() => setRefunding(p)}>Refund</button>}</td>
           </tr>
         ))}</tbody>
       </table></div>
+      {refunding && <RefundDialog payment={refunding} onClose={() => setRefunding(null)} onDone={() => { setRefunding(null); reload(); }} />}
       {adding && <ManualIncome onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
     </Page>
   );

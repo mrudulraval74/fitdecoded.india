@@ -63,3 +63,12 @@ Renewals then appear as new income rows (with the gym's commission) without the 
 
 - Server verification and real-time notifications are built (see *Server checks*); they switch on once the secrets are set. Previously: entitlement was checked only on the phone with Play (real-time developer notifications.
 - Users who turned on cloud sync before this version keep syncing; only turning sync on is locked.
+
+## Refunds
+
+- **In the app:** Pro › *Request a refund* (real Google Play subscriptions only). The user can add a reason; the request goes to the owner console. The app shows *Refund requested*, *Refund approved* or *Refund request declined* (with your note) after its next sync. It also links to Google Play's own refund form, which users can use within 48 hours of paying.
+- **In the owner console:** *Refund requests* lists what users asked for: **Refund** or **Decline** (with an optional message). *Income › Refund* refunds any payment directly.
+- **Refund** on a real Google Play payment calls Google's Orders API: the full amount goes back to the user's payment method and comes out of your next Google payout. Tick *End Pro on their phone now* to revoke the subscription at once; untick it to let them keep Pro until the paid period ends (it won't renew). The payment is marked refunded and any unpaid gym commission is cancelled. Commission you already paid to a gym is not taken back.
+- Test, manual and license-tester payments only change your records.
+- Needs the `GOOGLE_SERVICE_ACCOUNT_JSON` secret, with **Manage orders and subscriptions** granted to the service account in Play Console. Without it, refund in Play Console › Order management; the RTDN webhook then marks it refunded.
+- Deploy: `npx supabase functions deploy owner-refund` (it keeps the default JWT check: only signed-in console admins can call it) and apply `supabase/migrations/20261212000200_refund_requests.sql`.
