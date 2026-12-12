@@ -27,6 +27,19 @@ export default function Dashboard() {
     </>}>
       <Status error={error} loading={loading && !d} />
       {d && <>
+        <div className="hero">
+          <div>
+            <div className="hero-label">Profit · {range === 365 ? "12 months" : `${range} days`}</div>
+            <div className="hero-value">{inr(profit)}</div>
+            <div className="hero-sub">{inr(d.revenue_net)} net income − {inr(costs)} costs</div>
+          </div>
+          <div className="hero-kpis">
+            <div className="hero-kpi"><span>Pro members</span><b>{d.pro_now.toLocaleString("en-IN")}</b></div>
+            <div className="hero-kpi"><span>Active (7 days)</span><b>{d.active_7d.toLocaleString("en-IN")}</b></div>
+            <div className="hero-kpi"><span>New installs</span><b>+{d.installs_new.toLocaleString("en-IN")}</b></div>
+            <div className="hero-kpi"><span>AI requests</span><b>{d.ai_requests.toLocaleString("en-IN")}</b></div>
+          </div>
+        </div>
         <div className="section-title">Money</div>
         <div className="stats">
           <Stat icon="wallet" label="Net income" spark={daily.map((r) => Number(r.revenue))} value={inr(d.revenue_net)} sub={`${inr(d.revenue_gross)} paid − ${inr(d.store_fees)} store fees · ${d.payments_count} payments`} />
