@@ -42,6 +42,8 @@ export default function App() {
   const [portal, setPortal] = useState<Portal | null>(null);
   const [recovering, setRecovering] = useState(false);
   const page = usePage();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [page]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -80,8 +82,11 @@ export default function App() {
   return (
     <GymFilterProvider>
     <div className="shell">
-      <nav className="side">
-        <div className="brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><span>Owner console</span></div></div>
+      <nav className={"side" + (menuOpen ? " open" : "")}>
+        <div className="brand">
+          <div className="brand-mark">F</div><div><b>FitDecoded</b><span>Owner console</span></div>
+          <button className="ghost small menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>{menuOpen ? "Close" : "Menu"}</button>
+        </div>
         <GymFilterSelect />
         {PAGES.map((p, i) => (
           <div key={p.id} style={{ display: "contents" }}>

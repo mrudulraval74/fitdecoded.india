@@ -41,7 +41,7 @@ pre { background: var(--surface-2); border: 1px solid var(--line); border-radius
 .small { font-size: 12px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; }
 ::selection { background: var(--accent-soft); }
 
 /* ---------- shell ---------- */
@@ -277,3 +277,29 @@ h1 { font-size: 28px; }
 .switch input:checked + span { background: var(--warn); }
 .switch input:checked + span::after { transform: translateX(20px); }
 .switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- phones ---------- */
+.menu-btn { display: none; }
+@media (max-width: 860px) {
+  .side { position: sticky; top: 0; z-index: 20; align-self: stretch; padding: 10px 14px; gap: 4px; }
+  .brand { padding: 0; }
+  .menu-btn { display: inline-flex; margin-left: auto; }
+  .side:not(.open) > :not(.brand) { display: none !important; }
+  .side.open > a { width: 100%; }
+  .side.open .side-foot { padding-top: 10px; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-value { font-size: 20px; }
+  h1 { font-size: 26px; }
+  .pay-mode { align-items: flex-start; }
+}
+@media (max-width: 860px) {
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  table.stack tbody tr:last-child { border-bottom: none; }
+  table.stack td { border: none; padding: 3px 0; white-space: normal; text-align: left; }
+  table.stack td[data-label] { display: flex; justify-content: space-between; gap: 12px; }
+  table.stack td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12.5px; }
+  table.stack td.act:not(:empty) { padding-top: 10px; }
+  table.stack td.act button { width: 100%; }
+}

@@ -22,7 +22,7 @@ export default function Income() {
   const paid = (data ?? []).filter((p) => p.status === "paid");
   const sum = (k: "amount_inr" | "store_fee_inr" | "net_inr") => paid.reduce((s, p) => s + Number(p[k]), 0);
 
-  const setStatus = (p: Payment, s: string) => confirm(`Mark this ${inr(p.amount_inr)} payment as ${s}? Any unpaid gym commission for it is voided.`) &&
+  const setStatus = (p: Payment, s: string) => confirm(`Mark this ${inr(p.amount_inr)} payment as ${s}? Any unpaid gym commission for it is voided.` + (p.provider === "google_play" ? "\n\nThis only changes your records. To give the money back, refund the order in Play Console › Order management; it is then marked refunded here and Pro ends on its own." : "")) &&
     run(async () => { must(await supabase.from("payments").update({ status: s }).eq("id", p.id)); reload(); });
 
   return (

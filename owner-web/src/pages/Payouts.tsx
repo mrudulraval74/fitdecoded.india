@@ -65,18 +65,18 @@ export default function Payouts() {
           <span className="muted small">Test payments are never included.</span>
         </div>
         {rows.length === 0 ? <div className="card muted">{view === "due" ? `Nothing left to pay for ${monthName(month)}. 🎉` : "No gyms yet."}</div> : (
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="stack">
             <thead><tr><th>Gym</th><th className="num">New members</th><th className="num">Payments</th><th className="num">Revenue</th><th className="num">Earned</th><th>Status</th><th className="num">To pay</th><th></th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.gym.id}>
                 <td><b>{r.gym.name}</b>{!r.gym.active && <> <Badge tone="warn">inactive</Badge></>}<div className="small muted">{r.gym.upi_id ? `UPI ${r.gym.upi_id}` : "No UPI ID saved"}</div></td>
-                <td className="num">{r.members}</td>
-                <td className="num">{r.payments}</td>
-                <td className="num">{inr(r.revenue)}</td>
-                <td className="num">{inr(r.earned, 2)}</td>
-                <td>{r.earned === 0 ? <Badge>no earnings</Badge> : r.unpaid === 0 ? <Badge tone="good">✓ paid</Badge> : r.paid > 0 ? <Badge tone="info">part paid</Badge> : <Badge tone="warn">due</Badge>}</td>
-                <td className="num"><b>{inr(r.unpaid, 2)}</b></td>
-                <td>{r.unpaid > 0 && <button className="small" onClick={() => setPay(r)}>Pay {inr(r.unpaid, Number.isInteger(r.unpaid) ? 0 : 2)}</button>}</td>
+                <td data-label="New members" className="num">{r.members}</td>
+                <td data-label="Payments" className="num">{r.payments}</td>
+                <td data-label="Revenue" className="num">{inr(r.revenue)}</td>
+                <td data-label="Earned" className="num">{inr(r.earned, 2)}</td>
+                <td data-label="Status">{r.earned === 0 ? <Badge>no earnings</Badge> : r.unpaid === 0 ? <Badge tone="good">✓ paid</Badge> : r.paid > 0 ? <Badge tone="info">part paid</Badge> : <Badge tone="warn">due</Badge>}</td>
+                <td data-label="To pay" className="num"><b>{inr(r.unpaid, 2)}</b></td>
+                <td className="act">{r.unpaid > 0 && <button className="small" onClick={() => setPay(r)}>Pay {inr(r.unpaid, Number.isInteger(r.unpaid) ? 0 : 2)}</button>}</td>
               </tr>
             ))}</tbody>
           </table></div>
