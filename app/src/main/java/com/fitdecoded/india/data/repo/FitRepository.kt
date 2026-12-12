@@ -422,7 +422,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         s.accumulatedActiveMs + if (s.status == "in_progress") now - (s.lastResumedAt ?: now) else 0
 
     /** Completes a session: drops empty or unlogged sets, stamps duration, and recomputes PRs for affected exercises. Returns new PR count. */
-    suspend fun finishSession(sid: Long, notes: String, effort: Int?): Int = db.withTransaction {
+    suspend fun finishSession(sid: Long, notes: String, effort: Int?, name: String? = null): Int = db.withTransaction {
         val s = sessionDao.get(sid) ?: throw ValidationException("Session not found")
         val exercises = sessionDao.exercises(sid)
         var anyCompleted = false
@@ -434,7 +434,12 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         }
         if (!anyCompleted) throw ValidationException("Complete at least one set before finishing (or discard the workout)")
         val now = System.currentTimeMillis()
-        sessionDao.update(s.copy(status = "completed", endedAt = now, accumulatedActiveMs = activeMs(s, now), lastResumedAt = null, notes = notes, perceivedEffort = effort))
+        val chosen = name?.trim()?.takeIf { it.isNotBlank() } ?: s.name
+        val finalName = if (com.fitdecoded.india.domain.WorkoutNaming.isGeneric(chosen)) {
+            val muscles = sessionDao.exercises(sid).mapNotNull { exerciseDao.get(it.exerciseId)?.primaryMuscle }
+            com.fitdecoded.india.domain.WorkoutNaming.suggest(muscles)
+        } else chosen
+        sessionDao.update(s.copy(name = finalName, status = "completed", endedAt = now, accumulatedActiveMs = activeMs(s, now), lastResumedAt = null, notes = notes, perceivedEffort = effort))
         var newPrs = 0
         for (exId in exercises.map { it.exerciseId }.distinct()) {
             val before = sessionDao.records(exId).associateBy { it.recordType }

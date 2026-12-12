@@ -253,12 +253,25 @@ internal fun isScheduledToday(weekdaysCsv: String, dayOfWeekValue: Int): Boolean
 @Composable
 fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Long) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
+    val ctx = LocalContext.current
     val all by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
-    var query by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf<String?>(null) }
-    var equipment by remember { mutableStateOf<String?>(null) }
-    var difficulty by remember { mutableStateOf<String?>(null) }
-    var curatedOnly by remember { mutableStateOf(false) }
+    val lastDoneRows by repo.sessionDao.observeExerciseLastDone().collectAsStateWithLifecycle(emptyList())
+    val lastDone = remember(lastDoneRows) { lastDoneRows.associate { it.exerciseId to it.lastDay } }
+    val thumbs by produceState(emptyMap<String, String>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.fitdecoded.india.data.seed.OpenExercises.load(ctx)
+                .mapNotNull { en -> en.images.firstOrNull()?.let { en.exercise.name.lowercase() to it } }.toMap()
+        }
+    }
+    // Filters live outside this screen so they stay selected after picking an exercise and coming back.
+    val f = ExerciseLibraryFilters
+    var query by f.query
+    var muscle by f.muscle
+    var equipment by f.equipment
+    var difficulty by f.difficulty
+    var curatedOnly by f.curatedOnly
+    var doneWithin by f.doneWithin
+    val today = Dates.today()
     val curatedNames = remember { com.fitdecoded.india.data.seed.Seeder.curatedNames }
     val equipmentOptions = remember { listOf("Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell") }
     val difficultyOptions = remember { listOf("beginner", "intermediate", "advanced") }
@@ -267,14 +280,16 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             (equipment == null || it.equipment.contains(equipment!!, ignoreCase = true)) &&
             (difficulty == null || it.difficulty.equals(difficulty!!, ignoreCase = true)) &&
             (!curatedOnly || it.isCustom || it.name.lowercase() in curatedNames) &&
+            (doneWithin == null || (lastDone[it.id]?.let { d -> today - d < doneWithin!! } ?: false)) &&
             (query.isBlank() || it.name.contains(query, true) || it.equipment.contains(query, true))
     }.sortedWith(
-        compareByDescending<Exercise> { it.isCustom }
+        compareByDescending<Exercise> { if (doneWithin != null) lastDone[it.id] ?: Long.MIN_VALUE else 0L }
+            .thenByDescending { it.isCustom }
             .thenByDescending { it.name.lowercase() in curatedNames }
             .thenBy { it.name },
     )
-    var showFilters by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val activeFilterCount = listOfNotNull(muscle, equipment, difficulty, curatedOnly.takeIf { it }).size
+    var showFilters by f.showFilters
+    val activeFilterCount = listOfNotNull(muscle, equipment, difficulty, curatedOnly.takeIf { it }, doneWithin).size
     Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -285,6 +300,8 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FDChip("Done today", doneWithin == 1L) { doneWithin = if (doneWithin == 1L) null else 1L }
+                FDChip("Last 7 days", doneWithin == 7L) { doneWithin = if (doneWithin == 7L) null else 7L }
                 FDChip("All muscles", muscle == null) { muscle = null }
                 MUSCLE_GROUPS.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
             }
@@ -316,17 +333,23 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
                         if (hasFilters) "Clear filters or create a custom exercise." else "Create a custom exercise.",
                         action = if (hasFilters) "Reset filters" else "Create custom exercise",
                     ) {
-                        if (hasFilters) { query = ""; muscle = null; equipment = null; difficulty = null; curatedOnly = false }
+                        if (hasFilters) f.reset()
                         else nav(R.exerciseEdit())
                     }
                 }
                 items(list, key = { it.id }) { e ->
                     FDCard(padding = 12.dp, onClick = { if (pickMode) onPick(e.id) else nav(R.exercise(e.id)) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MuscleIcon(e.primaryMuscle)
+                            ExerciseThumb(e.name, e.primaryMuscle, thumbs[e.name.lowercase()])
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(e.name, style = MaterialTheme.typography.titleSmall)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(e.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                                    lastDone[e.id]?.let { d ->
+                                        val ago = today - d
+                                        if (ago == 0L) Badge("TODAY", FD.Accent) else if (ago in 1L..6L) Badge("${ago}d ago", FD.Accent2)
+                                    }
+                                }
                                 Text("${e.primaryMuscle} · ${e.equipment} · ${e.difficulty}" + if (e.isCustom) " · custom" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                             }
                             if (pickMode) Icon(Icons.Default.AddCircle, "Add ${e.name}", tint = FD.Accent)
@@ -341,7 +364,44 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
 @Composable
 fun Modifier.horizontalScrollSafe(): Modifier = this.then(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()))
 
-/** Visual guidance: a muscle-group badge (the library has no licensed photos; see README). */
+/** Library filters kept for the whole app session, so a chosen muscle (e.g. Triceps) stays selected between adds. */
+object ExerciseLibraryFilters {
+    val query = mutableStateOf("")
+    val muscle = mutableStateOf<String?>(null)
+    val equipment = mutableStateOf<String?>(null)
+    val difficulty = mutableStateOf<String?>(null)
+    val curatedOnly = mutableStateOf(false)
+    /** Show only exercises done within this many days (1 = today), or null for all. */
+    val doneWithin = mutableStateOf<Long?>(null)
+    val showFilters = mutableStateOf(false)
+
+    fun reset() {
+        query.value = ""; muscle.value = null; equipment.value = null; difficulty.value = null
+        curatedOnly.value = false; doneWithin.value = null
+    }
+}
+
+/**
+ * Small picture of the exercise (start position from the open exercise library) so it is easy to spot in a list.
+ * Falls back to the muscle-group badge for custom exercises, offline, or while loading.
+ */
+@Composable
+fun ExerciseThumb(name: String, muscle: String, imageUrl: String?) {
+    if (imageUrl == null) { Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { MuscleIcon(muscle) }; return }
+    var failed by remember(imageUrl) { mutableStateOf(false) }
+    var loaded by remember(imageUrl) { mutableStateOf(false) }
+    Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(FD.BgSecondary), contentAlignment = Alignment.Center) {
+        if (failed || !loaded) MuscleIcon(muscle)
+        if (!failed) coil.compose.AsyncImage(
+            imageUrl, "$name picture", Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            onSuccess = { loaded = true },
+            onError = { failed = true },
+        )
+    }
+}
+
+/** Visual guidance: a muscle-group badge, used when no demo picture is available. */
 @Composable
 fun MuscleIcon(muscle: String) {
     val icon = when (muscle) {
@@ -379,6 +439,20 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             val (tLabel, tValue, tUnit) = targetText(e)
             KpiRow(3) { StatTile("Sets", "${e.defaultSets}", Modifier); StatTile(tLabel, tValue, Modifier, tUnit); StatTile("Rest", "${e.restSeconds}", Modifier, "s") }
+        }
+        val muscleScores = remember(e.primaryMuscle, e.secondaryMuscles) {
+            com.fitdecoded.india.domain.ExerciseMuscles.scores(e.primaryMuscle, e.secondaryMuscles)
+        }
+        if (muscleScores.isNotEmpty()) {
+            SectionTitle("Muscles worked")
+            FDCard(padding = 12.dp) {
+                MuscleHeatmap(muscleScores = muscleScores, showLegend = false)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Badge("Main: ${e.primaryMuscle}", FD.Accent)
+                    if (e.secondaryMuscles.isNotBlank()) Text("Also: ${e.secondaryMuscles}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+            }
         }
         ExerciseDemo(e.name)
         SectionTitle("How to")

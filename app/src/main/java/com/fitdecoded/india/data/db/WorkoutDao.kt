@@ -10,6 +10,9 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** The last day an exercise was added to a workout (open or finished), for the library's "Today" / "Recent" filters. */
+data class ExerciseLastDone(val exerciseId: Long, val lastDay: Long)
+
 /** Flattened completed set with exercise info, used for history, volume, PRs and recommendations. */
 data class SetRow(
     val sessionId: Long,
@@ -71,6 +74,9 @@ interface PlanDao {
 
 @Dao
 interface SessionDao {
+    @Query("""SELECT we.exerciseId AS exerciseId, MAX(s.epochDay) AS lastDay FROM workout_exercises we
+        JOIN workout_sessions s ON s.id = we.sessionId GROUP BY we.exerciseId""")
+    fun observeExerciseLastDone(): Flow<List<ExerciseLastDone>>
     @Query("SELECT * FROM workout_sessions WHERE status IN ('in_progress','paused') ORDER BY startedAt DESC LIMIT 1") fun observeOpen(): Flow<WorkoutSession?>
     @Query("SELECT * FROM workout_sessions WHERE status IN ('in_progress','paused') ORDER BY startedAt DESC LIMIT 1") suspend fun open(): WorkoutSession?
     @Query("SELECT * FROM workout_sessions WHERE id = :id") fun observe(id: Long): Flow<WorkoutSession?>
