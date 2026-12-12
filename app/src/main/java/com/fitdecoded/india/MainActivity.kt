@@ -56,6 +56,7 @@ class MainActivity : FragmentActivity() {
             intent?.data?.let { c.auth.handleCallback(it) }
             intent?.getStringExtra("route")?.let { pendingRoute.value = it }
         }
+        publishShortcuts()
         setContent {
             val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
             FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
@@ -157,6 +158,24 @@ class MainActivity : FragmentActivity() {
                 } }
             }
         }
+    }
+
+    /**
+     * Long-press the app icon: Snap a meal, Log water, Train. Built in code (not shortcuts.xml) so they
+     * point at whichever build is installed, including the ".staging" one.
+     */
+    private fun publishShortcuts() = runCatching {
+        fun shortcut(id: String, label: String, route: String, icon: Int) =
+            androidx.core.content.pm.ShortcutInfoCompat.Builder(this, id)
+                .setShortLabel(com.fitdecoded.india.ui.i18n.Translator.lookup(label))
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, icon))
+                .setIntent(android.content.Intent(android.content.Intent.ACTION_VIEW, null, this, MainActivity::class.java).putExtra("route", route))
+                .build()
+        androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(this, listOf(
+            shortcut("snap_meal", "Snap a meal", com.fitdecoded.india.ui.nav.R.SNAP, R.drawable.ic_shortcut_camera),
+            shortcut("log_water", "Log water", com.fitdecoded.india.ui.nav.R.WATER, R.drawable.ic_shortcut_water),
+            shortcut("train", "Train", com.fitdecoded.india.ui.nav.R.TRAIN, R.drawable.ic_shortcut_train),
+        ))
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

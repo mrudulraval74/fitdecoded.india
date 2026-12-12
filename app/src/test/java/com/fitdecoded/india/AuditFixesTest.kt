@@ -232,7 +232,9 @@ class AuditFixesTest {
         assertEquals(custom, Routes.decodeArg(encoded))
 
         val autoPhoto = Routes.foodPhoto("auto", 0L)
-        assertEquals("food/photo?meal=auto&day=0", autoPhoto)
+        assertEquals("food/photo?meal=auto&day=0&cam=false", autoPhoto)
+        // The Snap button, widget and app shortcut open the camera straight away.
+        assertEquals("food/photo?meal=auto&day=0&cam=true", Routes.SNAP)
     }
 
     @Test

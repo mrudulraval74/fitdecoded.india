@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,8 @@ class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Doubl
     var grams by mutableStateOf(grams.trimmed())
     var kcal by mutableStateOf(kcal0.fmt0()); var protein by mutableStateOf(p0.fmt1()); var carbs by mutableStateOf(c0.fmt1())
     var fat by mutableStateOf(f0.fmt1()); var fibre by mutableStateOf(fi0.fmt1())
+    /** Shown as a compact summary row until the user taps it to edit. */
+    var expanded by mutableStateOf(false)
 
     private var refGrams = grams0.takeIf { it > 0 } ?: 100.0
     private var refKcal = kcal0; private var refP = p0; private var refC = c0; private var refF = f0; private var refFi = fi0
@@ -70,11 +73,11 @@ class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Doubl
 }
 
 @Composable
-fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit) {
+fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, openCamera: Boolean = false) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     var selectedMealKey by remember(mealKey) { mutableStateOf(mealKey) }
-    var photo by remember { mutableStateOf<Uri?>(null) }
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     var analysing by remember { mutableStateOf(false) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     var askConsent by remember { mutableStateOf(false) }
@@ -83,6 +86,8 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
     val dbFoods by remember(dbQuery) { c.repo.foodDao.search(dbQuery.trim()) }.collectAsStateWithLifecycle(emptyList<com.fitdecoded.india.data.db.FoodItem>())
     val rows = remember { mutableStateListOf<EditableFood>() }
     var analysed by remember { mutableStateOf(false) }
+    // The camera opens by itself only once per visit, so backing out of it leaves you on this screen.
+    var autoLaunched by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { availability = c.ai.availability() }
 
     fun analyse(uri: Uri) {
@@ -97,23 +102,34 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
     }
     val picker = rememberImagePicker { uri -> photo = uri; if (availability is AiService.Availability.Ready) analyse(uri) }
 
-    ScreenScaffold("Meal photo · ${mealLabel(selectedMealKey)}", back) {
+    // One-tap flow (Snap button, widget, app shortcut): straight to the camera. Cloud AI consent is asked
+    // once, right here, instead of stopping on a "consent needed" card first.
+    LaunchedEffect(openCamera, availability) {
+        val a = availability ?: return@LaunchedEffect
+        if (!openCamera || autoLaunched || photo != null) return@LaunchedEffect
+        autoLaunched = true
+        if (a is AiService.Availability.NeedsConsent) askConsent = true else picker.takePhoto()
+    }
+
+    fun logMeal() {
+        val items = rows.map { it.toItem() }
+        if (items.any { it.name.isBlank() || it.grams <= 0 }) { actions.toast("Every item needs a name and an amount"); return }
+        val (type, custom) = parseMealKey(selectedMealKey)
+        actions.run("Meal logged", guardKey = "confirm_photo_meal", onDone = back) {
+            val path = images.importToPrivate(photo!!, "meals")
+            repo.addToMeal(day, type, custom, items, path, aiEstimated = analysed)
+            images.clearCaptures()
+        }
+    }
+
+    ScreenScaffold("Snap a meal", back) {
         if (photo == null) {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_fuel_nutrition,
-                title = "Snap your meal",
-                subtitle = "Log foods cleanly from a photo or pick verified DB items below",
-                badge = "Meal Camera",
-                height = 108.dp,
-            )
-        }
-        if (!selectedMealKey.startsWith("CUSTOM:")) {
-            ChoiceChips(
-                com.fitdecoded.india.domain.MealType.entries.filter { it != com.fitdecoded.india.domain.MealType.CUSTOM },
-                com.fitdecoded.india.domain.MealType.of(selectedMealKey),
-                { it.label },
-                { selectedMealKey = it.name },
-                scrollable = true,
+                title = "Snap your plate",
+                subtitle = "Take a photo and we'll list each dish with calories and macros. Check it, then log it in one tap.",
+                badge = "Meal camera",
+                height = 150.dp,
             )
         }
         when (val a = availability) {
@@ -124,43 +140,62 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
                 Spacer(Modifier.height(8.dp)); SecondaryButton("Open AI settings", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth())
             }
             is AiService.Availability.NeedsConsent -> FDCard {
-                Text("Consent needed", style = MaterialTheme.typography.titleMedium)
-                Text("Food photos would be sent to Google Gemini for analysis. Review and allow this in Settings › AI.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Text("Allow photo analysis", style = MaterialTheme.typography.titleMedium)
+                Text("Food photos are sent to Google Gemini for analysis. You only need to allow this once.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Spacer(Modifier.height(8.dp)); PrimaryButton("Review & allow", { askConsent = true }, Modifier.fillMaxWidth())
             }
-            is AiService.Availability.Ready -> if (a.provider == AiProvider.GEMINI) Disclaimer("This photo will be sent to Google Gemini for analysis (you consented in Settings › AI). Photo location data is stripped first.")
-            null -> {}
+            else -> {}
         }
-        ImageSourceButtons(picker)
+        if (photo == null) ImageSourceButtons(picker)
         photo?.let {
-            AsyncImage(it, "Meal photo", Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+            Box {
+                AsyncImage(it, "Meal photo", Modifier.fillMaxWidth().height(if (rows.isEmpty()) 240.dp else 160.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
+                if (!analysing) Surface(onClick = { photo = null; rows.clear(); analysed = false; picker.takePhoto() }, shape = RoundedCornerShape(14.dp),
+                    color = com.fitdecoded.india.ui.theme.FDBrand.Charcoal.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Replay, null, tint = com.fitdecoded.india.ui.theme.FDBrand.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Retake", color = com.fitdecoded.india.ui.theme.FDBrand.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
             if (availability is AiService.Availability.Ready && !analysing && !analysed) PrimaryButton("Analyse photo", { analyse(it) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         }
-        if (analysing) { InlineLoader(); Text("Analysing… this can take a few seconds.", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
+        if (analysing) { InlineLoader(); Text("Finding the dishes on your plate…", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
 
         if (photo != null && !analysing) {
-            if (analysed && rows.isNotEmpty()) Disclaimer("AI estimates only. A photo can't reveal exact ingredients, oil or portion sizes. Check every item, correct names, portions and values, then confirm.")
+            if (rows.isNotEmpty()) {
+                // Total and the Log button come first: most of the time the estimate is fine and this is the only tap left.
+                val items = rows.map { it.toItem() }
+                FDCard(padding = 16.dp) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(items.sumOf { it.kcal }.fmt0(), style = MaterialTheme.typography.displaySmall)
+                        Text(" kcal", style = MaterialTheme.typography.titleMedium, color = FD.TextMuted, modifier = Modifier.padding(bottom = 6.dp))
+                        Spacer(Modifier.weight(1f))
+                        if (analysed) Badge("AI estimate", FD.Warning)
+                    }
+                    Text("P ${items.sumOf { it.protein }.fmt0()} g · C ${items.sumOf { it.carbs }.fmt0()} g · F ${items.sumOf { it.fat }.fmt0()} g · Fibre ${items.sumOf { it.fibre }.fmt0()} g",
+                        style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+                    if (!selectedMealKey.startsWith("CUSTOM:")) {
+                        Spacer(Modifier.height(10.dp))
+                        ChoiceChips(
+                            com.fitdecoded.india.domain.MealType.entries.filter { it != com.fitdecoded.india.domain.MealType.CUSTOM },
+                            com.fitdecoded.india.domain.MealType.of(selectedMealKey),
+                            { it.label },
+                            { selectedMealKey = it.name },
+                            scrollable = true,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton("Log ${mealLabel(selectedMealKey).lowercase()}", { logMeal() }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
+                }
+                if (analysed) Text("Estimates only: a photo can't show oil or exact portions. Tap an item to fix its name or amount.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+            }
             rows.forEachIndexed { idx, r -> FoodEditorCard(r) { rows.removeAt(idx) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Pick from food DB", { pickingFromDb = true }, Modifier.weight(1f), icon = Icons.Default.Search)
-                SecondaryButton("Add custom row", { rows += EditableFood("", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, null) }, Modifier.weight(1f), icon = Icons.Default.Add)
-            }
-            if (rows.isNotEmpty()) {
-                FDCard(padding = 12.dp) {
-                    val items = rows.map { it.toItem() }
-                    Text("Meal total (estimated): ${items.sumOf { it.kcal }.fmt0()} kcal", style = MaterialTheme.typography.titleMedium, color = FD.Accent)
-                    Text("P ${items.sumOf { it.protein }.fmt1()} g · C ${items.sumOf { it.carbs }.fmt1()} g · F ${items.sumOf { it.fat }.fmt1()} g · Fibre ${items.sumOf { it.fibre }.fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-                PrimaryButton("Confirm meal", {
-                    val items = rows.map { it.toItem() }
-                    if (items.any { it.name.isBlank() || it.grams <= 0 }) { actions.toast("Every item needs a name and an amount"); return@PrimaryButton }
-                    val (type, custom) = parseMealKey(selectedMealKey)
-                    actions.run("Meal saved", guardKey = "confirm_photo_meal", onDone = back) {
-                        val path = images.importToPrivate(photo!!, "meals")
-                        repo.addToMeal(day, type, custom, items, path, aiEstimated = analysed)
-                        images.clearCaptures()
-                    }
-                }, Modifier.fillMaxWidth())
+                SecondaryButton("Add item", { rows += EditableFood("", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, null).also { it.expanded = true } }, Modifier.weight(1f), icon = Icons.Default.Add)
             }
         }
     }
@@ -184,7 +219,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
     }
     if (askConsent) {
         FDDialog("Send photos to Google Gemini?", { askConsent = false }, "I agree", onConfirm = {
-            actions.run(onDone = { askConsent = false }) { settings.setCloudConsent(true); availability = ai.availability() }
+            actions.run(onDone = { askConsent = false; if (openCamera && photo == null) picker.takePhoto() }) { settings.setCloudConsent(true); availability = ai.availability() }
         }) {
             Text("When you analyse a meal or scale photo, the image (with location data removed) is sent to Google's Gemini API, which processes it under Google's terms. " +
                 "Coach answers, workout plans and AI recipes send a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals and lab results) so suggestions are safe for you. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI.", color = FD.TextMuted)
@@ -194,7 +229,25 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
 
 @Composable
 fun FoodEditorCard(r: EditableFood, onRemove: () -> Unit) {
-    FDCard(padding = 12.dp) {
+    FDCard(padding = 12.dp, onClick = if (r.expanded) null else ({ r.expanded = true })) {
+        if (!r.expanded) {
+            // Compact row: what was found, how much, and its calories. Tap to edit.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.name.ifBlank { "Unnamed item" }, style = MaterialTheme.typography.titleSmall)
+                    val portion = if (r.portion.isNotBlank()) "${r.portion} · ${r.grams} g" else "${r.grams} g"
+                    Text("$portion · P ${r.protein} · C ${r.carbs} · F ${r.fat}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    r.confidence?.takeIf { it < 0.7 }?.let { Text("Low confidence: please check", style = MaterialTheme.typography.labelSmall, color = FD.Warning) }
+                }
+                Text("${r.kcal} kcal", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+                Icon(Icons.Default.Edit, "Edit ${r.name}", tint = FD.TextFaint, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+            }
+        } else FoodEditorFields(r, onRemove)
+    }
+}
+
+@Composable
+private fun ColumnScope.FoodEditorFields(r: EditableFood, onRemove: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(r.name, { r.name = it }, Modifier.weight(1f), label = { Text("Food") }, singleLine = true, colors = fieldColors())
             IconButton(onRemove) { Icon(Icons.Default.DeleteOutline, "Remove item", tint = FD.Error) }
@@ -220,5 +273,5 @@ fun FoodEditorCard(r: EditableFood, onRemove: () -> Unit) {
             NumberField(r.fat, { r.updateFat(it) }, "Fat", Modifier.weight(1f), "g")
             NumberField(r.fibre, { r.updateFibre(it) }, "Fibre", Modifier.weight(1f), "g")
         }
-    }
+        TextButton({ r.expanded = false }, Modifier.align(Alignment.End)) { Text("Done", color = FD.Accent) }
 }

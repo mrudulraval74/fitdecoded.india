@@ -17,10 +17,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.fitdecoded.india.ui.components.AccentFillBrush
-import com.fitdecoded.india.ui.components.glass
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,14 +46,20 @@ import com.fitdecoded.india.ui.theme.FD
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+/**
+ * Four tabs with the camera in the middle: Today · Fuel · [Snap] · Train · You.
+ * "You" holds Progress and Health; [aliases] are other routes that show the same tab.
+ */
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
+    fun owns(r: String?) = r == route || r in aliases
+}
 private val tabs = listOf(
-    Tab(R.HOME, "HOME", Icons.Default.Home),
-    Tab(R.TRAIN, "TRAIN", Icons.Default.FitnessCenter),
-    Tab(R.FUEL, "FUEL", Icons.Default.Restaurant),
-    Tab(R.HEALTH_HUB, "HEALTH", Icons.Default.MonitorHeart),
-    Tab(R.PROGRESS, "PROGRESS", Icons.AutoMirrored.Filled.ShowChart),
+    Tab(R.HOME, "Today", Icons.Default.Home),
+    Tab(R.FUEL, "Fuel", Icons.Default.Restaurant),
+    Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
+    Tab(R.PROGRESS, "You", Icons.Default.Person, aliases = setOf(R.HEALTH_HUB)),
 )
+private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
 
 private const val PICKED = "picked_exercise"
 
@@ -68,12 +72,12 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     // The floating tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeOpen = WindowInsets.isImeVisible
-    val showBar = tabs.any { it.route == route } && !imeOpen
+    val showBar = isTabRoot(route) && !imeOpen
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect
         if (target.isNotBlank() && target != route) {
-            if (tabs.any { it.route == target }) {
+            if (isTabRoot(target)) {
                 nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
             } else {
                 nav.navigate(target) { launchSingleTop = true }
@@ -87,7 +91,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) GlassTabBar(route) { t ->
+                if (showBar) GlassTabBar(route, onSnap = { nav.navigate(R.SNAP) { launchSingleTop = true } }) { t ->
                     nav.navigate(t) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
                 }
             }) { pad ->
@@ -131,8 +135,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
-        composable(R.HEALTH_HUB) { HealthHubScreen(go) }
-        composable(R.PROGRESS) { ProgressScreen(go) }
+        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
+        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go, onBack = back) }
         composable(R.GUIDE) {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -159,10 +163,11 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
 
         val mealArgs = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "auto" }, navArgument("day") { type = NavType.LongType; defaultValue = 0L })
+        val photoArgs = mealArgs + navArgument("cam") { type = NavType.BoolType; defaultValue = false }
         fun day(v: Long) = if (v == 0L) com.fitdecoded.india.util.Dates.today() else v
         fun mealSlot(raw: String?) = if (raw.isNullOrBlank() || raw == "auto") com.fitdecoded.india.ui.screens.home.defaultMeal().name else R.decodeArg(raw)
         composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
-        gated(R.FOOD_PHOTO, mealArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
+        gated(R.FOOD_PHOTO, photoArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, openCamera = it.arguments!!.getBoolean("cam")) }
         gated(R.BARCODE, mealArgs) { BarcodeScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
         composable(R.FOOD_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }, navArgument("barcode") { type = NavType.StringType; defaultValue = "" }, navArgument("category") { type = NavType.StringType; defaultValue = "" })) {
             FoodEditScreen(it.arguments!!.getLong("id"), R.decodeArg(it.arguments!!.getString("barcode").orEmpty()), back, R.decodeArg(it.arguments!!.getString("category").orEmpty()))
@@ -224,43 +229,64 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 }
 
 /**
- * Floating pill tab bar. Unselected tabs are icon-only; the selected tab expands into a Neon Lime pill
- * with its label, so the current place is obvious at a glance.
+ * Bottom bar: two tabs, a raised camera button, two tabs. Every tab keeps its label (easier to learn
+ * than icon-only), and the selected one gets a lime pill behind its icon.
  */
 @Composable
-private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 4.dp)) {
+private fun GlassTabBar(route: String?, onSnap: () -> Unit, onSelect: (String) -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
         Row(
             Modifier.fillMaxWidth().height(68.dp)
                 .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
                 .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            tabs.forEach { t ->
-                val sel = route == t.route
-                val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                val label = t.label.lowercase().replaceFirstChar { it.uppercase() }
-                Row(
-                    Modifier.height(50.dp).widthIn(min = 50.dp).clip(pill)
-                        .then(if (sel) Modifier.background(FD.AccentFill) else Modifier)
-                        .clickable(role = Role.Tab) { onSelect(t.route) }
-                        .semantics { selected = sel; contentDescription = label }
-                        .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
-                        .padding(horizontal = if (sel) 14.dp else 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
-                    if (sel) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                            color = FD.OnAccentFill, fontSize = 13.sp)
-                    }
-                }
-            }
+            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            SnapButton(onSnap, Modifier.weight(1f))
+            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+        }
+    }
+}
+
+@Composable
+private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = sel; contentDescription = t.label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val pillWidth by animateDpAsState(if (sel) 52.dp else 36.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
+        Box(
+            Modifier.height(30.dp).width(pillWidth).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
+                .then(if (sel) Modifier.background(FD.AccentFill) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+            color = if (sel) FD.Text else FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+    }
+}
+
+/** The one action people do most: photograph a meal. Big, central and always one tap away. */
+@Composable
+private fun SnapButton(onClick: () -> Unit, modifier: Modifier) {
+    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(56.dp)
+                .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(AccentFillBrush)
+                .clickable(role = Role.Button, onClickLabel = "Snap a meal", onClick = onClick)
+                .semantics { contentDescription = "Snap a meal" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.PhotoCamera, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -268,7 +294,7 @@ private fun GlassTabBar(route: String?, onSelect: (String) -> Unit) {
 
 /** Between bottom-bar tabs: a soft cross-fade with a slight zoom. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
-    tabs.any { it.route == initialState.destination.route } && tabs.any { it.route == targetState.destination.route }
+    isTabRoot(initialState.destination.route) && isTabRoot(targetState.destination.route)
 
 /**
  * "Lift" motion used across the app. Opening a page: the new page rises and settles from slightly

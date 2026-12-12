@@ -50,14 +50,14 @@ import kotlinx.coroutines.launch
 
 /** One short, practical tip per screen, keyed by navigation route pattern. */
 val PageTips: Map<String, String> = mapOf(
-    R.HOME to "Tap the calorie card to open Fuel, +250 ml on the water tile to log a glass, and your avatar for Profile & settings. The grid icon lists every tool.",
+    R.HOME to "Tap the camera button to log a meal from a photo. The calorie card opens your Fuel diary, + on Water logs a glass, and the grid icon lists every tool.",
     R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
     R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate.",
-    R.HEALTH_HUB to "Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
+    R.HEALTH_HUB to "Switch between Progress and Health at the top of the You tab. Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos from the photo header and compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
-    R.FOOD_PHOTO to "Take a clear photo from above in good light. After Analyse, check each item and its portion before saving: AI estimates can be off.",
+    R.FOOD_PHOTO to "Take a clear photo from above in good light. Check the total, tap any item to fix it, then Log: AI estimates can be off.",
     R.BARCODE to "Hold the barcode steady inside the frame. If a product isn't found, you can type its label values once and it's saved for next time.",
     R.SESSION to "Tap a set's checkbox when done: the rest timer starts on its own. Use the menu (⋮) on an exercise to swap it or change rest time.",
     R.EXERCISES to "Filter by muscle, equipment or level. Open an exercise for form cues and your history on it.",
@@ -146,18 +146,18 @@ private data class TourPage(
 
 private val tourPages = listOf(
     TourPage(AppR.drawable.hero_auth_welcome, "Welcome", "Your fitness, decoded.",
-        "A quick tour of the five tabs. It takes under a minute, and you can replay it any time from About.",
+        "A quick tour of the four tabs and the camera button. It takes under a minute, and you can replay it any time from About.",
         listOf(
             Icons.Default.Lock to "Your data stays on this phone",
             Icons.Default.Lightbulb to "Each screen shows a short tip the first time",
             Icons.AutoMirrored.Filled.MenuBook to "Full how-to guide under Profile › About",
         )),
-    TourPage(AppR.drawable.hero_home_today, "Home", "Your day at a glance",
-        "Calories left, macros, water, steps and readiness, with today's workout up top.",
+    TourPage(AppR.drawable.hero_home_today, "Today", "Your day at a glance",
+        "Calories left, protein, carbs and fat, today's meals, water and steps, and what's up next.",
         listOf(
-            Icons.Default.PlayArrow to "Start today's workout from the hero",
-            Icons.Default.WaterDrop to "Tap +250 ml to log water in one tap",
-            Icons.Default.Person to "Your avatar opens Profile & settings",
+            Icons.Default.PhotoCamera to "The camera button logs a meal from a photo",
+            Icons.Default.LocalFireDepartment to "Keep your streak: log something every day",
+            Icons.Default.WaterDrop to "Tap + on Water to log 250 ml in one tap",
         )),
     TourPage(AppR.drawable.hero_train_workout, "Train", "Lift with a plan",
         "Follow a plan, log every set, and let the app track progress and PRs for you.",
@@ -173,15 +173,15 @@ private val tourPages = listOf(
             Icons.Default.QrCodeScanner to "Scan a packet barcode",
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
-    TourPage(AppR.drawable.hero_health_wellness, "Health", "Recover and stay safe",
-        "Readiness, sleep, water, medicines and a Medical ID for emergencies.",
+    TourPage(AppR.drawable.hero_health_wellness, "You · Health", "Recover and stay safe",
+        "Under the You tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
             Icons.Default.Vaccines to "Medicine reminders and refill alerts",
             Icons.Default.MedicalInformation to "Medical ID with emergency contact",
         )),
-    TourPage(AppR.drawable.hero_progress_transform, "Progress", "See the change",
-        "Weight trend, body measurements, progress photos and reports.",
+    TourPage(AppR.drawable.hero_progress_transform, "You · Progress", "See the change",
+        "Under the You tab: weight trend, body measurements, progress photos and reports.",
         listOf(
             Icons.Default.MonitorWeight to "Smoothed weight trend & goal ETA",
             Icons.Default.PhotoLibrary to "Private before/after photo compare",
@@ -192,7 +192,7 @@ private val tourPages = listOf(
         listOf(
             Icons.Default.SmartToy to "AI is optional: set it up in Settings › AI",
             Icons.Default.Apps to "Grid icon on Home lists all 40+ tools",
-            Icons.AutoMirrored.Filled.MenuBook to "Profile › About › How to use FitDecoded",
+            Icons.AutoMirrored.Filled.MenuBook to "You › Profile › About › How to use FitDecoded",
         )),
 )
 
@@ -285,14 +285,14 @@ private val guide = listOf(
         "Nutrition insights shows micronutrients and a weekly check-in that adjusts your calorie target from real weight change.",
     ), R.FUEL),
     GuideSection(Icons.Default.MonitorHeart, "Health & wellness", listOf(
-        "Health › Today shows a readiness score from sleep, soreness and stress. Train lighter when it's low.",
+        "You › Health › Today shows a readiness score from sleep, soreness and stress. Train lighter when it's low.",
         "Meds & ID: add medicines with dose times for reminders and refill alerts, and fill in your Medical ID.",
         "Wellness: log sleep, water, supplements, breathwork, fasting and (optionally) cycle tracking.",
         "Connect a watch through Health Connect in the Health screen to sync steps, heart rate, sleep and more.",
         "First aid (the Care button) lists emergency steps and numbers. In an emergency call 112 first.",
     ), R.HEALTH_HUB),
     GuideSection(Icons.AutoMirrored.Filled.ShowChart, "Progress", listOf(
-        "Log weight from Progress or Weight. The camera button can read a digital scale display.",
+        "Log weight from You › Progress or Weight. The camera button can read a digital scale display.",
         "The trend line smooths out daily water swings and estimates when you'll reach your goal.",
         "Add measurements (waist, hips, etc.) and progress photos. Compare any two photos side by side.",
         "Reports exports a PDF or CSV for any date range, e.g. to share with a coach or doctor.",

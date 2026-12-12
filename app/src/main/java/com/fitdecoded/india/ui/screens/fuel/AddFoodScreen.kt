@@ -137,7 +137,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
-        IconButton({ nav(R.foodPhoto(mealKey, day)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
+        IconButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
         IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
         IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
     } }, containerColor = FD.Clear, bottomBar = {
@@ -221,7 +221,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SecondaryButton("Scan barcode", { nav(R.barcode(mealKey, day)) }, Modifier.weight(1f), icon = Icons.Default.QrCodeScanner)
-                            SecondaryButton("Snap meal", { nav(R.foodPhoto(mealKey, day)) }, Modifier.weight(1f), icon = Icons.Default.PhotoCamera)
+                            SecondaryButton("Snap meal", { nav(R.foodPhoto(mealKey, day, camera = true)) }, Modifier.weight(1f), icon = Icons.Default.PhotoCamera)
                         }
                     }
                 }

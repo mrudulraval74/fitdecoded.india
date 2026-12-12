@@ -11,8 +11,11 @@ object R {
     // Fuel
     const val FOOD_ADD = "food/add?meal={meal}&day={day}"
     fun foodAdd(meal: String, day: Long) = "food/add?meal=${encodeArg(meal)}&day=$day"
-    const val FOOD_PHOTO = "food/photo?meal={meal}&day={day}"
-    fun foodPhoto(meal: String, day: Long) = "food/photo?meal=${encodeArg(meal)}&day=$day"
+    const val FOOD_PHOTO = "food/photo?meal={meal}&day={day}&cam={cam}"
+    /** [camera] = true opens the camera straight away (Snap button, widget, app shortcut). */
+    fun foodPhoto(meal: String, day: Long, camera: Boolean = false) = "food/photo?meal=${encodeArg(meal)}&day=$day&cam=$camera"
+    /** One-tap "snap a meal": camera first, meal slot picked from the time of day, logged to today. */
+    val SNAP: String get() = foodPhoto("auto", 0L, camera = true)
     const val FOOD_EDIT = "food/edit?id={id}&barcode={barcode}&category={category}"
     fun foodEdit(id: Long = 0, barcode: String = "", category: String = "") = "food/edit?id=$id&barcode=${encodeArg(barcode)}&category=${encodeArg(category)}"
     const val BARCODE = "food/barcode?meal={meal}&day={day}"
