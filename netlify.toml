@@ -1,0 +1,9 @@
+# Owner console (owner-web) on Netlify: connect this GitHub repo and every push to main redeploys it.
+# Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Site configuration › Environment variables.
+[build]
+  base = "owner-web"
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"

@@ -40,11 +40,12 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [portal, setPortal] = useState<Portal | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const page = usePage();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((e, s) => { setSession(s); if (e === "PASSWORD_RECOVERY") setRecovering(true); });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -63,12 +64,13 @@ export default function App() {
   if (!configured) return <Centered><h1>Setup needed</h1><p>Copy <code>.env.example</code> to <code>.env.local</code> and fill in your Supabase URL and anon key, then restart.</p></Centered>;
   if (session === undefined) return <Centered><p className="muted">Loading…</p></Centered>;
   if (!session) return <Login />;
+  if (recovering) return <SetPassword onDone={() => setRecovering(false)} />;
   if (admin === null) return <Centered><p className="muted">Checking access…</p></Centered>;
   if (!admin && portal) return <GymPortal data={portal} email={session.user.email ?? ""} />;
   if (!admin) return (
     <Centered>
       <h1>Not allowed</h1>
-      <p>{session.user.email} isn't the owner of this console or linked to a gym. Gym partners: ask FitDecoded to add this email to your gym, and confirm your email first.</p>
+      <p>{session.user.email} isn't the owner of this console.</p>
       <button onClick={() => supabase.auth.signOut()}>Sign out</button>
     </Centered>
   );
@@ -106,24 +108,59 @@ function Centered({ children }: { children: React.ReactNode }) {
 }
 
 function Login() {
+  const [mode, setMode] = useState<"in" | "reset">("in");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState<{ text: string; ok?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Confirmation and reset links come back to this same website (add its address in Supabase › Auth › URL configuration).
+  const back = location.origin + location.pathname;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    if (mode === "in") {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) setMsg({ text: error.message.includes("Email not confirmed") ? "Confirm your email first: open the link we sent you." : error.message });
+    } else {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: back });
+      setMsg(error ? { text: error.message } : { text: "If that email has an account, a reset link is on its way.", ok: true });
+    }
+    setBusy(false);
+  };
+  const title = mode === "in" ? "Welcome back" : "Reset your password";
+  const hint = mode === "reset" ? "We'll email you a link to set a new password." : "Sign in with your FitDecoded owner account.";
+  return (
+    <Centered>
+      <div className="login-brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><div className="small muted">Owner console</div></div></div>
+      <div><h2>{title}</h2><p className="muted" style={{ margin: "4px 0 0" }}>{hint}</p></div>
+      <form onSubmit={submit} className="stack">
+        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" />
+        {mode !== "reset" && <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />}
+        <button disabled={busy}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : "Send reset link"}</button>
+        {msg && <div className={"alert " + (msg.ok ? "info" : "error")}>{msg.text}</div>}
+      </form>
+      <div className="row small" style={{ justifyContent: "space-between" }}>
+        {mode === "in" ? <a href="#" onClick={(e) => { e.preventDefault(); setMode("reset"); setMsg(null); }}>Forgot password?</a> : <a href="#" onClick={(e) => { e.preventDefault(); setMode("in"); setMsg(null); }}>← Back to sign in</a>}
+      </div>
+    </Centered>
+  );
+}
+
+function SetPassword({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setMsg(error.message);
+    e.preventDefault(); setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
+    if (error) setMsg(error.message); else onDone();
   };
   return (
     <Centered>
-      <div className="login-brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><div className="small muted">Owner console</div></div></div>
-      <div><h2>Welcome back</h2><p className="muted" style={{ margin: "4px 0 0" }}>Sign in with your FitDecoded (Supabase) account.</p></div>
+      <h2>Choose a new password</h2>
       <form onSubmit={submit} className="stack">
-        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <input type="password" placeholder="New password (8+ characters)" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus autoComplete="new-password" />
+        <button disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
         {msg && <div className="alert error">{msg}</div>}
       </form>
     </Centered>

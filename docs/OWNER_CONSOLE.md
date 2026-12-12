@@ -71,7 +71,9 @@ Run these from the repo root. They need the Supabase CLI (`npx supabase …`) lo
    npm install
    npm run dev                        (opens http://localhost:5173)
    ```
-   To host it, run `npm run build` and upload `owner-web/dist` to any static host (Netlify Drop, Cloudflare Pages, Vercel). Set the same two `VITE_…` variables there.
+   **Put it online (auto-updates on every push):** the repo has a `netlify.toml`, so on Netlify choose *Add new site › Import an existing project › GitHub*, pick this repo and keep the settings it shows (base `owner-web`, build `npm ci && npm run build`, publish `dist`). Under *Site configuration › Environment variables* add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (same values as `.env.local`), then *Deploys › Trigger deploy*. Every push to `main` redeploys it.
+   Then in Supabase › *Authentication › URL Configuration*, add the site address (e.g. `https://your-site.netlify.app`) under *Redirect URLs* so "Forgot password?" links come back to the console.
+   Cloudflare Pages works the same way (root `owner-web`, build `npm run build`, output `dist`, same two variables). `owner-web/public/_headers` adds security headers and keeps the site out of search engines on both.
 6. **Become the owner.** Sign in to the website **right after deploying** with your FitDecoded account (email and password). The first account to sign in is made the owner; after that nobody else can claim it. To add another admin later, insert their user ID into `public.admins` in the SQL editor.
 
 ## After deploying
