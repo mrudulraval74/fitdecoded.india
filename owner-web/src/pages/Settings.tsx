@@ -3,7 +3,6 @@ import { must, supabase } from "../supabase";
 import { ConfigRow, loadConfig, saveConfig } from "../config";
 import { Badge, dateTime, Field, Page, Status, useAction, useLoad } from "../ui";
 
-type Plans = Record<string, { price_inr: number; months: number; enabled: boolean }>;
 type Announcement = { enabled: boolean; title: string; message: string; url: string };
 
 export default function Settings() {
@@ -26,18 +25,16 @@ export default function Settings() {
 function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: () => void }) {
   const [mode, setMode] = useState(String(cfg["payments.mode"]?.value ?? "play"));
   const [fee, setFee] = useState(Number(cfg["payments.store_fee_percent"]?.value ?? 15));
-  const [plans, setPlans] = useState<Plans>((cfg["plans"]?.value as Plans) ?? {});
   const [referrals, setReferrals] = useState(cfg["referrals.enabled"]?.value !== false);
   const { busy, run } = useAction();
   const save = () => run(async () => {
     const was = String(cfg["payments.mode"]?.value ?? "play");
     if (mode === "test" && was !== "test" && !confirm("Turn test payments ON? Every phone gets a fake checkout and anyone can unlock Pro for free until you turn it off.")) return;
-    await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, plans, "referrals.enabled": referrals }); onSaved();
+    await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, "referrals.enabled": referrals }); onSaved();
   });
-  const setPlan = (k: string, f: string, v: unknown) => setPlans({ ...plans, [k]: { ...plans[k], [f]: v } });
   return (
     <div className="card stack">
-      <h2>Payments & plans</h2>
+      <h2>Payments</h2>
       <div className="grid2">
         <div className={"pay-mode " + (mode === "test" ? "test" : "live")}>
           <div>
@@ -53,14 +50,7 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
         </div>
         <Field label="Google Play fee %" hint="15% for subscriptions; used to work out net income"><input type="number" min={0} max={50} value={fee} onChange={(e) => setFee(Number(e.target.value))} /></Field>
       </div>
-      <table><thead><tr><th>Plan</th><th>Shown</th><th className="num">Price (₹)</th><th className="num">Months</th></tr></thead>
-        <tbody>{Object.entries(plans).map(([k, p]) => (
-          <tr key={k}><td>{k.replace("_", " ")}</td>
-            <td><input type="checkbox" checked={p.enabled !== false} onChange={(e) => setPlan(k, "enabled", e.target.checked)} aria-label={`Show ${k}`} /></td>
-            <td className="num"><input type="number" min={0} value={p.price_inr} onChange={(e) => setPlan(k, "price_inr", Number(e.target.value))} style={{ width: 100 }} aria-label={`${k} price`} /></td>
-            <td className="num">{p.months}</td></tr>
-        ))}</tbody></table>
-      <p className="muted small">In test mode the app shows these prices. With Google Play, the price comes from Play Console (change it there too); hiding a plan here hides it in the app either way.</p>
+      <p className="small muted">Add, reprice, hide or delete plans on the <a href="#/plans">Plans &amp; prices</a> page.</p>
       <label className="row"><input type="checkbox" checked={referrals} onChange={(e) => setReferrals(e.target.checked)} /> Gym referral codes enabled in the app</label>
       <div><button onClick={save} disabled={busy}>Save payments</button></div>
     </div>

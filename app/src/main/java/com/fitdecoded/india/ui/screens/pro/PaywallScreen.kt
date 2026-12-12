@@ -68,8 +68,14 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
         }
         billing.clearEvent()
     }
-    val monthlyMicros = offers.firstOrNull { it.plan == ProPlans.Plan.MONTHLY }?.priceMicros ?: 0L
-    var selected by remember { mutableStateOf(ProPlans.Plan.YEARLY) }
+    // The plans to list: Play's (or the console's in test mode), or the built-in four while they load.
+    val plans = offers.map { it.plan }.ifEmpty { if (billing.testMode) emptyList() else ProPlans.defaults }
+    // Savings compare with the monthly plan, or the shortest plan's per-month price if there's no monthly one.
+    val monthlyMicros = offers.firstOrNull { it.plan.period == "P1M" }?.priceMicros
+        ?: offers.filter { it.plan.months >= 1.0 }.minByOrNull { it.plan.months }?.let { ProPlans.perMonthMicros(it.priceMicros, it.plan) } ?: 0L
+    val longest = plans.maxByOrNull { it.months }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    val selected = plans.firstOrNull { it.basePlanId == selectedId } ?: longest
     var testCheckout by remember { mutableStateOf<Billing.Offer?>(null) }
 
     ScreenScaffold(if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
@@ -91,7 +97,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                     )
                     Text(
                         if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
-                        else "Plans from ${offers.firstOrNull { it.plan == ProPlans.Plan.MONTHLY }?.price ?: ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
+                        else offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
                     )
                 }
@@ -124,26 +130,27 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             SecondaryButton("Manage or cancel in Google Play", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth())
         } else {
             SectionTitle("Choose a plan")
-            ProPlans.Plan.entries.forEach { plan ->
-                val offer = offers.firstOrNull { it.plan == plan }
+            plans.forEach { plan ->
+                val offer = offers.firstOrNull { it.plan.sameAs(plan) }
                 val save = offer?.let { ProPlans.savingPercent(it.priceMicros, plan, monthlyMicros) }
-                    ?: ProPlans.savingPercent(plan.suggestedInr * 1_000_000L, plan, ProPlans.Plan.MONTHLY.suggestedInr * 1_000_000L)
+                    ?: if (plan.suggestedInr > 0) ProPlans.savingPercent(plan.suggestedInr * 1_000_000L, plan, ProPlans.Plan.MONTHLY.suggestedInr * 1_000_000L) else 0
                 PlanRow(
                     plan = plan,
                     price = offer?.price ?: ProPlans.suggestedPrice(plan),
-                    perMonth = if (plan.months > 1) (offer?.let { ProPlans.formatMicros(ProPlans.perMonthMicros(it.priceMicros, plan), it.currency) }
+                    perMonth = if (plan.months > 1.0) (offer?.let { ProPlans.formatMicros(ProPlans.perMonthMicros(it.priceMicros, plan), it.currency) }
                         ?: ProPlans.formatMicros(ProPlans.perMonthMicros(plan.suggestedInr * 1_000_000L, plan), "INR")) + "/month" else null,
                     saving = save,
                     trial = offer?.trial,
-                    selected = selected == plan,
-                    best = plan == ProPlans.Plan.YEARLY,
-                ) { selected = plan }
+                    selected = plan.sameAs(selected),
+                    best = plans.size > 1 && plan.sameAs(longest),
+                ) { selectedId = plan.basePlanId }
             }
-            val chosen = offers.firstOrNull { it.plan == selected }
+            if (plans.isEmpty()) Text("No plans are on sale right now. Check back soon.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            val chosen = offers.firstOrNull { it.plan.sameAs(selected) }
             PrimaryButton(
                 when {
                     chosen?.trial != null -> "Start ${chosen.trial}"
-                    chosen != null -> "Continue with ${selected.label} · ${chosen.price}"
+                    chosen != null -> "Continue with ${chosen.plan.label} · ${chosen.price}"
                     else -> "Loading plans from Google Play…"
                 },
                 {

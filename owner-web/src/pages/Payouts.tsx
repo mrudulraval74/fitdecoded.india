@@ -65,7 +65,7 @@ export default function Payouts() {
           <span className="muted small">Test payments are never included.</span>
         </div>
         {rows.length === 0 ? <div className="card muted">{view === "due" ? `Nothing left to pay for ${monthName(month)}. 🎉` : "No gyms yet."}</div> : (
-          <div className="table-wrap"><table className="stack">
+          <div className="table-wrap"><table className="stacked">
             <thead><tr><th>Gym</th><th className="num">New members</th><th className="num">Payments</th><th className="num">Revenue</th><th className="num">Earned</th><th>Status</th><th className="num">To pay</th><th></th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.gym.id}>

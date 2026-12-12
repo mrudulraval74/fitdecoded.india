@@ -72,3 +72,15 @@ Renewals then appear as new income rows (with the gym's commission) without the 
 - Test, manual and license-tester payments only change your records.
 - Needs the `GOOGLE_SERVICE_ACCOUNT_JSON` secret, with **Manage orders and subscriptions** granted to the service account in Play Console. Without it, refund in Play Console › Order management; the RTDN webhook then marks it refunded.
 - Deploy: `npx supabase functions deploy owner-refund` (it keeps the default JWT check: only signed-in console admins can call it) and apply `supabase/migrations/20261212000200_refund_requests.sql`.
+
+## Managing plans from the owner console
+
+*Plans & prices* in the owner console adds, reprices, hides and deletes plans. With Google Play connected (the `GOOGLE_SERVICE_ACCOUNT_JSON` secret, plus **Manage store presence** for the service account in Play Console), every change is made in Google Play too, so Play Console isn't needed after the subscription `fitdecoded_pro` has been created there once.
+
+- **Add plan:** pick a length (1 week, 1, 2, 3, 4 or 6 months, 1 year), a name and the India price. It's created in Google Play and put on sale; Google converts the price for other countries. Phones show it on their next sync, with no app update.
+- **Change price:** new buyers pay the new price at once. Choose whether current subscribers keep their old price or move to the new one at renewal (Google asks them to accept an increase; anyone who doesn't loses the subscription at renewal).
+- **Delete:** a plan that was never on sale is deleted from Google Play. Google never deletes a plan that has been on sale, so those are switched off instead: nobody new can buy them, current subscribers keep them until they cancel, and they're listed under *Switched off* with **Turn back on**.
+- **Hide:** untick *Show this plan in the app* to keep it on sale in Play but out of the app.
+- A plan's length can't be changed (a Google rule) and a plan ID can never be reused.
+- Without Google Play connected, the page changes the app and test-mode plans only.
+- Deploy: `npx supabase functions deploy owner-plans`.

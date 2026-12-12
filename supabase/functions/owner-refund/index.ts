@@ -2,21 +2,14 @@
 //
 // POST { payment_id, revoke?: boolean, request_id?: number }   refund (Google Play orders are refunded through Google)
 // POST { request_id, decline: true, note?: string }           decline a request; the note is shown in the app
-import { createClient } from "npm:@supabase/supabase-js@2";
-import { admin, cors, fail, json } from "../_shared/util.ts";
+import { admin, cors, fail, isAdminRequest, json } from "../_shared/util.ts";
 import { playConfigured, refundOrder } from "../_shared/googlePlay.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
 
-  // The caller's own session decides whether they are an admin.
-  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: isAdmin } = await asUser.rpc("is_admin");
-  if (isAdmin !== true) return fail("Only the console owner can do this.", 403);
+  if (!(await isAdminRequest(req))) return fail("Only the console owner can do this.", 403);
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return fail("bad json"); }

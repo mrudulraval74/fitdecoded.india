@@ -96,3 +96,111 @@ export async function refundOrder(orderId: string, revoke: boolean): Promise<voi
     throw new Error(`Google Play refused the refund (${res.status}): ${msg}`);
   }
 }
+
+// ---------------- Plans (base plans of the one subscription) ----------------
+// Needs "Manage store presence" for the service account in Play Console as well.
+
+type Money = { currencyCode: string; units?: string; nanos?: number };
+export type PlayBasePlan = {
+  basePlanId: string;
+  state?: string; // STATE_DRAFT, ACTIVE, INACTIVE
+  autoRenewingBasePlanType?: { billingPeriodDuration?: string; [k: string]: unknown };
+  regionalConfigs?: { regionCode: string; newSubscriberAvailability?: boolean; price: Money }[];
+  otherRegionsConfig?: { usdPrice: Money; eurPrice: Money; newSubscriberAvailability?: boolean };
+  [k: string]: unknown;
+};
+
+const api = (path: string) =>
+  `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName())}${path}`;
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await fetch(api(path), {
+    method,
+    headers: { authorization: `Bearer ${await accessToken()}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text.slice(0, 400);
+    try { msg = JSON.parse(text)?.error?.message ?? msg; } catch { /* keep text */ }
+    throw new Error(`Google Play (${res.status}): ${msg}`);
+  }
+  return text ? JSON.parse(text) : {};
+}
+
+export const moneyToNumber = (m?: Money) => (m ? Number(m.units ?? 0) + Number(m.nanos ?? 0) / 1e9 : null);
+const ids = (basePlanId: string) => ({ packageName: packageName(), productId: PRODUCT_ID, basePlanId });
+const inrMoney = (inr: number): Money => {
+  const units = Math.floor(inr);
+  return { currencyCode: "INR", units: String(units), nanos: Math.round((inr - units) * 1e9) };
+};
+
+/** The subscription with all its base plans, or null if it hasn't been created in Play Console yet. */
+export async function getSubscriptionProduct(): Promise<{ basePlans?: PlayBasePlan[]; [k: string]: unknown } | null> {
+  try { return await call("GET", `/subscriptions/${PRODUCT_ID}`); }
+  catch (e) { if (String(e).includes("(404)")) return null; throw e; }
+}
+
+/** Google's price for every country from one INR price (what Play Console does when you type a price). */
+async function pricesFor(inr: number) {
+  const r = await call("POST", "/pricing:convertRegionPrices", { price: inrMoney(inr) });
+  const regions = Object.values(r.convertedRegionPrices ?? {}) as { regionCode: string; price: Money }[];
+  return {
+    version: (r.regionVersion?.version as string) ?? "2022/02",
+    regional: regions.map((x) => ({ regionCode: x.regionCode, price: x.regionCode === "IN" ? inrMoney(inr) : x.price })),
+    other: r.convertedOtherRegionsPrice as { usdPrice: Money; eurPrice: Money } | undefined,
+  };
+}
+
+async function putBasePlans(sub: Record<string, unknown>, basePlans: PlayBasePlan[], regionsVersion: string) {
+  const body = { ...sub, packageName: packageName(), productId: PRODUCT_ID, basePlans };
+  await call("PATCH", `/subscriptions/${PRODUCT_ID}?updateMask=basePlans&regionsVersion.version=${encodeURIComponent(regionsVersion)}`, body);
+}
+
+/** Creates and switches on a new auto-renewing base plan priced [inr] in India (other countries converted by Google). */
+export async function createBasePlan(basePlanId: string, period: string, inr: number) {
+  const sub = await getSubscriptionProduct();
+  if (!sub) throw new Error(`Create the subscription "${PRODUCT_ID}" once in Play Console › Monetize › Subscriptions first.`);
+  const plans = sub.basePlans ?? [];
+  if (plans.some((p) => p.basePlanId === basePlanId)) throw new Error(`A plan with ID ${basePlanId} already exists in Google Play.`);
+  const p = await pricesFor(inr);
+  plans.push({
+    basePlanId,
+    autoRenewingBasePlanType: { billingPeriodDuration: period },
+    regionalConfigs: p.regional.map((r) => ({ ...r, newSubscriberAvailability: true })),
+    ...(p.other ? { otherRegionsConfig: { ...p.other, newSubscriberAvailability: true } } : {}),
+  });
+  await putBasePlans(sub, plans, p.version);
+  await call("POST", `/subscriptions/${PRODUCT_ID}/basePlans/${basePlanId}:activate`, ids(basePlanId));
+}
+
+/**
+ * Sets a new price. New buyers pay it at once. With [moveExisting], current subscribers are moved to it as well:
+ * a decrease applies at their next renewal; an increase needs their consent in Google Play (Google emails them),
+ * otherwise their subscription ends at renewal. Without it they keep their old price.
+ */
+export async function setBasePlanPrice(basePlanId: string, inr: number, moveExisting: boolean) {
+  const sub = await getSubscriptionProduct();
+  const plans = sub?.basePlans ?? [];
+  const plan = plans.find((x) => x.basePlanId === basePlanId);
+  if (!sub || !plan) throw new Error(`Plan ${basePlanId} isn't in Google Play.`);
+  const p = await pricesFor(inr);
+  const avail = new Map((plan.regionalConfigs ?? []).map((r) => [r.regionCode, r.newSubscriberAvailability ?? true]));
+  plan.regionalConfigs = p.regional.map((r) => ({ ...r, newSubscriberAvailability: avail.get(r.regionCode) ?? true }));
+  if (p.other) plan.otherRegionsConfig = { ...p.other, newSubscriberAvailability: plan.otherRegionsConfig?.newSubscriberAvailability ?? true };
+  await putBasePlans(sub, plans, p.version);
+  if (moveExisting) {
+    await call("POST", `/subscriptions/${PRODUCT_ID}/basePlans/${basePlanId}:migratePrices`, {
+      ...ids(basePlanId),
+      regionsVersion: { version: p.version },
+      regionalPriceMigrations: plan.regionalConfigs.map((r) => ({
+        regionCode: r.regionCode, oldestAllowedPriceVersionTime: new Date().toISOString(), priceIncreaseType: "PRICE_INCREASE_TYPE_OPT_IN",
+      })),
+    });
+  }
+}
+
+export const activateBasePlan = (id: string) => call("POST", `/subscriptions/${PRODUCT_ID}/basePlans/${id}:activate`, ids(id));
+export const deactivateBasePlan = (id: string) => call("POST", `/subscriptions/${PRODUCT_ID}/basePlans/${id}:deactivate`, ids(id));
+/** Google only deletes draft base plans (never switched on). */
+export const deleteBasePlan = (id: string) => call("DELETE", `/subscriptions/${PRODUCT_ID}/basePlans/${id}`);

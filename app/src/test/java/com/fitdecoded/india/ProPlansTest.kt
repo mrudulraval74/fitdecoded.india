@@ -12,13 +12,13 @@ class ProPlansTest {
     private val m = 1_000_000L
 
     @Test fun fourPlansStartingAt79() {
-        assertEquals(listOf(1, 3, 6, 12), Plan.entries.map { it.months })
+        assertEquals(listOf(1.0, 3.0, 6.0, 12.0), ProPlans.defaults.map { it.months })
         assertEquals(79, Plan.MONTHLY.suggestedInr)
         assertEquals("₹79", ProPlans.suggestedPrice(Plan.MONTHLY))
     }
 
     @Test fun longerPlansAreCheaperPerMonth() {
-        val perMonth = Plan.entries.map { it.suggestedInr.toDouble() / it.months }
+        val perMonth = ProPlans.defaults.map { it.suggestedInr.toDouble() / it.months }
         assertEquals(perMonth.sortedDescending(), perMonth)
     }
 
@@ -43,9 +43,32 @@ class ProPlansTest {
     }
 
     @Test fun basePlanIdsRoundTrip() {
-        Plan.entries.forEach { assertEquals(it, ProPlans.fromBasePlanId(it.basePlanId)) }
+        ProPlans.defaults.forEach { assertEquals(it, ProPlans.fromBasePlanId(it.basePlanId)) }
         assertEquals(Plan.YEARLY, ProPlans.planFromPurchaseJson("{\"productId\":\"fitdecoded_pro\",\"basePlanId\": \"yearly\"}"))
         assertNull(ProPlans.planFromPurchaseJson("{}"))
+    }
+
+    @Test fun plansTheOwnerAdds() {
+        val weekly = ProPlans.fromBasePlanId("weekly", "P1W")
+        assertEquals("Weekly", weekly.label)
+        assertEquals("weekly", weekly.key)
+        assertEquals(0, ProPlans.savingPercent(29 * m, weekly, 79 * m))
+        val two = ProPlans.fromBasePlanId("2-months", "P2M", "Festive offer")
+        assertEquals("Festive offer", two.label)
+        assertEquals("2_months", two.key)
+        assertEquals(2.0, two.months, 0.0)
+        assertEquals("2 months", ProPlans.periodLabel("P2M"))
+        assertEquals("Yearly", ProPlans.periodLabel("P1Y"))
+        assertEquals("half_yearly", Plan.HALF_YEARLY.key)
+    }
+
+    @Test fun addsPeriods() {
+        val cal = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.JANUARY, 31, 12, 0, 0) }
+        val start = cal.timeInMillis
+        val week = java.util.Calendar.getInstance().apply { timeInMillis = ProPlans.addPeriod(start, "P1W") }
+        assertEquals(java.util.Calendar.FEBRUARY, week.get(java.util.Calendar.MONTH)); assertEquals(7, week.get(java.util.Calendar.DAY_OF_MONTH))
+        val year = java.util.Calendar.getInstance().apply { timeInMillis = ProPlans.addPeriod(start, "P1Y") }
+        assertEquals(2027, year.get(java.util.Calendar.YEAR))
     }
 
     @Test fun coreLoggingAndSafetyStayFree() {

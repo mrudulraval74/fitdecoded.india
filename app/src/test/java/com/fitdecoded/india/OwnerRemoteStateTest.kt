@@ -16,7 +16,7 @@ class OwnerRemoteStateTest {
     @Test fun defaultsWhenOwnerHasNotSetAnything() {
         val s = OwnerSync.RemoteState()
         assertTrue(s.aiEnabled); assertTrue(s.referralsEnabled); assertNull(s.paymentsMode); assertNull(s.announcement)
-        assertEquals(null to true, s.plan("monthly"))
+        assertTrue(s.plans.isEmpty()); assertNull(s.planConfig("monthly"))
         assertTrue(s.aiFeatureEnabled("coach"))
     }
 
@@ -26,9 +26,16 @@ class OwnerRemoteStateTest {
             "announcement":{"enabled":true,"title":"Diwali offer","message":"","url":"http://insecure"}}""")
         assertFalse(s.aiEnabled); assertEquals("play", s.paymentsMode)
         assertFalse(s.aiFeatureEnabled("coach")); assertTrue(s.aiFeatureEnabled("food_photo"))
-        assertEquals(99 to true, s.plan("monthly")); assertEquals(599 to false, s.plan("yearly"))
+        assertEquals(99.0, s.planConfig("monthly")?.priceInr); assertEquals(true, s.planConfig("monthly")?.shown)
+        assertEquals(false, s.planConfig("yearly")?.shown); assertEquals("P1M", s.planConfig("monthly")?.period)
         assertEquals("Diwali offer", s.announcement?.title)
         assertNull("only https links are opened", s.announcement?.url)
+    }
+
+    @Test fun readsPlansTheOwnerAdded() {
+        val s = state("""{"plans":{"weekly":{"price_inr":29,"period":"P1W","label":"Weekly","enabled":true}}}""")
+        val w = s.planConfig("weekly")!!
+        assertEquals("P1W", w.period); assertEquals("Weekly", w.label); assertEquals(29.0, w.priceInr)
     }
 
     @Test fun grantExpires() {

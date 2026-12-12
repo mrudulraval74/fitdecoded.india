@@ -9,6 +9,7 @@ import Commissions from "./pages/Commissions";
 import Income from "./pages/Income";
 import Expenses from "./pages/Expenses";
 import Refunds from "./pages/Refunds";
+import Plans from "./pages/Plans";
 import Ai from "./pages/Ai";
 import Settings from "./pages/Settings";
 import Crashes from "./pages/Crashes";
@@ -24,6 +25,7 @@ const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName;
   { id: "payouts", label: "Monthly gym payouts", el: Payouts, icon: "wallet", group: "Partners" },
   { id: "commissions", label: "Commissions & payouts", el: Commissions, icon: "handshake", group: "Partners" },
   { id: "income", label: "Income", el: Income, icon: "income", group: "Money" },
+  { id: "plans", label: "Plans & prices", el: Plans, icon: "star", group: "Money" },
   { id: "refunds", label: "Refund requests", el: Refunds, icon: "receipt", group: "Money" },
   { id: "expenses", label: "Expenses", el: Expenses, icon: "expenses", group: "Money" },
   { id: "ai", label: "AI usage & config", el: Ai, icon: "ai", group: "App" },

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -73,11 +74,23 @@ class OwnerSync(
         val latestVersionCode: Int get() = int("app.latest_version_code", 0)
         val grantActive: Boolean get() = (grantedProUntil ?: 0) > System.currentTimeMillis()
 
-        /** Plan key (monthly, quarterly, half_yearly, yearly) -> (price in ₹, shown). */
-        fun plan(key: String): Pair<Int?, Boolean> {
-            val o = obj("plans")?.get(key) as? JsonObject ?: return null to true
-            return (o["price_inr"] as? JsonPrimitive)?.intOrNull to ((o["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true)
-        }
+        /** A plan as the owner set it up in the console: key is the base plan ID with "-" as "_". */
+        data class PlanConfig(val key: String, val label: String?, val period: String, val priceInr: Double?, val shown: Boolean)
+
+        /** Every plan in the console (shown or hidden); empty before the first sync or if the owner set none. */
+        val plans: List<PlanConfig> get() = obj("plans")?.mapNotNull { (key, v) ->
+            val o = v as? JsonObject ?: return@mapNotNull null
+            val months = (o["months"] as? JsonPrimitive)?.doubleOrNull
+            PlanConfig(
+                key = key,
+                label = (o["label"] as? JsonPrimitive)?.contentOrNull,
+                period = (o["period"] as? JsonPrimitive)?.contentOrNull ?: "P${(months ?: 1.0).toInt().coerceAtLeast(1)}M",
+                priceInr = (o["price_inr"] as? JsonPrimitive)?.doubleOrNull,
+                shown = (o["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            )
+        }.orEmpty()
+
+        fun planConfig(key: String): PlanConfig? = plans.firstOrNull { it.key == key }
 
         data class Announcement(val title: String, val message: String, val url: String?)
         val announcement: Announcement? get() {

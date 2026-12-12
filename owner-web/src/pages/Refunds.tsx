@@ -1,20 +1,11 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
+import { callFunction } from "../fn";
 import { Badge, date, dateTime, Field, inr, Modal, Page, Segmented, Status, useAction, useLoad } from "../ui";
 
 export type RefundPayment = { id: string; provider: string; plan: string | null; amount_inr: number; is_test: boolean; order_id: string | null; paid_at: string };
 
-/** Calls the owner-refund function and turns its error body into a readable message. */
-async function callRefund(body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke("owner-refund", { body });
-  if (error) {
-    let msg = error.message;
-    const ctx = (error as { context?: Response }).context;
-    if (ctx && typeof ctx.json === "function") { try { msg = (await ctx.json())?.error ?? msg; } catch { /* keep message */ } }
-    throw new Error(msg);
-  }
-  return data as { via_google?: boolean };
-}
+const callRefund = (body: Record<string, unknown>) => callFunction<{ via_google?: boolean }>("owner-refund", body);
 
 /** Refund one payment. Real Google Play payments are refunded through Google; others only change your records. */
 export function RefundDialog({ payment, requestId, onClose, onDone }: { payment: RefundPayment; requestId?: number; onClose: () => void; onDone: () => void }) {
@@ -66,7 +57,7 @@ export default function Refunds() {
         <span className="small muted">Within 48 hours of paying, users can also get a refund straight from Google Play; those show up in Income as refunded.</span>
       </div>
       <Status error={error} loading={loading} />
-      <div className="table-wrap"><table className="stack">
+      <div className="table-wrap"><table className="stacked">
         <thead><tr><th>Asked</th><th>User</th><th>Payment</th><th>Reason</th><th>Status</th><th></th></tr></thead>
         <tbody>{(data ?? []).map((r) => (
           <tr key={r.id}>

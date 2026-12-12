@@ -9,10 +9,9 @@
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
-import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil, userFromRequest } from "../_shared/util.ts";
+import { addPeriod, admin, cors, fail, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest } from "../_shared/util.ts";
 import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 
-const PLANS = new Set(["monthly", "quarterly", "half_yearly", "yearly"]);
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
 
 Deno.serve(async (req) => {
@@ -51,7 +50,7 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     android_sdk: typeof b.android_sdk === "number" ? Math.trunc(b.android_sdk) : null,
     device_model: clip(b.device_model, 80),
     locale: clip(b.locale, 16),
-    plan: typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null,
+    plan: isPlanKey(b.plan) ? b.plan : null,
     last_seen: now,
   };
   if (user) { row.user_id = user.id; row.email = user.email; }
@@ -108,7 +107,7 @@ async function referral(db: ReturnType<typeof admin>, deviceId: string, b: Recor
 async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
   const provider = b.provider === "google_play" ? "google_play" : b.provider === "test" ? "test" : null;
   if (!provider) return fail("provider must be test or google_play");
-  let plan = typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null;
+  let plan = isPlanKey(b.plan) ? b.plan : null;
   let orderId = clip(b.order_id, 120);
   if (!orderId) return fail("order_id required");
   const token = clip(b.purchase_token, 400);
@@ -122,22 +121,23 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
     if (!sub || sub.productId !== PRODUCT_ID) return fail("This purchase couldn't be verified with Google Play.", 402, { code: "unverified" });
     verified = true;
     orderId = sub.orderId ?? orderId;
-    if (sub.planKey && PLANS.has(sub.planKey)) plan = sub.planKey;
+    if (isPlanKey(sub.planKey)) plan = sub.planKey;
     playPrice = sub.priceInr; playExpiry = sub.expiry; playTest = sub.isTest;
   }
 
   const cfg = await loadConfig(db);
   if (provider === "test" && cfg["payments.mode"] !== "test") return fail("Test payments are switched off.", 403, { code: "test_off" });
-  const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number }>;
+  const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number; period?: string }>;
   // Test purchases are priced from the console's plan table, never from the request.
   const amount = provider === "test"
     ? num(plans[plan ?? ""]?.price_inr, 0)
     : playPrice ?? Math.max(0, Math.min(100000, num(b.amount_inr, num(plans[plan ?? ""]?.price_inr, 0))));
   const feePct = provider === "google_play" ? num(cfg["payments.store_fee_percent"], 15) : 0;
-  const months = num(plans[plan ?? ""]?.months, 1);
+  const cfgPlan = plans[plan ?? ""];
+  const period = cfgPlan?.period ?? `P${Math.max(1, Math.round(num(cfgPlan?.months, 1)))}M`;
   const periodEnd = playExpiry ?? (typeof b.period_end === "string" && !isNaN(Date.parse(b.period_end))
     ? b.period_end
-    : new Date(new Date().setMonth(new Date().getMonth() + months)).toISOString());
+    : addPeriod(new Date(), period).toISOString());
 
   // Ensure the install row exists (purchase can arrive before hello on a flaky network).
   await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });

@@ -25,9 +25,9 @@ import kotlin.coroutines.resume
 
 /**
  * FITDECODED Pro subscription through Google Play Billing (Play's checkout offers Google Pay / UPI, cards and
- * carrier billing). One subscription product, [ProPlans.PRODUCT_ID], with four auto-renewing base plans
- * (monthly, 3 months, 6 months, yearly). Prices live in Play Console, so the app always shows Play's own
- * localized price; [ProPlans.SUGGESTED_INR] is only the fallback text while Play hasn't answered yet.
+ * carrier billing). One subscription product, [ProPlans.PRODUCT_ID], whose auto-renewing base plans the owner
+ * adds, reprices and removes from the owner console. The app shows whatever plans Play offers (with Play's own
+ * localized price), minus any the owner hid; in test mode it shows the console's plans and prices instead.
  *
  * Entitlement: Play is the source of truth. The last answer is cached so Pro keeps working offline, and it is
  * re-checked every time the app starts or returns to the foreground. Purchases are acknowledged right away
@@ -78,7 +78,7 @@ class Billing(
     val offers: StateFlow<List<Offer>> = _offers
     private val _events = MutableStateFlow<Event?>(null)
     val events: StateFlow<Event?> = _events
-    private val _activePlan = MutableStateFlow(prefs.getString(KEY_PLAN, null)?.let(ProPlans::fromBasePlanId))
+    private val _activePlan = MutableStateFlow(prefs.getString(KEY_PLAN, null)?.let { ProPlans.fromBasePlanId(it, prefs.getString(KEY_PLAN_PERIOD, null), prefs.getString(KEY_PLAN_LABEL, null)) })
     val activePlan: StateFlow<ProPlans.Plan?> = _activePlan
 
     private val client = BillingClient.newBuilder(context.applicationContext)
@@ -107,27 +107,39 @@ class Billing(
     /** Re-evaluates Pro after a purchase, cancellation or new owner settings. */
     fun recompute() { _isPro.value = localPro() || debugProPref || grantedByOwner }
 
-    /** Whether the owner shows this plan, and its console price (test mode). */
-    private fun planSetting(plan: ProPlans.Plan): Pair<Int?, Boolean> =
-        remote()?.plan(com.fitdecoded.india.owner.OwnerSync.planKey(plan.basePlanId)!!) ?: (null to true)
+    /** Test mode: the console's plans and prices (the built-in four before the first sync). */
+    private fun testOffers(): List<Offer> {
+        val cfg = remote()?.plans.orEmpty()
+        val plans = if (cfg.isEmpty()) ProPlans.defaults.map { it to it.suggestedInr.toDouble() }
+        else cfg.filter { it.shown }.map { c -> ProPlans.fromBasePlanId(c.key.replace('_', '-'), c.period, c.label) to (c.priceInr ?: 0.0) }
+        return plans.map { (plan, inr) ->
+            val micros = (inr * 1_000_000).toLong()
+            Offer(plan, ProPlans.formatMicros(micros, "INR"), micros, "INR", null, null, null)
+        }.sortedBy { it.plan.months }
+    }
 
-    private fun testOffers(): List<Offer> = ProPlans.Plan.entries.mapNotNull { plan ->
-        val (price, shown) = planSetting(plan)
-        if (!shown) return@mapNotNull null
-        val inr = price ?: plan.suggestedInr
-        Offer(plan, "₹$inr", inr * 1_000_000L, "INR", null, null, null)
+    /** Whether the owner shows this Play base plan in the app. Before the first sync every plan is shown. */
+    private fun shownByOwner(basePlanId: String): Boolean {
+        val cfg = remote()?.plans.orEmpty()
+        if (cfg.isEmpty()) return true
+        return cfg.firstOrNull { it.key == basePlanId.replace('-', '_') }?.shown ?: false
+    }
+
+    private fun rememberPlan(plan: ProPlans.Plan?) {
+        prefs.edit().putString(KEY_PLAN, plan?.basePlanId).putString(KEY_PLAN_PERIOD, plan?.period).putString(KEY_PLAN_LABEL, plan?.label).apply()
+        _activePlan.value = plan
     }
 
     /** Dummy checkout succeeded: unlock Pro for the plan's length. No money moves. */
     fun completeTestPurchase(plan: ProPlans.Plan) {
         if (!testMode) return
-        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.MONTH, plan.months) }
+        val until = ProPlans.addPeriod(System.currentTimeMillis(), plan.period)
         val orderId = "test-" + java.util.UUID.randomUUID()
-        prefs.edit().putLong(KEY_TEST_EXPIRY, cal.timeInMillis).putString(KEY_PLAN, plan.basePlanId).putString(KEY_TEST_ORDER, orderId).apply()
-        _activePlan.value = plan
+        prefs.edit().putLong(KEY_TEST_EXPIRY, until).putString(KEY_TEST_ORDER, orderId).apply()
+        rememberPlan(plan)
         recompute()
         _events.value = Event.Purchased
-        reporter?.purchase("test", com.fitdecoded.india.owner.OwnerSync.planKey(plan.basePlanId), orderId, null, null, cal.timeInMillis)
+        reporter?.purchase("test", plan.key, orderId, null, null, until)
     }
 
     /** Dummy checkout declined, to test the failure message. */
@@ -137,8 +149,8 @@ class Billing(
     fun cancelTestPurchase() {
         if (!testMode) return
         val order = prefs.getString(KEY_TEST_ORDER, null)
-        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_PLAN).remove(KEY_TEST_ORDER).apply()
-        _activePlan.value = null
+        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_TEST_ORDER).apply()
+        rememberPlan(null)
         recompute()
         reporter?.testCancelled(order)
     }
@@ -166,7 +178,7 @@ class Billing(
     suspend fun refreshNow() {
         if (testMode) {
             _offers.value = testOffers()
-            if (!testProActive()) { _activePlan.value = null; prefs.edit().remove(KEY_PLAN).apply() }
+            if (!testProActive()) rememberPlan(null)
             recompute()
             return
         }
@@ -191,14 +203,15 @@ class Billing(
         }
         val pd = details.firstOrNull { it.productId == ProPlans.PRODUCT_ID } ?: return
         val all = pd.subscriptionOfferDetails.orEmpty()
-        _offers.value = ProPlans.Plan.entries.mapNotNull { plan ->
-            if (!planSetting(plan).second) return@mapNotNull null
-            val forPlan = all.filter { it.basePlanId == plan.basePlanId }
+        val labels = remote()?.plans.orEmpty().associate { it.key to it.label }
+        _offers.value = all.groupBy { it.basePlanId }.mapNotNull { (basePlanId, forPlan) ->
+            if (!shownByOwner(basePlanId)) return@mapNotNull null
             // Play lists only the offers this user is eligible for; prefer a free-trial / intro offer over the plain base plan.
             val best = forPlan.firstOrNull { it.offerId != null } ?: forPlan.firstOrNull() ?: return@mapNotNull null
             val phases = best.pricingPhases.pricingPhaseList
             val recurring = phases.lastOrNull() ?: return@mapNotNull null
             val free = phases.firstOrNull { it.priceAmountMicros == 0L }
+            val plan = ProPlans.fromBasePlanId(basePlanId, recurring.billingPeriod, labels[basePlanId.replace('-', '_')])
             Offer(plan, recurring.formattedPrice, recurring.priceAmountMicros, recurring.priceCurrencyCode,
                 free?.let { ProPlans.trialLabel(it.billingPeriod) }, pd, best.offerToken)
         }.sortedBy { it.plan.months }
@@ -244,15 +257,16 @@ class Billing(
             }
         }
         val pro = active.isNotEmpty()
-        val plan = active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) }
-        prefs.edit().putBoolean(KEY_PRO, pro).putString(KEY_PLAN, plan?.basePlanId).apply()
-        _activePlan.value = plan
+        val known = { p: ProPlans.Plan? -> p?.let { x -> _offers.value.firstOrNull { it.plan.sameAs(x) }?.plan ?: x } }
+        val plan = known(active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) })
+        prefs.edit().putBoolean(KEY_PRO, pro).apply()
+        rememberPlan(plan)
         recompute()
         // Record each Play order as income in the owner console (the server ignores orders it already has).
         active.forEach { p ->
-            val pPlan = ProPlans.planFromPurchaseJson(p.originalJson) ?: plan
-            val micros = _offers.value.firstOrNull { it.plan == pPlan && it.currency == "INR" }?.priceMicros
-            reporter?.purchase("google_play", com.fitdecoded.india.owner.OwnerSync.planKey(pPlan?.basePlanId), p.orderId ?: p.purchaseToken.take(60),
+            val pPlan = known(ProPlans.planFromPurchaseJson(p.originalJson)) ?: plan
+            val micros = _offers.value.firstOrNull { it.plan.sameAs(pPlan) && it.currency == "INR" }?.priceMicros
+            reporter?.purchase("google_play", pPlan?.key, p.orderId ?: p.purchaseToken.take(60),
                 micros?.let { it / 1_000_000.0 }, p.purchaseToken, null)
         }
     }
@@ -268,6 +282,8 @@ class Billing(
     companion object {
         private const val KEY_PRO = "pro_active"
         private const val KEY_PLAN = "pro_plan"
+        private const val KEY_PLAN_PERIOD = "pro_plan_period"
+        private const val KEY_PLAN_LABEL = "pro_plan_label"
         private const val KEY_DEBUG_PRO = "debug_pro"
         private const val KEY_TEST_EXPIRY = "test_pro_until"
         private const val KEY_TEST_ORDER = "test_order_id"

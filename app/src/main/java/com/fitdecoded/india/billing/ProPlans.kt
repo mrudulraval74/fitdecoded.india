@@ -7,25 +7,79 @@ object ProPlans {
     /** Subscription product ID to create in Play Console › Monetize › Subscriptions. */
     const val PRODUCT_ID = "fitdecoded_pro"
 
-    /** Base plan IDs must match Play Console exactly. [suggestedInr] is the price to set there. */
-    enum class Plan(val basePlanId: String, val months: Int, val label: String, val suggestedInr: Int) {
-        MONTHLY("monthly", 1, "Monthly", 79),
-        QUARTERLY("quarterly", 3, "3 months", 199),
-        HALF_YEARLY("half-yearly", 6, "6 months", 349),
-        YEARLY("yearly", 12, "Yearly", 599),
+    /**
+     * A subscription plan (a base plan of [PRODUCT_ID]). Plans come from Google Play, or from the owner console in test
+     * mode, so the owner can add, reprice and remove them without an app update. [period] is ISO-8601 (P1W, P1M, P1Y).
+     * The four [defaults] are only shown while neither has answered yet.
+     */
+    data class Plan(val basePlanId: String, val period: String, val label: String, val suggestedInr: Int = 0) {
+        /** Length in months (a week is 12/52), for per-month prices and savings. */
+        val months: Double get() = periodMonths(period)
+        /** The owner console's key for this plan: the base plan ID with "-" as "_". */
+        val key: String get() = basePlanId.replace('-', '_')
+        fun sameAs(other: Plan?) = other != null && other.basePlanId == basePlanId
+
+        companion object {
+            val MONTHLY = Plan("monthly", "P1M", "Monthly", 79)
+            val QUARTERLY = Plan("quarterly", "P3M", "3 months", 199)
+            val HALF_YEARLY = Plan("half-yearly", "P6M", "6 months", 349)
+            val YEARLY = Plan("yearly", "P1Y", "Yearly", 599)
+        }
     }
 
-    fun fromBasePlanId(id: String): Plan? = Plan.entries.firstOrNull { it.basePlanId == id }
+    val defaults: List<Plan> = listOf(Plan.MONTHLY, Plan.QUARTERLY, Plan.HALF_YEARLY, Plan.YEARLY)
+    private val PERIOD = Regex("^P(\\d+)([DWMY])$")
+
+    /** ISO-8601 period to months: P1W -> 0.23, P3M -> 3, P1Y -> 12. Unknown -> 1. */
+    fun periodMonths(period: String): Double {
+        val m = PERIOD.find(period) ?: return 1.0
+        val n = m.groupValues[1].toDouble()
+        return when (m.groupValues[2]) { "D" -> n / 30.4375; "W" -> n * 12.0 / 52.0; "M" -> n; else -> n * 12.0 }
+    }
+
+    /** A readable name for a period: Weekly, Monthly, 2 months, Yearly, 2 years. */
+    fun periodLabel(period: String): String {
+        val m = PERIOD.find(period) ?: return "Plan"
+        val n = m.groupValues[1].toInt()
+        return when (m.groupValues[2]) {
+            "W" -> if (n == 1) "Weekly" else "$n weeks"
+            "M" -> when (n) { 1 -> "Monthly"; 12 -> "Yearly"; else -> "$n months" }
+            "Y" -> if (n == 1) "Yearly" else "$n years"
+            else -> "$n days"
+        }
+    }
+
+    /** Adds [period] to [fromMillis] (calendar months and years, so 31 Jan + P1M is end of February). */
+    fun addPeriod(fromMillis: Long, period: String): Long {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = fromMillis }
+        val m = PERIOD.find(period)
+        if (m == null) { cal.add(java.util.Calendar.MONTH, 1); return cal.timeInMillis }
+        val n = m.groupValues[1].toInt()
+        when (m.groupValues[2]) {
+            "D" -> cal.add(java.util.Calendar.DAY_OF_YEAR, n)
+            "W" -> cal.add(java.util.Calendar.WEEK_OF_YEAR, n)
+            "M" -> cal.add(java.util.Calendar.MONTH, n)
+            else -> cal.add(java.util.Calendar.YEAR, n)
+        }
+        return cal.timeInMillis
+    }
+
+    /** A plan from its base plan ID: a known default, or a new plan named after its [period]. */
+    fun fromBasePlanId(id: String, period: String? = null, label: String? = null): Plan {
+        val known = defaults.firstOrNull { it.basePlanId == id }
+        val p = period ?: known?.period ?: "P1M"
+        return Plan(id, p, label?.takeIf { it.isNotBlank() } ?: known?.label ?: periodLabel(p), known?.suggestedInr ?: 0)
+    }
 
     /** Fallback price text before Play answers (e.g. "₹79"). */
     fun suggestedPrice(plan: Plan): String = "₹${plan.suggestedInr}"
 
     /** Per-month price in micros, for "₹50/month" and savings. */
-    fun perMonthMicros(priceMicros: Long, plan: Plan): Long = priceMicros / plan.months
+    fun perMonthMicros(priceMicros: Long, plan: Plan): Long = (priceMicros / plan.months).toLong()
 
-    /** Whole-percent saving versus paying monthly for the same time, or 0. */
+    /** Whole-percent saving versus paying [monthlyMicros] a month for the same time, or 0. */
     fun savingPercent(priceMicros: Long, plan: Plan, monthlyMicros: Long): Int {
-        if (plan == Plan.MONTHLY || monthlyMicros <= 0) return 0
+        if (plan.months <= 1.0 || monthlyMicros <= 0) return 0
         val full = monthlyMicros * plan.months
         val pct = ((full - priceMicros) * 100.0 / full).toInt()
         return pct.coerceAtLeast(0)
@@ -52,7 +106,7 @@ object ProPlans {
 
     /** Reads the base plan from a purchase's original JSON (Play includes it for subscriptions when available). */
     fun planFromPurchaseJson(json: String): Plan? =
-        Regex("\"basePlanId\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1)?.let(::fromBasePlanId)
+        Regex("\"basePlanId\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1)?.let { fromBasePlanId(it) }
 
     /** Link to the user's subscriptions in Play, where they cancel or change plan. */
     fun manageUrl(packageName: String) = "https://play.google.com/store/account/subscriptions?sku=$PRODUCT_ID&package=$packageName"

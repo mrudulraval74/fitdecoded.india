@@ -57,3 +57,30 @@ export function proUntil(d: { pro_until?: string | null; granted_pro_until?: str
   const m = Math.max(a, b);
   return m > 0 ? new Date(m) : null;
 }
+
+/** True when the request comes from a signed-in owner-console admin (uses the caller's own session). */
+export async function isAdminRequest(req: Request): Promise<boolean> {
+  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data } = await asUser.rpc("is_admin");
+  return data === true;
+}
+
+/** Plan keys as stored in config and payments: the Play base plan ID with "-" as "_" (monthly, half_yearly, 2_months). */
+export const PLAN_KEY = /^[a-z0-9][a-z0-9_]{0,39}$/;
+export const isPlanKey = (s: unknown): s is string => typeof s === "string" && PLAN_KEY.test(s);
+
+/** Adds an ISO-8601 period (P1W, P1M, P3M, P1Y, P7D) to a date. */
+export function addPeriod(from: Date, period: string): Date {
+  const m = /^P(\d+)([DWMY])$/.exec(period);
+  const d = new Date(from);
+  if (!m) { d.setMonth(d.getMonth() + 1); return d; }
+  const n = Number(m[1]);
+  if (m[2] === "D") d.setDate(d.getDate() + n);
+  else if (m[2] === "W") d.setDate(d.getDate() + 7 * n);
+  else if (m[2] === "M") d.setMonth(d.getMonth() + n);
+  else d.setFullYear(d.getFullYear() + n);
+  return d;
+}
