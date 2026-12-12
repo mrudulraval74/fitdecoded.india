@@ -11,11 +11,13 @@ import Expenses from "./pages/Expenses";
 import Ai from "./pages/Ai";
 import Settings from "./pages/Settings";
 import Crashes from "./pages/Crashes";
+import Payouts from "./pages/Payouts";
 
 const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName; group: string }[] = [
   { id: "dashboard", label: "Dashboard", el: Dashboard, icon: "dashboard", group: "Overview" },
   { id: "installs", label: "Users & installs", el: Installs, icon: "users", group: "Overview" },
   { id: "gyms", label: "Gyms & referrals", el: Gyms, icon: "gym", group: "Partners" },
+  { id: "payouts", label: "Monthly gym payouts", el: Payouts, icon: "wallet", group: "Partners" },
   { id: "commissions", label: "Commissions & payouts", el: Commissions, icon: "handshake", group: "Partners" },
   { id: "income", label: "Income", el: Income, icon: "income", group: "Money" },
   { id: "expenses", label: "Expenses", el: Expenses, icon: "expenses", group: "Money" },

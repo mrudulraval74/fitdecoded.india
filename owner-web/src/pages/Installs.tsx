@@ -17,6 +17,7 @@ export default function Installs() {
     let req = supabase.from("device_overview").select("*").order("last_seen", { ascending: false }).limit(1000);
     if (filter === "pro") req = req.eq("is_pro", true);
     if (filter === "referred") req = req.not("gym_id", "is", null);
+    if (filter === "direct") req = req.is("gym_id", null);
     if (filter === "signed") req = req.not("user_id", "is", null);
     if (filter === "blocked") req = req.eq("blocked", true);
     return must(await req) as Device[];
@@ -29,7 +30,7 @@ export default function Installs() {
       <div className="toolbar">
         <input placeholder="Search email, install ID, phone, gym…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 280 }} />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter">
-          <option value="all">All installs</option><option value="pro">Pro</option><option value="referred">Referred by a gym</option>
+          <option value="all">All installs</option><option value="pro">Pro</option><option value="referred">From a gym</option><option value="direct">Direct (no gym)</option>
           <option value="signed">Signed in</option><option value="blocked">Blocked</option>
         </select>
         <span className="muted">{rows.length} shown</span>
@@ -37,7 +38,7 @@ export default function Installs() {
       <Status error={error} loading={loading} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>User</th><th>Status</th><th>Gym</th><th>App</th><th>Phone</th><th className="num">AI (30d)</th><th className="num">Paid</th><th>First seen</th><th>Last seen</th></tr></thead>
+          <thead><tr><th>User</th><th>Status</th><th>Source</th><th>App</th><th>Phone</th><th className="num">AI (30d)</th><th className="num">Paid</th><th>First seen</th><th>Last seen</th></tr></thead>
           <tbody>
             {rows.map((d) => (
               <tr key={d.id} className="click" onClick={() => setOpen(d)}>
@@ -47,7 +48,7 @@ export default function Installs() {
                   {d.granted_pro_until && new Date(d.granted_pro_until) > new Date() && <Badge tone="info">granted</Badge>}
                   {d.blocked && <Badge tone="bad">blocked</Badge>}
                 </td>
-                <td>{d.gym_name ?? "—"}</td>
+                <td>{d.gym_name ? <Badge tone="info">🏋 {d.gym_name}</Badge> : <Badge>Direct</Badge>}</td>
                 <td>{d.app_version ?? "—"}</td>
                 <td>{d.device_model ?? "—"}</td>
                 <td className="num">{d.ai_requests_30d}</td>

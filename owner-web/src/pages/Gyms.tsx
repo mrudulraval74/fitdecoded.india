@@ -30,6 +30,7 @@ export default function Gyms() {
       <button className="ghost" onClick={() => downloadCsv("gyms.csv", data ?? [])}>Export CSV</button>
       <button onClick={() => openEdit()}>Add gym</button>
     </>}>
+      <Sources />
       <p className="muted">Each gym gets a referral code. Members type it in the app (Profile › Gym referral code), and every payment they make earns the gym's commission plan.</p>
       <Status error={error} loading={loading} />
       {data && data.length === 0 && <div className="alert info">No gyms yet. Create a commission plan first (Commissions page), then add a gym.</div>}
@@ -114,5 +115,44 @@ function GymMembers({ gym, onClose }: { gym: GymStat; onClose: () => void }) {
             <td>{d.is_pro ? <Badge tone="good">Pro</Badge> : <Badge>Free</Badge>}</td><td className="num">{inr(d.paid_inr)}</td></tr>)}</tbody></table></div>
       )}
     </Modal>
+  );
+}
+
+/** Where users come from: people who installed on their own ("Direct") next to each gym. */
+function Sources() {
+  const { data } = useLoad(async () => must(await supabase.from("device_overview").select("gym_id,gym_name,is_pro,paid_inr").limit(10000)) as
+    { gym_id: string | null; gym_name: string | null; is_pro: boolean; paid_inr: number }[]);
+  if (!data || data.length === 0) return null;
+  const groups = new Map<string, { name: string; installs: number; pro: number; revenue: number; direct: boolean }>();
+  for (const d of data) {
+    const k = d.gym_id ?? "direct";
+    const g = groups.get(k) ?? { name: d.gym_name ?? "Direct (no gym)", installs: 0, pro: 0, revenue: 0, direct: !d.gym_id };
+    g.installs++; if (d.is_pro) g.pro++; g.revenue += Number(d.paid_inr);
+    groups.set(k, g);
+  }
+  const rows = [...groups.values()].sort((a, b) => Number(b.direct) - Number(a.direct) || b.installs - a.installs);
+  const total = data.length, fromGyms = data.filter((d) => d.gym_id).length;
+  return (
+    <div className="card">
+      <div className="page-head" style={{ paddingBottom: 8 }}>
+        <h3>Where your users come from</h3>
+        <span className="muted small">{fromGyms} of {total} installs ({Math.round((fromGyms / total) * 100)}%) came from a gym</span>
+      </div>
+      <div className="source-bar" aria-hidden="true">
+        {rows.map((r) => <div key={r.name} style={{ flex: r.installs, background: r.direct ? "var(--line-strong)" : "var(--series-1)" }} title={`${r.name}: ${r.installs}`} />)}
+      </div>
+      <table><thead><tr><th>Source</th><th className="num">Installs</th><th className="num">Share</th><th className="num">Pro now</th><th className="num">Conversion</th><th className="num">Revenue</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.name}>
+            <td>{r.direct ? <Badge>Direct</Badge> : <Badge tone="info">🏋 {r.name}</Badge>}</td>
+            <td className="num">{r.installs}</td>
+            <td className="num">{Math.round((r.installs / total) * 100)}%</td>
+            <td className="num">{r.pro}</td>
+            <td className="num">{r.installs ? Math.round((r.pro / r.installs) * 100) : 0}%</td>
+            <td className="num">{inr(r.revenue)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
   );
 }
