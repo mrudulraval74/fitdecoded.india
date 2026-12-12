@@ -59,7 +59,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
-            // Never ship a developer API key in a public build: users add their own in Settings › AI.
+            // Never ship a developer API key in a public build: AI goes through the ai-proxy server function, which holds the key.
             buildConfigField("String", "GEMINI_API_KEY", "\"\"")
         }
         // Same code and R8 shrinking as release, but installs next to the debug app (different id, debug-signed)

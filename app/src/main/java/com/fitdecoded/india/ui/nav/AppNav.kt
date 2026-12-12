@@ -105,9 +105,18 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         crash?.let { report ->
             com.fitdecoded.india.ui.components.ConfirmDialog(
                 "FITDECODED closed unexpectedly",
-                "Sorry about that. Would you like to send the crash details to the developer? They contain only technical information about the app and your phone model, no health data.",
+                "Sorry about that. Send the crash details to the developer so it can be fixed? It's one tap and contains only technical information about the app and your phone model, no health data.",
                 "Send report",
-                { com.fitdecoded.india.util.CrashReporter.share(appCtx, report); crash = null },
+                {
+                    crash = null
+                    // Straight to the developer's server; if that can't be reached, fall back to the share sheet.
+                    scope.launch {
+                        if (appCtx.container.owner.sendCrash(report)) {
+                            com.fitdecoded.india.util.CrashReporter.clear(appCtx)
+                            android.widget.Toast.makeText(appCtx, "Thanks, report sent", android.widget.Toast.LENGTH_SHORT).show()
+                        } else com.fitdecoded.india.util.CrashReporter.share(appCtx, report)
+                    }
+                },
                 { com.fitdecoded.india.util.CrashReporter.clear(appCtx); crash = null },
             )
         }

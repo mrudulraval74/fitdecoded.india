@@ -5,6 +5,7 @@
 //   referral  -> { code } attaches the install to a gym
 //   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
 //   cancel    -> { order_id } marks a (test) subscription cancelled
+//   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
@@ -29,6 +30,7 @@ Deno.serve(async (req) => {
       case "referral": return await referral(db, deviceId, body);
       case "purchase": return await purchase(db, deviceId, body);
       case "cancel": return await cancel(db, deviceId, body);
+      case "crash": return await crash(db, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
@@ -145,4 +147,24 @@ async function cancel(db: ReturnType<typeof admin>, deviceId: string, b: Record<
     .eq("status", "paid").gt("period_end", new Date().toISOString()).limit(1);
   if (!play?.length) await db.from("devices").update({ pro_until: null, plan: null }).eq("id", deviceId);
   return json({ ok: true });
+}
+
+async function crash(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const report = clip(b.report, 20_000);
+  if (!report) return fail("report missing");
+  // At most 20 reports per install per day, so a crash loop can't flood the table.
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await db.from("crash_reports").select("id", { count: "exact", head: true }).eq("device_id", deviceId).gte("created_at", since);
+  if ((count ?? 0) >= 20) return json({ ok: true, stored: false });
+  const { data: dev } = await db.from("devices").select("id").eq("id", deviceId).maybeSingle();
+  const { error } = await db.from("crash_reports").insert({
+    device_id: dev ? deviceId : null,
+    app_version: clip(b.app_version, 32),
+    version_code: typeof b.version_code === "number" ? Math.trunc(b.version_code) : null,
+    device_model: clip(b.device_model, 80),
+    android_sdk: typeof b.android_sdk === "number" ? Math.trunc(b.android_sdk) : null,
+    report,
+  });
+  if (error) throw error;
+  return json({ ok: true, stored: true });
 }

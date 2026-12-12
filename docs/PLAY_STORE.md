@@ -24,7 +24,7 @@ Everything needed to submit FitDecoded to Google Play: the files to upload, the 
 - [ ] **Account-deletion web page.** Play requires a URL where people can ask for their account to be deleted **without installing the app**. A page with the in-app steps plus a contact email is enough (suggested text in section 6).
 - [ ] **Support email** for the store listing, for example `support@…`.
 - [ ] **Supabase.** Run [`SUPABASE_SETUP.sql`](SUPABASE_SETUP.sql), then add your own SMTP provider. See [`ACCOUNTS_SETUP.md`](ACCOUNTS_SETUP.md). Without this, cloud sync and in-app account deletion fail, and reviewers test deletion.
-- [ ] **Rotate the Gemini API key** that was shared during development. Release builds don't contain it; users add their own key in Settings › AI.
+- [ ] **Rotate the Gemini API key** that was shared during development. Release builds don't contain it. AI runs through the `ai-proxy` server function, which holds the key as a Supabase secret (`GEMINI_API_KEY`), so users need no key of their own.
 - [ ] Optional: **Google sign-in.** Follow `ACCOUNTS_SETUP.md` §3 and add the **Play app-signing SHA-1** (Play Console › Test and release › App integrity) as an Android OAuth client.
 
 ---
@@ -126,7 +126,8 @@ General answers:
 | Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; AI analysis when the user asks |
 | Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file |
 | Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal or body photo sent to Gemini only when the user taps Analyse and confirms |
-| App activity / App info and performance / Location / Contacts / Financial / Messages / Device IDs | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
+| App info and performance › **Crash logs** | Yes | No | Yes | App functionality (fixing crashes) | Only when the user taps Send report after a crash |
+| App activity / Location / Contacts / Financial / Messages | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
 
 Notes for the form:
 - **Shared = No.** Google (Gemini) and Supabase act as **service providers** processing on our behalf. Under Play's definitions, sending data to them is not "sharing".

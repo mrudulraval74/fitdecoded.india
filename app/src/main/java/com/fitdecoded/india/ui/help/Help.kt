@@ -190,7 +190,7 @@ private val tourPages = listOf(
     TourPage(AppR.drawable.hero_coach_ai, "Coach", "Help whenever you need it",
         "Ask the AI coach, browse every tool from the grid icon on Home, and open the app guide from About.",
         listOf(
-            Icons.Default.SmartToy to "AI is optional: set it up in Settings › AI",
+            Icons.Default.SmartToy to "AI is included: allow it the first time you use it",
             Icons.Default.Apps to "Grid icon on Home lists all 40+ tools",
             Icons.AutoMirrored.Filled.MenuBook to "You › Profile › About › How to use FitDecoded",
         )),
@@ -298,7 +298,7 @@ private val guide = listOf(
         "Reports exports a PDF or CSV for any date range, e.g. to share with a coach or doctor.",
     ), R.PROGRESS),
     GuideSection(Icons.Default.SmartToy, "AI coach", listOf(
-        "AI is optional. Choose Google Gemini (cloud, needs consent) or your own Ollama server in Settings › AI.",
+        "AI is included, with no key needed. Allow it the first time you use an AI feature, or in Settings › AI. Advanced users can use their own Gemini key or Ollama server there.",
         "Coach chat answers training and diet questions and can log things for you (\"log 300 ml water\").",
         "If Gemini is busy, the app retries automatically. If it still fails, try again in a minute or log manually.",
     ), R.AI_SETTINGS),

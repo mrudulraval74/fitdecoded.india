@@ -55,7 +55,7 @@ If you choose Hindi or Gujarati, the app downloads that language pack once from 
 ## 5a. Subscriptions and crash reports
 
 - FITDECODED Pro is sold through Google Play Billing. Google handles the payment (Google Pay, UPI, cards) under Google's own privacy policy. The app only receives a purchase token and whether your subscription is active; it never sees your card or UPI details.
-- If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose **Send report** on the next launch, which opens your phone's share sheet so you decide where it goes.
+- If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose **Send report** on the next launch. The report then goes to our server (Supabase) so we can fix the problem; it contains no health data, name or email. If our server can't be reached, your phone's share sheet opens instead so you decide where it goes.
 
 ## 5b. App statistics and gym referrals
 

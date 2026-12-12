@@ -117,7 +117,7 @@ fun AiSettingsScreen(back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "On-device & cloud AI",
-            subtitle = "Offline works everywhere; optionally connect Gemini or local Ollama",
+            subtitle = if (com.fitdecoded.india.ai.AiService.hasBuiltInKey) "AI is included: no key needed" else "Offline works everywhere; optionally connect Gemini or local Ollama",
             badge = st.aiProvider.label,
             height = 100.dp,
         )
@@ -129,7 +129,12 @@ fun AiSettingsScreen(back: () -> Unit) {
             AiProvider.GEMINI -> {
                 FDCard {
                     val builtIn = com.fitdecoded.india.ai.AiService.hasBuiltInKey
-                    Text(if (builtIn) "Gemini is ready" else "Google Gemini API key", style = MaterialTheme.typography.titleSmall)
+                    var advanced by remember { mutableStateOf(false) }
+                    Text(if (builtIn) "AI is ready" else "Google Gemini API key", style = MaterialTheme.typography.titleSmall)
+                    if (builtIn && !hasKey && !advanced) {
+                        Text("AI is included with FITDECODED. There's no key or setup needed: just allow it below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        TextButton({ advanced = true }) { Text("Advanced: use your own Gemini key", color = FD.TextFaint) }
+                    } else {
                     Text(when {
                         hasKey -> "Using your own key, stored encrypted with the Android Keystore." + if (builtIn) " Remove it to go back to the built-in key." else ""
                         builtIn -> "FITDECODED's built-in key is active. No setup needed. Optionally add your own key (from aistudio.google.com) to use your own quota."
@@ -142,6 +147,7 @@ fun AiSettingsScreen(back: () -> Unit) {
                     }
                     TextInput(gModel, { gModel = it }, "Model")
                     TextButton({ actions.run("Model saved") { settings.setGeminiModel(gModel) } }) { Text("Save model", color = FD.Accent) }
+                    }
                 }
                 FDCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {

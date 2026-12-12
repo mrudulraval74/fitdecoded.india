@@ -32,6 +32,7 @@ import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 import java.io.File
+import kotlinx.coroutines.launch
 
 /** One progress photo with everything tracked around it, plus optional AI body analysis. */
 @Composable
@@ -52,6 +53,9 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     var analysis by remember(currentId) { mutableStateOf<BodyAnalysis?>(null) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     var confirmSend by remember { mutableStateOf(false) }
+    var askAiConsent by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (askAiConsent) AiConsentDialog({ askAiConsent = false }) { scope.launch { availability = c.ai.availability() } }
     var deleting by remember { mutableStateOf(false) }
     var analysing by remember { mutableStateOf(false) }
 
@@ -135,6 +139,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 is AiService.Availability.Ready -> PrimaryButton(if (analysing) "Analysing…" else if (a == null) "Analyse this photo" else "Analyse again",
                     { confirmSend = true }, Modifier.fillMaxWidth(), enabled = !analysing, icon = Icons.Default.AutoAwesome)
                 null -> {}
+                is AiService.Availability.NeedsConsent -> PrimaryButton("Turn on AI to analyse", { askAiConsent = true }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
                 else -> {
                     Text(when (av) { is AiService.Availability.NeedsKey -> "Add your AI key to enable photo analysis."
                         is AiService.Availability.NeedsConsent -> "Allow cloud AI in Profile › Settings › AI to enable photo analysis."

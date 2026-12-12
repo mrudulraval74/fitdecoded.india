@@ -212,6 +212,17 @@ class OwnerSync(
         }
     }
 
+    /** Sends a crash report the user agreed to share. True if the server stored it. */
+    suspend fun sendCrash(report: String): Boolean {
+        if (!configured) return false
+        val body = buildJsonObject {
+            put("action", "crash"); put("device_id", deviceId); put("report", report.take(20_000))
+            put("app_version", BuildConfig.VERSION_NAME); put("version_code", BuildConfig.VERSION_CODE)
+            put("android_sdk", Build.VERSION.SDK_INT); put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
+        }
+        return runCatching { post("app-sync", body).first in 200..299 }.getOrDefault(false)
+    }
+
     /** Raw call to an edge function. Returns HTTP status and body. */
     internal suspend fun post(function: String, body: JsonElement, withUser: Boolean = false, client: OkHttpClient = http): Pair<Int, String> = withContext(Dispatchers.IO) {
         val token = if (withUser && auth.session.value != null) runCatching { auth.accessToken() }.getOrNull() else null
