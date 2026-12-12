@@ -12,6 +12,9 @@ import Ai from "./pages/Ai";
 import Settings from "./pages/Settings";
 import Crashes from "./pages/Crashes";
 import Payouts from "./pages/Payouts";
+import GymDetail from "./pages/GymDetail";
+import GymPortal, { type Portal } from "./pages/GymPortal";
+import { GymFilterProvider, GymFilterSelect } from "./gymFilter";
 
 const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName; group: string }[] = [
   { id: "dashboard", label: "Dashboard", el: Dashboard, icon: "dashboard", group: "Overview" },
@@ -36,6 +39,7 @@ function usePage() {
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [admin, setAdmin] = useState<boolean | null>(null);
+  const [portal, setPortal] = useState<Portal | null>(null);
   const page = usePage();
 
   useEffect(() => {
@@ -45,32 +49,42 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) { setAdmin(null); return; }
+    if (!session) { setAdmin(null); setPortal(null); return; }
     // The very first sign-in after setup becomes the owner; afterwards this only reports whether you are one.
-    supabase.rpc("claim_first_admin").then(({ data, error }) => setAdmin(!error && data === true));
+    // Anyone else may be a gym partner: gym_portal() returns their gym's summary, or null.
+    (async () => {
+      const { data, error } = await supabase.rpc("claim_first_admin");
+      const isAdmin = !error && data === true;
+      if (!isAdmin) { const g = await supabase.rpc("gym_portal"); setPortal(!g.error && g.data ? g.data as Portal : null); }
+      setAdmin(isAdmin);
+    })();
   }, [session?.user.id]);
 
   if (!configured) return <Centered><h1>Setup needed</h1><p>Copy <code>.env.example</code> to <code>.env.local</code> and fill in your Supabase URL and anon key, then restart.</p></Centered>;
   if (session === undefined) return <Centered><p className="muted">Loading…</p></Centered>;
   if (!session) return <Login />;
   if (admin === null) return <Centered><p className="muted">Checking access…</p></Centered>;
+  if (!admin && portal) return <GymPortal data={portal} email={session.user.email ?? ""} />;
   if (!admin) return (
     <Centered>
       <h1>Not allowed</h1>
-      <p>{session.user.email} isn't the owner of this console.</p>
+      <p>{session.user.email} isn't the owner of this console or linked to a gym. Gym partners: ask FitDecoded to add this email to your gym, and confirm your email first.</p>
       <button onClick={() => supabase.auth.signOut()}>Sign out</button>
     </Centered>
   );
 
+  const gymId = page.startsWith("gym/") ? page.slice(4) : null;
   const Current = (PAGES.find((p) => p.id === page) ?? PAGES[0]).el;
   return (
+    <GymFilterProvider>
     <div className="shell">
       <nav className="side">
         <div className="brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><span>Owner console</span></div></div>
+        <GymFilterSelect />
         {PAGES.map((p, i) => (
           <div key={p.id} style={{ display: "contents" }}>
             {(i === 0 || PAGES[i - 1].group !== p.group) && <div className="nav-label">{p.group}</div>}
-            <a href={"#/" + p.id} className={p.id === page ? "active" : ""}><Icon name={p.icon} />{p.label}</a>
+            <a href={"#/" + p.id} className={p.id === page || (gymId && p.id === "gyms") ? "active" : ""}><Icon name={p.icon} />{p.label}</a>
           </div>
         ))}
         <div className="side-foot">
@@ -81,8 +95,9 @@ export default function App() {
           </button>
         </div>
       </nav>
-      <main><Current /></main>
+      <main>{gymId ? <GymDetail id={gymId} /> : <Current />}</main>
     </div>
+    </GymFilterProvider>
   );
 }
 

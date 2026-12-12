@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { must, supabase } from "../supabase";
+import { useGymFilter } from "../gymFilter";
 import { Badge, Field, inr, Modal, Page, Segmented, Stat, Status, useAction, useLoad } from "../ui";
 
 type Gym = { id: string; name: string; upi_id: string | null; active: boolean };
 type Com = { id: string; gym_id: string; amount_inr: number; status: string; is_test: boolean; created_at: string; payments: { paid_at: string; amount_inr: number } | null };
-type Row = { gym: Gym; payments: number; revenue: number; earned: number; unpaid: number; unpaidIds: string[]; paid: number; members: number };
+export type Row = { gym: Gym; payments: number; revenue: number; earned: number; unpaid: number; unpaidIds: string[]; paid: number; members: number };
 
 const monthKey = (iso: string) => iso.slice(0, 7);
 const monthName = (key: string) => new Date(key + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
@@ -40,7 +41,8 @@ export default function Payouts() {
     }).sort((a, b) => b.unpaid - a.unpaid || b.earned - a.earned);
   }, [month]);
 
-  const all = data ?? [];
+  const { filter: gymFilter } = useGymFilter();
+  const all = (data ?? []).filter((r) => gymFilter === "all" || gymFilter === "direct" || r.gym.id === gymFilter);
   const rows = view === "due" ? all.filter((r) => r.unpaid > 0) : all;
   const totalDue = all.reduce((a, r) => a + r.unpaid, 0);
   const totalEarned = all.reduce((a, r) => a + r.earned, 0);
@@ -85,7 +87,7 @@ export default function Payouts() {
   );
 }
 
-function PayDialog({ row, month, onClose, onDone }: { row: Row; month: string; onClose: () => void; onDone: () => void }) {
+export function PayDialog({ row, month, onClose, onDone }: { row: Row; month: string; onClose: () => void; onDone: () => void }) {
   const [qr, setQr] = useState<string | null>(null);
   const [ref, setRef] = useState("");
   const { busy, run } = useAction();

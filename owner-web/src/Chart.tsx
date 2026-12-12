@@ -76,7 +76,7 @@ export function BarChart({ data, series, format = (n) => String(n), height = 220
                     const top = y(v), h = Math.max(0, y(0) - top);
                     return h > 0 ? <path key={s.key} d={roundedTop(x, top, barW, Math.max(h, 2), Math.min(4, barW / 2))} fill={s.color} /> : null;
                   })}
-                  {i % labelEvery === 0 && <text x={padL + i * slot + slot / 2} y={H - 6} textAnchor="middle" className="axis">{shortDay(String(d.day))}</text>}
+                  {i % labelEvery === 0 && <text x={Math.min(padL + i * slot + slot / 2, W - 22)} y={H - 6} textAnchor="middle" className="axis">{shortDay(String(d.day))}</text>}
                   <rect x={padL + i * slot} y={0} width={slot} height={H} fill="transparent"
                     onMouseMove={(e) => {
                       const r = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
+import { byGym, useGymFilter } from "../gymFilter";
 import { Badge, date, dateTime, downloadCsv, Field, inr, Modal, Page, Status, useAction, useLoad } from "../ui";
 
 type Device = {
@@ -12,16 +13,17 @@ type Device = {
 export default function Installs() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
+  const { filter: gymFilter } = useGymFilter();
   const [open, setOpen] = useState<Device | null>(null);
   const { data, error, loading, reload } = useLoad(async () => {
-    let req = supabase.from("device_overview").select("*").order("last_seen", { ascending: false }).limit(1000);
+    let req = byGym(supabase.from("device_overview").select("*"), gymFilter).order("last_seen", { ascending: false }).limit(1000);
     if (filter === "pro") req = req.eq("is_pro", true);
     if (filter === "referred") req = req.not("gym_id", "is", null);
     if (filter === "direct") req = req.is("gym_id", null);
     if (filter === "signed") req = req.not("user_id", "is", null);
     if (filter === "blocked") req = req.eq("blocked", true);
     return must(await req) as Device[];
-  }, [filter]);
+  }, [filter, gymFilter]);
   const s = q.trim().toLowerCase();
   const rows = (data ?? []).filter((d) => !s || [d.email, d.id, d.device_model, d.gym_name, d.app_version].some((v) => v?.toLowerCase().includes(s)));
 

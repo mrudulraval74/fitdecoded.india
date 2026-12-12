@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
 import { BarChart } from "../Chart";
+import { byGym, type GymFilter, useGymFilter } from "../gymFilter";
 import { BarList, daysAgo, inr, isoDay, Page, Segmented, Stat, Status, useLoad } from "../ui";
 
 type Dash = Record<string, number> & {
@@ -11,9 +12,11 @@ type Dash = Record<string, number> & {
 export default function Dashboard() {
   const [range, setRange] = useState(30);
   const [test, setTest] = useState(false);
-  const { data: d, error, loading } = useLoad(async () =>
-    must(await supabase.rpc("admin_dashboard", { p_from: daysAgo(range - 1), p_to: isoDay(new Date()), p_include_test: test })) as Dash,
-  [range, test]);
+  const { filter, label } = useGymFilter();
+  const { data: d, error, loading } = useLoad(async () => filter === "all"
+    ? must(await supabase.rpc("admin_dashboard", { p_from: daysAgo(range - 1), p_to: isoDay(new Date()), p_include_test: test })) as Dash
+    : await filteredDashboard(daysAgo(range - 1), isoDay(new Date()), test, filter),
+  [range, test, filter]);
 
   const costs = d ? Number(d.expenses) + Number(d.ai_cost) + Number(d.commissions) : 0;
   const profit = d ? Number(d.revenue_net) - costs : 0;
@@ -25,6 +28,7 @@ export default function Dashboard() {
       <Segmented label="Date range" value={range} onChange={setRange}
         options={[{ value: 7, label: "7D" }, { value: 30, label: "30D" }, { value: 90, label: "90D" }, { value: 365, label: "12M" }]} />
     </>}>
+      {filter !== "all" && <div className="alert info">Showing <b>{label}</b> only. Expenses are shared costs, so they're left out of this view. Change it under “Showing” in the sidebar.</div>}
       <Status error={error} loading={loading && !d} />
       {d && <>
         <div className="hero">
@@ -88,3 +92,52 @@ function greeting() {
 }
 
 const cumulative = (xs: number[]) => xs.reduce<number[]>((a, x) => [...a, (a[a.length - 1] ?? 0) + x], []);
+
+/** The same numbers as admin_dashboard, worked out in the browser for one gym or for direct users. */
+async function filteredDashboard(from: string, to: string, test: boolean, filter: GymFilter): Promise<Dash> {
+  const toEnd = to + "T23:59:59";
+  const devs = must(await byGym(supabase.from("devices").select("id,first_seen,pro_until,granted_pro_until,user_id,gym_id"), filter).limit(10000)) as
+    { id: string; first_seen: string; pro_until: string | null; granted_pro_until: string | null; user_id: string | null; gym_id: string | null }[];
+  let pq = byGym(supabase.from("payments").select("amount_inr,store_fee_inr,net_inr,plan,paid_at,is_test").eq("status", "paid").gte("paid_at", from).lte("paid_at", toEnd), filter);
+  if (!test) pq = pq.eq("is_test", false);
+  const pays = must(await pq.limit(10000)) as { amount_inr: number; store_fee_inr: number; net_inr: number; plan: string | null; paid_at: string }[];
+  const coms = filter === "direct" ? [] : must(await byGym(supabase.from("commissions").select("amount_inr,status,created_at,is_test").neq("status", "void"), filter).limit(10000)) as
+    { amount_inr: number; status: string; created_at: string; is_test: boolean }[];
+  const ids = devs.map((x) => x.id);
+  const chunks = <T,>(xs: T[], n: number) => [...Array(Math.ceil(xs.length / n))].map((_, i) => xs.slice(i * n, i * n + n));
+  const days: { device_id: string; day: string }[] = [], ai: { created_at: string; ok: boolean; cost_inr: number }[] = [];
+  for (const c of chunks(ids, 200)) {
+    days.push(...(must(await supabase.from("device_days").select("device_id,day").in("device_id", c).gte("day", daysAgo(29) < from ? daysAgo(29) : from).lte("day", to).limit(20000)) as typeof days));
+    ai.push(...(must(await supabase.from("ai_usage").select("created_at,ok,cost_inr").in("device_id", c).gte("created_at", from).lte("created_at", toEnd).limit(20000)) as typeof ai));
+  }
+  const now = Date.now();
+  const activeSince = (n: number) => new Set(days.filter((x) => x.day >= daysAgo(n - 1)).map((x) => x.device_id)).size;
+  const inRange = (iso: string | null) => !!iso && iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
+  const comsInRange = coms.filter((c) => (test || !c.is_test) && inRange(c.created_at));
+  const dates: string[] = [];
+  for (let t = new Date(from + "T00:00:00"); isoDay(t) <= to; t.setDate(t.getDate() + 1)) dates.push(isoDay(t));
+  const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
+  const byPlan: Record<string, number> = {};
+  pays.forEach((p) => { const k = p.plan ?? "other"; byPlan[k] = (byPlan[k] ?? 0) + 1; });
+  return {
+    revenue_net: sum(pays, (p) => Number(p.net_inr)), revenue_gross: sum(pays, (p) => Number(p.amount_inr)), store_fees: sum(pays, (p) => Number(p.store_fee_inr)),
+    payments_count: pays.length, expenses: 0, ai_cost: sum(ai, (a) => Number(a.cost_inr)), commissions: sum(comsInRange, (c) => Number(c.amount_inr)),
+    commission_due: sum(coms.filter((c) => !c.is_test && (c.status === "pending" || c.status === "approved")), (c) => Number(c.amount_inr)),
+    installs_total: devs.length, installs_new: devs.filter((x) => inRange(x.first_seen)).length,
+    active_1d: activeSince(1), active_7d: activeSince(7), active_30d: activeSince(30),
+    pro_now: devs.filter((x) => Math.max(Date.parse(x.pro_until ?? "") || 0, Date.parse(x.granted_pro_until ?? "") || 0) > now).length,
+    signed_in: devs.filter((x) => x.user_id).length, referred: devs.filter((x) => x.gym_id).length,
+    gyms_active: new Set(devs.map((x) => x.gym_id).filter(Boolean)).size,
+    ai_requests: ai.length, ai_errors: ai.filter((a) => !a.ok).length,
+    by_plan: byPlan, expenses_by_category: {},
+    daily: dates.map((day) => ({
+      day,
+      revenue: sum(pays.filter((p) => p.paid_at?.slice(0, 10) === day), (p) => Number(p.net_inr)),
+      expenses: 0,
+      ai_cost: sum(ai.filter((a) => a.created_at?.slice(0, 10) === day), (a) => Number(a.cost_inr)),
+      ai_requests: ai.filter((a) => a.created_at?.slice(0, 10) === day).length,
+      new_installs: devs.filter((x) => x.first_seen?.slice(0, 10) === day).length,
+      active: days.filter((x) => x.day === day).length,
+    })),
+  } as unknown as Dash;
+}

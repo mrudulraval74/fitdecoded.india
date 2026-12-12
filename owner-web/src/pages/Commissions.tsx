@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
+import { useGymFilter } from "../gymFilter";
 import { Badge, date, downloadCsv, Field, inr, Modal, Page, Status, useAction, useLoad } from "../ui";
 import { planText } from "./Gyms";
 
@@ -10,15 +11,17 @@ type Payout = { id: string; amount_inr: number; method: string | null; reference
 
 export default function Commissions() {
   const [status, setStatus] = useState("open");
+  const { filter: gymFilter } = useGymFilter();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [payGym, setPayGym] = useState<{ id: string; name: string; due: number; upi: string | null } | null>(null);
   const plans = useLoad(async () => must(await supabase.from("commission_plans").select("*").order("created_at")) as Plan[]);
   const list = useLoad(async () => {
     let q = supabase.from("commissions").select("id,amount_inr,status,is_test,created_at,gym_id,gyms(name),payments(plan,amount_inr,provider)").order("created_at", { ascending: false }).limit(500);
+    if (gymFilter !== "all" && gymFilter !== "direct") q = q.eq("gym_id", gymFilter);
     if (status === "open") q = q.in("status", ["pending", "approved"]);
     else if (status !== "all") q = q.eq("status", status);
     return must(await q) as unknown as Commission[];
-  }, [status]);
+  }, [status, gymFilter]);
   const payouts = useLoad(async () => must(await supabase.from("payouts").select("id,amount_inr,method,reference,paid_on,notes,gyms(name)").order("paid_on", { ascending: false }).limit(200)) as unknown as Payout[]);
   const due = useLoad(async () => must(await supabase.from("gym_stats").select("id,name,commission_due_inr").gt("commission_due_inr", 0).order("commission_due_inr", { ascending: false })) as { id: string; name: string; commission_due_inr: number }[]);
   const { busy, run } = useAction();

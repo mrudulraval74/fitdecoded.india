@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
+import { byGym, useGymFilter } from "../gymFilter";
 import { Badge, date, daysAgo, downloadCsv, Field, inr, Modal, Page, Stat, Status, useAction, useLoad } from "../ui";
 
 type Payment = { id: string; paid_at: string; provider: string; plan: string | null; amount_inr: number; store_fee_inr: number; net_inr: number;
@@ -10,12 +11,13 @@ export default function Income() {
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
   const [test, setTest] = useState(false);
   const [adding, setAdding] = useState(false);
+  const { filter: gymFilter } = useGymFilter();
   const { data, error, loading, reload } = useLoad(async () => {
-    let q = supabase.from("payments").select("id,paid_at,provider,plan,amount_inr,store_fee_inr,net_inr,status,is_test,verified,order_id,device_id,notes,gyms(name)")
-      .gte("paid_at", from).lte("paid_at", to + "T23:59:59").order("paid_at", { ascending: false }).limit(2000);
+    let q = byGym(supabase.from("payments").select("id,paid_at,provider,plan,amount_inr,store_fee_inr,net_inr,status,is_test,verified,order_id,device_id,notes,gyms(name)")
+      , gymFilter).gte("paid_at", from).lte("paid_at", to + "T23:59:59").order("paid_at", { ascending: false }).limit(2000);
     if (!test) q = q.eq("is_test", false);
     return must(await q) as unknown as Payment[];
-  }, [from, to, test]);
+  }, [from, to, test, gymFilter]);
   const { busy, run } = useAction();
   const paid = (data ?? []).filter((p) => p.status === "paid");
   const sum = (k: "amount_inr" | "store_fee_inr" | "net_inr") => paid.reduce((s, p) => s + Number(p[k]), 0);

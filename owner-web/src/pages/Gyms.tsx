@@ -5,7 +5,7 @@ import { Badge, date, downloadCsv, Field, inr, Modal, Page, Status, useAction, u
 type GymStat = { id: string; name: string; referral_code: string; city: string | null; active: boolean; commission_plan_id: string | null;
   installs: number; pro_now: number; revenue_inr: number; commission_due_inr: number; commission_paid_inr: number };
 type Gym = { id?: string; name: string; contact_name: string | null; phone: string | null; email: string | null; city: string | null;
-  referral_code: string; commission_plan_id: string | null; upi_id: string | null; active: boolean; notes: string | null };
+  referral_code: string; commission_plan_id: string | null; upi_id: string | null; active: boolean; notes: string | null; portal_email?: string | null };
 type Plan = { id: string; name: string; kind: string; value: number; applies_to: string; months: number | null };
 
 export const planText = (p: Plan) =>
@@ -16,7 +16,6 @@ const randomCode = (name: string) =>
 
 export default function Gyms() {
   const [edit, setEdit] = useState<Gym | null>(null);
-  const [view, setView] = useState<GymStat | null>(null);
   const { data, error, loading, reload } = useLoad(async () => must(await supabase.from("gym_stats").select("*").order("installs", { ascending: false })) as GymStat[]);
   const plans = useLoad(async () => must(await supabase.from("commission_plans").select("id,name,kind,value,applies_to,months").eq("active", true).order("name")) as Plan[]);
 
@@ -40,8 +39,8 @@ export default function Gyms() {
           <tbody>{(data ?? []).map((g) => {
             const p = plans.data?.find((x) => x.id === g.commission_plan_id);
             return (
-              <tr key={g.id} className="click" onClick={() => setView(g)}>
-                <td>{g.name} {!g.active && <Badge tone="warn">inactive</Badge>}</td>
+              <tr key={g.id} className="click" onClick={() => { location.hash = "#/gym/" + g.id; }}>
+                <td><b>{g.name}</b> {!g.active && <Badge tone="warn">inactive</Badge>}<div className="small muted">Open gym page →</div></td>
                 <td><code>{g.referral_code}</code></td>
                 <td>{g.city ?? "—"}</td>
                 <td>{p ? planText(p) : <span className="muted">none</span>}</td>
@@ -54,7 +53,6 @@ export default function Gyms() {
         </table>
       </div>
       {edit && <GymEditor gym={edit} plans={plans.data ?? []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
-      {view && <GymMembers gym={view} onClose={() => setView(null)} />}
     </Page>
   );
 }
@@ -93,27 +91,13 @@ function GymEditor({ gym, plans, onClose, onSaved }: { gym: Gym; plans: Plan[]; 
         <Field label="City"><input value={g.city ?? ""} onChange={(e) => set("city", e.target.value)} /></Field>
         <Field label="UPI ID for payouts"><input value={g.upi_id ?? ""} onChange={(e) => set("upi_id", e.target.value)} /></Field>
       </div>
+      <Field label="Gym portal login email" hint="The gym owner signs in to this website with this email (after confirming it) and sees only their own members count, earnings and payouts. No member names or emails.">
+        <input type="email" value={g.portal_email ?? ""} onChange={(e) => set("portal_email", e.target.value.trim().toLowerCase())} placeholder="owner@theirgym.com" />
+      </Field>
       <Field label="Notes"><textarea rows={2} value={g.notes ?? ""} onChange={(e) => set("notes", e.target.value)} /></Field>
       <label className="row"><input type="checkbox" checked={g.active} onChange={(e) => setG({ ...g, active: e.target.checked })} /> Active (code works in the app)</label>
       <div className="row"><button onClick={save} disabled={busy}>Save</button><button className="ghost" onClick={onClose}>Cancel</button>
         {g.id && <button className="danger" onClick={del} disabled={busy} style={{ marginLeft: "auto" }}>Delete</button>}</div>
-    </Modal>
-  );
-}
-
-function GymMembers({ gym, onClose }: { gym: GymStat; onClose: () => void }) {
-  const { data, error, loading } = useLoad(async () =>
-    must(await supabase.from("device_overview").select("id,email,is_pro,plan,referred_at,last_seen,paid_inr").eq("gym_id", gym.id).order("referred_at", { ascending: false })) as
-      { id: string; email: string | null; is_pro: boolean; plan: string | null; referred_at: string | null; last_seen: string; paid_inr: number }[]);
-  return (
-    <Modal title={`${gym.name} · ${gym.referral_code}`} onClose={onClose}>
-      <Status error={error} loading={loading} />
-      {data && data.length === 0 && <p className="muted">Nobody has used this code yet.</p>}
-      {data && data.length > 0 && (
-        <div className="table-wrap"><table><thead><tr><th>Member</th><th>Joined</th><th>Status</th><th className="num">Paid</th></tr></thead>
-          <tbody>{data.map((d) => <tr key={d.id}><td>{d.email ?? d.id.slice(0, 8)}</td><td>{date(d.referred_at)}</td>
-            <td>{d.is_pro ? <Badge tone="good">Pro</Badge> : <Badge>Free</Badge>}</td><td className="num">{inr(d.paid_inr)}</td></tr>)}</tbody></table></div>
-      )}
     </Modal>
   );
 }
