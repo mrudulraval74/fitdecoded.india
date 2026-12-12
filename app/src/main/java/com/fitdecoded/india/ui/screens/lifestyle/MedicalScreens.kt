@@ -662,7 +662,7 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted)
                 Text(if (i.status == "skipped") "Skipped" else "Taken ${i.doseLabel}".trim(), color = if (i.status == "skipped") FD.TextFaint else FD.Accent, style = MaterialTheme.typography.bodySmall)
-                IconButton({ actions.run { repo.medicalDao.deleteIntake(i) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+                IconButton({ actions.run { repo.medicalDao.deleteIntake(i) }; actions.undoable("Dose removed") { repo.medicalDao.insertIntake(i) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
             }
         }
     }

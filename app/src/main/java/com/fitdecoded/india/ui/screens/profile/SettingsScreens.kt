@@ -42,7 +42,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val s by c.settings.settings.collectAsStateWithLifecycle(null)
     val canBio = remember { BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }
     var tab by rememberSaveable { mutableStateOf("Preferences") }
-    ScreenScaffold("Settings", back) {
+    ScreenScaffold("Settings", back, contentModifier = Modifier.swipeTabs(listOf("Preferences", "AI & Alerts", "Privacy & Data"), tab) { tab = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
             title = "Preferences & security",

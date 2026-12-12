@@ -6,6 +6,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,8 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,22 +97,11 @@ fun FuelScreen(nav: (String) -> Unit) {
     }
 
     val ringTarget = effectiveCalTarget ?: targets?.calories
+    // A day picked elsewhere (e.g. tapping a day in Today's week strip) opens here.
+    val askedDay by FuelDiaryDay.requested
+    LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val swipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.toPx() }
-    val daySwipe = Modifier.pointerInput(Unit) {
-        var dragged = 0f
-        detectHorizontalDragGestures(
-            onDragStart = { dragged = 0f },
-            onDragEnd = {
-                val today = Dates.today()
-                when {
-                    dragged > swipeThresholdPx -> { day--; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
-                    dragged < -swipeThresholdPx && day < today -> { day++; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
-                }
-            },
-        ) { change, dx -> dragged += dx; change.consume() }
-    }
+    val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_fuel_nutrition,
@@ -129,6 +117,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
                 Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium)
                 IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
+                Text("swipe to change day", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             }
             val rem = ringTarget?.let { (it - totals.kcal).toInt() }
             Text("%,d".format(if (rem == null) totals.kcal.toInt() else kotlin.math.abs(rem)), style = MaterialTheme.typography.displaySmall, fontSize = 42.sp)
@@ -460,9 +449,18 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
             IconButton({ expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "More options", tint = FD.TextFaint) }
         }
         if (expanded) {
-            items.forEach { i ->
+            val itemActions = rememberActions()
+            val repo = androidx.compose.ui.platform.LocalContext.current.container.repo
+            if (items.isNotEmpty()) Text("Swipe a food left to delete it", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp))
+            items.forEach { i -> key(i.id) {
                 HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onEdit(i) }, verticalAlignment = Alignment.CenterVertically) {
+                // Swipe left to delete; Undo puts the same food back in this meal.
+                SwipeToDelete({
+                    itemActions.run { repo.deleteMealItem(i) }
+                    val (t, c) = parseMealKey(mealKey)
+                    itemActions.undoable("Deleted ${i.name}") { repo.addToMeal(day, t, c, listOf(i)) }
+                }) {
+                Row(Modifier.fillMaxWidth().background(FD.Card).heightIn(min = 44.dp).clickable { onEdit(i) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.name, style = MaterialTheme.typography.bodyMedium)
                         Text(i.servingLabel + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
@@ -470,7 +468,8 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                     Text("${i.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
                     IconButton({ onEdit(i) }) { Icon(Icons.Default.Edit, "Edit ${i.name}", tint = FD.TextFaint, modifier = Modifier.size(18.dp)) }
                 }
-            }
+                }
+            } }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 if (items.isEmpty()) {
@@ -484,6 +483,11 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
             }
         }
     }
+}
+
+/** Lets other screens open the Fuel diary on a given day (the Fuel tab keeps its own day otherwise). */
+object FuelDiaryDay {
+    val requested = mutableStateOf<Long?>(null)
 }
 
 /** Custom meal name used by "Log supplements"; its Add screen opens on the Supplements tab. */

@@ -56,7 +56,7 @@ fun TrainScreen(nav: (String) -> Unit) {
     }
 
     val musclesTab = section == "Muscles" || section == "Muscles & PRs"
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 96.dp)) {
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Train", "Muscles & PRs"), if (musclesTab) "Muscles & PRs" else "Train") { section = it }.verticalScrollSafe().padding(bottom = 96.dp)) {
         val todayDow = Dates.date(Dates.today()).dayOfWeek.value
         val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
         val restOrEmptyDays = days.filter { it !in trainingDays }

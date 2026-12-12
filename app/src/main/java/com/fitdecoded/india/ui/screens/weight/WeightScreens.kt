@@ -88,7 +88,12 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         SectionTitle("History")
         if (entries.isEmpty()) EmptyState(Icons.Default.MonitorWeight, "No weight entries", "Add your weight manually or photograph your scale.")
-        entries.forEach { e ->
+        entries.forEach { e -> key(e.id) {
+            // Entries with a scale photo still ask first: the photo can't be brought back by Undo.
+            SwipeToDelete({
+                if (e.photoPath != null) deleting = e
+                else { actions.run { repo.deleteWeight(e) }; actions.undoable("Deleted ${Units.fmtWeight(e.weightKg, unitSys)}") { repo.weightDao.insert(e) } }
+            }) {
             FDCard(onClick = { editing = e }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -100,7 +105,8 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                     IconButton({ deleting = e }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
                 }
             }
-        }
+            }
+        } }
     }
     editing?.let { e ->
         var value by remember(e.id, unitSys) { mutableStateOf(Units.fmtWeight(e.weightKg, unitSys, withUnit = false)) }

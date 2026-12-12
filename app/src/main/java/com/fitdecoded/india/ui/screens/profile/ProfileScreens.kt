@@ -75,7 +75,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             images.clearCaptures()
         }
     }
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (onBack != null) 32.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Account", "Settings", "Data"), profileTab) { profileTab = it }.verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (onBack != null) 32.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }

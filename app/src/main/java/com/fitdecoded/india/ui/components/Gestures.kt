@@ -1,0 +1,143 @@
+package com.fitdecoded.india.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import com.fitdecoded.india.ui.theme.FD
+import kotlinx.coroutines.launch
+
+/**
+ * Swipe sideways on this area: right for [onPrevious], left for [onNext] (pass null to disable a direction).
+ * Used for days, report periods, tabs and photos. Rows that scroll sideways themselves keep their own swipes.
+ */
+fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?): Modifier = composed {
+    val prev by rememberUpdatedState(onPrevious)
+    val next by rememberUpdatedState(onNext)
+    val haptics = LocalHapticFeedback.current
+    val threshold = with(LocalDensity.current) { 80.dp.toPx() }
+    pointerInput(Unit) {
+        var dragged = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { dragged = 0f },
+            onDragEnd = {
+                val action = when {
+                    dragged > threshold -> prev
+                    dragged < -threshold -> next
+                    else -> null
+                }
+                if (action != null) { action(); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            },
+        ) { change, dx -> dragged += dx; change.consume() }
+    }
+}
+
+/** Swipe sideways to move between [tabs]: left for the next tab, right for the previous one. */
+fun <T> Modifier.swipeTabs(tabs: List<T>, current: T, onSelect: (T) -> Unit): Modifier {
+    val i = tabs.indexOf(current)
+    return swipeSideways(
+        onPrevious = { if (i > 0) onSelect(tabs[i - 1]) },
+        onNext = { if (i in 0 until tabs.lastIndex) onSelect(tabs[i + 1]) },
+    )
+}
+
+/** Swipe a row left to delete it. The row snaps back; the data change removes it (and Undo brings it back). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), content: @Composable () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val delete by rememberUpdatedState(onDelete)
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v == SwipeToDismissBoxValue.EndToStart) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); delete() }
+        false
+    }, positionalThreshold = { it * 0.4f })
+    SwipeToDismissBox(
+        state, modifier = modifier, enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().clip(shape).background(FD.Error.copy(alpha = 0.85f)).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                Icon(Icons.Default.Delete, "Delete", tint = FD.Bg)
+            }
+        },
+    ) { content() }
+}
+
+/** Swipe right for [onRight] (e.g. tick a set done) and left for [onLeft] (e.g. delete it). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = false, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val right by rememberUpdatedState(onRight)
+    val left by rememberUpdatedState(onLeft)
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); right() }
+            SwipeToDismissBoxValue.EndToStart -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); left() }
+            else -> {}
+        }
+        false
+    }, positionalThreshold = { it * 0.35f })
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    SwipeToDismissBox(
+        state, modifier = modifier,
+        backgroundContent = {
+            val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxSize().clip(shape).background(if (toRight) FD.Accent.copy(alpha = 0.85f) else FD.Error.copy(alpha = 0.85f)).padding(horizontal = 16.dp),
+                contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                if (toRight) Icon(Icons.Default.Check, if (rightDone) "Mark not done" else "Mark done", tint = FD.Bg)
+                else Icon(Icons.Default.Delete, "Delete", tint = FD.Bg)
+            }
+        },
+    ) { content() }
+}
+
+/** Pinch to zoom (up to 4×), drag to pan while zoomed, double-tap to zoom in or reset. Resets when [key] changes. */
+fun Modifier.zoomable(key: Any?): Modifier = composed {
+    var scale by remember(key) { mutableFloatStateOf(1f) }
+    var offset by remember(key) { mutableStateOf(Offset.Zero) }
+    val state = rememberTransformableState { zoom, pan, _ ->
+        scale = (scale * zoom).coerceIn(1f, 4f)
+        offset = if (scale == 1f) Offset.Zero else offset + pan * scale
+    }
+    this
+        .pointerInput(key) { detectTapGestures(onDoubleTap = { if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f }) }
+        // Only claim one-finger drags while zoomed, so the page still scrolls and swipes normally at 1×.
+        .transformable(state, canPan = { scale > 1f })
+        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+}
+
+/** Shows "[message] · Undo" and runs [undo] if it's tapped. */
+fun Actions.undoable(message: String, undo: suspend () -> Unit) {
+    scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+            runCatching { undo() }
+        }
+    }
+}

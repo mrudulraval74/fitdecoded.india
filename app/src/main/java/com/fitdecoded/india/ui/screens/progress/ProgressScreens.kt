@@ -22,6 +22,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -85,7 +90,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
         addingPhoto = false
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 110.dp)) {
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Overview", "Body & Photos", "Performance"), progressTab) { progressTab = it }.verticalScrollSafe().padding(bottom = 110.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_progress_transform,
             title = "Progress",
@@ -546,6 +551,7 @@ fun CompareScreen(back: () -> Unit) {
     var beforeIdx by remember(pose, ofPose.size) { mutableIntStateOf(0) }
     var afterIdx by remember(pose, ofPose.size) { mutableIntStateOf((ofPose.size - 1).coerceAtLeast(0)) }
     var slider by remember { mutableFloatStateOf(0.5f) }
+    var blend by remember { mutableStateOf(false) }
     val canCompare = ofPose.size >= 2
     val before = ofPose.getOrNull(beforeIdx.coerceIn(0, (ofPose.lastIndex).coerceAtLeast(0)))
     val after = ofPose.getOrNull(afterIdx.coerceIn(0, (ofPose.lastIndex).coerceAtLeast(0)))
@@ -586,9 +592,15 @@ fun CompareScreen(back: () -> Unit) {
         }
         Text("Days apart: ${kotlin.math.abs(after.epochDay - before.epochDay)}", color = FD.Accent)
         SectionTitle("Overlay")
-        Box(Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(12.dp))) {
-            AsyncImage(File(before.filePath), "Before", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            AsyncImage(File(after.filePath), "After", Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = slider)
+        ChoiceChips(listOf(false, true), blend, { if (it) "Blend" else "Slide" }, { blend = it })
+        if (blend) {
+            Box(Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(12.dp))) {
+                AsyncImage(File(before.filePath), "Before", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                AsyncImage(File(after.filePath), "After", Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = slider)
+            }
+        } else {
+            DragCompare(File(before.filePath), File(after.filePath), slider) { slider = it }
+            Text("Drag across the photo: left shows before, right shows after", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
         }
         Slider(slider, { slider = it }, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
         Text("Before date", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
@@ -622,7 +634,11 @@ fun ReportsScreen(back: () -> Unit) {
         val (from, to) = ReportPeriod.range(period, t, offset, earliest)
         report = Analytics(c.repo).report(from, to)
     }
-    ScreenScaffold("Reports", back) {
+    // Swipe right for the previous day/week/month/year, left for the next (never past now).
+    ScreenScaffold("Reports", back, contentModifier = Modifier.swipeSideways(
+        onPrevious = { if (period != ReportPeriod.ALL) offset-- },
+        onNext = { if (period != ReportPeriod.ALL && offset < 0) offset++ },
+    )) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "Full analytics & exports",
@@ -764,5 +780,33 @@ private fun DayLogCard(day: DailyLog.Day, unitSys: String?, initiallyOpen: Boole
             Text("Activity", style = MaterialTheme.typography.labelLarge, color = FD.Accent)
             day.activities.forEach { a -> KeyValue(a.type.replaceFirstChar { it.uppercase() }, DailyLog.activitySummary(a).ifBlank { "Logged" }) }
         }
+    }
+}
+
+/** Before and after stacked, with a divider you drag (or tap) to reveal more of either photo. */
+@Composable
+private fun DragCompare(before: File, after: File, split: Float, onSplit: (Float) -> Unit) {
+    val set by rememberUpdatedState(onSplit)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(12.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ -> change.consume(); set((change.position.x / size.width).coerceIn(0f, 1f)) }
+            }
+    ) {
+        AsyncImage(after, "After", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        AsyncImage(before, "Before", Modifier.matchParentSize().drawWithContent {
+            clipRect(right = size.width * split) { this@drawWithContent.drawContent() }
+        }, contentScale = ContentScale.Crop)
+        // Divider line with a handle.
+        Box(Modifier.matchParentSize().drawWithContent {
+            val x = size.width * split
+            drawLine(androidx.compose.ui.graphics.Color.White, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 3.dp.toPx())
+            drawCircle(androidx.compose.ui.graphics.Color.White, radius = 14.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, size.height / 2))
+        })
+        Text("Before", Modifier.align(Alignment.TopStart).padding(8.dp).background(FD.Bg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+        Text("After", Modifier.align(Alignment.TopEnd).padding(8.dp).background(FD.Bg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
     }
 }

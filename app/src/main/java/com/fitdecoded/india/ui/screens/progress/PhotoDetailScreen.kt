@@ -43,9 +43,13 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
     val wUnit = com.fitdecoded.india.domain.Units.weightUnit(unitSys)
-    val photo = photos.firstOrNull { it.id == id }
+    // Swiping the picture moves through photos of the same pose without leaving the screen.
+    var currentId by remember(id) { mutableStateOf(id) }
+    val photo = photos.firstOrNull { it.id == currentId }
+    val samePose = photos.filter { it.pose == photo?.pose }.sortedWith(compareBy({ it.epochDay }, { it.timestamp }))
+    val idx = samePose.indexOfFirst { it.id == currentId }
     var snapshot by remember { mutableStateOf<com.fitdecoded.india.ai.PhotoSnapshot?>(null) }
-    var analysis by remember(id) { mutableStateOf<BodyAnalysis?>(null) }
+    var analysis by remember(currentId) { mutableStateOf<BodyAnalysis?>(null) }
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     var confirmSend by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -61,7 +65,14 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold(photo?.let { "${it.pose.replaceFirstChar { ch -> ch.uppercase() }} · ${Dates.fmtDay(it.epochDay)}" } ?: "Photo", back,
         actions = { if (photo != null) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete photo", tint = FD.TextMuted) } }) {
         if (photo == null) { EmptyState(Icons.Default.BrokenImage, "Photo not found", "It may have been deleted."); return@ScreenScaffold }
-        AsyncImage(File(photo.filePath), "Progress photo", Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Fit)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).swipeSideways(
+            onPrevious = { if (idx > 0) currentId = samePose[idx - 1].id },
+            onNext = { if (idx in 0 until samePose.lastIndex) currentId = samePose[idx + 1].id },
+        )) {
+            AsyncImage(File(photo.filePath), "Progress photo", Modifier.fillMaxWidth().heightIn(max = 520.dp).zoomable(currentId), contentScale = ContentScale.Fit)
+        }
+        Text((if (samePose.size > 1) "${idx + 1} of ${samePose.size} ${photo.pose} photos · swipe for older/newer · " else "") + "pinch or double-tap to zoom",
+            style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 
         // ---------- Offline tracking snapshot ----------
         val s = snapshot

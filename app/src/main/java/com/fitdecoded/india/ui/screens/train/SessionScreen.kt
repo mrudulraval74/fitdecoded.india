@@ -303,12 +303,13 @@ private fun ExerciseBlock(
             Text("RPE", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Spacer(Modifier.width(42.dp))
         }
-        sets.forEachIndexed { i, set ->
+        if (sets.isNotEmpty()) Text("Swipe a set right to tick it, left to delete", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        sets.forEachIndexed { i, set -> key(set.id) {
             SetRowUi(
                 i, set, previous.getOrNull(i), type, bestWeight, best1Rm, unitSys,
                 onCompleted = { isWarmup -> onSetCompleted(we.restSeconds, isWarmup) },
             )
-        }
+        } }
         if (restDialog) {
             FDDialog("Rest timer · ${ex.name}", { restDialog = false }, "Done", onConfirm = { restDialog = false }, dismissLabel = null) {
                 Text("Select rest duration between working sets:", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
@@ -387,7 +388,24 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         "F" -> FD.Error
         else -> FD.Text
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    fun toggleDone() {
+        val nowDone = !set.completed
+        actions.run { persistSet(nowDone) }
+        if (nowDone) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onCompleted(isWarmupSet)
+        }
+    }
+    // Swipe right to tick the set done (or undo it), left to delete it with Undo.
+    SwipeBothWays(
+        onRight = { toggleDone() },
+        onLeft = {
+            actions.run { repo.sessionDao.deleteSet(set) }
+            actions.undoable("Set ${i + 1} deleted") { repo.sessionDao.insertSets(listOf(set)) }
+        },
+        rightDone = set.completed,
+    ) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(FD.Card).background(bg).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(34.dp)) {
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 42.dp).clickable(onClickLabel = "Set type options") { setMenu = true }.padding(start = 6.dp, top = 8.dp),
@@ -457,16 +475,10 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                 }
             }
         }
-        IconButton({
-            val nowDone = !set.completed
-            actions.run { persistSet(nowDone) }
-            if (nowDone) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onCompleted(isWarmupSet)
-            }
-        }, Modifier.size(42.dp)) {
+        IconButton({ toggleDone() }, Modifier.size(42.dp)) {
             Icon(if (set.completed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, if (set.completed) "Set ${i + 1} done" else "Mark set ${i + 1} done", tint = if (set.completed) FD.Accent else FD.TextMuted)
         }
+    }
     }
 }
 

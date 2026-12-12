@@ -3,6 +3,8 @@ package com.fitdecoded.india.ui.screens.home
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.DailyNutrition
 import com.fitdecoded.india.domain.AdaptiveCoach
@@ -44,6 +47,7 @@ import com.fitdecoded.india.util.fmt0
  * one-tap Snap button, today's meals, water/steps/readiness, and what's up next. Everything else
  * (trends, health, progress) lives under the You tab so this page stays calm.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(nav: (String) -> Unit) {
     val c = LocalContext.current.container
@@ -112,6 +116,45 @@ fun HomeScreen(nav: (String) -> Unit) {
     var confirmSyncAction by remember { mutableStateOf<String?>(null) }
     val slot = defaultMeal()
 
+    // Long-press + on the Water tile: log a different amount.
+    var waterPicker by remember { mutableStateOf(false) }
+    if (waterPicker) {
+        val imperial = Units.isImperial(unitSys)
+        val presets = if (imperial) listOf(4, 8, 12, 16, 24) else listOf(100, 150, 330, 500, 750)
+        var custom by remember { mutableStateOf("") }
+        fun log(ml: Int) {
+            waterPicker = false
+            actions.run("Logged ${Units.fmtWater(ml, unitSys)}") { repo.addWater(ml) }
+        }
+        FDDialog("Log water", { waterPicker = false }, "Log", confirmEnabled = (custom.toIntOrNull() ?: 0) > 0,
+            onConfirm = { custom.toIntOrNull()?.let { log(if (imperial) (it * 29.5735).toInt() else it) } }) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { v -> FDChip(if (imperial) "$v oz" else "$v ml", false) { log(if (imperial) (v * 29.5735).toInt() else v) } }
+            }
+            Spacer(Modifier.height(10.dp))
+            NumberField(custom, { custom = it }, "Other amount", Modifier.fillMaxWidth(), if (imperial) "oz" else "ml", decimal = false)
+        }
+    }
+
+    // Pull down to sync with the cloud right away (when cloud sync is on).
+    var refreshing by remember { mutableStateOf(false) }
+    val pullScope = rememberCoroutineScope()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            pullScope.launch {
+                refreshing = true
+                try {
+                    if (!c.sync.enabled) actions.toast("Turn on cloud sync in Account to sync your devices")
+                    else {
+                        val s = c.sync.syncNow()
+                        actions.toast(if (s.state == com.fitdecoded.india.auth.CloudSync.State.ERROR) "Sync problem: ${s.message ?: "try again"}" else "Synced")
+                    }
+                } finally { refreshing = false }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Header: greeting, streak, all tools, profile
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,7 +171,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
         }
 
-        WeekStrip(today, loggedDays)
+        WeekStrip(today, loggedDays) { d -> com.fitdecoded.india.ui.screens.fuel.FuelDiaryDay.requested.value = d; nav(R.FUEL) }
 
         com.fitdecoded.india.owner.OwnerNotices()
 
@@ -224,7 +267,8 @@ fun HomeScreen(nav: (String) -> Unit) {
             val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
             HomeTile(Icons.Default.WaterDrop, FD.Water, Units.fmtWater(water, unitSys),
                 "of ${Units.fmtWater(wGoal, unitSys)}", Modifier.weight(1f), onClick = { nav(R.WATER) },
-                action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } })
+                action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
+                onLongAction = { waterPicker = true })
             HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
                 "of %,d steps".format(stepGoal), Modifier.weight(1f), onClick = { nav(R.ACTIVITY) })
             HomeTile(Icons.Default.Bolt, when {
@@ -275,6 +319,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HABITS, proGuard,
             title = "Daily challenges", text = "A small new challenge every day, 30/60/100-day streaks and habit tracking.")
     }
+    }
 }
 
 /** 🔥 streak: days in a row with a meal or workout logged. Shown from day 0 so starting one feels like a goal. */
@@ -290,11 +335,21 @@ private fun StreakChip(days: Int, onClick: () -> Unit) {
     }
 }
 
-/** This week, Monday to Sunday. A filled dot marks days with food logged; today is highlighted. */
+/**
+ * A week, Monday to Sunday. A filled dot marks days with food logged; today is highlighted.
+ * Tap a day to open its Fuel diary; swipe right for earlier weeks (the last 4), left to come back.
+ */
 @Composable
-private fun WeekStrip(today: Long, loggedDays: Set<Long>) {
-    val monday = today - (Dates.date(today).dayOfWeek.value - 1)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> Unit) {
+    var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val monday = today - (Dates.date(today).dayOfWeek.value - 1) + 7L * weekOffset
+    Row(
+        Modifier.fillMaxWidth().swipeSideways(
+            onPrevious = { if (weekOffset > -4) weekOffset-- },
+            onNext = { if (weekOffset < 0) weekOffset++ },
+        ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         (0 until 7).forEach { i ->
             val d = monday + i
             val isToday = d == today
@@ -304,6 +359,7 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>) {
             Column(
                 Modifier.width(42.dp).clip(RoundedCornerShape(16.dp))
                     .then(if (isToday) Modifier.background(FD.AccentFill) else Modifier)
+                    .then(if (!future) Modifier.clickable(onClickLabel = "Open food diary") { onOpenDay(d) } else Modifier)
                     .padding(vertical = 8.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) +
@@ -481,18 +537,22 @@ internal fun formatRemainingMacrosSummary(pLeft: Int, cLeft: Int, fLeft: Int): S
 @Composable
 private fun HomeTile(
     icon: ImageVector, tint: androidx.compose.ui.graphics.Color, value: String, caption: String, modifier: Modifier = Modifier,
-    onClick: () -> Unit, action: Pair<String, () -> Unit>? = null,
+    onClick: () -> Unit, action: Pair<String, () -> Unit>? = null, onLongAction: (() -> Unit)? = null,
 ) {
     FDCard(modifier, onClick = onClick, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.weight(1f))
             if (action != null) {
-                Surface(onClick = action.second, shape = RoundedCornerShape(10.dp), color = tint.copy(alpha = 0.16f),
-                    modifier = Modifier.heightIn(min = 32.dp).semantics { contentDescription = "Add ${action.first}" }) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Icon(Icons.Default.Add, null, tint = tint, modifier = Modifier.size(16.dp))
-                    }
+                // Tap: the quick amount. Long-press (if offered): pick another amount.
+                Box(
+                    Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.16f))
+                        .combinedClickable(onClick = action.second, onLongClick = onLongAction, onLongClickLabel = if (onLongAction != null) "Choose amount" else null)
+                        .semantics { contentDescription = "Add ${action.first}" }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Add, null, tint = tint, modifier = Modifier.size(16.dp))
                 }
             }
         }

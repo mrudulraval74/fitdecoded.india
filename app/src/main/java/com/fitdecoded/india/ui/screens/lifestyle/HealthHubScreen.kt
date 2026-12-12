@@ -68,7 +68,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
         readiness = repo.computeReadinessToday(today)
     }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Today", "Meds & ID", "Wellness"), tab) { tab = it }.verticalScrollSafe().padding(bottom = 16.dp)) {
         val (hRes, hBadge, hTitle, hSub) = when (tab) {
             "Today" -> listOf(AppR.drawable.hero_health_wellness, "Daily wellness", "Readiness, hydration & recovery", "Track water, sleep, steps & scheduled daily doses")
             "Meds & ID" -> listOf(AppR.drawable.hero_health_wellness, "Medical vault", "Medical ID, ICE & medications", "Keep emergency contacts, prescriptions & stock ready offline")

@@ -193,7 +193,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         intake.take(20).forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.trimmed()} ${sup.servingUnit}")
-                IconButton({ actions.run { repo.supplementDao.deleteIntake(i) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+                IconButton({ actions.run { repo.supplementDao.deleteIntake(i) }; actions.undoable("Dose removed") { repo.supplementDao.insertIntake(i) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
             }
         }
     }

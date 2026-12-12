@@ -86,13 +86,16 @@ fun WaterScreen(back: () -> Unit) {
         FDCard { BarChart(history.map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), Units.mlToDisplay(it.amount.roundToInt(), unitSys), FD.Water) }, target = Units.mlToDisplay(target, unitSys)) }
         SectionTitle("Today")
         if (entries.isEmpty()) Text("Nothing logged today.", color = FD.TextFaint)
-        entries.forEach { w ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (entries.isNotEmpty()) Text("Swipe an entry left to remove it", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        entries.forEach { w -> key(w.id) {
+            SwipeToDelete({ actions.run { repo.lifestyleDao.deleteWater(w) }; actions.undoable("Removed ${Units.fmtWater(w.amountMl, unitSys)}") { repo.lifestyleDao.insertWater(w) } }) {
+            Row(Modifier.fillMaxWidth().background(FD.Bg).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.WaterDrop, null, tint = FD.Water); Spacer(Modifier.width(8.dp))
                 Text(Units.fmtWater(w.amountMl, unitSys), Modifier.weight(1f)); Text(Dates.fmtTime(w.timestamp), color = FD.TextMuted)
-                IconButton({ actions.run { repo.lifestyleDao.deleteWater(w) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+                IconButton({ actions.run { repo.lifestyleDao.deleteWater(w) }; actions.undoable("Removed ${Units.fmtWater(w.amountMl, unitSys)}") { repo.lifestyleDao.insertWater(w) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
             }
-        }
+            }
+        } }
     }
 }
 
@@ -154,7 +157,8 @@ fun SleepScreen(back: () -> Unit) {
         }
         SectionTitle("History")
         if (entries.isEmpty()) Text("No sleep logged yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        entries.forEach { s ->
+        entries.forEach { s -> key(s.id) {
+            SwipeToDelete({ actions.run { repo.lifestyleDao.deleteSleep(s) }; actions.undoable("Sleep entry deleted") { repo.lifestyleDao.insertSleep(s) } }) {
             FDCard(onClick = {
                 editingSleep = s
                 wakeDay = s.epochDay
@@ -169,10 +173,11 @@ fun SleepScreen(back: () -> Unit) {
                         Text("${((s.sleepEnd - s.sleepStart) / 3_600_000.0).fmt1()} h · quality ${s.quality}/5")
                         Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
-                    IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteSleep(s) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
+                    IconButton({ actions.run { repo.lifestyleDao.deleteSleep(s) }; actions.undoable("Sleep entry deleted") { repo.lifestyleDao.insertSleep(s) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
                 }
             }
-        }
+            }
+        } }
     }
     if (pickingWakeDate) FDDatePickerDialog(wakeDay, allowFuture = false, onSelect = { wakeDay = it; pickingWakeDate = false }, onDismiss = { pickingWakeDate = false })
     picking?.let { which ->
@@ -215,19 +220,21 @@ fun RecoveryScreen(back: () -> Unit) {
         PrimaryButton("Save check-in", { actions.run("Check-in saved", guardKey = "save_recovery", onDone = back) { repo.saveRecovery(RecoveryEntry(epochDay = Dates.today(), soreness = soreness, fatigue = fatigue, energy = energy, motivation = motivation, overall = overall, soreMuscles = sore.joinToString(","), isRestDay = rest, notes = notes)) } }, Modifier.fillMaxWidth())
         Disclaimer("Check-ins help the coach plan your training. Persistent pain, unusual fatigue or illness needs a doctor, not a workout plan.")
         SectionTitle("History")
-        entries.take(20).forEach { r ->
+        entries.take(20).forEach { r -> key(r.id) {
+            SwipeToDelete({ actions.run { repo.lifestyleDao.deleteRecovery(r) }; actions.undoable("Check-in deleted") { repo.lifestyleDao.insertRecovery(r) } }) {
             FDCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${Dates.fmtDow(r.epochDay)} · overall ${r.overall}/5" + if (r.isRestDay) " · rest day" else "", style = MaterialTheme.typography.titleSmall)
                         Text("Soreness ${r.soreness} · fatigue ${r.fatigue} · energy ${r.energy} · motivation ${r.motivation}" + if (r.soreMuscles.isNotBlank()) "\nSore: ${r.soreMuscles}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
-                    IconButton({ actions.run("Deleted") { repo.lifestyleDao.deleteRecovery(r) } }) {
+                    IconButton({ actions.run { repo.lifestyleDao.deleteRecovery(r) }; actions.undoable("Check-in deleted") { repo.lifestyleDao.insertRecovery(r) } }) {
                         Icon(Icons.Default.DeleteOutline, "Delete check-in", tint = FD.TextFaint)
                     }
                 }
             }
-        }
+            }
+        } }
     }
 }
 
@@ -293,15 +300,19 @@ fun ActivityScreen(back: () -> Unit) {
         }
         SectionTitle("History")
         if (entries.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.DirectionsWalk, "No activity yet", "Log walks, runs, rides and steps.")
-        entries.take(40).forEach { a ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        entries.take(40).forEach { a -> key(a.id) {
+            val row: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().background(FD.Bg).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${Units.fmtDistance(it, unitSys)}" }).joinToString(""))
                     Text(Dates.fmtDow(a.epochDay) + if (a.source == "health_connect") " · Health Connect" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
-                if (a.source == "manual") IconButton({ actions.run { repo.lifestyleDao.deleteActivity(a) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
+                if (a.source == "manual") IconButton({ actions.run { repo.lifestyleDao.deleteActivity(a) }; actions.undoable("Activity deleted") { c.repo.lifestyleDao.insertActivity(a) } }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = FD.TextFaint) }
             }
-        }
+            }
+            // Only manual entries can be removed; Health Connect ones would come back on the next sync.
+            if (a.source == "manual") SwipeToDelete({ actions.run { repo.lifestyleDao.deleteActivity(a) }; actions.undoable("Activity deleted") { c.repo.lifestyleDao.insertActivity(a) } }, content = row) else row()
+        } }
     }
 }
 
