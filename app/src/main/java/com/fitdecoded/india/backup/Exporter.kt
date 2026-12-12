@@ -1,10 +1,6 @@
 package com.fitdecoded.india.backup
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.fitdecoded.india.data.repo.FitRepository
@@ -92,98 +88,10 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         uri(out)
     }
 
-    /** A paginated A4 PDF report for the chosen period, respecting the user's metric or imperial unit setting. */
+    /** A designed A4 PDF report for the chosen period (see [ReportPdf]), respecting the user's metric or imperial unit setting. */
     suspend fun exportPdf(r: Analytics.Report, title: String, unitSys: String? = null): Uri = withContext(Dispatchers.IO) {
-        val doc = PdfDocument()
-        val w = 595; val h = 842; val margin = 40f
-        val titleP = Paint().apply { textSize = 22f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = Color.BLACK }
-        val headP = Paint().apply { textSize = 14f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = Color.rgb(60, 110, 20) }
-        val bodyP = Paint().apply { textSize = 11f; color = Color.DKGRAY }
-        val footP = Paint().apply { textSize = 9f; color = Color.GRAY }
-        var pageNo = 0
-        var page: PdfDocument.Page? = null
-        var y = 0f
-        fun newPage() {
-            page?.let { p -> p.canvas.drawText("FITDECODED · Developed by VERIQON TECHNOLOGIES · page $pageNo", margin, h - 20f, footP); doc.finishPage(p) }
-            pageNo++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, pageNo).create()); y = margin + 10
-        }
-        fun line(text: String, p: Paint = bodyP, gap: Float = 16f) { if (y > h - 60) newPage(); page!!.canvas.drawText(text, margin, y, p); y += gap }
-        fun head(text: String) { y += 8; line(text, headP, 20f) }
-
-        newPage()
-        line("FITDECODED", titleP, 26f)
-        line(title, bodyP.apply { textSize = 12f }, 16f); bodyP.textSize = 11f
-        line("Period: ${Dates.fmtDay(r.from)} – ${Dates.fmtDay(r.to)} · Generated ${Dates.fmtDay(Dates.today())}")
-        line("All figures come from your recorded data. Nutrition values may include estimates. Not medical advice.", footP, 14f)
-
-        head("Weight")
-        val wUnit = com.fitdecoded.india.domain.Units.weightUnit(unitSys)
-        r.weight.start?.let { line("Starting weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it.weightKg, unitSys)} (${Dates.fmtDay(it.epochDay)})") }
-        r.weight.current?.let { line("Current weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it.weightKg, unitSys)} (${Dates.fmtDay(it.epochDay)})") }
-        r.weight.target?.let { line("Target weight: ${com.fitdecoded.india.domain.Units.fmtWeight(it, unitSys)}") }
-        line("Change in period: " + (r.weight.netChange?.let { com.fitdecoded.india.domain.Units.fmtSignedWeight(it, unitSys) } ?: "not enough entries"))
-        r.weight.weeklyRate?.let { line("Trend: ${com.fitdecoded.india.domain.Units.fmtSignedWeight(it, unitSys)}/week") }
-        if (r.weight.lowest != null) line("Lowest ${com.fitdecoded.india.domain.Units.fmtWeight(r.weight.lowest.weightKg, unitSys)} · Highest ${com.fitdecoded.india.domain.Units.fmtWeight(r.weight.highest!!.weightKg, unitSys)} · ${r.weight.entries.size} entries")
-
-        head("Nutrition")
-        if (r.nutrition.daysLogged == 0) line("No food logged in this period.") else {
-            line("Days logged: ${r.nutrition.daysLogged}")
-            line("Average: ${r.nutrition.avgKcal!!.fmt0()} kcal · P ${r.nutrition.avgProtein!!.fmt0()} g · C ${r.nutrition.avgCarbs!!.fmt0()} g · F ${r.nutrition.avgFat!!.fmt0()} g · fibre ${r.nutrition.avgFibre!!.fmt0()} g")
-            line("Calorie target met on ${r.nutrition.calorieTargetDays} day(s); protein target met on ${r.nutrition.proteinTargetDays} day(s)")
-        }
-
-        head("Training")
-        if (r.workouts.sessions == 0) line("No completed workouts in this period.") else {
-            line("Sessions: ${r.workouts.sessions} · Active time: ${r.workouts.totalMinutes} min")
-            line("Working sets: ${r.workouts.totalSets} · Reps: ${r.workouts.totalReps} · Volume: ${com.fitdecoded.india.domain.Units.kgToDisplay(r.workouts.totalVolume, unitSys).fmt0()} $wUnit")
-            line("Sets by muscle: " + r.workouts.muscleSets.entries.joinToString { "${it.key} ${it.value}" })
-            line("Personal records set: ${r.workouts.newRecords.size}")
-        }
-
-        head("Lifestyle")
-        line("Water: " + (r.lifestyle.avgWaterMl?.let { "avg ${com.fitdecoded.india.domain.Units.fmtWater(it.toInt(), unitSys)}/day over ${r.lifestyle.waterDays} days" } ?: "no data"))
-        line("Sleep: " + (r.lifestyle.avgSleepHours?.let { "avg ${it.fmt1()} h, quality ${r.lifestyle.avgSleepQuality!!.fmt1()}/5 over ${r.lifestyle.sleepDays} nights" } ?: "no data"))
-        line("Activity: " + listOfNotNull(r.lifestyle.totalSteps?.let { "$it steps" }, r.lifestyle.activeMinutes?.let { "$it active min" }).joinToString(" · ").ifBlank { "no data" })
-        line("Recovery: " + (r.lifestyle.avgRecovery?.let { "avg ${it.fmt1()}/5 over ${r.lifestyle.recoveryDays} check-ins" } ?: "no data"))
-
-        head("Body measurements")
-        val lUnit = com.fitdecoded.india.domain.Units.lengthUnit(unitSys)
-        if (r.measurements.isEmpty()) line("Fewer than two measurement entries in this period.")
-        r.measurements.forEach {
-            val a = com.fitdecoded.india.domain.Units.cmToDisplay(it.first, unitSys)
-            val b = com.fitdecoded.india.domain.Units.cmToDisplay(it.last, unitSys)
-            val d = b - a
-            line("${it.label}: ${a.fmt1()} → ${b.fmt1()} $lUnit (${if (d > 0) "+" else ""}${d.fmt1()})")
-        }
-        line("Progress photos taken: ${r.photoCount} (photos stay private on your device and are not included in this report)")
-
-        head("Day-by-day log")
-        if (r.daily.isEmpty()) line("No meals, workouts or activity logged in this period.")
-        val dayP = Paint().apply { textSize = 12f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = Color.BLACK }
-        val fmtW: (Double) -> String = { "${com.fitdecoded.india.domain.Units.kgToDisplay(it, unitSys).fmt1().removeSuffix(".0")} $wUnit" }
-        fun clip(t: String) = if (t.length > 100) t.take(97) + "..." else t
-        r.daily.forEach { d ->
-            if (y > h - 120) newPage()
-            y += 4; line(Dates.fmtDay(d.epochDay), dayP, 16f)
-            if (d.hasFood) {
-                line("Total: ${d.totals.kcal.fmt0()} kcal · Protein ${d.totals.protein.fmt0()} g · Carbs ${d.totals.carbs.fmt0()} g · Fat ${d.totals.fat.fmt0()} g · Fibre ${d.totals.fibre.fmt0()} g")
-                d.meals.forEach { m ->
-                    line(clip("  ${m.label}: ${m.totals.kcal.fmt0()} kcal · P ${m.totals.protein.fmt0()} g · C ${m.totals.carbs.fmt0()} g · F ${m.totals.fat.fmt0()} g"))
-                    m.foods.forEach { f -> line(clip("      ${f.name}${if (f.serving.isNotBlank()) " (${f.serving})" else ""}: ${f.macros.kcal.fmt0()} kcal, P ${f.macros.protein.fmt0()} g${if (f.isEstimate) " (estimate)" else ""}"), footP, 13f) }
-                }
-            } else line("No food logged.")
-            d.workouts.forEach { w ->
-                line(clip("  Workout: ${w.name} · ${w.activeMinutes} min" + (if (w.totalVolumeKg > 0) " · volume ${com.fitdecoded.india.domain.Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit" else "")))
-                w.exercises.forEach { e -> line(clip("      ${e.name}: ${com.fitdecoded.india.domain.DailyLog.exerciseSummary(e, fmtW)}"), footP, 13f) }
-            }
-            d.activities.forEach { a -> line(clip("  Activity: ${a.type} ${com.fitdecoded.india.domain.DailyLog.activitySummary(a)}")) }
-        }
-
-        page?.let { p -> p.canvas.drawText("FITDECODED · Developed by VERIQON TECHNOLOGIES · page $pageNo", margin, h - 20f, footP); doc.finishPage(p) }
         val out = File(dir, "FitDecoded_report_${Dates.date(r.from)}_${Dates.date(r.to)}.pdf")
-        out.outputStream().use { doc.writeTo(it) }
-        doc.close()
+        out.outputStream().use { ReportPdf(r, title, unitSys).write(it) }
         uri(out)
     }
 }
