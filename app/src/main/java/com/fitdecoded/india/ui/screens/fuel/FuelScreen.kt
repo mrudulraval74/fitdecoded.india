@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,7 +98,23 @@ fun FuelScreen(nav: (String) -> Unit) {
     }
 
     val ringTarget = effectiveCalTarget ?: targets?.calories
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 96.dp)) {
+    // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val swipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.toPx() }
+    val daySwipe = Modifier.pointerInput(Unit) {
+        var dragged = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { dragged = 0f },
+            onDragEnd = {
+                val today = Dates.today()
+                when {
+                    dragged > swipeThresholdPx -> { day--; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+                    dragged < -swipeThresholdPx && day < today -> { day++; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+                }
+            },
+        ) { change, dx -> dragged += dx; change.consume() }
+    }
+    Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_fuel_nutrition,
             title = "Fuel",
