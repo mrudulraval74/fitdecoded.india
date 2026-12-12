@@ -139,6 +139,33 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
                 else -> null
             }
 
+            // The widget is a Pro feature: free users see what it does and a tap opens the plans.
+            if (!c.billing.isPro.value) {
+                val proIntent = PendingIntent.getActivity(
+                    context, 4,
+                    Intent(context, MainActivity::class.java)
+                        .putExtra("route", com.fitdecoded.india.ui.nav.R.PAYWALL)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                ids.forEach { id ->
+                    val rv = RemoteViews(context.packageName, R.layout.widget_fitdecoded).apply {
+                        setTextViewText(R.id.widget_kcal, "Pro widget")
+                        setTextViewText(R.id.widget_kcal_sub, "Tap to unlock with FITDECODED Pro")
+                        setTextViewText(R.id.widget_protein, "")
+                        setTextViewText(R.id.widget_water, "–")
+                        setTextViewText(R.id.widget_water_sub, "Water")
+                        setTextViewText(R.id.widget_water_btn, "PRO")
+                        setTextViewText(R.id.widget_train_btn, "PRO")
+                        setViewVisibility(R.id.widget_streak, View.GONE)
+                        listOf(R.id.widget_root, R.id.widget_water_btn, R.id.widget_snap_btn, R.id.widget_train_btn)
+                            .forEach { setOnClickPendingIntent(it, proIntent) }
+                    }
+                    mgr.updateAppWidget(id, rv)
+                }
+                return
+            }
+
             ids.forEach { id ->
                 val rv = RemoteViews(context.packageName, R.layout.widget_fitdecoded).apply {
                     setTextViewText(R.id.widget_kcal, "$kcal kcal")

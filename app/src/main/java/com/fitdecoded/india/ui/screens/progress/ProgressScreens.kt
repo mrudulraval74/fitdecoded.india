@@ -176,11 +176,19 @@ fun ProgressScreen(nav: (String) -> Unit) {
                     val trendNow = trendPts.lastOrNull()?.kg
                     val rate = remember(trendPts) { com.fitdecoded.india.domain.BodyTrends.weeklyRate(trendPts) }
                     val eta = if (trendNow != null && target != null) com.fitdecoded.india.domain.BodyTrends.etaDay(trendNow, target, rate, today) else null
+                    // Smoothed trend and goal-date prediction are Pro; raw weigh-ins stay free.
+                    val trendGuard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+                    val trendPro = trendGuard.isPro
                     KpiRow(4) {
-                        StatTile("Trend weight", trendNow?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit, sub = "smoothed")
-                        StatTile("Goal date", eta?.let { if (it <= today) "Reached" else Dates.fmtShort(it) } ?: "–", Modifier,
-                            sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week"; eta == null -> "off track"; else -> "${Units.fmtSignedWeight(rate, unitSys)}/wk" },
-                            accent = if (eta != null) FD.Accent else FD.Text)
+                        if (trendPro) {
+                            StatTile("Trend weight", trendNow?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit, sub = "smoothed")
+                            StatTile("Goal date", eta?.let { if (it <= today) "Reached" else Dates.fmtShort(it) } ?: "–", Modifier,
+                                sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week"; eta == null -> "off track"; else -> "${Units.fmtSignedWeight(rate, unitSys)}/wk" },
+                                accent = if (eta != null) FD.Accent else FD.Text)
+                        } else {
+                            StatTile("Trend weight", "PRO", Modifier, sub = "smoothed", accent = FD.Warning)
+                            StatTile("Goal date", "PRO", Modifier, sub = "prediction", accent = FD.Warning)
+                        }
                         StatTile("Period change", w?.netChange?.let { Units.fmtSignedWeight(it, unitSys).substringBefore(' ') } ?: "–", Modifier, wUnit)
                         StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = bmi?.let { BodyCalculator.bmiCategory(it) })
                     }
@@ -190,7 +198,9 @@ fun ProgressScreen(nav: (String) -> Unit) {
                         val minD = pts.firstOrNull()?.x ?: Double.MAX_VALUE
                         trendPts.filter { it.epochDay.toDouble() >= minD }.map { ChartPoint(it.epochDay.toDouble(), Units.kgToDisplay(it.kg, unitSys), Dates.fmtShort(it.epochDay)) }
                     }
-                    LineChart(pts, height = 140.dp, target = target?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend", secondaryPoints = ewmaChartPts, secondaryLabel = "Trend")
+                    if (trendPro) LineChart(pts, height = 140.dp, target = target?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend", secondaryPoints = ewmaChartPts, secondaryLabel = "Trend")
+                    else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.BODY, trendGuard,
+                        title = "Weight trend & goal date", text = "A smoothed trend line that ignores daily water swings, and the date you'll reach your target.")
                     TextButton({ nav(R.WEIGHT) }) { Text("All ${weights.size} weigh-ins →", color = FD.Accent) }
                 }
             }

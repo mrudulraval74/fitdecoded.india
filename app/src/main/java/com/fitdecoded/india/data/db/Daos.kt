@@ -52,6 +52,8 @@ interface FoodDao {
     @Query("SELECT * FROM food_categories") suspend fun categories(): List<FoodCategory>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCategory(c: FoodCategory): Long
     @Query("SELECT COUNT(*) FROM food_items") suspend fun foodCount(): Int
+    /** Foods the user created themselves (the free plan allows a limited number). */
+    @Query("SELECT COUNT(*) FROM food_items WHERE isCustom = 1") suspend fun customFoodCount(): Int
     /** True when any logged meal, recipe or saved combo points at this food. */
     @Query("""SELECT EXISTS(SELECT 1 FROM meal_items WHERE foodId = :id) OR EXISTS(SELECT 1 FROM recipe_ingredients WHERE foodId = :id)
               OR EXISTS(SELECT 1 FROM saved_meal_items WHERE foodId = :id)""") suspend fun isFoodReferenced(id: Long): Boolean

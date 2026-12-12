@@ -46,6 +46,8 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val actions = rememberActions()
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+    var blockedByLimit by remember { mutableStateOf(false) }
     val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
     var existing by remember { mutableStateOf<FoodItem?>(null) }
     var name by remember { mutableStateOf("") }
@@ -169,13 +171,18 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String
                 existing?.isCustom == false && !existing!!.source.contains("edited", true) -> "${existing!!.source}, edited"
                 else -> existing?.source ?: "User"
             }
-            actions.run("Food saved", guardKey = "save_food", onDone = back) {
+            val limit = com.fitdecoded.india.billing.ProPlans.FREE_CUSTOM_FOODS
+            actions.run(guardKey = "save_food", onDone = { if (blockedByLimit) guard.run(com.fitdecoded.india.billing.ProPlans.Feature.CUSTOM) {} else back() }) {
+                // Free plan: up to [limit] foods of your own. Editing an existing food is always allowed.
+                blockedByLimit = existing == null && !guard.isPro && repo.foodDao.customFoodCount() >= limit
+                if (blockedByLimit) return@run
                 repo.saveFood((existing ?: FoodItem(name = "", categoryId = null, kcalPer100 = 0.0, proteinPer100 = 0.0, carbsPer100 = 0.0, fatPer100 = 0.0, fibrePer100 = 0.0, source = "User", isCustom = true)).copy(
                     name = name.trim(), categoryId = cat, kcalPer100 = n(kcal), proteinPer100 = n(p), carbsPer100 = n(c), fatPer100 = n(f), fibrePer100 = n(fi),
                     servingName = servingName.ifBlank { "${sg.trimmed()} g" }, servingGrams = sg, isVegetarian = isVeg, isVegan = isVegan, containsEgg = hasEgg,
                     barcode = code.ifBlank { null }, source = src,
                     sodiumMg = nOpt(na), sugarG = nOpt(sug), satFatG = nOpt(sf), calciumMg = nOpt(ca), ironMg = nOpt(fe),
                     vitB12Mcg = nOpt(b12), vitDIu = nOpt(vitD)))
+                actions.toast("Food saved")
             }
         }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && kcal.isNotBlank() && (servingGrams.toDoubleOrNull() ?: 0.0) > 0)
     }

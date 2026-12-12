@@ -151,7 +151,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(go, back) }
         gated(R.SAVED_MEALS) { com.fitdecoded.india.ui.screens.fuel.SavedMealsScreen(back) }
         gated(R.GROCERY) { com.fitdecoded.india.ui.screens.fuel.GroceryScreen(back) }
-        composable(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
+        gated(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
         gated(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back, go) }
         gated(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
         gated(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
@@ -184,7 +184,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); nav.popBackStack() }, back)
         }
         composable(R.EXERCISE, listOf(navArgument("id") { type = NavType.LongType })) { ExerciseDetailScreen(it.arguments!!.getLong("id"), go, back) }
-        composable(R.EXERCISE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { ExerciseEditScreen(it.arguments!!.getLong("id"), back) }
+        gated(R.EXERCISE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { ExerciseEditScreen(it.arguments!!.getLong("id"), back) }
         composable(R.PLANS) { PlansScreen(go, back) }
         composable(R.PLAN, listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val p by e.savedStateHandle.getStateFlow<Long?>(PICKED, null).collectAsState()
@@ -195,9 +195,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             SessionDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("prs"), back)
         }
         gated(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
-        composable(R.RECORDS) { RecordsScreen(go, back) }
+        gated(R.RECORDS) { RecordsScreen(go, back) }
 
-        composable(R.MEASUREMENTS) { MeasurementsScreen(back) }
+        gated(R.MEASUREMENTS) { MeasurementsScreen(back) }
         gated(R.PHOTOS) { PhotosScreen(go, back) }
         gated(R.COMPARE) { CompareScreen(back) }
         gated(R.REPORTS) { ReportsScreen(back) }
@@ -214,7 +214,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
         composable(R.MEDICATIONS) { MedicationsScreen(go, back) }
         composable(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
-        composable(R.CHALLENGES) { ChallengesScreen(back) }
+        gated(R.CHALLENGES) { ChallengesScreen(back) }
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         composable(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         composable(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
@@ -287,6 +287,10 @@ private fun SnapButton(onClick: () -> Unit, modifier: Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Default.PhotoCamera, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
+        }
+        // Meal photos are Pro: say so up front instead of surprising free users with the paywall.
+        if (!com.fitdecoded.india.ui.screens.pro.rememberIsPro()) {
+            com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopCenter).padding(top = 2.dp).offset(x = 22.dp))
         }
     }
 }

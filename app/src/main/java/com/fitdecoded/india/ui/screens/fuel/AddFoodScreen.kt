@@ -479,13 +479,25 @@ fun NutritionDetails(f: FoodItem, grams: Double) {
     )
     if (rows.isEmpty() && f.brand.isNullOrBlank()) return
     var open by remember(f.id, f.name) { mutableStateOf(false) }
+    // Label basics (sugar, sat fat, cholesterol, sodium) are free; vitamins & minerals are Pro.
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+    val basicLabels = setOf("Sugar", "Saturated fat", "Cholesterol", "Sodium")
+    val lockedCount = if (guard.isPro) 0 else rows.count { it.first !in basicLabels }
+    val shown = if (guard.isPro) rows else rows.filter { it.first in basicLabels }
     Column {
         TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) {
             Text(if (open) "Hide nutrition details ▴" else "Nutrition details (${rows.size}) ▾", color = FD.Accent)
         }
         if (open) {
             f.brand?.takeIf { it.isNotBlank() }?.let { Text("Brand: $it", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-            rows.forEach { (label, value) ->
+            if (lockedCount > 0) Row(
+                Modifier.fillMaxWidth().clickable { guard.run(com.fitdecoded.india.billing.ProPlans.Feature.BODY) {} }.padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Vitamins & minerals ($lockedCount)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                com.fitdecoded.india.ui.screens.pro.ProBadge()
+            }
+            shown.forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
                     Text(value, style = MaterialTheme.typography.bodySmall)

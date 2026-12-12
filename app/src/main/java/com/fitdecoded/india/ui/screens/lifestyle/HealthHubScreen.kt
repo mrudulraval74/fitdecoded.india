@@ -62,6 +62,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
         buildTodayDoseList(dow, schedules, meds, sups, medIntakeToday, supIntakeToday)
     }
 
+    val readinessGuard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
     LaunchedEffect(sleep?.id, recovery?.id, activity.size, todayHealth.size) {
         readiness = repo.computeReadinessToday(today)
@@ -82,7 +83,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                 HeroIconButton(Icons.Default.Badge, "Medical ID") { nav(R.MEDICAL_PROFILE) }
             },
         ) {
-            val rdNow = readiness
+            val rdNow = readiness?.takeIf { readinessGuard.isPro }
             if (tab == "Today" && rdNow?.score != null) {
                 val sc = rdNow.score
                 val col = when { sc >= 75 -> FD.Accent2; sc >= 55 -> FD.Accent; else -> FD.Warning }
@@ -141,7 +142,9 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                     ) { nav(R.RECOVERY) }
                 }
 
-                readiness?.let { rd ->
+                if (!readinessGuard.isPro) com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HABITS, readinessGuard,
+                    title = "Daily readiness score", text = "One score from your sleep, soreness, stress and training load, with advice for today.")
+                readiness?.takeIf { readinessGuard.isPro }?.let { rd ->
                     FDCard(onClick = { nav(R.RECOVERY) }, padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ProgressRing((rd.score ?: 0) / 100f, size = 62.dp, stroke = 7.dp, color = when {

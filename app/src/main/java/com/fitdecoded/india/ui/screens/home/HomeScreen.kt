@@ -49,6 +49,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     val c = LocalContext.current.container
     val repo = c.repo
     val actions = rememberActions()
+    val proGuard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     val today = remember { Dates.today() }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     val targets by repo.targets.collectAsStateWithLifecycle(null)
@@ -204,6 +205,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     Icon(Icons.Default.PhotoCamera, null, tint = FD.OnAccentFill, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Snap a meal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FD.OnAccentFill)
+                    if (!proGuard.isPro) { Spacer(Modifier.width(8.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
                 }
             }
             SquareAction(Icons.Default.Search, "Search food") { nav(R.foodAdd(slot.name, today)) }
@@ -213,8 +215,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         // What you've eaten today
         TodayMealsCard(meals, mealItems, onOpen = { nav(R.FUEL) }, onSnap = { nav(R.SNAP) })
 
-        // Water / steps / readiness
-        val rd = readiness
+        // Water / steps / readiness (the readiness score is Pro)
+        val rd = readiness?.takeIf { proGuard.isPro }
         val stepGoal = settings?.stepGoal ?: 8000
         val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -231,7 +233,8 @@ fun HomeScreen(nav: (String) -> Unit) {
                 rd.score >= 60 -> FD.Accent2
                 rd.score >= 40 -> FD.Warning
                 else -> FD.Error
-            }, rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f), onClick = { nav(R.RECOVERY) })
+            }, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f),
+                onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
         }
 
         // Up next: one clear suggestion instead of a wall of coach lines.
@@ -267,7 +270,10 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
         NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
 
-        DailyChallengeCard()
+        // Daily challenges are Pro; the streak counter in the header stays free.
+        if (proGuard.isPro) DailyChallengeCard()
+        else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HABITS, proGuard,
+            title = "Daily challenges", text = "A small new challenge every day, 30/60/100-day streaks and habit tracking.")
     }
 }
 

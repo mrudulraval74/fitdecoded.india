@@ -246,7 +246,7 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val actions = rememberActions()
-    val sessions by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    val allSessions by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
     var pendingCsvText by remember { mutableStateOf<String?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) actions.run {
@@ -262,8 +262,12 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
     }
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+    val cutoff = Dates.today() - com.fitdecoded.india.billing.ProPlans.FREE_HISTORY_DAYS
+    val olderHidden = if (guard.isPro) 0 else allSessions.count { it.epochDay < cutoff }
+    val sessions = if (guard.isPro) allSessions else allSessions.filter { it.epochDay >= cutoff }
     ScreenScaffold("Workout history", back, actions = {
-        IconButton({ importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) }) {
+        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) } }) {
             Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV", tint = FD.Accent)
         }
     }) {
@@ -285,6 +289,11 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }
         }
+        if (olderHidden > 0) com.fitdecoded.india.ui.screens.pro.ProLockedCard(
+            com.fitdecoded.india.billing.ProPlans.Feature.HISTORY, guard,
+            title = "$olderHidden older workout${if (olderHidden == 1) "" else "s"}",
+            text = "Free shows the last ${com.fitdecoded.india.billing.ProPlans.FREE_HISTORY_DAYS} days. Your older workouts are kept safe; Pro shows them all.",
+        )
     }
     pendingCsvText?.let { csv ->
         FDDialog("Confirm CSV weight units", { pendingCsvText = null }, "Kilograms (kg)", onConfirm = {
@@ -334,8 +343,9 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     fun launchShare(style: ShareCardExporter.CardStyle) {
         actions.run { ShareCardExporter(ctx).shareSession(s, sets, style = style, prCount = celebratePrs).getOrThrow() }
     }
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     ScreenScaffold(s.name, back, actions = {
-        IconButton({ pickingShareStyle = true }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
+        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { pickingShareStyle = true } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") }
     }) {
         if (celebratePrs > 0 || s.epochDay == Dates.today()) {

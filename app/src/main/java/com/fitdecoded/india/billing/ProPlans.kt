@@ -71,12 +71,23 @@ object ProPlans {
         WATCH("Watch & Health Connect sync", "Two-way sync with your watch: steps, HR, HRV, sleep, BP, glucose"),
         WELLNESS("Labs, breathwork & cycle", "Blood labs, guided breathwork, supplements and cycle tracking"),
         SYNC("Encrypted cloud sync", "Keep your data safe and in sync across phones"),
+        HISTORY("Full history, PRs & muscle charts", "All your workouts (free shows the last $FREE_HISTORY_DAYS days), PR records, muscle charts, CSV import and share cards"),
+        CUSTOM("Custom exercises & foods", "Create your own exercises and unlimited custom foods (free: $FREE_CUSTOM_FOODS foods)"),
+        BODY("Weight trend, measurements & micros", "Smoothed weight trend with goal date, body measurements, and vitamins & minerals"),
+        HABITS("Readiness, fasting & habits", "Daily readiness score, fasting timer, challenges & habits and the home-screen widget"),
     }
 
+    /** Free users see workouts from the last this many days. */
+    const val FREE_HISTORY_DAYS = 30
+
+    /** Free users can save up to this many custom foods. */
+    const val FREE_CUSTOM_FOODS = 10
+
     /**
-     * Screens that need Pro. Everything else stays free: logging workouts, food (search and manual), weight,
-     * water, sleep, activity, recovery, fasting, habits, history and PRs. Safety features (first aid, medical ID,
-     * medication reminders), local backups, account deletion and privacy settings are always free.
+     * Screens that need Pro. Everything else stays free: logging workouts (last 30 days of history), food (search
+     * and manual, up to 10 custom foods), weight, water, sleep, soreness and activity. Some free screens lock a part
+     * of themselves instead (weight trend, readiness score, micronutrients, share and import). Safety features
+     * (first aid, medical ID, medication reminders), local backups, account deletion and privacy settings are always free.
      */
     val proRoutes: Map<String, Feature> = mapOf(
         R.COACH_CHAT to Feature.AI_COACH,
@@ -101,6 +112,11 @@ object ProPlans {
         R.CYCLE to Feature.WELLNESS,
         R.SUPPLEMENTS to Feature.WELLNESS,
         R.SUPPLEMENT to Feature.WELLNESS,
+        R.RECORDS to Feature.HISTORY,
+        R.EXERCISE_EDIT to Feature.CUSTOM,
+        R.MEASUREMENTS to Feature.BODY,
+        R.FASTING to Feature.HABITS,
+        R.CHALLENGES to Feature.HABITS,
     )
 
     fun featureFor(route: String?): Feature? = route?.let { proRoutes[it] }

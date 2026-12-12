@@ -33,6 +33,8 @@ class FitDecodedApp : Application() {
             runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
             // New owner-console settings (Pro grants, payment mode, plan prices) take effect as soon as they arrive.
             launch { container.owner.state.collect { container.billing.recompute(); container.billing.refresh() } }
+            // The home-screen widget is Pro: redraw it whenever Pro is gained or lost.
+            launch { container.billing.isPro.collect { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this@FitDecodedApp) } }
             // Builds with a built-in Gemini key use it by default (AiService.geminiKey); users don't need their own.
             // Installs that were left on "Offline" before the built-in key existed are switched to Gemini once.
             val aiFlags = getSharedPreferences("fd_flags", MODE_PRIVATE)

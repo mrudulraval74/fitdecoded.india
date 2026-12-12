@@ -215,7 +215,10 @@ fun TrainScreen(nav: (String) -> Unit) {
                     }
                 }
         } else {
-            WeekSummary(plan?.daysPerWeek, recent.size, nav)
+            val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+            if (guard.isPro) WeekSummary(plan?.daysPerWeek, recent.size, nav)
+            else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY, guard,
+                title = "Muscle map & PRs", text = "See which muscles you trained this week, your weekly volume and lifetime personal records.")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
                 SecondaryButton("All plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
