@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -184,16 +186,19 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     }
 
     val untickedFilledCount = sets.count { !it.completed && ((it.weightKg ?: 0.0) > 0 || (it.reps ?: 0) > 0 || (it.durationSec ?: 0) > 0 || (it.distanceM ?: 0.0) > 0) }
-    if (finishing) FinishDialog(s, untickedFilledCount, onDismiss = { finishing = false }, onTickAll = {
+    val suggestedName = remember(exercises, library.size) {
+        com.fitdecoded.india.domain.WorkoutNaming.suggest(exercises.mapNotNull { library[it.exerciseId]?.primaryMuscle })
+    }
+    if (finishing) FinishDialog(s, suggestedName, untickedFilledCount, onDismiss = { finishing = false }, onTickAll = {
         actions.run {
             sets.filter { !it.completed && ((it.weightKg ?: 0.0) > 0 || (it.reps ?: 0) > 0 || (it.durationSec ?: 0) > 0 || (it.distanceM ?: 0.0) > 0) }.forEach { row ->
                 repo.updateSet(row.copy(completed = true, completedAt = row.completedAt ?: System.currentTimeMillis()))
             }
         }
-    }) { notes, effort ->
+    }) { name, notes, effort ->
         actions.run(guardKey = "finish_session", onDone = { finishing = false }) {
             Alerts.cancelRest(ctx)
-            val prs = repo.finishSession(s.id, notes, effort)
+            val prs = repo.finishSession(s.id, notes, effort, name)
             actions.toast(if (prs > 0) "Workout saved · $prs new personal record${if (prs > 1) "s" else ""}! 🏆" else "Workout saved")
             onFinished(s.id, prs)
         }
@@ -473,11 +478,19 @@ private fun CompactField(value: String, onChange: (String) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun FinishDialog(s: WorkoutSession, untickedFilledCount: Int, onDismiss: () -> Unit, onTickAll: () -> Unit, onFinish: (String, Int?) -> Unit) {
+private fun FinishDialog(s: WorkoutSession, suggestedName: String, untickedFilledCount: Int, onDismiss: () -> Unit, onTickAll: () -> Unit, onFinish: (String, String, Int?) -> Unit) {
+    val generic = com.fitdecoded.india.domain.WorkoutNaming.isGeneric(s.name)
+    var name by remember { mutableStateOf(if (generic && !com.fitdecoded.india.domain.WorkoutNaming.isGeneric(suggestedName)) suggestedName else s.name) }
     var notes by remember { mutableStateOf(s.notes) }
     var effort by remember { mutableIntStateOf(0) }
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Finish workout") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextInput(name, { name = it }, "Workout name")
+            val ideas = listOf(suggestedName, "Push day", "Pull day", "Leg day", "Upper body", "Lower body")
+                .filter { !com.fitdecoded.india.domain.WorkoutNaming.isGeneric(it) }.distinct()
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ideas.forEach { idea -> FDChip(idea, name == idea) { name = idea } }
+            }
             if (untickedFilledCount > 0) {
                 FDBanner(
                     title = "$untickedFilledCount unticked set${if (untickedFilledCount == 1) "" else "s"} with numbers",
@@ -493,7 +506,7 @@ private fun FinishDialog(s: WorkoutSession, untickedFilledCount: Int, onDismiss:
             Slider(effort.toFloat(), { effort = it.toInt() }, valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
             TextInput(notes, { notes = it }, "Notes", singleLine = false)
         }
-    }, confirmButton = { TextButton({ onFinish(notes, effort.takeIf { it > 0 }) }) { Text("Save workout", color = FD.Accent, fontWeight = FontWeight.Bold) } },
+    }, confirmButton = { TextButton({ onFinish(name, notes, effort.takeIf { it > 0 }) }) { Text("Save workout", color = FD.Accent, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onDismiss) { Text("Keep training") } })
 }
 
