@@ -8,3 +8,7 @@ verify_jwt = false
 
 [functions.ai-proxy]
 verify_jwt = false
+
+# Google Play calls this through Pub/Sub, which can't send a Supabase JWT; it checks ?secret= instead.
+[functions.billing-webhook-google-rtdn]
+verify_jwt = false

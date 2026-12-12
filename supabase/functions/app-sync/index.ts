@@ -10,6 +10,7 @@
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
 import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil, userFromRequest } from "../_shared/util.ts";
+import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 
 const PLANS = new Set(["monthly", "quarterly", "half_yearly", "yearly"]);
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
@@ -102,21 +103,35 @@ async function referral(db: ReturnType<typeof admin>, deviceId: string, b: Recor
 async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
   const provider = b.provider === "google_play" ? "google_play" : b.provider === "test" ? "test" : null;
   if (!provider) return fail("provider must be test or google_play");
-  const plan = typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null;
-  const orderId = clip(b.order_id, 120);
+  let plan = typeof b.plan === "string" && PLANS.has(b.plan) ? b.plan : null;
+  let orderId = clip(b.order_id, 120);
   if (!orderId) return fail("order_id required");
+  const token = clip(b.purchase_token, 400);
+
+  // Real Play purchases are checked with Google when the service account is set up: fake or foreign tokens are
+  // refused, and Google's own order ID, plan, price, expiry and test flag replace what the phone sent.
+  let verified = false, playPrice: number | null = null, playExpiry: string | null = null, playTest = false;
+  if (provider === "google_play" && playConfigured()) {
+    if (!token) return fail("purchase_token required", 400);
+    const sub = await getSubscription(token);
+    if (!sub || sub.productId !== PRODUCT_ID) return fail("This purchase couldn't be verified with Google Play.", 402, { code: "unverified" });
+    verified = true;
+    orderId = sub.orderId ?? orderId;
+    if (sub.planKey && PLANS.has(sub.planKey)) plan = sub.planKey;
+    playPrice = sub.priceInr; playExpiry = sub.expiry; playTest = sub.isTest;
+  }
 
   const cfg = await loadConfig(db);
   const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number }>;
   // Test purchases are priced from the console's plan table, never from the request.
   const amount = provider === "test"
     ? num(plans[plan ?? ""]?.price_inr, 0)
-    : Math.max(0, Math.min(100000, num(b.amount_inr, num(plans[plan ?? ""]?.price_inr, 0))));
+    : playPrice ?? Math.max(0, Math.min(100000, num(b.amount_inr, num(plans[plan ?? ""]?.price_inr, 0))));
   const feePct = provider === "google_play" ? num(cfg["payments.store_fee_percent"], 15) : 0;
   const months = num(plans[plan ?? ""]?.months, 1);
-  const periodEnd = typeof b.period_end === "string" && !isNaN(Date.parse(b.period_end))
+  const periodEnd = playExpiry ?? (typeof b.period_end === "string" && !isNaN(Date.parse(b.period_end))
     ? b.period_end
-    : new Date(new Date().setMonth(new Date().getMonth() + months)).toISOString();
+    : new Date(new Date().setMonth(new Date().getMonth() + months)).toISOString());
 
   // Ensure the install row exists (purchase can arrive before hello on a flaky network).
   await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
@@ -126,8 +141,9 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
     const { error } = await db.from("payments").insert({
       device_id: deviceId, provider, plan, amount_inr: amount,
       store_fee_inr: Math.round(amount * feePct) / 100,
-      order_id: orderId, purchase_token: clip(b.purchase_token, 400),
-      status: "paid", is_test: provider === "test", verified: false, period_end: periodEnd,
+      order_id: orderId, purchase_token: token,
+      // License-tester purchases are real Play flows but no money moves, so they count as test.
+      status: "paid", is_test: provider === "test" || playTest, verified, period_end: periodEnd,
     });
     if (error) throw error;
   }

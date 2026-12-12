@@ -2,18 +2,12 @@
 
 The app sells one auto-renewing subscription through **Google Play Billing** (Billing Library 8). Play's checkout offers Google Pay, UPI, cards and carrier billing, so no separate payment gateway is needed. Google Play policy requires Play Billing for in-app digital subscriptions.
 
-## Test payments (current setting)
+## Test vs real payments
 
-Builds currently use **test payments**: tapping a plan opens a simulated checkout (UPI / Google Pay / Card). **Pay** unlocks Pro
-for the plan's length and **Simulate failure** shows the declined message. Nothing is charged and no payment details are collected.
-Pro users see **Cancel test subscription** to go back to the free experience. A banner on the plans screen says test mode is on.
-
-To switch to real Google Play payments, once the Play Console steps below are done:
-
-1. Add `payments.test=false` to `local.properties` (the default is `true`).
-2. Rebuild. The same screen then opens Google Play's checkout, and "Restore purchase" and "Manage in Google Play" work as normal.
-
-Don't publish a production build with test payments on: anyone could unlock Pro for free.
+- **Release builds use real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing). "Restore purchase" and "Manage in Google Play" work as normal.
+- **Debug builds use test payments:** a simulated checkout (UPI / Google Pay / Card). **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged. A banner says test mode is on.
+- `payments.test=true` or `false` in `local.properties` overrides both (for example `true` to try the dummy checkout in a sideloaded release build).
+- Real Play checkout only works for an app installed from a Play testing or production track (or a sideloaded build with the same signature after the app is on a track), with a Google account that can buy. License testers buy without being charged.
 
 ## Plans
 
@@ -47,7 +41,25 @@ The split lives in `billing/ProPlans.kt` (`proRoutes`). Locked screens show the 
 - Debug builds show a **Developer: unlock Pro** switch at the bottom of the paywall, so you can test locked screens without Play.
 - Staging and release builds have no override; use a license-tester account.
 
+## Server checks (recommended before launch)
+
+The app already decides Pro with Google Play on the phone. These server steps make the owner console's income, renewals, refunds and gym commissions exact, and stop a tampered app from recording fake purchases.
+
+1. **Service account.** Google Cloud console › IAM › Service accounts › create one (e.g. `play-billing`), then *Keys › Add key › JSON*. Enable the **Google Play Android Developer API** for that project.
+2. **Give it Play access.** Play Console › *Users and permissions* › *Invite new users* › the service account's email › app permissions: **View financial data** and **Manage orders and subscriptions**. (It can take up to 24 hours to start working.)
+3. **Store the key in Supabase:**
+   ```
+   npx supabase secrets set GOOGLE_SERVICE_ACCOUNT_JSON="$(cat play-billing.json)"
+   ```
+   From then on, `app-sync` checks every Play purchase with Google: unknown tokens are refused, and Google's order ID, plan, price, expiry and test flag are stored (license-tester purchases count as test, not income).
+4. **Real-time notifications (renewals, cancellations, refunds).** Google Cloud › Pub/Sub › create topic `play-billing`, grant `google-play-developer-notifications@system.gserviceaccount.com` the *Pub/Sub Publisher* role on it, and add a **push** subscription to
+   `https://<project-ref>.supabase.co/functions/v1/billing-webhook-google-rtdn?secret=<a long random string>`.
+   Set the same string as a secret: `npx supabase secrets set RTDN_SECRET=<that string>`. Play Console › *Monetization setup* › *Real-time developer notifications*: enter the topic name `projects/<gcp-project>/topics/play-billing` and **Send test notification**.
+5. Deploy: `npx supabase functions deploy app-sync billing-webhook-google-rtdn`.
+
+Renewals then appear as new income rows (with the gym's commission) without the user opening the app, refunds void the unpaid commission, and Pro ends on the server when Google says so.
+
 ## Known gaps (next steps)
 
-- Entitlement is checked on the phone with Play. For stronger protection against tampering, verify purchase tokens on a server (a Supabase Edge Function calling the Google Play Developer API) and enable Real-time developer notifications.
+- Server verification and real-time notifications are built (see *Server checks*); they switch on once the secrets are set. Previously: entitlement was checked only on the phone with Play (real-time developer notifications.
 - Users who turned on cloud sync before this version keep syncing; only turning sync on is locked.

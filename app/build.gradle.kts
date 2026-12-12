@@ -30,8 +30,9 @@ android {
         versionCode = 5
         versionName = "1.4.0"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("gemini.api.key", "")}\"")
-        // Test payments: Pro is "bought" through an in-app dummy checkout and nothing is charged. Set
-        // payments.test=false in local.properties to switch to real Google Play Billing (see docs/SUBSCRIPTIONS.md).
+        // Test payments: Pro is "bought" through an in-app dummy checkout and nothing is charged. Debug builds use
+        // them by default; release builds use real Google Play Billing (see docs/SUBSCRIPTIONS.md).
+        // payments.test=true/false in local.properties overrides both.
         buildConfigField("boolean", "TEST_PAYMENTS", localProps.getProperty("payments.test", "true"))
         // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
         // Accounts/cloud sync are off unless explicitly enabled (needs Supabase email set up first).
@@ -61,6 +62,8 @@ android {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             // Never ship a developer API key in a public build: AI goes through the ai-proxy server function, which holds the key.
             buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+            // Real Google Play checkout unless local.properties explicitly says payments.test=true.
+            buildConfigField("boolean", "TEST_PAYMENTS", localProps.getProperty("payments.test", "false"))
         }
         // Same code and R8 shrinking as release, but installs next to the debug app (different id, debug-signed)
         // so the minified build can be smoke-tested on a device without touching real data.
