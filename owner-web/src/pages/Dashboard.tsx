@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { must, supabase } from "../supabase";
 import { BarChart } from "../Chart";
-import { daysAgo, inr, isoDay, Page, Stat, Status, useLoad } from "../ui";
+import { BarList, daysAgo, inr, isoDay, Page, Segmented, Stat, Status, useLoad } from "../ui";
 
 type Dash = Record<string, number> & {
   by_plan: Record<string, number>; expenses_by_category: Record<string, number>;
@@ -20,28 +20,27 @@ export default function Dashboard() {
   const daily = (d?.daily ?? []).map((r) => ({ ...r, costs: Number(r.expenses) + Number(r.ai_cost) }));
 
   return (
-    <Page title="Dashboard" sub={`How FitDecoded is doing over the ${range === 365 ? "last 12 months" : `last ${range} days`}`} actions={<>
-      <select value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Date range">
-        <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option>
-      </select>
-      <label className="row small"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />Include test payments</label>
+    <Page title={greeting()} sub={`Here's how FitDecoded is doing over the ${range === 365 ? "last 12 months" : `last ${range} days`} · ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}`} actions={<>
+      <label className="row small muted"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />Include test payments</label>
+      <Segmented label="Date range" value={range} onChange={setRange}
+        options={[{ value: 7, label: "7D" }, { value: 30, label: "30D" }, { value: 90, label: "90D" }, { value: 365, label: "12M" }]} />
     </>}>
       <Status error={error} loading={loading && !d} />
       {d && <>
         <div className="section-title">Money</div>
         <div className="stats">
-          <Stat icon="wallet" label="Net income" value={inr(d.revenue_net)} sub={`${inr(d.revenue_gross)} paid − ${inr(d.store_fees)} store fees · ${d.payments_count} payments`} />
-          <Stat icon="receipt" iconTone="warn" label="Costs" value={inr(costs)} sub={`Expenses ${inr(d.expenses)} · AI ${inr(d.ai_cost)} · Gyms ${inr(d.commissions)}`} />
+          <Stat icon="wallet" label="Net income" spark={daily.map((r) => Number(r.revenue))} value={inr(d.revenue_net)} sub={`${inr(d.revenue_gross)} paid − ${inr(d.store_fees)} store fees · ${d.payments_count} payments`} />
+          <Stat icon="receipt" iconTone="warn" label="Costs" spark={daily.map((r) => r.costs)} sparkColor="var(--series-2)" value={inr(costs)} sub={`Expenses ${inr(d.expenses)} · AI ${inr(d.ai_cost)} · Gyms ${inr(d.commissions)}`} />
           <Stat icon="profit" iconTone={profit >= 0 ? "good" : "bad"} label="Profit" value={inr(profit)} tone={profit >= 0 ? "good" : "bad"} sub="Net income − costs" />
           <Stat icon="handshake" label="Gym commission due" value={inr(d.commission_due)} sub={<a href="#/commissions">Pay gyms →</a>} />
         </div>
         <div className="section-title">Users</div>
         <div className="stats">
-          <Stat icon="download" label="Installs" value={d.installs_total.toLocaleString("en-IN")} sub={`+${d.installs_new} in this period`} />
-          <Stat icon="activity" iconTone="good" label="Active users (7 days)" value={d.active_7d.toLocaleString("en-IN")} sub={`today ${d.active_1d} · 30 days ${d.active_30d}`} />
+          <Stat icon="download" label="Installs" spark={cumulative(daily.map((r) => Number(r.new_installs)))} value={d.installs_total.toLocaleString("en-IN")} sub={`+${d.installs_new} in this period`} />
+          <Stat icon="activity" iconTone="good" label="Active users (7 days)" spark={daily.map((r) => Number(r.active))} sparkColor="var(--series-3)" value={d.active_7d.toLocaleString("en-IN")} sub={`today ${d.active_1d} · 30 days ${d.active_30d}`} />
           <Stat icon="star" iconTone="warn" label="Pro now" value={d.pro_now.toLocaleString("en-IN")} sub={`${d.signed_in} signed in`} />
           <Stat icon="link" label="Referred by gyms" value={d.referred.toLocaleString("en-IN")} sub={`${d.gyms_active} active gyms`} />
-          <Stat icon="ai" label="AI requests" value={d.ai_requests.toLocaleString("en-IN")} sub={`${d.ai_errors} failed · ${inr(d.ai_cost, 2)}`} iconTone={d.ai_errors > 0 ? "warn" : undefined} />
+          <Stat icon="ai" label="AI requests" spark={daily.map((r) => Number(r.ai_requests))} value={d.ai_requests.toLocaleString("en-IN")} sub={`${d.ai_errors} failed · ${inr(d.ai_cost, 2)}`} iconTone={d.ai_errors > 0 ? "warn" : undefined} />
         </div>
         <div className="section-title">Trends</div>
         <BarChart title="Net income vs costs (₹ per day)" total={`${inr(d.revenue_net)} income · ${inr(Number(d.expenses) + Number(d.ai_cost))} expenses + AI`} data={daily}
@@ -53,21 +52,26 @@ export default function Dashboard() {
         </div>
         <div className="grid2">
           <Breakdown title="Payments by plan" rows={d.by_plan} fmt={(n) => String(n)} />
-          <Breakdown title="Expenses by category" rows={d.expenses_by_category} fmt={(n) => inr(n)} />
+          <Breakdown title="Expenses by category" rows={d.expenses_by_category} fmt={(n) => inr(n)} color="var(--series-2)" />
         </div>
       </>}
     </Page>
   );
 }
 
-function Breakdown({ title, rows, fmt }: { title: string; rows: Record<string, number>; fmt: (n: number) => string }) {
-  const entries = Object.entries(rows).sort((a, b) => b[1] - a[1]);
+function Breakdown({ title, rows, fmt, color }: { title: string; rows: Record<string, number>; fmt: (n: number) => string; color?: string }) {
+  const entries = Object.entries(rows).map(([k, v]) => [k, Number(v)] as [string, number]).sort((a, b) => b[1] - a[1]);
   return (
     <div className="card">
       <h3>{title}</h3>
-      {entries.length === 0 ? <p className="muted">Nothing in this period.</p> : (
-        <table><tbody>{entries.map(([k, v]) => <tr key={k}><td>{k.replace(/_/g, " ")}</td><td className="num">{fmt(Number(v))}</td></tr>)}</tbody></table>
-      )}
+      {entries.length === 0 ? <p className="muted">Nothing in this period.</p> : <BarList rows={entries} fmt={fmt} color={color} />}
     </div>
   );
 }
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+const cumulative = (xs: number[]) => xs.reduce<number[]>((a, x) => [...a, (a[a.length - 1] ?? 0) + x], []);

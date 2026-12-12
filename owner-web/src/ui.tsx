@@ -39,8 +39,10 @@ export function Status({ error, loading }: { error: string | null; loading: bool
   return null;
 }
 
-export function Stat({ label, value, sub, tone, icon, iconTone }: {
+export function Stat({ label, value, sub, tone, icon, iconTone, spark, sparkColor }: {
   label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad"; icon?: IconName; iconTone?: "good" | "bad" | "warn";
+  /** Daily values for a small trend line under the number. */
+  spark?: number[]; sparkColor?: string;
 }) {
   return (
     <div className="stat">
@@ -50,6 +52,52 @@ export function Stat({ label, value, sub, tone, icon, iconTone }: {
       </div>
       <div className={"stat-value " + (tone ?? "")}>{value}</div>
       {sub && <div className="stat-sub">{sub}</div>}
+      {spark && spark.length > 1 && <Sparkline values={spark} color={sparkColor ?? "var(--series-1)"} />}
+    </div>
+  );
+}
+
+/** Tiny trend line with a soft fill; decorative (the number above carries the value). */
+export function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const W = 200, H = 34, max = Math.max(...values), min = Math.min(...values), span = max - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 3 - ((v - min) / span) * (H - 6)]);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const id = "sg" + Math.abs(values.reduce((a, v, i) => a + v * (i + 1), 0)).toFixed(0) + values.length;
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".28" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
+      <path d={`${line} L${W},${H} L0,${H} Z`} fill={`url(#${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** A row of joined buttons for picking one option, e.g. a date range. */
+export function Segmented<T extends string | number>({ value, options, onChange, label }: {
+  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={String(o.value)} role="radio" aria-checked={o.value === value} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Ranked rows with a proportional bar and share of the total. */
+export function BarList({ rows, fmt, color = "var(--series-1)" }: { rows: [string, number][]; fmt: (n: number) => string; color?: string }) {
+  const total = rows.reduce((a, [, v]) => a + v, 0) || 1;
+  const max = Math.max(...rows.map(([, v]) => v), 1);
+  return (
+    <div className="barlist">
+      {rows.map(([k, v]) => (
+        <div key={k} className="barlist-row">
+          <div className="barlist-bar" style={{ width: `${(v / max) * 100}%`, background: color }} />
+          <span className="barlist-name">{k.replace(/_/g, " ")}</span>
+          <span className="barlist-val">{fmt(v)} <span className="muted">· {Math.round((v / total) * 100)}%</span></span>
+        </div>
+      ))}
     </div>
   );
 }
