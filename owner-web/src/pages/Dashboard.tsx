@@ -20,7 +20,7 @@ export default function Dashboard() {
   const daily = (d?.daily ?? []).map((r) => ({ ...r, costs: Number(r.expenses) + Number(r.ai_cost) }));
 
   return (
-    <Page title="Dashboard" actions={<>
+    <Page title="Dashboard" sub={`How FitDecoded is doing over the ${range === 365 ? "last 12 months" : `last ${range} days`}`} actions={<>
       <select value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Date range">
         <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option>
       </select>
@@ -28,23 +28,28 @@ export default function Dashboard() {
     </>}>
       <Status error={error} loading={loading && !d} />
       {d && <>
+        <div className="section-title">Money</div>
         <div className="stats">
-          <Stat label="Net income" value={inr(d.revenue_net)} sub={`${inr(d.revenue_gross)} paid − ${inr(d.store_fees)} store fees · ${d.payments_count} payments`} />
-          <Stat label="Costs" value={inr(costs)} sub={`Expenses ${inr(d.expenses)} · AI ${inr(d.ai_cost)} · Gyms ${inr(d.commissions)}`} />
-          <Stat label="Profit" value={inr(profit)} tone={profit >= 0 ? "good" : "bad"} sub="Net income − costs" />
-          <Stat label="Gym commission due" value={inr(d.commission_due)} sub={<a href="#/commissions">Pay gyms →</a>} />
-          <Stat label="Installs" value={d.installs_total.toLocaleString("en-IN")} sub={`+${d.installs_new} in this period`} />
-          <Stat label="Active users" value={d.active_7d.toLocaleString("en-IN")} sub={`today ${d.active_1d} · 30 days ${d.active_30d}`} />
-          <Stat label="Pro now" value={d.pro_now.toLocaleString("en-IN")} sub={`${d.signed_in} signed in`} />
-          <Stat label="Referred by gyms" value={d.referred.toLocaleString("en-IN")} sub={`${d.gyms_active} active gyms`} />
-          <Stat label="AI requests" value={d.ai_requests.toLocaleString("en-IN")} sub={`${d.ai_errors} failed · ${inr(d.ai_cost, 2)}`} />
+          <Stat icon="wallet" label="Net income" value={inr(d.revenue_net)} sub={`${inr(d.revenue_gross)} paid − ${inr(d.store_fees)} store fees · ${d.payments_count} payments`} />
+          <Stat icon="receipt" iconTone="warn" label="Costs" value={inr(costs)} sub={`Expenses ${inr(d.expenses)} · AI ${inr(d.ai_cost)} · Gyms ${inr(d.commissions)}`} />
+          <Stat icon="profit" iconTone={profit >= 0 ? "good" : "bad"} label="Profit" value={inr(profit)} tone={profit >= 0 ? "good" : "bad"} sub="Net income − costs" />
+          <Stat icon="handshake" label="Gym commission due" value={inr(d.commission_due)} sub={<a href="#/commissions">Pay gyms →</a>} />
         </div>
-        <BarChart title="Net income vs costs (₹ per day)" data={daily}
+        <div className="section-title">Users</div>
+        <div className="stats">
+          <Stat icon="download" label="Installs" value={d.installs_total.toLocaleString("en-IN")} sub={`+${d.installs_new} in this period`} />
+          <Stat icon="activity" iconTone="good" label="Active users (7 days)" value={d.active_7d.toLocaleString("en-IN")} sub={`today ${d.active_1d} · 30 days ${d.active_30d}`} />
+          <Stat icon="star" iconTone="warn" label="Pro now" value={d.pro_now.toLocaleString("en-IN")} sub={`${d.signed_in} signed in`} />
+          <Stat icon="link" label="Referred by gyms" value={d.referred.toLocaleString("en-IN")} sub={`${d.gyms_active} active gyms`} />
+          <Stat icon="ai" label="AI requests" value={d.ai_requests.toLocaleString("en-IN")} sub={`${d.ai_errors} failed · ${inr(d.ai_cost, 2)}`} iconTone={d.ai_errors > 0 ? "warn" : undefined} />
+        </div>
+        <div className="section-title">Trends</div>
+        <BarChart title="Net income vs costs (₹ per day)" total={`${inr(d.revenue_net)} income · ${inr(Number(d.expenses) + Number(d.ai_cost))} expenses + AI`} data={daily}
           series={[{ key: "revenue", label: "Net income", color: "var(--series-1)" }, { key: "costs", label: "Expenses + AI", color: "var(--series-2)" }]}
           format={(n) => inr(n)} />
         <div className="grid2">
-          <BarChart title="Active installs per day" data={daily} series={[{ key: "active", label: "Active", color: "var(--series-1)" }]} height={170} />
-          <BarChart title="New installs per day" data={daily} series={[{ key: "new_installs", label: "New installs", color: "var(--series-1)" }]} height={170} />
+          <BarChart title="Active installs per day" total={`${d.active_30d} different installs active`} data={daily} series={[{ key: "active", label: "Active", color: "var(--series-1)" }]} height={170} />
+          <BarChart title="New installs per day" total={`+${d.installs_new} in this period`} data={daily} series={[{ key: "new_installs", label: "New installs", color: "var(--series-1)" }]} height={170} />
         </div>
         <div className="grid2">
           <Breakdown title="Payments by plan" rows={d.by_plan} fmt={(n) => String(n)} />

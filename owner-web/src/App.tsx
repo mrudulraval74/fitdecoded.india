@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { configured, supabase } from "./supabase";
+import { Icon, type IconName } from "./ui";
 import Dashboard from "./pages/Dashboard";
 import Installs from "./pages/Installs";
 import Gyms from "./pages/Gyms";
@@ -9,17 +10,19 @@ import Income from "./pages/Income";
 import Expenses from "./pages/Expenses";
 import Ai from "./pages/Ai";
 import Settings from "./pages/Settings";
+import Crashes from "./pages/Crashes";
 
-const PAGES = [
-  { id: "dashboard", label: "Dashboard", el: Dashboard },
-  { id: "installs", label: "Users & installs", el: Installs },
-  { id: "gyms", label: "Gyms & referrals", el: Gyms },
-  { id: "commissions", label: "Commissions & payouts", el: Commissions },
-  { id: "income", label: "Income", el: Income },
-  { id: "expenses", label: "Expenses", el: Expenses },
-  { id: "ai", label: "AI usage & config", el: Ai },
-  { id: "settings", label: "App settings", el: Settings },
-] as const;
+const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName; group: string }[] = [
+  { id: "dashboard", label: "Dashboard", el: Dashboard, icon: "dashboard", group: "Overview" },
+  { id: "installs", label: "Users & installs", el: Installs, icon: "users", group: "Overview" },
+  { id: "gyms", label: "Gyms & referrals", el: Gyms, icon: "gym", group: "Partners" },
+  { id: "commissions", label: "Commissions & payouts", el: Commissions, icon: "handshake", group: "Partners" },
+  { id: "income", label: "Income", el: Income, icon: "income", group: "Money" },
+  { id: "expenses", label: "Expenses", el: Expenses, icon: "expenses", group: "Money" },
+  { id: "ai", label: "AI usage & config", el: Ai, icon: "ai", group: "App" },
+  { id: "crashes", label: "Crash reports", el: Crashes, icon: "bug", group: "App" },
+  { id: "settings", label: "App settings", el: Settings, icon: "settings", group: "App" },
+];
 
 function usePage() {
   const read = () => location.hash.replace("#/", "") || "dashboard";
@@ -61,11 +64,19 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="side">
-        <div className="brand">FitDecoded<span>Owner console</span></div>
-        {PAGES.map((p) => <a key={p.id} href={"#/" + p.id} className={p.id === page ? "active" : ""}>{p.label}</a>)}
+        <div className="brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><span>Owner console</span></div></div>
+        {PAGES.map((p, i) => (
+          <div key={p.id} style={{ display: "contents" }}>
+            {(i === 0 || PAGES[i - 1].group !== p.group) && <div className="nav-label">{p.group}</div>}
+            <a href={"#/" + p.id} className={p.id === page ? "active" : ""}><Icon name={p.icon} />{p.label}</a>
+          </div>
+        ))}
         <div className="side-foot">
-          <div className="muted small">{session.user.email}</div>
-          <button className="ghost small" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          <div className="avatar">{(session.user.email ?? "?")[0].toUpperCase()}</div>
+          <div className="who"><div className="small">{session.user.email}</div><div className="small muted">Owner</div></div>
+          <button className="ghost small" onClick={() => supabase.auth.signOut()} title="Sign out" aria-label="Sign out" style={{ padding: 6, display: "grid" }}>
+            <span style={{ width: 16, height: 16, display: "grid" }}><Icon name="logout" /></span>
+          </button>
         </div>
       </nav>
       <main><Current /></main>
@@ -90,8 +101,8 @@ function Login() {
   };
   return (
     <Centered>
-      <h1>FitDecoded owner console</h1>
-      <p className="muted">Sign in with your FitDecoded (Supabase) account.</p>
+      <div className="login-brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><div className="small muted">Owner console</div></div></div>
+      <div><h2>Welcome back</h2><p className="muted" style={{ margin: "4px 0 0" }}>Sign in with your FitDecoded (Supabase) account.</p></div>
       <form onSubmit={submit} className="stack">
         <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
