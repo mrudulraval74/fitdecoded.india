@@ -61,6 +61,8 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         }
         return
     }
+    // A HYROX race opened from a "Resume workout" shortcut shows the race timer instead of the set logger.
+    if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(s.name)) { HyroxScreen(nav, back, onFinished); return }
     val exercises by remember(s.id) { repo.sessionDao.observeExercises(s.id) }.collectAsStateWithLifecycle(emptyList())
     val planDayEx by remember(s.planDayId) {
         s.planDayId?.let { repo.planDao.observeDayExercises(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList())

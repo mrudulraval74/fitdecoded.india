@@ -50,6 +50,7 @@ fun TrainScreen(nav: (String) -> Unit) {
         coachTip = runCatching { com.fitdecoded.india.domain.WorkoutRecommender(repo).recommend() }.getOrNull()
     }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Train") }
+    val resumeRoute = if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(open?.name)) R.HYROX else R.SESSION
     fun start(name: String, dayId: Long?) {
         if (open != null) pendingStart = name to dayId
         else actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(name, dayId) }
@@ -103,7 +104,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        open != null -> PrimaryButton("Resume workout", { nav(R.SESSION) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
+                        open != null -> PrimaryButton("Resume workout", { nav(resumeRoute) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
                         nextUp != null -> PrimaryButton("Start workout", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
                         else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     }
@@ -115,7 +116,7 @@ fun TrainScreen(nav: (String) -> Unit) {
         SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { it }, { section = it })
 
         if (section == "Muscles" || section == "Muscles & PRs") open?.let { s ->
-            FDCard(onClick = { nav(R.SESSION) }, padding = 12.dp) {
+            FDCard(onClick = { nav(resumeRoute) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(10.dp))
                     Column { Text("Resume: ${s.name}", style = MaterialTheme.typography.titleMedium); Text(if (s.status == "paused") "Paused · tap to continue" else "In progress · tap to continue", color = FD.TextMuted, style = MaterialTheme.typography.bodySmall) }
@@ -128,6 +129,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                     SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     SecondaryButton("AI builder", { nav(R.PLAN_BUILDER) }, Modifier.weight(1f), icon = Icons.Default.Psychology)
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
+                }
+
+                FDCard(onClick = { nav(R.HYROX) }, padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Timer, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("HYROX race sim", style = MaterialTheme.typography.titleSmall)
+                            Text("8 × 1 km runs + 8 stations, with split times and station PRs", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
                 }
 
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
@@ -242,7 +254,7 @@ fun TrainScreen(nav: (String) -> Unit) {
         ) {
             Text("You already have \"${open?.name ?: "Workout"}\" open. Starting \"$newName\" will discard the unfinished workout.", color = FD.TextMuted)
             Spacer(Modifier.height(4.dp))
-            PrimaryButton("Resume ${open?.name ?: "workout"}", { pendingStart = null; nav(R.SESSION) }, Modifier.fillMaxWidth())
+            PrimaryButton("Resume ${open?.name ?: "workout"}", { pendingStart = null; nav(resumeRoute) }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -541,7 +553,12 @@ fun ExerciseDemo(name: String) {
     Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
 }
 
-fun setText(r: SetRow, unitSys: String? = null): String = when (r.trackingType) {
+fun setText(r: SetRow, unitSys: String? = null): String = when {
+    com.fitdecoded.india.domain.Hyrox.isHyroxExercise(r.exerciseName) -> com.fitdecoded.india.domain.Hyrox.clock(r.durationSec ?: 0)
+    else -> setTextByTracking(r, unitSys)
+}
+
+private fun setTextByTracking(r: SetRow, unitSys: String?): String = when (r.trackingType) {
     "duration" -> "${r.durationSec ?: 0}s"
     "distance_duration" -> "${Units.kmToDisplay((r.distanceM ?: 0.0) / 1000, unitSys).trimmed()} ${Units.distanceUnit(unitSys)}/${(r.durationSec ?: 0) / 60} min"
     else -> listOfNotNull(r.weightKg?.takeIf { it > 0 }?.let { "${Units.kgToDisplay(it, unitSys).trimmed()} ${Units.weightUnit(unitSys)}" }, r.reps?.let { "× $it" }).joinToString(" ")
@@ -549,7 +566,8 @@ fun setText(r: SetRow, unitSys: String? = null): String = when (r.trackingType) 
 
 fun prLabel(t: String) = when (t) {
     "max_weight" -> "Heaviest weight"; "max_reps" -> "Most reps (one set)"; "est_1rm" -> "Estimated 1RM"
-    "max_volume" -> "Best session volume"; "longest_duration" -> "Longest set"; "longest_distance" -> "Longest distance"; else -> t
+    "max_volume" -> "Best session volume"; "longest_duration" -> "Longest set"; "longest_distance" -> "Longest distance"
+    com.fitdecoded.india.domain.Hyrox.FASTEST -> "Fastest time"; else -> t
 }
 
 fun prValue(r: PersonalRecord, unitSys: String? = null): String {
@@ -560,6 +578,7 @@ fun prValue(r: PersonalRecord, unitSys: String? = null): String {
         "est_1rm" -> "%.1f $wUnit".format(Units.kgToDisplay(r.value, unitSys))
         "max_volume" -> "%.0f $wUnit".format(Units.kgToDisplay(r.value, unitSys))
         "longest_duration" -> "${r.value.toInt()} s"
+        com.fitdecoded.india.domain.Hyrox.FASTEST -> com.fitdecoded.india.domain.Hyrox.clock(r.value.toInt())
         "longest_distance" -> "%.2f %s".format(Units.kmToDisplay(r.value / 1000, unitSys), Units.distanceUnit(unitSys))
         else -> r.value.trimmed()
     }

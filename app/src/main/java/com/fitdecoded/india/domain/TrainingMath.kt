@@ -44,6 +44,7 @@ object TrainingMath {
     fun personalRecords(exerciseId: Long, history: List<SetRow>): List<PersonalRecord> {
         val work = history.filter { !isWarmupRow(it) }
         if (work.isEmpty()) return emptyList()
+        if (Hyrox.isHyroxExercise(work.first().exerciseName)) return Hyrox.records(exerciseId, work)
         val out = mutableListOf<PersonalRecord>()
         fun rec(type: String, row: SetRow, value: Double) = PersonalRecord(
             exerciseId = exerciseId, recordType = type, value = value, weightKg = row.weightKg, reps = row.reps,

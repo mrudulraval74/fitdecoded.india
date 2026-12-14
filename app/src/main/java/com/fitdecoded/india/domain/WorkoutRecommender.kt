@@ -170,7 +170,7 @@ class WorkoutRecommender(private val repo: FitRepository) {
     internal fun pickExercises(all: List<Exercise>, muscle: String, equipment: String, history: List<SetRow>, n: Int): List<Exercise> {
         val done = history.map { it.exerciseId }.toSet()
         val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
-        return all.filter { it.primaryMuscle == muscle && equipmentOk(it, equipment) }
+        return all.filter { it.primaryMuscle == muscle && equipmentOk(it, equipment) && !Hyrox.isHyroxExercise(it.name) }
             .sortedWith(
                 compareByDescending<Exercise> { it.id in done }
                     .thenByDescending { it.name.lowercase() in curated }

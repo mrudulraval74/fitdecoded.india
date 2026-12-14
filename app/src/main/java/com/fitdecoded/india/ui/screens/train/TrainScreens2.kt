@@ -405,7 +405,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
                         Modifier.fillMaxWidth().clickable { editingSet = Triple(we, tracking, set) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Set ${i + 1}$tag: ${completedSetText(set, tracking, unitSys)}$rpeTag", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                        Text("Set ${i + 1}$tag: ${if (com.fitdecoded.india.domain.Hyrox.isHyroxExercise(exName)) com.fitdecoded.india.domain.Hyrox.clock(set.durationSec ?: 0) else completedSetText(set, tracking, unitSys)}$rpeTag", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
                         Icon(Icons.Default.Edit, "Edit set ${i + 1}", tint = FD.TextFaint, modifier = Modifier.size(16.dp))
                     }
                 }
