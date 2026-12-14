@@ -73,13 +73,14 @@ class ProPlansTest {
 
     @Test fun coreLoggingAndSafetyStayFree() {
         listOf(R.HOME, R.TRAIN, R.FUEL, R.FOOD_ADD, R.SESSION, R.HISTORY, R.EXERCISES, R.WEIGHT, R.WEIGHT_ADD, R.WATER, R.SLEEP, R.RECOVERY,
-            R.CARE, R.CARE_TOPIC, R.MEDICAL_PROFILE, R.MEDICATIONS, R.BACKUP, R.PRIVACY, R.ACCOUNT, R.AUTH, R.PAYWALL)
+            R.CARE, R.CARE_TOPIC, R.MEDICAL_PROFILE, R.MEDICATIONS, R.BACKUP, R.PRIVACY, R.ACCOUNT, R.AUTH, R.PAYWALL,
+            R.RECORDS, R.FASTING, R.CHALLENGES)
             .forEach { assertNull("$it should be free", ProPlans.featureFor(it)) }
     }
 
     @Test fun premiumScreensAreLocked() {
         listOf(R.COACH_CHAT, R.FOOD_PHOTO, R.BARCODE, R.PLAN_BUILDER, R.MEAL_PLAN, R.RECIPE_AI, R.REPORTS, R.PHOTOS, R.HEALTH, R.BIOMARKERS,
-            R.RECORDS, R.EXERCISE_EDIT, R.MEASUREMENTS, R.FASTING, R.CHALLENGES)
+            R.EXERCISE_EDIT, R.MEASUREMENTS)
             .forEach { assertTrue("$it should need Pro", ProPlans.featureFor(it) != null) }
     }
 }

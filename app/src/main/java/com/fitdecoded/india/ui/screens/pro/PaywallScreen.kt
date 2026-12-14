@@ -97,7 +97,8 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                     )
                     Text(
                         if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
-                        else offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
+                        else offers.firstNotNullOfOrNull { it.trial }?.let { "Try it free: $it, then plans from ${offers.minByOrNull { o -> o.priceMicros }?.price ?: ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}. Cancel any time before it ends and you pay nothing." }
+                            ?: offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
                     )
                 }
@@ -117,7 +118,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                 }
             }
         }
-        Text("Always free: workout, food, weight, water, sleep and fasting logs, history and PRs, first aid, medical ID, medication reminders and local backups.",
+        Text("Always free: workout, food, weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
         if (pro && billing.testMode) {
