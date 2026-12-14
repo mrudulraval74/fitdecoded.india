@@ -54,8 +54,8 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     last_seen: now,
   };
   if (user) { row.user_id = user.id; row.email = user.email; }
-  // The app's own (test or cached Play) expiry is a hint; real Play purchases also arrive through "purchase".
-  if (typeof b.pro_until === "string" && !isNaN(Date.parse(b.pro_until))) row.pro_until = b.pro_until;
+  // Pro on the server (higher AI limits) is never taken from the phone: pro_until is set only by a purchase this
+  // function verified ("purchase" below), a test purchase when test payments are on, the Play webhook, or the owner.
 
   const { error: upErr } = await db.from("devices").upsert(row, { onConflict: "id" });
   if (upErr) throw upErr;
@@ -142,7 +142,7 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
   // Ensure the install row exists (purchase can arrive before hello on a flaky network).
   await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
 
-  const { data: existing } = await db.from("payments").select("id").eq("order_id", orderId).maybeSingle();
+  const { data: existing } = await db.from("payments").select("id,device_id").eq("order_id", orderId).maybeSingle();
   if (!existing) {
     const { error } = await db.from("payments").insert({
       device_id: deviceId, provider, plan, amount_inr: amount,
@@ -153,10 +153,20 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
     });
     if (error) throw error;
   }
+  // A Google Play purchase gives server-side Pro only once Google has confirmed it. Without the Play service
+  // account, anyone could post a made-up order and get Pro AI limits, so unverified purchases are only recorded.
+  if (provider === "google_play" && !verified) return json({ ok: true, recorded: !existing, verified: false });
+
+  // One subscription, one install: when the same purchase arrives from another install (reinstall, new phone, or a
+  // shared token), Pro moves to the newest install and leaves the old one, unless the owner granted it there.
+  if (existing?.device_id && existing.device_id !== deviceId) {
+    await db.from("devices").update({ pro_until: null, plan: null }).eq("id", existing.device_id);
+    await db.from("payments").update({ device_id: deviceId }).eq("id", existing.id);
+  }
   const { data: dev } = await db.from("devices").select("pro_until").eq("id", deviceId).single();
   const cur = dev?.pro_until ? new Date(dev.pro_until).getTime() : 0;
   if (new Date(periodEnd).getTime() > cur) await db.from("devices").update({ pro_until: periodEnd, plan }).eq("id", deviceId);
-  return json({ ok: true, recorded: !existing });
+  return json({ ok: true, recorded: !existing, verified: provider === "google_play" });
 }
 
 async function cancel(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
