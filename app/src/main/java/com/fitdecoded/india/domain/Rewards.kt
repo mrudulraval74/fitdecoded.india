@@ -138,6 +138,17 @@ object Rewards {
         return StreakState(cur, best, shields, if (cur > 0) runShielded else emptySet(), if (shields >= MAX_SHIELDS) 0 else toShield)
     }
 
+    /** A streak milestone that turns into free Pro days (set by the owner, checked by the server). */
+    data class ProReward(val milestone: Int, val proDays: Int)
+
+    /** The Pro reward the current streak has reached and not claimed yet (the smallest one first), if any. */
+    fun proRewardToClaim(table: Map<Int, Int>, claimed: Set<Int>, currentStreak: Int): ProReward? =
+        table.entries.filter { it.key <= currentStreak && it.key !in claimed }.minByOrNull { it.key }?.let { ProReward(it.key, it.value) }
+
+    /** The next Pro reward still ahead of the current streak, if any. */
+    fun nextProReward(table: Map<Int, Int>, claimed: Set<Int>, currentStreak: Int): ProReward? =
+        table.entries.filter { it.key > currentStreak && it.key !in claimed }.minByOrNull { it.key }?.let { ProReward(it.key, it.value) }
+
     fun nextStreakMilestone(best: Int): StreakMilestone? = STREAK_MILESTONES.firstOrNull { it.days > best }
 
     /**

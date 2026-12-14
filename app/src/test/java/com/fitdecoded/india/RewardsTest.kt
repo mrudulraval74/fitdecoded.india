@@ -119,4 +119,16 @@ class RewardsTest {
         assertEquals(3, s.nextStreakMilestone?.days)
         assertNull(Rewards.nextStreakMilestone(10_000))
     }
+
+    @Test fun proRewardsPickTheSmallestUnclaimedReachedMilestone() {
+        val table = mapOf(7 to 3, 30 to 7, 100 to 30)
+        assertNull(Rewards.proRewardToClaim(table, emptySet(), 6))
+        assertEquals(Rewards.ProReward(7, 3), Rewards.proRewardToClaim(table, emptySet(), 7))
+        assertEquals(Rewards.ProReward(7, 3), Rewards.proRewardToClaim(table, emptySet(), 45))
+        assertEquals(Rewards.ProReward(30, 7), Rewards.proRewardToClaim(table, setOf(7), 45))
+        assertNull(Rewards.proRewardToClaim(table, setOf(7, 30), 45))
+        assertEquals(Rewards.ProReward(100, 30), Rewards.nextProReward(table, setOf(7, 30), 45))
+        assertEquals(Rewards.ProReward(30, 7), Rewards.nextProReward(table, setOf(7), 10))
+        assertNull(Rewards.nextProReward(emptyMap(), emptySet(), 10))
+    }
 }

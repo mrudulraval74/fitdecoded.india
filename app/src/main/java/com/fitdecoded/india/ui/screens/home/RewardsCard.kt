@@ -102,6 +102,7 @@ fun RewardsCard(s: Rewards.Summary, onClick: (() -> Unit)? = null) {
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
         )
         s.nextTitle?.let { Text("Level ${it.fromLevel} unlocks the title \"${it.title}\"", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+        ProRewardRow(s)
         val badges = s.rewards.filter { it.kind != Rewards.Kind.LEVEL || Rewards.isTitle(it) }
         if (badges.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -117,6 +118,40 @@ fun RewardsCard(s: Rewards.Summary, onClick: (() -> Unit)? = null) {
         Spacer(Modifier.height(8.dp))
         Text("XP: workout +${Rewards.XP_PER_WORKOUT} (+${Rewards.XP_PER_SET} per working set) · daily challenge points · finished challenge +${Rewards.XP_PER_CHALLENGE_DAY} per day · streak rewards",
             style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    }
+}
+
+/**
+ * Free Pro days for streak milestones, when the owner has them switched on. The server checks the streak against
+ * the days it saw this account check in, so the claim can be refused with a reason (shown as a message).
+ */
+@Composable
+private fun ProRewardRow(s: Rewards.Summary) {
+    val c = LocalContext.current.container
+    if (!c.owner.configured) return
+    val actions = rememberActions()
+    val remote by c.owner.state.collectAsStateWithLifecycle()
+    val table = remote.rewardProDays
+    if (table.isEmpty()) return
+    val claim = Rewards.proRewardToClaim(table, remote.claimedRewards, s.streak.current)
+    val next = Rewards.nextProReward(table, remote.claimedRewards, s.streak.current)
+    Spacer(Modifier.height(8.dp))
+    if (claim != null) {
+        PrimaryButton("Claim ${claim.proDays} free Pro days", {
+            actions.run(guardKey = "claim_pro_reward") {
+                val days = owner.claimReward(claim.milestone)
+                actions.toast(if (days > 0) "$days free Pro days added. Enjoy Pro!" else "Already claimed")
+            }
+        }, Modifier.fillMaxWidth(), icon = Icons.Default.CardGiftcard)
+        Text("For your ${claim.milestone}-day streak. Needs sign-in, and the app opened with internet on those days.",
+            style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    } else if (next != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.CardGiftcard, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("${next.proDays} free Pro days at a ${next.milestone}-day streak (${next.milestone - s.streak.current} to go)",
+                style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
