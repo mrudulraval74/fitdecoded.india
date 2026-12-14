@@ -43,7 +43,9 @@ object R {
     fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
     const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"
     const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
-    const val FEATURES = "features"
+    const val FEATURES = "features?group={group}"
+    /** All tools; [group] is a ToolGroup name (e.g. "FOOD") to open on that group. */
+    fun features(group: String = "") = "features?group=$group"
     const val PAYWALL = "pro"
     const val PHOTO = "photo/{id}"; fun photo(id: Long) = "photo/$id"
     const val HEALTH = "health"

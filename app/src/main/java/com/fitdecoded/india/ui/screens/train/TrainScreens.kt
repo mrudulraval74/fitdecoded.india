@@ -142,6 +142,11 @@ fun TrainScreen(nav: (String) -> Unit) {
                     }
                 }
 
+                TextButton({ nav(R.features("TRAINING")) }, Modifier.align(Alignment.End)) {
+                    Text("All training tools", color = FD.Accent)
+                    Icon(Icons.Default.ChevronRight, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                }
+
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }

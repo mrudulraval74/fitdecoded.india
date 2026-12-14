@@ -233,6 +233,10 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                     FeatureTile("Challenges", "30/60/100-day habits", Icons.Default.EmojiEvents, Modifier.weight(1f)) { nav(R.CHALLENGES) }
                     FeatureTile("AI coach", "Ask trainer, diet & care", Icons.AutoMirrored.Filled.Chat, Modifier.weight(1f)) { nav(R.coachChat()) }
                 }
+                TextButton({ nav(R.features("HEALTH")) }, Modifier.align(Alignment.End)) {
+                    Text("All health tools", color = FD.Accent)
+                    Icon(Icons.Default.ChevronRight, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }

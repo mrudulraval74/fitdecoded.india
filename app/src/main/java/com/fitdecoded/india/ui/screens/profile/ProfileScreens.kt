@@ -81,7 +81,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             }
             Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.Accent) }
+            IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.Accent) }
         }
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
 
@@ -140,7 +140,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros & active kcal", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
                 }
                 NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
-                NavRow(Icons.Default.Apps, "All features directory", "Browse & search all 40+ tools") { nav(R.FEATURES) }
+                NavRow(Icons.Default.Apps, "All tools", "Every feature, grouped and searchable") { nav(R.features()) }
             }
 
             "Settings" -> {

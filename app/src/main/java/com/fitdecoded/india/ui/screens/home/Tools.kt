@@ -1,0 +1,123 @@
+package com.fitdecoded.india.ui.screens.home
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import com.fitdecoded.india.container
+import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.util.Dates
+
+/**
+ * The six groups every tool belongs to. They match the bottom tabs (Food = Fuel, Training = Train,
+ * Body and Health = You) so a tool is always found where people expect it.
+ */
+enum class ToolGroup(val label: String, val icon: ImageVector) {
+    FOOD("Food", Icons.Default.Restaurant),
+    TRAINING("Training", Icons.Default.FitnessCenter),
+    BODY("Body & progress", Icons.Default.MonitorWeight),
+    HEALTH("Health", Icons.Default.Favorite),
+    COACH("Coach & habits", Icons.Default.AutoAwesome),
+    APP("Account & app", Icons.Default.Settings);
+
+    companion object {
+        fun of(name: String?): ToolGroup? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
+}
+
+/** One screen people can open. [id] is stable and stored in settings for shortcuts and recents. */
+data class Tool(
+    val id: String,
+    val group: ToolGroup,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val route: String,
+    val keywords: String = "",
+) {
+    fun matches(q: String): Boolean = q.isBlank() || listOf(title, subtitle, keywords, group.label).any { it.contains(q, ignoreCase = true) }
+}
+
+/** What new users see on Today until they pick their own shortcuts. */
+val DEFAULT_PINNED_TOOLS = listOf("weight", "supplements", "fasting", "reports")
+
+/** Most shortcuts shown on Today. More than this and the row stops being quick. */
+const val MAX_PINNED_TOOLS = 8
+
+/** Every tool in the app, in the order shown inside each group (most used first). */
+@Composable
+fun rememberTools(): List<Tool> {
+    val c = LocalContext.current.container
+    val today = remember { Dates.today() }
+    val slot = remember { defaultMeal().name }
+    return remember(today, slot, c.auth.configured) { buildTools(today, slot, c.auth.configured) }
+}
+
+private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool> = buildList {
+    val F = ToolGroup.FOOD
+    add(Tool("food_search", F, "Search & log food", "17,000+ foods, Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary"))
+    add(Tool("snap", F, "Snap a meal", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true), "camera photo ocr label"))
+    add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
+    add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))
+    add(Tool("meal_plan", F, "7-day meal plan", "Weekly plan for your diet", Icons.Default.RestaurantMenu, R.MEAL_PLAN, "diet planner allergy"))
+    add(Tool("grocery", F, "Grocery list", "Checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY, "shopping"))
+    add(Tool("recipes", F, "Recipe library", "100+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY, "cook"))
+    add(Tool("my_recipes", F, "My recipes", "Your own home recipes", Icons.Default.Restaurant, R.RECIPES, "custom"))
+    add(Tool("ai_recipe", F, "AI recipe creator", "Recipes made for your goals", Icons.Default.AutoAwesome, R.RECIPE_AI, "ai"))
+    add(Tool("insights", F, "Nutrition insights", "Vitamins, minerals & weekly check-in", Icons.Default.Insights, R.NUTRITION_INSIGHTS, "micros tdee adaptive"))
+    add(Tool("targets", F, "Calorie & macro targets", "Protein, carbs, fat & cycling", Icons.Default.Tune, R.TARGETS, "goal calories cycling"))
+
+    val T = ToolGroup.TRAINING
+    add(Tool("coach_workout", T, "Coach pick", "A ready workout for today", Icons.Default.AutoAwesome, R.COACH_WORKOUT, "next workout suggestion"))
+    add(Tool("exercises", T, "Exercise library", "Find by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises(), "exercise"))
+    add(Tool("plans", T, "Workout plans", "Templates & your own splits", Icons.Default.CalendarMonth, R.PLANS, "routine split program"))
+    add(Tool("plan_builder", T, "AI plan builder", "4, 6 or 8-week programs", Icons.Default.Psychology, R.PLAN_BUILDER, "mesocycle deload"))
+    add(Tool("history", T, "Workout history", "Past workouts, edit & import", Icons.Default.History, R.HISTORY, "strong hevy csv import"))
+    add(Tool("records", T, "Personal records", "Best lifts & estimated 1RM", Icons.Default.EmojiEvents, R.RECORDS, "pr 1rm"))
+    add(Tool("hyrox", T, "HYROX race sim", "Runs + 8 stations with splits", Icons.Default.Timer, R.HYROX, "race"))
+    add(Tool("activity", T, "Steps & cardio", "Daily steps and cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY, "walk run cycle activity"))
+
+    val B = ToolGroup.BODY
+    add(Tool("weight", B, "Weight", "Trend, goal date & scale photo", Icons.Default.MonitorWeight, R.WEIGHT, "scale bmi"))
+    add(Tool("measurements", B, "Body measurements", "Waist, body fat estimate", Icons.Default.Straighten, R.MEASUREMENTS, "waist chest"))
+    add(Tool("photos", B, "Progress photos", "Private photo timeline", Icons.Default.PhotoLibrary, R.PHOTOS, "picture"))
+    add(Tool("compare", B, "Before & after", "Compare two photos", Icons.Default.Compare, R.COMPARE, "transformation"))
+    add(Tool("reports", B, "Reports", "Day-by-day PDF & CSV", Icons.Default.Assessment, R.REPORTS, "pdf export summary"))
+    add(Tool("goals", B, "Fitness goals", "What you're working towards", Icons.Default.Flag, R.GOALS, "goal"))
+
+    val H = ToolGroup.HEALTH
+    add(Tool("water", H, "Water", "Daily water & quick add", Icons.Default.WaterDrop, R.WATER, "hydration"))
+    add(Tool("sleep", H, "Sleep", "Hours, quality & trend", Icons.Default.Bedtime, R.SLEEP, "rest"))
+    add(Tool("supplements", H, "Supplements", "Creatine, whey, stock & reminders", Icons.Default.Medication, R.SUPPLEMENTS, "protein creatine mass gainer"))
+    add(Tool("medications", H, "Medicines", "Doses, refills & reminders", Icons.Default.Vaccines, R.MEDICATIONS, "medication pills"))
+    add(Tool("recovery", H, "Recovery & readiness", "Soreness, energy & today's score", Icons.Default.Spa, R.RECOVERY, "readiness strain"))
+    add(Tool("fasting", H, "Fasting", "12–20 h timer & streaks", Icons.Default.Timer, R.FASTING, "intermittent"))
+    add(Tool("biomarkers", H, "Vitals & blood tests", "BP, sugar, HbA1c, vitamin D, B12", Icons.Default.MonitorHeart, R.BIOMARKERS, "labs glucose blood pressure"))
+    add(Tool("medical_id", H, "Medical ID", "Blood group, allergies, emergency contacts", Icons.Default.MedicalInformation, R.MEDICAL_PROFILE, "ice emergency"))
+    add(Tool("breathwork", H, "Breathing & stretching", "Guided timers", Icons.Default.SelfImprovement, R.BREATHWORK, "mobility meditation"))
+    add(Tool("cycle", H, "Cycle tracker", "Optional period & symptom log", Icons.Default.CalendarMonth, R.CYCLE, "period menstrual"))
+    add(Tool("watch", H, "Watch & Health Connect", "Sync steps, heart rate, sleep", Icons.Default.Watch, R.HEALTH, "wear fitbit health connect"))
+
+    val C = ToolGroup.COACH
+    add(Tool("coach_chat", C, "AI coach", "Ask about food, training or recovery", Icons.AutoMirrored.Filled.Chat, R.coachChat(), "chat ask ai"))
+    add(Tool("challenges", C, "Challenges & habits", "30, 60 and 100-day streaks", Icons.Default.CheckCircle, R.CHALLENGES, "streak habit"))
+    add(Tool("care", C, "Health & first aid", "Symptom guides & emergency numbers", Icons.Default.LocalHospital, R.CARE, "doctor triage"))
+    add(Tool("guide", C, "How to use the app", "Guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE, "help tutorial"))
+
+    val A = ToolGroup.APP
+    add(Tool("profile", A, "Profile", "Height, age, diet & units", Icons.Default.Person, R.EDIT_PROFILE, "edit"))
+    add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.SETTINGS, "dark mode gujarati hindi"))
+    add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification alarm"))
+    if (accounts) add(Tool("account", A, "Account & sync", "Encrypted cloud sync", Icons.Default.CloudSync, R.ACCOUNT, "login sign in cloud"))
+    add(Tool("pro", A, "FITDECODED Pro", "Plans & subscription", Icons.Default.WorkspacePremium, R.PAYWALL, "subscription premium"))
+    add(Tool("ai_settings", A, "AI settings", "Choose your AI engine", Icons.Default.SmartToy, R.AI_SETTINGS, "gemini ollama"))
+    add(Tool("backup", A, "Backup & restore", "Encrypted backup file", Icons.Default.Backup, R.BACKUP, "restore zip"))
+    add(Tool("privacy", A, "Privacy & delete data", "Policy & erase data", Icons.Default.Shield, R.PRIVACY, "delete"))
+    add(Tool("about", A, "About", "Developer & app version", Icons.Default.Info, R.ABOUT, "version"))
+}

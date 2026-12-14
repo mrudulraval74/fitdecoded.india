@@ -261,7 +261,7 @@ private val guide = listOf(
         "Sign in or create an account, then finish the 4-step setup: your stats, training, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
         "Five tabs sit at the bottom: Home, Train, Fuel, Health and Progress. Your avatar on Home opens Profile.",
-        "The grid icon on Home opens All features, a searchable list of every tool.",
+        "The grid icon on Home opens All tools: every feature grouped like the tabs, with search. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
         "The top card is today's workout. Tap it to start.",

@@ -167,7 +167,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     modifier = Modifier.padding(top = 2.dp).heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
             }
             StreakChip(activeStreak) { nav(R.CHALLENGES) }
-            IconButton({ nav(R.FEATURES) }) { Icon(Icons.Default.Apps, "All features", tint = FD.TextMuted) }
+            IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.TextMuted) }
             ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
         }
 
@@ -279,6 +279,18 @@ fun HomeScreen(nav: (String) -> Unit) {
                 else -> FD.Error
             }, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f),
                 onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
+        }
+
+        // Your shortcuts: the few tools you use most (pinned from All tools), so the other 40+ stay
+        // out of the way until you need them.
+        val allTools = rememberTools()
+        val pinnedTools = remember(allTools, settings?.pinnedTools) {
+            val byId = allTools.associateBy { it.id }
+            (settings?.pinnedTools ?: DEFAULT_PINNED_TOOLS).mapNotNull { byId[it] }
+        }
+        SectionTitle("Shortcuts", action = "Edit", onAction = { nav(R.features()) })
+        ShortcutStrip(pinnedTools, onOpen = { nav(it.route) }, modifier = Modifier.offset(y = (-8).dp)) {
+            ShortcutButton(Icons.Default.Apps, "All tools") { nav(R.features()) }
         }
 
         // Up next: one clear suggestion instead of a wall of coach lines.
