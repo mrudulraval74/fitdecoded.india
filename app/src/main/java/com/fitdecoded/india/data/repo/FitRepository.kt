@@ -7,6 +7,7 @@ import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.domain.HabitType
+import com.fitdecoded.india.domain.Hyrox
 import com.fitdecoded.india.domain.NutritionMath
 import com.fitdecoded.india.domain.ReadinessEngine
 import com.fitdecoded.india.domain.TrainingMath
@@ -14,6 +15,7 @@ import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.ImageStore
 import com.fitdecoded.india.util.trimmed
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class ValidationException(message: String) : Exception(message)
 
@@ -444,13 +446,65 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         for (exId in exercises.map { it.exerciseId }.distinct()) {
             val before = sessionDao.records(exId).associateBy { it.recordType }
             val after = TrainingMath.personalRecords(exId, sessionDao.exerciseHistory(exId))
-            newPrs += after.count { it.sessionId == sid && (before[it.recordType]?.value ?: -1.0) < it.value }
+            newPrs += after.count { it.sessionId == sid && com.fitdecoded.india.domain.Hyrox.isImprovement(it.recordType, before[it.recordType]?.value, it.value) }
             sessionDao.replaceRecords(exId, after)
         }
         newPrs
     }
 
     suspend fun discardSession(sid: Long) { sessionDao.get(sid)?.let { sessionDao.delete(it) } }
+
+    // ---------- HYROX race simulation ----------
+    /** Adds the HYROX run and station exercises if they are missing; returns their ids by name. */
+    private suspend fun ensureHyroxExercises(): Map<String, Long> =
+        Hyrox.exercises().associate { e -> e.name to (exerciseDao.byName(e.name)?.id ?: exerciseDao.insert(e)) }
+
+    /** Starts the race clock: one exercise row per segment, each with one set holding the segment's target. */
+    suspend fun startHyroxSession(): Long = db.withTransaction {
+        sessionDao.open()?.let { throw ValidationException("Finish or discard your current workout first") }
+        val ids = ensureHyroxExercises()
+        val now = System.currentTimeMillis()
+        val sid = sessionDao.insert(WorkoutSession(name = Hyrox.SESSION_NAME, epochDay = Dates.today(), startedAt = now, lastResumedAt = now))
+        Hyrox.SEGMENTS.forEachIndexed { i, st ->
+            val exId = ids[st.exerciseName] ?: throw ValidationException("HYROX exercises are missing")
+            val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = exId, orderIndex = i, restSeconds = 0))
+            sessionDao.insertSet(WorkoutSet(workoutExerciseId = weId, setIndex = 0, distanceM = st.distanceM, reps = st.reps))
+        }
+        sid
+    }
+
+    /** The race's segment sets in order (one per segment). */
+    suspend fun hyroxSegmentSets(sid: Long): List<WorkoutSet> =
+        sessionDao.exercises(sid).mapNotNull { sessionDao.sets(it.id).firstOrNull() }
+
+    /** Ends the current segment: its split is the race time so far minus the splits already logged. */
+    suspend fun hyroxLap(sid: Long) = db.withTransaction {
+        val s = sessionDao.get(sid) ?: throw ValidationException("Race not found")
+        if (s.status != "in_progress") throw ValidationException("Resume the race first")
+        val sets = hyroxSegmentSets(sid)
+        val next = sets.firstOrNull { !it.completed } ?: return@withTransaction
+        val logged = sets.filter { it.completed }.sumOf { it.durationSec ?: 0 }
+        val now = System.currentTimeMillis()
+        val split = Hyrox.splitSeconds((activeMs(s, now) / 1000).toInt(), logged)
+        sessionDao.updateSet(next.copy(durationSec = split, completed = true, completedAt = now))
+    }
+
+    /** Re-opens the last finished segment; its time flows back into the running segment. */
+    suspend fun hyroxUndoLap(sid: Long) = db.withTransaction {
+        val last = hyroxSegmentSets(sid).lastOrNull { it.completed } ?: return@withTransaction
+        sessionDao.updateSet(last.copy(durationSec = null, completed = false, completedAt = null))
+    }
+
+    /** Corrects one logged split by hand. */
+    suspend fun hyroxSetSplit(set: WorkoutSet, seconds: Int) {
+        if (seconds !in 1..86_400) throw ValidationException("Enter a time like 4:05")
+        sessionDao.updateSet(set.copy(durationSec = seconds, completed = true, completedAt = set.completedAt ?: System.currentTimeMillis()))
+    }
+
+    /** Past HYROX races, newest first. */
+    suspend fun hyroxRaces(): List<Hyrox.Race> =
+        sessionDao.observeCompleted().first().filter { Hyrox.isHyroxSession(it.name) }
+            .map { Hyrox.race(it.id, it.startedAt, sessionDao.sessionSets(it.id)) }
 
     /** Deleting a completed workout recomputes PRs from the remaining history so records stay truthful. */
     suspend fun deleteCompletedSession(sid: Long) = db.withTransaction {
