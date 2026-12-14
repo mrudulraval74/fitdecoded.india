@@ -253,6 +253,7 @@ fun ChallengesScreen(back: () -> Unit) {
             badge = "${challenges.size} Challenges",
             height = 100.dp,
         )
+        com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
         com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
         SectionTitle("Today's habits")
         FDCard {

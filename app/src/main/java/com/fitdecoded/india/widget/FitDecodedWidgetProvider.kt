@@ -13,6 +13,7 @@ import com.fitdecoded.india.R
 import com.fitdecoded.india.container
 import com.fitdecoded.india.domain.AdaptiveCoach
 import com.fitdecoded.india.domain.Units
+import com.fitdecoded.india.ui.screens.home.activeDays
 import com.fitdecoded.india.ui.screens.home.computeActiveStreak
 import com.fitdecoded.india.ui.screens.home.defaultMeal
 import com.fitdecoded.india.util.Dates
@@ -81,8 +82,7 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
             val openSession = c.repo.sessionDao.open()
             val activeKcal = c.repo.healthDao.observeRange(today, today).firstOrNull()
                 ?.firstOrNull { it.type == "active_kcal" }?.value
-            val activeDays = (c.repo.mealDao.dailyTotals(today - 30, today).map { it.epochDay } +
-                c.repo.sessionDao.completedInRange(today - 30, today).map { it.epochDay }).toSet()
+            val activeDays = c.repo.activeDays(today)
             val streak = computeActiveStreak(today, activeDays)
 
             val calTarget = targets?.let { t ->

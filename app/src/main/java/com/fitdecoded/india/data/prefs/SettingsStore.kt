@@ -52,6 +52,8 @@ data class Settings(
     val planMesoWeeks: String = "",
     val tourSeen: Boolean = false,
     val dismissedTips: Set<String> = emptySet(),
+    /** Reward ids already celebrated; null until rewards have been shown once on this phone. */
+    val seenRewards: Set<String>? = null,
 ) {
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
         .mapNotNull { entry ->
@@ -83,6 +85,7 @@ class SettingsStore(private val context: Context) {
         val planMesoWeeks = stringPreferencesKey("plan_meso_weeks")
         val tourSeen = booleanPreferencesKey("app_tour_seen")
         val dismissedTips = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_tips")
+        val seenRewards = androidx.datastore.preferences.core.stringSetPreferencesKey("seen_rewards")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -113,10 +116,12 @@ class SettingsStore(private val context: Context) {
         planMesoWeeks = this[K.planMesoWeeks] ?: "",
         tourSeen = this[K.tourSeen] ?: false,
         dismissedTips = this[K.dismissedTips] ?: emptySet(),
+        seenRewards = this[K.seenRewards],
     )
 
     suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
     suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
+    suspend fun markRewardsSeen(ids: Set<String>) = context.dataStore.edit { it[K.seenRewards] = (it[K.seenRewards] ?: emptySet()) + ids }
     suspend fun resetTips() = context.dataStore.edit { it.remove(K.dismissedTips) }
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
     suspend fun setAiProvider(p: AiProvider) = context.dataStore.edit { it[K.aiProvider] = p.name }

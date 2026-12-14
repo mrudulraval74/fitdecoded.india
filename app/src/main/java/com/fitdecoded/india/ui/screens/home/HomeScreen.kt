@@ -101,7 +101,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         val mealDays = repo.mealDao.dailyTotals(today - 30, today).map { it.epochDay }
         loggedDays = mealDays.toSet()
         nutritionDays = mealDays.count { it > today - 7 }
-        activeStreak = computeActiveStreak(today, (mealDays + repo.sessionDao.completedInRange(today - 30, today).map { it.epochDay }).toSet())
+        activeStreak = computeActiveStreak(today, repo.activeDays(today))
         scheduledTodayDay = repo.planDao.active()?.let { pl ->
             repo.planDao.days(pl.id).firstOrNull {
                 !it.isRestDay &&
@@ -314,13 +314,18 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
         NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
 
+        // Level, streak rewards and badges; a pop-up celebrates anything newly earned.
+        val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
+        rewards?.let { RewardsCard(it) { nav(R.CHALLENGES) } }
+        RewardsCelebration(rewards)
+
         // Daily challenges and habits are free: they keep people opening the app every day.
         DailyChallengeCard()
     }
     }
 }
 
-/** 🔥 streak: days in a row with a meal or workout logged. Shown from day 0 so starting one feels like a goal. */
+/** 🔥 streak: days in a row with a meal or workout logged (shields cover a missed day). Shown from day 0 so starting one feels like a goal. */
 @Composable
 private fun StreakChip(days: Int, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = if (days > 0) FD.Warning.copy(alpha = 0.16f) else FD.BgSecondary,
@@ -512,19 +517,9 @@ fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {
     in 4..10 -> MealType.BREAKFAST; in 11..11 -> MealType.MORNING_SNACK; in 12..15 -> MealType.LUNCH; in 16..18 -> MealType.EVENING_SNACK; else -> MealType.DINNER
 }
 
-internal fun computeActiveStreak(today: Long, activeDays: Set<Long>): Int {
-    var cursor = when {
-        today in activeDays -> today
-        (today - 1) in activeDays -> today - 1
-        else -> return 0
-    }
-    var count = 0
-    while (cursor in activeDays) {
-        count++
-        cursor--
-    }
-    return count
-}
+/** Days in a row with something logged; a streak shield covers a missed day (see [com.fitdecoded.india.domain.Rewards.streak]). */
+internal fun computeActiveStreak(today: Long, activeDays: Set<Long>): Int =
+    com.fitdecoded.india.domain.Rewards.streak(activeDays, today).current
 
 internal fun formatRemainingMacrosSummary(pLeft: Int, cLeft: Int, fLeft: Int): String {
     fun fmt(name: String, v: Int) = if (v >= 0) "$name ${v}g left" else "$name +${-v}g"
