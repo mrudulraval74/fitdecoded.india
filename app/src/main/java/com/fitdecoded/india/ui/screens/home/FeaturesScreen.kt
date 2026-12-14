@@ -26,6 +26,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.ui.theme.FDRadius
 
 /**
  * "All tools": every screen in FitDecoded, grouped the same way as the tabs. Instead of a wall of
@@ -64,6 +65,15 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
 
     val q = query.trim()
     LazyScreenScaffold("All tools", back, bottomPadding = 24.dp) {
+        item {
+            FDHeroBanner(
+                imageRes = com.fitdecoded.india.R.drawable.hero_coach_ai,
+                title = "All FitDecoded tools",
+                subtitle = "Grouped like your tabs. Tap ☆ to pin a tool to Today",
+                badge = "${tools.size} TOOLS",
+                height = 116.dp,
+            )
+        }
         item {
             FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search tools, e.g. creatine, sleep, PDF")
         }
@@ -123,9 +133,9 @@ private const val PREVIEW = 4
 /** One tool as a compact row: icon, name, what it does, and a star to pin it to Today. */
 @Composable
 private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: () -> Unit) {
-    FDCard(onClick = onOpen, padding = 10.dp) {
+    FDCard(onClick = onOpen, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = FD.Accent.copy(alpha = 0.14f), shape = RoundedCornerShape(10.dp), modifier = Modifier.size(36.dp)) {
+            Surface(color = FD.Accent.copy(alpha = 0.14f), shape = CircleShape, modifier = Modifier.size(40.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = FD.Accent, modifier = Modifier.size(20.dp)) }
             }
             Spacer(Modifier.width(12.dp))
@@ -160,8 +170,8 @@ fun ShortcutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(color = FD.Card, shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(48.dp)) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(22.dp)) }
+        Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(56.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Text) }
         }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, minLines = 2,
