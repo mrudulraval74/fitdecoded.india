@@ -4,6 +4,7 @@ import com.fitdecoded.india.ai.AiException
 import com.fitdecoded.india.ai.FoodJson
 import com.fitdecoded.india.ai.OllamaClient
 import com.fitdecoded.india.ai.ScaleParser
+import com.fitdecoded.india.ai.ScaleReading
 import com.fitdecoded.india.ai.SevenSegmentScaleReader
 import com.fitdecoded.india.backup.BackupCrypto
 import com.fitdecoded.india.backup.BackupException
@@ -41,21 +42,67 @@ class ParsersAndSafetyTest {
         assertEquals(168.4 * 0.453592, ScaleParser.best(listOf("168.4" to 100), "168.4 lb")!!.weightKg, 0.05)
     }
 
-    @Test fun sevenSegmentReaderDecodesBrightLedAndDarkLcdDigits() {
-        fun drawSegs(mask: IntArray, w: Int, x: Int, y: Int, dw: Int, dh: Int, segBits: Int, fg: Int) {
-            val t = maxOf(3, dh / 11)
-            val gap = 1
-            fun fill(x0: Int, y0: Int, x1: Int, y1: Int) {
-                for (yy in y0..y1) for (xx in x0..x1) mask[yy * w + xx] = fg
-            }
-            if ((segBits and 1) != 0) fill(x + t, y, x + dw - t, y + t - 1)                 // a
-            if ((segBits and 2) != 0) fill(x + dw - t + 1, y + t + gap, x + dw, y + dh / 2 - gap) // b
-            if ((segBits and 4) != 0) fill(x + dw - t + 1, y + dh / 2 + gap, x + dw, y + dh - t)   // c
-            if ((segBits and 8) != 0) fill(x + t, y + dh - t + 1, x + dw - t, y + dh)              // d
-            if ((segBits and 16) != 0) fill(x, y + dh / 2 + gap, x + t - 1, y + dh - t)            // e
-            if ((segBits and 32) != 0) fill(x, y + t + gap, x + t - 1, y + dh / 2 - gap)           // f
-            if ((segBits and 64) != 0) fill(x + t, y + dh / 2 - t / 2, x + dw - t, y + dh / 2 + t / 2) // g
+    @Test fun scaleIgnoresPrintedCapacityLabel() {
+        // Black-digit scale: ML Kit misses the LCD digits but reads "MAX 180kg" printed on the glass.
+        assertNull(ScaleParser.best(listOf("MAX 180kg" to 30, "MAX" to 30, "180kg" to 30), "MAX 180kg"))
+        assertNull(ScaleParser.best(listOf("Capacity: 150 kg" to 30), "Capacity: 150 kg"))
+        assertEquals(76.8, ScaleParser.best(listOf("MAX 180kg" to 60, "180kg" to 60, "76.8" to 40), "MAX 180kg\n76.8")!!.weightKg, 0.001)
+        // A bare capacity-like whole number loses to a real reading even when it is printed bigger.
+        assertEquals(76.8, ScaleParser.best(listOf("180" to 80, "76.8" to 50))!!.weightKg, 0.001)
+        assertTrue(ScaleParser.best(listOf("180" to 80))!!.confidence <= 0.35)
+    }
+
+    @Test fun scaleChoicePrefersReadingNearLastWeighIn() {
+        val wrong = ScaleReading(180.0, 0.9, "180", "ocr")
+        val right = ScaleReading(76.8, 0.8, "76.8", "7seg")
+        val pick = ScaleParser.choose(listOf(wrong, right), recentKg = 77.2)!!
+        assertEquals(76.8, pick.reading.weightKg, 0.001)
+        assertFalse(pick.farFromRecent)
+
+        val onlyWrong = ScaleParser.choose(listOf(wrong), recentKg = 77.2)!!
+        assertTrue(onlyWrong.farFromRecent)
+        assertTrue(onlyWrong.reading.confidence <= 0.4)
+
+        // With no history every reading is believable.
+        assertFalse(ScaleParser.choose(listOf(wrong), recentKg = null)!!.farFromRecent)
+        // Agreement between the 7-segment reader and ML Kit still boosts confidence.
+        val agreed = ScaleParser.choose(listOf(right, ScaleReading(76.8, 0.7, "76.8", "ocr")), 77.0)!!
+        assertTrue(agreed.reading.confidence >= 0.94)
+    }
+
+    private fun drawSegs(mask: IntArray, w: Int, x: Int, y: Int, dw: Int, dh: Int, segBits: Int, fg: Int) {
+        val t = maxOf(3, dh / 11)
+        val gap = 1
+        fun fill(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (yy in y0..y1) for (xx in x0..x1) mask[yy * w + xx] = fg
         }
+        if ((segBits and 1) != 0) fill(x + t, y, x + dw - t, y + t - 1)                 // a
+        if ((segBits and 2) != 0) fill(x + dw - t + 1, y + t + gap, x + dw, y + dh / 2 - gap) // b
+        if ((segBits and 4) != 0) fill(x + dw - t + 1, y + dh / 2 + gap, x + dw, y + dh - t)   // c
+        if ((segBits and 8) != 0) fill(x + t, y + dh - t + 1, x + dw - t, y + dh)              // d
+        if ((segBits and 16) != 0) fill(x, y + dh / 2 + gap, x + t - 1, y + dh - t)            // e
+        if ((segBits and 32) != 0) fill(x, y + t + gap, x + t - 1, y + dh / 2 - gap)           // f
+        if ((segBits and 64) != 0) fill(x + t, y + dh / 2 - t / 2, x + dw - t, y + dh / 2 + t / 2) // g
+    }
+
+    @Test fun sevenSegmentReaderHandlesSidewaysAndUpsideDownPhotos() {
+        val w = 320; val h = 140
+        // Black-digit LCD showing "76.8"
+        val lcd = IntArray(w * h) { 0xFFD0D8CC.toInt() }
+        val black = 0xFF101010.toInt()
+        drawSegs(lcd, w, 40, 20, 44, 90, 0b0000111, black)   // 7
+        drawSegs(lcd, w, 102, 20, 44, 90, 0b1111101, black)  // 6
+        for (yy in 102..110) for (xx in 154..162) lcd[yy * w + xx] = black // '.'
+        drawSegs(lcd, w, 172, 20, 44, 90, 0b1111111, black)  // 8
+        assertEquals(76.8, SevenSegmentScaleReader.readPixels(lcd, w, h)!!.weightKg, 0.001)
+        for (turns in 1..3) {
+            val (p, rw, rh) = SevenSegmentScaleReader.rotatePixels(lcd, w, h, turns)
+            val r = SevenSegmentScaleReader.readPixels(p, rw, rh)
+            assertEquals("photo turned ${turns * 90}°", 76.8, r!!.weightKg, 0.001)
+        }
+    }
+
+    @Test fun sevenSegmentReaderDecodesBrightLedAndDarkLcdDigits() {
         val w = 320; val h = 140
         // Pass 1: Glowing LED white-on-blue showing "76.55" (using 4-segment hooked '7': 0b0100111)
         val led = IntArray(w * h) { 0xFF0A1E60.toInt() }

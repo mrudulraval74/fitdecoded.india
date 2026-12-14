@@ -151,11 +151,14 @@ class AiService(
 
     suspend fun readScaleDetailed(image: Uri): ScaleReadResult {
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
+        // The last saved weigh-in lets us reject numbers that can't be today's weight (e.g. a printed "MAX 180kg").
+        val recentKg = runCatching { repo.weightDao.latest()?.weightKg }.getOrNull()
         val segReading = bmp?.let { withContext(Dispatchers.Default) { SevenSegmentScaleReader.read(it) } }
 
-        val ocrCandidates = mutableListOf<Pair<String, Int>>()
-        val ocrTexts = mutableListOf<String>()
+        val candidates = mutableListOf<ScaleReading>()
+        segReading?.let { candidates += it }
 
+        /** Runs one ML Kit pass and adds its best weight. The input's rotation tells ML Kit how far to turn the photo upright. */
         suspend fun runMlKit(input: InputImage) {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val result = try {
@@ -165,79 +168,83 @@ class AiService(
             } finally {
                 recognizer.close()
             }
-            if (result.text.isNotBlank()) ocrTexts += result.text
+            val tokens = mutableListOf<Pair<String, Int>>()
             result.textBlocks.forEach { b ->
                 b.lines.forEach { l ->
                     val lh = l.boundingBox?.height() ?: 0
-                    if (l.text.isNotBlank()) ocrCandidates += l.text to lh
+                    if (l.text.isNotBlank()) tokens += l.text to lh
                     l.elements.forEach { e ->
-                        if (e.text.isNotBlank()) ocrCandidates += e.text to (e.boundingBox?.height() ?: lh)
+                        if (e.text.isNotBlank()) tokens += e.text to (e.boundingBox?.height() ?: lh)
                     }
                 }
             }
+            ScaleParser.best(tokens, result.text)?.let { candidates += it.copy(rawText = result.text.take(200)) }
         }
+
+        fun settled(): Boolean = ScaleParser.choose(candidates, recentKg)?.let { !it.farFromRecent && it.reading.confidence >= 0.80 } == true
 
         if (bmp != null) {
             runCatching { runMlKit(InputImage.fromBitmap(bmp, 0)) }
-            val preMl = ScaleParser.best(ocrCandidates, ocrTexts.joinToString(" "))
-            if (preMl == null || preMl.confidence < 0.80) {
-                val dilated = withContext(Dispatchers.Default) { SevenSegmentScaleReader.createDilatedBwBitmap(bmp, brightForeground = true) }
-                try {
-                    runCatching { runMlKit(InputImage.fromBitmap(dilated, 0)) }
-                } finally {
-                    dilated.recycle()
+            if (!settled()) {
+                // Thresholded copies help with thin 7-segment digits: glowing LEDs and black-digit LCDs.
+                for (bright in listOf(true, false)) {
+                    if (settled()) break
+                    val dilated = withContext(Dispatchers.Default) { SevenSegmentScaleReader.createDilatedBwBitmap(bmp, brightForeground = bright) }
+                    try {
+                        runCatching { runMlKit(InputImage.fromBitmap(dilated, 0)) }
+                    } finally {
+                        dilated.recycle()
+                    }
                 }
+            }
+            // Photo taken sideways or from the far side of the scale: try it turned.
+            for (rotation in listOf(90, 270, 180)) {
+                if (settled()) break
+                runCatching { runMlKit(InputImage.fromBitmap(bmp, rotation)) }
             }
         } else {
             val input = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, image) }
             runCatching { runMlKit(input) }
         }
 
-        val fullText = ocrTexts.joinToString(" ")
-        val mlReading = ScaleParser.best(ocrCandidates, fullText)?.copy(rawText = fullText.take(200))
+        val local = ScaleParser.choose(candidates, recentKg)
+        if (local != null && !local.farFromRecent) return ScaleReadResult(local.reading)
 
-        // Prefer 7-segment or ML Kit directly; boost confidence when both agree within 0.06 kg.
-        val localBest = when {
-            segReading != null && mlReading != null -> {
-                if (kotlin.math.abs(segReading.weightKg - mlReading.weightKg) <= 0.06) {
-                    val chosen = if (mlReading.rawText.contains('.')) mlReading else segReading
-                    chosen.copy(confidence = maxOf(segReading.confidence, mlReading.confidence, 0.94))
-                } else if (segReading.confidence >= mlReading.confidence) segReading else mlReading
-            }
-            segReading != null -> segReading
-            mlReading != null -> mlReading
-            else -> null
-        }
-        if (localBest != null) return ScaleReadResult(localBest)
+        fun farHint(r: ScaleReading) = "Read ${"%.1f".format(java.util.Locale.US, r.weightKg)} kg, which is far from your last weigh-in" +
+            (recentKg?.let { " (${"%.1f".format(java.util.Locale.US, it)} kg)" } ?: "") +
+            ". Check it matches the display. Tip: hold the phone straight above the display, not from the side, and ignore the MAX label."
 
-        // Optional AI fallback when local computer vision could not extract digits.
+        // Optional AI fallback when local computer vision could not extract digits, or only found an unlikely number.
         return when (val avail = availability()) {
-            Availability.Offline -> ScaleReadResult(
+            Availability.Offline -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Fill the frame with just the display and avoid glare, or enter manually.",
             )
-            is Availability.NeedsKey -> ScaleReadResult(
+            is Availability.NeedsKey -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Add a Gemini API key in Settings › AI for AI fallback, or enter manually.",
             )
-            is Availability.NeedsConsent -> ScaleReadResult(
+            is Availability.NeedsConsent -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Turn on 'Allow sending data to Google' in Settings › AI for AI fallback, or enter manually.",
             )
             is Availability.Ready -> {
+                val localResult = local?.let { ScaleReadResult(it.reading, farHint(it.reading)) }
                 val aiBmp = bmp ?: withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) }
-                    ?: return ScaleReadResult(null, "Couldn't decode image for AI reading.")
-                val c = client(vision = true, feature = "scale_read") ?: return ScaleReadResult(null)
+                    ?: return localResult ?: ScaleReadResult(null, "Couldn't decode image for AI reading.")
+                val c = client(vision = true, feature = "scale_read") ?: return localResult ?: ScaleReadResult(null)
                 val raw = try {
                     c.generate(
-                        "Read the exact weight number shown on a digital bathroom scale display (including both decimal digits if shown, e.g. 76.65). " +
+                        "Read the exact weight number shown on the digital display of a bathroom scale (including both decimal digits if shown, e.g. 76.65). " +
+                            "The photo may be sideways or upside down: turn it in your head before reading. The display may have light or dark digits. " +
+                            "Ignore numbers printed on the scale body, such as the maximum capacity (e.g. 'MAX 180kg') or the division ('d=100g'). " +
                             "Return ONLY JSON {\"weight\":number|null,\"unit\":\"kg\"|\"lb\",\"confidence\":number 0-1}.",
-                        "What exact weight does the scale show?",
+                        "What exact weight does the scale display show?",
                         toBase64(aiBmp),
                         json = true,
                     )
                 } catch (e: Exception) {
-                    return ScaleReadResult(null, "On-device scan missed and AI fallback failed (${e.message ?: "error"}). Enter weight manually.")
+                    return localResult ?: ScaleReadResult(null, "On-device scan missed and AI fallback failed (${e.message ?: "error"}). Enter weight manually.")
                 }
                 val parsed = runCatching {
                     val o = lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject
@@ -245,8 +252,12 @@ class AiService(
                     val kg = if (o["unit"]?.jsonPrimitive?.content == "lb") w * 0.453592 else w
                     if (kg !in 25.0..300.0) null else ScaleReading(kg, (o["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.5).coerceIn(0.0, 1.0), raw.take(200), "ai")
                 }.getOrNull()
-                if (parsed != null) ScaleReadResult(parsed)
-                else ScaleReadResult(null, "Couldn't find a valid weight reading in this photo. Enter manually.")
+                when {
+                    parsed != null && ScaleParser.plausible(parsed.weightKg, recentKg) -> ScaleReadResult(parsed)
+                    localResult != null -> localResult
+                    parsed != null -> ScaleReadResult(parsed.copy(confidence = minOf(parsed.confidence, 0.4)), farHint(parsed))
+                    else -> ScaleReadResult(null, "Couldn't find a valid weight reading in this photo. Enter manually.")
+                }
             }
         }
     }
@@ -422,10 +433,20 @@ object ScaleParser {
     private val num = Regex("""(\d{2,3})(?:[.,](\d{1,2}))?""")
     private val fourDigitImplied = Regex("""\b([2-9]\d{3}|1\d{3}|2\d{3})\b""")
 
+    /** Printed capacity labels such as "MAX 180kg", "Capacity: 150 kg" or "Max.180". */
+    private val capacityLabel = Regex("""(?:max(?:imum)?|capacity|cap)\.?\s*[:=]?\s*(\d{2,3})""")
+    private val capacityWord = Regex("""max|capacity|cap\b""", RegexOption.IGNORE_CASE)
+
+    /** Usual maximum loads printed on bathroom scales. A whole number like this with no decimal is most likely that label. */
+    private val commonCapacities = setOf(120, 125, 130, 136, 150, 160, 180, 200, 220, 250, 300)
+
+    private data class Cand(val kg: Double, val h: Int, val hasDecimal: Boolean, val capacityLike: Boolean)
+
     fun best(tokens: List<Pair<String, Int>>, contextText: String = ""): ScaleReading? {
         val combinedContext = (contextText + " " + tokens.joinToString(" ") { it.first }).lowercase()
         val isLb = Regex("""\b(lb|lbs)\b""").containsMatchIn(combinedContext) &&
             !Regex("""\bkg\b""").containsMatchIn(combinedContext)
+        val labelledCapacities = capacityLabel.findAll(combinedContext).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet()
 
         fun normalizeToken(t: String): String {
             if (t.none { it.isDigit() } && !t.any { it in "OoIlSBZ" && t.any { ch -> ch == '.' || ch == ',' } }) {
@@ -440,29 +461,61 @@ object ScaleParser {
         }
 
         val parsed = tokens.flatMap { (t, h) ->
+            // "MAX 180kg" printed on the glass is the scale's limit, never the reading.
+            if (capacityWord.containsMatchIn(t)) return@flatMap emptyList()
             val cleaned = normalizeToken(t)
             val explicit = num.findAll(cleaned).mapNotNull { m ->
                 val dec = m.groupValues[2]
                 val rawNum = (m.groupValues[1] + (dec.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: "")).toDoubleOrNull()
                     ?: return@mapNotNull null
+                val whole = dec.isEmpty()
+                if (whole && rawNum.toInt() in labelledCapacities) return@mapNotNull null
                 val kg = if (isLb) rawNum * 0.453592 else rawNum
-                if (kg in 25.0..300.0) Triple(kg, h, dec.isNotEmpty()) else null
+                if (kg in 25.0..300.0) Cand(kg, h, !whole, whole && rawNum.toInt() in commonCapacities) else null
             }.toList()
-            val implied = if (explicit.any { it.third }) emptyList() else {
+            val implied = if (explicit.any { it.hasDecimal }) emptyList() else {
                 fourDigitImplied.findAll(cleaned).mapNotNull { m ->
                     val raw = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                     val kg = (if (isLb) (raw / 100.0) * 0.453592 else (raw / 100.0))
-                    if (kg in 25.0..99.99) Triple(kg, h - 1, true) else null
+                    if (kg in 25.0..99.99) Cand(kg, h - 1, true, false) else null
                 }.toList()
             }
             explicit + implied
         }
         if (parsed.isEmpty()) return null
-        val maxH = parsed.maxOf { it.second }.coerceAtLeast(1)
-        val top = parsed.maxBy { it.second * 10 + (if (it.third) 5 else 0) }
-        var conf = 0.52 + (if (top.third) 0.22 else 0.0) + (if (top.second >= maxH) 0.14 else 0.0)
-        if (parsed.map { kotlin.math.round(it.first * 10) }.distinct().size > 2) conf -= 0.18
-        return ScaleReading(top.first, conf.coerceIn(0.1, 0.95), "", "ocr")
+        val maxH = parsed.maxOf { it.h }.coerceAtLeast(1)
+        // A capacity-like whole number only wins when nothing else was read.
+        val top = parsed.maxWith(compareBy<Cand>({ !it.capacityLike }, { it.h * 10 + (if (it.hasDecimal) 5 else 0) }))
+        var conf = 0.52 + (if (top.hasDecimal) 0.22 else 0.0) + (if (top.h >= maxH) 0.14 else 0.0)
+        if (parsed.map { kotlin.math.round(it.kg * 10) }.distinct().size > 2) conf -= 0.18
+        if (top.capacityLike) conf = minOf(conf, 0.35)
+        return ScaleReading(top.kg, conf.coerceIn(0.1, 0.95), "", "ocr")
+    }
+
+    /** True when [kg] is believable next to the last saved weigh-in [recentKg] (within 15%, at least 8 kg). */
+    fun plausible(kg: Double, recentKg: Double?): Boolean =
+        recentKg == null || kotlin.math.abs(kg - recentKg) <= maxOf(8.0, recentKg * 0.15)
+
+    data class Choice(val reading: ScaleReading, val farFromRecent: Boolean)
+
+    /**
+     * Chooses among on-device readings (7-segment and ML Kit passes). Readings close to the last weigh-in
+     * win over far ones, two readings that agree within 0.06 kg boost each other, and a reading far from the
+     * last weigh-in is kept only when nothing else was read, with its confidence capped.
+     */
+    fun choose(candidates: List<ScaleReading>, recentKg: Double?): Choice? {
+        if (candidates.isEmpty()) return null
+        val near = candidates.filter { plausible(it.weightKg, recentKg) }
+        val pool = near.ifEmpty { candidates }
+        var best = pool.maxBy { it.confidence }
+        val agree = pool.filter { kotlin.math.abs(it.weightKg - best.weightKg) <= 0.06 }
+        if (agree.map { it.method }.distinct().size >= 2) {
+            val chosen = agree.firstOrNull { it.method == "ocr" && it.rawText.contains('.') } ?: best
+            best = chosen.copy(confidence = maxOf(agree.maxOf { it.confidence }, 0.94))
+        }
+        val far = near.isEmpty()
+        if (far) best = best.copy(confidence = minOf(best.confidence, 0.4))
+        return Choice(best, far)
     }
 }
 

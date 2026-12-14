@@ -147,6 +147,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
                 reading = res.reading
                 if (res.reading != null) {
                     value = fmtScaleWeight(Units.kgToDisplay(res.reading.weightKg, unitSys))
+                    ocrNote = res.hint
                 } else {
                     ocrNote = res.hint ?: "Couldn't read a weight from this photo. Enter it manually. (Tip: fill the frame with the display and avoid glare.)"
                 }
