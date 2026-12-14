@@ -33,7 +33,11 @@ object SevenSegmentScaleReader {
         val h get() = y1 - y0 + 1
     }
 
-    /** Attempts to read a scale reading from [bitmap] across bright-LED, center-ROI, and dark-LCD passes. */
+    /**
+     * Attempts to read a scale reading from [bitmap] across bright-LED, center-ROI, and dark-LCD passes.
+     * The photo is also tried turned 90°, 180° and 270°, because people often shoot the scale sideways
+     * or from the far side (upside down), and an upside-down "76.8" otherwise reads as junk like "89".
+     */
     fun read(bitmap: Bitmap): ScaleReading? {
         val scaled = downscaleForVision(bitmap, 480)
         val w = scaled.width
@@ -41,7 +45,23 @@ object SevenSegmentScaleReader {
         val pixels = IntArray(w * h)
         scaled.getPixels(pixels, 0, w, 0, 0, w, h)
         if (scaled !== bitmap) scaled.recycle()
+        return readPixels(pixels, w, h)
+    }
 
+    /** Reads [pixels] in all four orientations and keeps the most confident reading. */
+    internal fun readPixels(pixels: IntArray, w: Int, h: Int): ScaleReading? {
+        var best: ScaleReading? = null
+        for (turns in 0..3) {
+            val (p, rw, rh) = if (turns == 0) Triple(pixels, w, h) else rotatePixels(pixels, w, h, turns)
+            val r = readUpright(p, rw, rh) ?: continue
+            // The photo as taken gets a small edge, so a turned pass wins only with a clearly better read.
+            val adj = if (turns == 0) r else r.copy(confidence = r.confidence - 0.02, rawText = "${r.rawText} (turned ${turns * 90}°)")
+            if (best == null || adj.confidence > best.confidence) best = adj
+        }
+        return best
+    }
+
+    private fun readUpright(pixels: IntArray, w: Int, h: Int): ScaleReading? {
         val candidates = buildList {
             decodePixels(pixels, w, h, brightForeground = true)?.let { add(it) }
             // Center 70% ROI avoids bright tiles/windows/toes near frame borders.
@@ -52,6 +72,27 @@ object SevenSegmentScaleReader {
             decodePixels(pixels, w, h, brightForeground = false)?.let { add(it) }
         }
         return candidates.maxByOrNull { it.confidence }
+    }
+
+    /** Turns an ARGB pixel grid clockwise by [quarterTurns] × 90°. Returns the new pixels, width and height. */
+    internal fun rotatePixels(src: IntArray, w: Int, h: Int, quarterTurns: Int): Triple<IntArray, Int, Int> {
+        val t = ((quarterTurns % 4) + 4) % 4
+        if (t == 0) return Triple(src.copyOf(), w, h)
+        val nw = if (t == 2) w else h
+        val nh = if (t == 2) h else w
+        val dst = IntArray(w * h)
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                val i = when (t) {
+                    1 -> x * nw + (h - 1 - y)
+                    2 -> (h - 1 - y) * nw + (w - 1 - x)
+                    else -> (w - 1 - x) * nw + y
+                }
+                dst[i] = src[row + x]
+            }
+        }
+        return Triple(dst, nw, nh)
     }
 
     /** Creates high-contrast dark-digits-on-white bitmap with morphological closing for ML Kit. */
