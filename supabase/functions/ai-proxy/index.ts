@@ -50,6 +50,18 @@ Deno.serve(async (req) => {
     return fail(isPro ? `You've used today's ${limit} AI requests. They reset at midnight (UTC).`
       : `You've used today's ${limit} free AI requests. Upgrade to Pro for more, or try again tomorrow.`, 429, { code: "limit", limit });
   }
+  // Install IDs are free to make, so a script could create new ones for endless free AI. Cap how many different
+  // free installs may use AI from one network address per day. Pro and owner-set limits are not affected.
+  const ipHash = await hashIp(req);
+  const perIp = num(cfg["ai.free_installs_per_ip"], 20);
+  if (!isPro && dev.ai_limit_override == null && ipHash && perIp > 0) {
+    const { data: rows } = await db.from("ai_usage").select("device_id").eq("ip_hash", ipHash)
+      .gte("created_at", dayStart.toISOString()).limit(5000);
+    const installs = new Set((rows ?? []).map((r) => r.device_id as string | null).filter((d): d is string => !!d));
+    if (!installs.has(deviceId) && installs.size >= perIp) {
+      return fail("Free AI is busy on this network today. Try again tomorrow, or upgrade to Pro.", 429, { code: "ip_limit" });
+    }
+  }
   const globalLimit = num(cfg["ai.daily_global_limit"], 0);
   if (globalLimit > 0) {
     const { count } = await db.from("ai_usage").select("id", { count: "exact", head: true }).gte("created_at", dayStart.toISOString());
@@ -100,7 +112,7 @@ Deno.serve(async (req) => {
         await db.from("ai_usage").insert({
           device_id: deviceId, feature, model, input_tokens: inTok, output_tokens: outTok,
           cost_usd: usd, cost_inr: inr, ok: !!answer, error: answer ? null : "empty answer",
-          latency_ms: Date.now() - started, has_image: !!image,
+          latency_ms: Date.now() - started, has_image: !!image, ip_hash: ipHash,
         });
         if (!answer) return fail("Gemini returned no answer", 502);
         return json({ text: answer, model, used_today: (usedToday ?? 0) + 1, limit });
@@ -125,6 +137,15 @@ Deno.serve(async (req) => {
   await logError(db, deviceId, feature, models[0], lastErr, started, !!image);
   return fail(lastErr, status);
 });
+
+/** Salted SHA-256 of the caller's address (first hop of x-forwarded-for). The raw address is never stored. */
+async function hashIp(req: Request): Promise<string | null> {
+  const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
+  if (!ip) return null;
+  const salt = Deno.env.get("AI_IP_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "fitdecoded";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}:${ip}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
 
 async function logError(db: ReturnType<typeof admin>, deviceId: string, feature: string, model: string, error: string, started: number, hasImage: boolean) {
   await db.from("ai_usage").insert({ device_id: deviceId, feature, model, ok: false, error, latency_ms: Date.now() - started, has_image: hasImage });
