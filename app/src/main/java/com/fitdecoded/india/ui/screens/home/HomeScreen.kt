@@ -314,10 +314,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
         NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
 
-        // Daily challenges are Pro; the streak counter in the header stays free.
-        if (proGuard.isPro) DailyChallengeCard()
-        else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HABITS, proGuard,
-            title = "Daily challenges", text = "A small new challenge every day, 30/60/100-day streaks and habit tracking.")
+        // Daily challenges and habits are free: they keep people opening the app every day.
+        DailyChallengeCard()
     }
     }
 }

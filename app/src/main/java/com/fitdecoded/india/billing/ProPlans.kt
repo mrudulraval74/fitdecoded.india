@@ -125,10 +125,10 @@ object ProPlans {
         WATCH("Watch & Health Connect sync", "Two-way sync with your watch: steps, HR, HRV, sleep, BP, glucose"),
         WELLNESS("Labs, breathwork & cycle", "Blood labs, guided breathwork, supplements and cycle tracking"),
         SYNC("Encrypted cloud sync", "Keep your data safe and in sync across phones"),
-        HISTORY("Full history, PRs & muscle charts", "All your workouts (free shows the last $FREE_HISTORY_DAYS days), PR records, muscle charts, CSV import and share cards"),
+        HISTORY("Full history & muscle charts", "All your workouts (free shows the last $FREE_HISTORY_DAYS days), muscle charts, CSV import and share cards"),
         CUSTOM("Custom exercises & foods", "Create your own exercises and unlimited custom foods (free: $FREE_CUSTOM_FOODS foods)"),
-        BODY("Weight trend, measurements & micros", "Smoothed weight trend with goal date, body measurements, and vitamins & minerals"),
-        HABITS("Readiness, fasting & habits", "Daily readiness score, fasting timer, challenges & habits and the home-screen widget"),
+        BODY("Measurements & micros", "Body measurements with body-fat estimates, and vitamins & minerals"),
+        HABITS("Readiness score & widget", "Daily readiness score from sleep, HRV and training load, and the home-screen widget"),
     }
 
     /** Free users see workouts from the last this many days. */
@@ -166,11 +166,8 @@ object ProPlans {
         R.CYCLE to Feature.WELLNESS,
         R.SUPPLEMENTS to Feature.WELLNESS,
         R.SUPPLEMENT to Feature.WELLNESS,
-        R.RECORDS to Feature.HISTORY,
         R.EXERCISE_EDIT to Feature.CUSTOM,
         R.MEASUREMENTS to Feature.BODY,
-        R.FASTING to Feature.HABITS,
-        R.CHALLENGES to Feature.HABITS,
     )
 
     fun featureFor(route: String?): Feature? = route?.let { proRoutes[it] }

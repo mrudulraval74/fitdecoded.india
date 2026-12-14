@@ -25,7 +25,7 @@ The app shows whatever price Play returns, so you can change prices in Play Cons
 1. Upload a build that contains the Billing Library (this version) to any testing track. Play only lets you create subscriptions after that.
 2. *Monetize › Products › Subscriptions › Create subscription*. Product ID: **`fitdecoded_pro`**. Name: FITDECODED Pro.
 3. Add four **auto-renewing** base plans with the IDs above (exactly as written) and set the INR prices. Let Play convert prices for other countries, or set them by hand.
-4. Optional: add a free-trial offer (for example 7 days) to the `monthly` or `yearly` base plan. The app picks it up automatically and shows "Start 7-day free trial" to eligible users.
+4. **Add the 7-day free trial** to every base plan: on each base plan, *Add offer* › Offer ID `trial-7d` › Eligibility *New customer acquisition* (users who never had this subscription) › Phase *Free trial*, duration **7 days** › Activate. The app picks it up automatically: the paywall says "Try it free: 7-day free trial…" and the button reads "Start 7-day free trial". Play charges the plan price when the 7 days end unless the user cancels, and Play itself prevents a second trial for the same Google account.
 5. *Setup › License testing*: add your Gmail addresses so you can buy with test cards and nothing is charged.
 6. Activate the base plans.
 
@@ -33,8 +33,8 @@ The app shows whatever price Play returns, so you can change prices in Play Cons
 
 The split lives in `billing/ProPlans.kt` (`proRoutes`). Locked screens show the paywall in place of their content.
 
-- **Free:** workout logging, exercise library, history and PRs, starter plans, food search and manual logging, weight, measurements, water, sleep, activity, recovery, fasting, habits and challenges, first aid, medical ID, medication reminders, local backups, account deletion.
-- **Pro:** AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans and grocery list, recipe library and AI recipes, saved meal combos, nutrition insights and reports, progress photos and comparison, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, and turning on cloud sync.
+- **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, starter plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, recovery check-ins, fasting timer, daily challenges, habits and 30/60/100-day challenges, the free daily AI requests, first aid, medical ID, medication reminders, local backups, account deletion.
+- **Pro:** more AI each day, AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans and grocery list, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
 
 ## Testing
 
