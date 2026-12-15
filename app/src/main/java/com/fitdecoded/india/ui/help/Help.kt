@@ -79,7 +79,7 @@ val PageTips: Map<String, String> = mapOf(
     R.SUPPLEMENTS to "Add what you take with stock count and expiry: you'll get a nudge before it runs out.",
     R.MEDICAL_PROFILE to "Fill in blood group, allergies and an emergency contact. Keep it current: it's what you'd show a first responder.",
     R.MEDICATIONS to "Add each medicine with its dose times to get a reminder for every dose and a refill alert.",
-    R.CHALLENGES to "Pick a 30, 60 or 100-day challenge and tick it off daily to build a streak.",
+    R.CHALLENGES to "Pick a 30, 60 or 100-day challenge and tick it off daily to build a streak. Workouts, daily challenges, finished challenges and streak milestones earn XP that levels you up; every 7 active days earn a streak shield that saves your streak on a missed day.",
     R.COACH_CHAT to "Ask anything about training or food. You can also say things like \"log 2 rotis for lunch\".",
     R.CARE to "Quick first-aid steps and emergency numbers. In an emergency, call 112 first.",
     R.SETTINGS to "Change units, theme and language here. App guide & tour are under About.",
@@ -156,7 +156,7 @@ private val tourPages = listOf(
         "Calories left, protein, carbs and fat, today's meals, water and steps, and what's up next.",
         listOf(
             Icons.Default.PhotoCamera to "The camera button logs a meal from a photo",
-            Icons.Default.LocalFireDepartment to "Keep your streak: log something every day",
+            Icons.Default.LocalFireDepartment to "Keep your streak: log something every day to earn XP, levels and rewards",
             Icons.Default.WaterDrop to "Tap + on Water to log 250 ml in one tap",
         )),
     TourPage(AppR.drawable.hero_train_workout, "Train", "Lift with a plan",

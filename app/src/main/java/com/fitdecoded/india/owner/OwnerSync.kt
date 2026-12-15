@@ -56,6 +56,8 @@ class OwnerSync(
         val gym: Gym? = null,
         val blocked: Boolean = false,
         val refundRequest: RefundRequest? = null,
+        /** Streak milestones this account already turned into free Pro days. */
+        val claimedRewards: Set<Int> = emptySet(),
         val syncedAt: Long = 0,
     ) {
         private fun prim(key: String) = (config[key] as? JsonPrimitive)
@@ -73,6 +75,13 @@ class OwnerSync(
         val minVersionCode: Int get() = int("app.min_version_code", 0)
         val latestVersionCode: Int get() = int("app.latest_version_code", 0)
         val grantActive: Boolean get() = (grantedProUntil ?: 0) > System.currentTimeMillis()
+
+        /** Streak days -> free Pro days, as the owner set them; empty when rewards are off or not deployed. */
+        val rewardProDays: Map<Int, Int> get() = if (!bool("rewards.enabled", false)) emptyMap() else
+            obj("rewards.pro_days")?.mapNotNull { (k, v) ->
+                val m = k.toIntOrNull(); val d = (v as? JsonPrimitive)?.intOrNull
+                if (m != null && m > 0 && d != null && d > 0) m to d else null
+            }?.toMap().orEmpty()
 
         /** A plan as the owner set it up in the console: key is the base plan ID with "-" as "_". */
         data class PlanConfig(val key: String, val label: String?, val period: String, val priceInr: Double?, val shown: Boolean)
@@ -140,6 +149,8 @@ class OwnerSync(
                 RefundRequest(st, (r["note"] as? JsonPrimitive)?.contentOrNull,
                     (r["created_at"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L)
             },
+            claimedRewards = (o["reward_claims"] as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
             syncedAt = syncedAt,
         )
     }
@@ -186,6 +197,33 @@ class OwnerSync(
         _state.value = _state.value.copy(gym = gym)
         prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
         return gym.name
+    }
+
+    /**
+     * Turns a daily-streak milestone into free Pro days. The server checks the streak against the days it saw this
+     * account check in. Returns the Pro days granted (0 if this milestone was already claimed), or throws with a
+     * message for the user.
+     */
+    suspend fun claimReward(milestone: Int): Int {
+        if (!configured) throw IllegalArgumentException("Pro rewards need an internet connection to the FitDecoded server.")
+        if (auth.session.value == null) throw IllegalArgumentException("Sign in to claim free Pro days.")
+        val (status, text) = try {
+            post("app-sync", buildJsonObject { put("action", "reward_claim"); put("device_id", deviceId); put("milestone", milestone) }, withUser = true)
+        } catch (e: java.io.IOException) { throw IllegalArgumentException("No internet connection. Try again.") }
+        val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+        if (status !in 200..299) {
+            throw IllegalArgumentException((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Couldn't claim the reward (error $status).")
+        }
+        val days = (o?.get("pro_days") as? JsonPrimitive)?.intOrNull ?: 0
+        val until = (o?.get("granted_until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val cur = _state.value
+        _state.value = cur.copy(
+            claimedRewards = cur.claimedRewards + milestone,
+            grantedProUntil = if (until != null) maxOf(until, cur.grantedProUntil ?: 0) else cur.grantedProUntil,
+            syncedAt = maxOf(cur.syncedAt, 1),
+        )
+        prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
+        return days
     }
 
     /**

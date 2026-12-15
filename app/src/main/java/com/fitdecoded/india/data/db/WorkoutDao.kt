@@ -32,6 +32,9 @@ data class SetRow(
     val supersetGroup: Int? = null,
 )
 
+/** A finished workout's day and its completed non-warm-up set count, for XP and levels. */
+data class SessionSetCount(val epochDay: Long, val workingSets: Int)
+
 @Dao
 interface ExerciseDao {
     @Query("SELECT COUNT(*) FROM exercises") suspend fun count(): Int
@@ -83,6 +86,10 @@ interface SessionDao {
     @Query("SELECT * FROM workout_sessions WHERE id = :id") suspend fun get(id: Long): WorkoutSession?
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' ORDER BY startedAt DESC") fun observeCompleted(): Flow<List<WorkoutSession>>
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' AND epochDay BETWEEN :from AND :to ORDER BY startedAt") suspend fun completedInRange(from: Long, to: Long): List<WorkoutSession>
+    @Query("""SELECT s.epochDay AS epochDay, (SELECT COUNT(*) FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
+              WHERE we.sessionId = s.id AND ws.completed = 1 AND ws.isWarmup = 0 AND ws.setType != 'warmup') AS workingSets
+              FROM workout_sessions s WHERE s.status = 'completed' AND s.epochDay <= :to ORDER BY s.startedAt""")
+    suspend fun completedSetCounts(to: Long): List<SessionSetCount>
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' AND epochDay = :day") fun observeCompletedOn(day: Long): Flow<List<WorkoutSession>>
     @Insert suspend fun insert(s: WorkoutSession): Long
     @Update suspend fun update(s: WorkoutSession)

@@ -56,6 +56,8 @@ data class Settings(
     val pinnedTools: List<String>? = null,
     /** Tool ids opened from All tools, most recent first. */
     val recentTools: List<String> = emptyList(),
+    /** Reward ids already celebrated; null until rewards have been shown once on this phone. */
+    val seenRewards: Set<String>? = null,
 ) {
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
         .mapNotNull { entry ->
@@ -89,6 +91,7 @@ class SettingsStore(private val context: Context) {
         val dismissedTips = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_tips")
         val pinnedTools = stringPreferencesKey("pinned_tools")
         val recentTools = stringPreferencesKey("recent_tools")
+        val seenRewards = androidx.datastore.preferences.core.stringSetPreferencesKey("seen_rewards")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -121,6 +124,7 @@ class SettingsStore(private val context: Context) {
         dismissedTips = this[K.dismissedTips] ?: emptySet(),
         pinnedTools = this[K.pinnedTools]?.let { csv(it) },
         recentTools = this[K.recentTools]?.let { csv(it) }.orEmpty(),
+        seenRewards = this[K.seenRewards],
     )
 
     private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -136,6 +140,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
     suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
+    suspend fun markRewardsSeen(ids: Set<String>) = context.dataStore.edit { it[K.seenRewards] = (it[K.seenRewards] ?: emptySet()) + ids }
     suspend fun resetTips() = context.dataStore.edit { it.remove(K.dismissedTips) }
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
     suspend fun setAiProvider(p: AiProvider) = context.dataStore.edit { it[K.aiProvider] = p.name }

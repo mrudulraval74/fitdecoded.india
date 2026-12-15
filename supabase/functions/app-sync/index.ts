@@ -6,6 +6,7 @@
 //   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
 //   cancel    -> { order_id } marks a (test) subscription cancelled
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
+//   reward_claim -> { milestone } grants free Pro days for a daily-streak milestone, checked against server check-ins
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
@@ -32,6 +33,7 @@ Deno.serve(async (req) => {
       case "cancel": return await cancel(db, deviceId, body);
       case "crash": return await crash(db, deviceId, body);
       case "refund_request": return await refundRequest(db, deviceId, body);
+      case "reward_claim": return await rewardClaim(db, req, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
@@ -68,6 +70,9 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
   const until = proUntil(dev);
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
+  const { data: claims } = user
+    ? await db.from("reward_claims").select("milestone").eq("user_id", user.id)
+    : { data: [] as { milestone: number }[] };
   const { data: rr } = await db.from("refund_requests").select("status,owner_note,created_at,decided_at")
     .eq("device_id", deviceId).gt("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
 
@@ -82,6 +87,7 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     ai_daily_limit: dev?.ai_limit_override ?? null,
     gym: gym ? { name: gym.name, code: gym.referral_code } : null,
     refund_request: rr ? { status: rr.status, note: rr.owner_note, created_at: rr.created_at } : null,
+    reward_claims: (claims ?? []).map((c) => c.milestone),
     server_time: now,
   });
 }
@@ -212,4 +218,69 @@ async function refundRequest(db: ReturnType<typeof admin>, deviceId: string, b: 
   const { error } = await db.from("refund_requests").insert({ device_id: deviceId, payment_id: pay.id, reason });
   if (error) throw error;
   return json({ ok: true });
+}
+
+/** Streak days -> free Pro days, from config ("rewards.pro_days"). */
+function rewardTable(cfg: Record<string, unknown>): Map<number, number> {
+  const raw = cfg["rewards.pro_days"];
+  const out = new Map<number, number>();
+  if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const m = Math.trunc(Number(k)); const d = Math.trunc(Number(v));
+      if (m > 0 && d > 0 && d <= 366) out.set(m, d);
+    }
+  }
+  return out;
+}
+
+/**
+ * Free Pro days for a daily-streak milestone. The phone's streak comes from health data the server never sees,
+ * so the server checks what it can: the account's phones must have checked in ("hello") on at least [milestone]
+ * different days in the last [milestone] days plus a little slack (streak shields and time zones). A milestone
+ * is claimable once per account, and "rewards.max_days_per_year" caps the total.
+ */
+async function rewardClaim(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
+  const cfg = await loadConfig(db);
+  if (cfg["rewards.enabled"] === false) return fail("Pro rewards are switched off right now.", 403, { code: "off" });
+  const user = await userFromRequest(db, req);
+  if (!user) return fail("Sign in to claim free Pro days.", 401, { code: "sign_in" });
+  const milestone = typeof b.milestone === "number" ? Math.trunc(b.milestone) : 0;
+  const days = rewardTable(cfg).get(milestone);
+  if (!days) return fail("That reward isn't available.", 404, { code: "unknown" });
+
+  const { data: dev } = await db.from("devices").select("id,user_id,blocked,granted_pro_until").eq("id", deviceId).maybeSingle();
+  if (!dev || dev.user_id !== user.id) return fail("Open the app once with internet while signed in, then try again.", 409, { code: "not_linked" });
+  if (dev.blocked) return fail("Rewards aren't available on this phone.", 403, { code: "blocked" });
+
+  const { data: done } = await db.from("reward_claims").select("id").eq("user_id", user.id).eq("milestone", milestone).maybeSingle();
+  if (done) return json({ ok: true, already: true });
+
+  // Check-ins: days the server saw any of this account's phones.
+  const windowDays = milestone + Math.min(2, Math.floor(milestone / 7)) + 1;
+  const from = new Date(Date.now() - (windowDays - 1) * 864e5).toISOString().slice(0, 10);
+  const { data: devs } = await db.from("devices").select("id").eq("user_id", user.id);
+  const ids = (devs ?? []).map((d) => d.id as string);
+  const { data: seenRows } = await db.from("device_days").select("day").in("device_id", ids).gte("day", from).limit(5000);
+  const seen = new Set((seenRows ?? []).map((r) => r.day as string)).size;
+  if (seen < milestone) {
+    return fail(`We've seen you on ${seen} of the last ${windowDays} days. Open the app with internet every day and this unlocks at ${milestone}.`,
+      409, { code: "not_verified", seen, need: milestone });
+  }
+
+  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString();
+  const { data: recent } = await db.from("reward_claims").select("pro_days").eq("user_id", user.id).gt("created_at", yearAgo);
+  const used = (recent ?? []).reduce((a, r) => a + (r.pro_days as number), 0);
+  const cap = num(cfg["rewards.max_days_per_year"], 60);
+  if (used + days > cap) return fail("You've reached this year's limit of free Pro days from rewards.", 409, { code: "cap" });
+
+  const base = Math.max(Date.now(), dev.granted_pro_until ? new Date(dev.granted_pro_until).getTime() : 0);
+  const until = new Date(base + days * 864e5).toISOString();
+  const { error: insErr } = await db.from("reward_claims").insert({ user_id: user.id, device_id: deviceId, milestone, pro_days: days, granted_until: until });
+  if (insErr) {
+    if ((insErr as { code?: string }).code === "23505") return json({ ok: true, already: true }); // claimed at the same moment
+    throw insErr;
+  }
+  const { error: upErr } = await db.from("devices").update({ granted_pro_until: until }).eq("id", deviceId);
+  if (upErr) throw upErr;
+  return json({ ok: true, pro_days: days, granted_until: until });
 }
