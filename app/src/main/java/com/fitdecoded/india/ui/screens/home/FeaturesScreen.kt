@@ -1,163 +1,181 @@
 package com.fitdecoded.india.ui.screens.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
-import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
-import com.fitdecoded.india.util.Dates
-
-private data class FeatureEntry(
-    val category: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val route: String,
-)
+import com.fitdecoded.india.ui.theme.FDRadius
 
 /**
- * Searchable, categorized directory of every tool in FitDecoded so users can reach any screen
- * in one tap without hunting or endless scrolling.
+ * "All tools": every screen in FitDecoded, grouped the same way as the tabs. Instead of a wall of
+ * 45 tiles it shows your shortcuts and recent tools first, then each group with its top four tools
+ * and a "Show all" link. Search finds any tool by name or by what it does (e.g. "creatine", "HbA1c").
+ * Tap the star on any tool to pin it to Today.
  */
 @Composable
-fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit) {
+fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String = "") {
     val c = LocalContext.current.container
-    val today = remember { Dates.today() }
-    val slot = remember { defaultMeal().name }
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("All") }
+    val actions = rememberActions()
+    val tools = rememberTools()
+    val byId = remember(tools) { tools.associateBy { it.id } }
+    val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
+    val pinnedIds = prefs?.pinnedTools ?: DEFAULT_PINNED_TOOLS
+    val pinned = pinnedIds.mapNotNull { byId[it] }
+    val recent = prefs?.recentTools.orEmpty().mapNotNull { byId[it] }.filter { it.id !in pinnedIds }.take(3)
 
-    val entries = remember(today, slot, c.auth.configured) {
-        buildList {
-            // Fuel & Nutrition
-            add(FeatureEntry("Fuel", "Barcode scanner", "Live camera & Open Food Facts", Icons.Default.QrCodeScanner, R.barcode(slot, today)))
-            add(FeatureEntry("Fuel", "Snap food / Label OCR", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true)))
-            add(FeatureEntry("Fuel", "7-day meal plan", "Diet & allergy-filtered weekly plan", Icons.Default.RestaurantMenu, R.MEAL_PLAN))
-            add(FeatureEntry("Fuel", "Grocery list", "Auto checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY))
-            add(FeatureEntry("Fuel", "Saved combos", "1-tap log for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS))
-            add(FeatureEntry("Fuel", "Nutrition insights", "Micros + weekly TDEE check-in", Icons.Default.Insights, R.NUTRITION_INSIGHTS))
-            add(FeatureEntry("Fuel", "Recipe library", "100+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY))
-            add(FeatureEntry("Fuel", "AI recipe creator", "Custom recipes for your diet", Icons.Default.AutoAwesome, R.RECIPE_AI))
-            add(FeatureEntry("Fuel", "Intermittent fasting", "12h–20h timer & streaks", Icons.Default.Timer, R.FASTING))
-            add(FeatureEntry("Fuel", "Macro & cycling targets", "Calories, macros & active credit", Icons.Default.Tune, R.TARGETS))
+    var query by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf(ToolGroup.of(initialGroup)) }
+    var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
-            // Train & Strength
-            add(FeatureEntry("Train", "Next workout coach", "Ready-made session with swaps", Icons.Default.AutoAwesome, R.COACH_WORKOUT))
-            add(FeatureEntry("Train", "AI plan builder", "4/6/8-week mesocycles & deloads", Icons.Default.Psychology, R.PLAN_BUILDER))
-            add(FeatureEntry("Train", "Workout plans", "Templates & custom splits", Icons.Default.CalendarMonth, R.PLANS))
-            add(FeatureEntry("Train", "Exercise library", "Filter by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises()))
-            add(FeatureEntry("Train", "History & CSV import", "Import Strong/Hevy CSV & share", Icons.Default.History, R.HISTORY))
-            add(FeatureEntry("Train", "Personal records", "Max weight, reps & RPE e1RM", Icons.Default.EmojiEvents, R.RECORDS))
-
-            // Health, Watch & Medical
-            add(FeatureEntry("Health", "Health hub", "Today, Meds & ID, Labs & Wellness", Icons.Default.Favorite, R.HEALTH_HUB))
-            add(FeatureEntry("Health", "Watch & Health Connect", "Two-way sync incl. BP & glucose", Icons.Default.Watch, R.HEALTH))
-            add(FeatureEntry("Health", "Breathwork & mobility", "4-7-8, box, sigh & stretch timer", Icons.Default.SelfImprovement, R.BREATHWORK))
-            add(FeatureEntry("Health", "Vitals & blood labs", "13 markers: BP, HbA1c, Vit D/B12", Icons.Default.MonitorHeart, R.BIOMARKERS))
-            add(FeatureEntry("Health", "Medical ID & ICE", "Blood group, conditions, drug allergies, ICE", Icons.Default.MedicalInformation, R.MEDICAL_PROFILE))
-            add(FeatureEntry("Health", "Medications & schedule", "Doses, refills & timed reminders", Icons.Default.Vaccines, R.MEDICATIONS))
-            add(FeatureEntry("Health", "Cycle & symptoms", "Opt-in phase & symptom insights", Icons.Default.CalendarMonth, R.CYCLE))
-            add(FeatureEntry("Health", "Recovery check-in", "Soreness, fatigue & readiness", Icons.Default.Spa, R.RECOVERY))
-            add(FeatureEntry("Health", "Supplements", "Stock, intake, expiry & reminders", Icons.Default.Medication, R.SUPPLEMENTS))
-            add(FeatureEntry("Health", "Sleep", "Duration, quality & 14-day trend", Icons.Default.Bedtime, R.SLEEP))
-            add(FeatureEntry("Health", "Water", "Daily hydration & quick add", Icons.Default.WaterDrop, R.WATER))
-            add(FeatureEntry("Health", "Activity & steps", "Daily step ring & cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY))
-
-            // Body, Coach & Care
-            add(FeatureEntry("Body", "Weight & scale OCR", "EWMA trend, goal ETA & camera", Icons.Default.MonitorWeight, R.WEIGHT))
-            add(FeatureEntry("Body", "Body measurements", "Waist, RFM % fat & waist/height", Icons.Default.Straighten, R.MEASUREMENTS))
-            add(FeatureEntry("Body", "Progress photos", "Private EXIF-stripped timeline", Icons.Default.PhotoLibrary, R.PHOTOS))
-            add(FeatureEntry("Body", "Before & after compare", "Side-by-side transformation", Icons.Default.Compare, R.COMPARE))
-            add(FeatureEntry("Body", "PDF & CSV reports", "Export full date-range reports", Icons.Default.Assessment, R.REPORTS))
-            add(FeatureEntry("App", "AI coach chat", "Multi-turn chat + quick logs", Icons.AutoMirrored.Filled.Chat, R.coachChat()))
-            add(FeatureEntry("App", "Challenges & habits", "30/60/100-day streaks & grid", Icons.Default.CheckCircle, R.CHALLENGES))
-            add(FeatureEntry("App", "Health & first aid", "Triage & emergency numbers", Icons.Default.LocalHospital, R.CARE))
-            add(FeatureEntry("App", "Personal profile", "Edit height, age, units & diet", Icons.Default.Person, R.EDIT_PROFILE))
-            add(FeatureEntry("App", "Fitness goals", "Multi-goal mix & history", Icons.Default.Flag, R.GOALS))
-            add(FeatureEntry("App", "Settings & Units", "Metric/Imperial, theme & language", Icons.Default.Settings, R.SETTINGS))
-            add(FeatureEntry("App", "AI configuration", "Gemini, Ollama or offline mode", Icons.Default.SmartToy, R.AI_SETTINGS))
-            add(FeatureEntry("App", "Reminders", "Smart alerts that skip if done", Icons.Default.Notifications, R.REMINDERS))
-            add(FeatureEntry("App", "Backup & restore", "Encrypted local ZIP backups", Icons.Default.Backup, R.BACKUP))
-            if (c.auth.configured) add(FeatureEntry("App", "Account & cloud sync", "Encrypted Supabase sync", Icons.Default.CloudSync, R.ACCOUNT))
-            add(FeatureEntry("App", "Privacy & delete data", "Privacy policy & full data wipe", Icons.Default.Shield, R.PRIVACY))
-            add(FeatureEntry("App", "How to use the app", "Step-by-step guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE))
-            add(FeatureEntry("App", "About FitDecoded", "Developer info & app version", Icons.Default.Info, R.ABOUT))
+    fun open(t: Tool) {
+        actions.run { settings.recordToolUse(t.id) }
+        nav(t.route)
+    }
+    fun togglePin(t: Tool) {
+        val now = pinnedIds.toMutableList()
+        when {
+            t.id in now -> { now.remove(t.id); actions.run("Removed ${t.title} from Today") { settings.setPinnedTools(now) } }
+            now.size >= MAX_PINNED_TOOLS -> actions.toast("You can pin up to $MAX_PINNED_TOOLS. Unpin one first.")
+            else -> { now.add(t.id); actions.run("Pinned ${t.title} to Today") { settings.setPinnedTools(now) } }
         }
     }
+    val row: @Composable (Tool) -> Unit = { t -> ToolRow(t, t.id in pinnedIds, { open(t) }, { togglePin(t) }) }
 
-    val categories = remember { listOf("All", "Fuel", "Train", "Health", "Body", "App") }
-    val filtered = remember(entries, category, query) {
-        val q = query.trim()
-        entries.filter {
-            (category == "All" || it.category == category) &&
-                (q.isBlank() || it.title.contains(q, true) || it.subtitle.contains(q, true) || it.category.contains(q, true))
-        }
-    }
-
-    LazyScreenScaffold("All features", back, bottomPadding = 24.dp) {
+    val q = query.trim()
+    LazyScreenScaffold("All tools", back, bottomPadding = 24.dp) {
         item {
             FDHeroBanner(
-                imageRes = AppR.drawable.hero_coach_ai,
+                imageRes = com.fitdecoded.india.R.drawable.hero_coach_ai,
                 title = "All FitDecoded tools",
-                subtitle = "Workouts, nutrition, Medical ID, labs, reports & privacy",
-                badge = "40+ TOOLS",
+                subtitle = "Grouped like your tabs. Tap ☆ to pin a tool to Today",
+                badge = "${tools.size} TOOLS",
                 height = 116.dp,
             )
         }
         item {
-            FDSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                placeholder = "Search features (e.g. barcode, superset, HbA1c)…",
-            )
+            FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search tools, e.g. creatine, sleep, PDF")
         }
-        item { ChoiceChips(categories, category, { it }, { category = it }, scrollable = true) }
-        if (filtered.isEmpty()) {
+        if (q.isNotEmpty()) {
+            val hits = tools.filter { it.matches(q) }
+            if (hits.isEmpty()) item {
+                FDCard { EmptyState(Icons.Default.SearchOff, "No tool found", "Try another word, like water, weight or report.", action = "Clear search", onAction = { query = "" }) }
+            } else {
+                item { Text("${hits.size} found", style = MaterialTheme.typography.labelMedium, color = FD.TextFaint) }
+                items(hits, key = { "s_" + it.id }) { row(it) }
+            }
+            return@LazyScreenScaffold
+        }
+        item { ChoiceChips(listOf<ToolGroup?>(null) + ToolGroup.entries, group, { it?.label ?: "All" }, { group = it }, scrollable = true) }
+
+        if (group == null) {
             item {
-                FDCard {
-                    EmptyState(
-                        Icons.Default.SearchOff,
-                        "No matching features",
-                        "Try another keyword or reset your filters.",
-                        action = "Reset filters",
-                        onAction = { query = ""; category = "All" },
-                    )
+                Column {
+                    SectionTitle("Your shortcuts")
+                    Text("These show on Today. Tap ☆ next to any tool to add or remove one.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Spacer(Modifier.height(8.dp))
+                    if (pinned.isEmpty()) Text("No shortcuts yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                    else ShortcutStrip(pinned, onOpen = { open(it) })
                 }
             }
-        } else {
-            items(filtered.chunked(2)) { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { item ->
-                        FeatureTile(
-                            title = item.title,
-                            subtitle = item.subtitle,
-                            icon = item.icon,
-                            modifier = Modifier.weight(1f),
-                            onClick = { nav(item.route) },
-                        )
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+            if (recent.isNotEmpty()) {
+                item { SectionTitle("Recently opened") }
+                items(recent, key = { "r_" + it.id }) { row(it) }
+            }
+        }
+
+        (group?.let { listOf(it) } ?: ToolGroup.entries).forEach { g ->
+            val list = tools.filter { it.group == g }
+            if (list.isEmpty()) return@forEach
+            val showAll = group != null || g.name in expanded
+            item(key = "h_" + g.name) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(g.icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(g.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = FD.TextFaint)
+                }
+            }
+            items(if (showAll) list else list.take(PREVIEW), key = { g.name + "_" + it.id }) { row(it) }
+            if (!showAll && list.size > PREVIEW) item(key = "m_" + g.name) {
+                TextButton({ expanded = expanded + g.name }) {
+                    Text("Show all ${list.size} ${g.label.lowercase()} tools", color = FD.Accent)
                 }
             }
         }
+    }
+}
+
+/** How many tools each group shows before "Show all". */
+private const val PREVIEW = 4
+
+/** One tool as a compact row: icon, name, what it does, and a star to pin it to Today. */
+@Composable
+private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: () -> Unit) {
+    FDCard(onClick = onOpen, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = FD.Accent.copy(alpha = 0.14f), shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = FD.Accent, modifier = Modifier.size(20.dp)) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onTogglePin) {
+                Icon(if (pinned) Icons.Default.Star else Icons.Default.StarBorder,
+                    if (pinned) "Remove ${t.title} from Today" else "Pin ${t.title} to Today",
+                    tint = if (pinned) FD.Accent else FD.TextFaint)
+            }
+        }
+    }
+}
+
+/**
+ * A single scrolling row of round shortcut buttons. Used on Today (your pinned tools) and at the top
+ * of All tools. [trailing] adds an extra button at the end, such as "All tools".
+ */
+@Composable
+fun ShortcutStrip(tools: List<Tool>, onOpen: (Tool) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tools.forEach { t -> ShortcutButton(t.icon, t.title) { onOpen(t) } }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun ShortcutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(56.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Text) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, minLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +59,7 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
                         Text("Profile, goals & account", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                 }
+                IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.TextMuted) }
                 IconButton({ nav(R.SETTINGS) }) { Icon(Icons.Default.Settings, "Settings", tint = FD.TextMuted) }
             }
             Box(Modifier.padding(end = 8.dp)) {

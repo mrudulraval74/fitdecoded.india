@@ -157,17 +157,17 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
-            FDChip("Combos", false) { nav(R.SAVED_MEALS) }
-            FDChip("Fasting", false) { nav(R.FASTING) }
-            FDChip("Recipes", false) { nav(R.RECIPE_LIBRARY) }
+            // Daily actions first; everything else (recipes, fasting, grocery, insights…) is one tap away in More.
             FDChip("Copy yesterday", false) {
                 actions.run {
                     val n = repo.copyDay(day - 1, day)
                     actions.toast(if (n > 0) "Copied $n item(s) from the day before" else "Nothing logged the day before")
                 }
             }
+            FDChip("Combos", false) { nav(R.SAVED_MEALS) }
+            FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
             FDChip("Copy date", false) { copyFullDay = true }
+            FDChip("More food tools", false) { nav(R.features("FOOD")) }
         }
 
         FDCard(padding = 18.dp) {

@@ -52,6 +52,10 @@ data class Settings(
     val planMesoWeeks: String = "",
     val tourSeen: Boolean = false,
     val dismissedTips: Set<String> = emptySet(),
+    /** Tool ids pinned as shortcuts on Today, in order. Null until the user changes them (defaults apply). */
+    val pinnedTools: List<String>? = null,
+    /** Tool ids opened from All tools, most recent first. */
+    val recentTools: List<String> = emptyList(),
 ) {
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
         .mapNotNull { entry ->
@@ -83,6 +87,8 @@ class SettingsStore(private val context: Context) {
         val planMesoWeeks = stringPreferencesKey("plan_meso_weeks")
         val tourSeen = booleanPreferencesKey("app_tour_seen")
         val dismissedTips = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_tips")
+        val pinnedTools = stringPreferencesKey("pinned_tools")
+        val recentTools = stringPreferencesKey("recent_tools")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -113,7 +119,20 @@ class SettingsStore(private val context: Context) {
         planMesoWeeks = this[K.planMesoWeeks] ?: "",
         tourSeen = this[K.tourSeen] ?: false,
         dismissedTips = this[K.dismissedTips] ?: emptySet(),
+        pinnedTools = this[K.pinnedTools]?.let { csv(it) },
+        recentTools = this[K.recentTools]?.let { csv(it) }.orEmpty(),
     )
+
+    private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** Saves the shortcut list shown on Today (ordered). */
+    suspend fun setPinnedTools(ids: List<String>) = context.dataStore.edit { it[K.pinnedTools] = ids.distinct().joinToString(",") }
+
+    /** Remembers that a tool was opened, keeping the last [keep] distinct ones. */
+    suspend fun recordToolUse(id: String, keep: Int = 6) = context.dataStore.edit { prefs ->
+        val now = listOf(id) + (prefs[K.recentTools]?.let { csv(it) }.orEmpty() - id)
+        prefs[K.recentTools] = now.take(keep).joinToString(",")
+    }
 
     suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
     suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
