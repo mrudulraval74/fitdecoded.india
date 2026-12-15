@@ -121,7 +121,11 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
             )
         }
         val s = settingsState
-        AnimatedVisibility(s != null && !s.tourSeen, enter = fadeIn(), exit = fadeOut()) {
+        // Existing users agree to a new privacy policy version before anything else; then the first-visit tour.
+        AnimatedVisibility(s != null && !s.policyCurrent, enter = fadeIn(), exit = fadeOut()) {
+            com.fitdecoded.india.ui.components.PolicyUpdateScreen()
+        }
+        AnimatedVisibility(s != null && s.policyCurrent && !s.tourSeen, enter = fadeIn(), exit = fadeOut()) {
             com.fitdecoded.india.ui.help.AppTour(onDone = { scope.launch { appCtx.container.settings.setTourSeen(true) } })
         }
       }

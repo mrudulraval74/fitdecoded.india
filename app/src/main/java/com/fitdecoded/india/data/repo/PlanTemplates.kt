@@ -146,6 +146,7 @@ suspend fun FitRepository.autoFillEmptyPlan(planId: Long): Int = db.withTransact
         minutes = p?.preferredWorkoutMinutes?.coerceIn(20, 120) ?: 50,
         location = if (p?.trainingLocation == "home") "home" else "gym",
         equipment = p?.equipment?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+        healthAvoid = runCatching { com.fitdecoded.india.domain.HealthScreening.load(this) }.getOrNull()?.exerciseAvoid.orEmpty(),
     )
     val pool = com.fitdecoded.india.domain.PlanBuilder.allowedExercises(choices, exerciseDao.all())
         .filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") }

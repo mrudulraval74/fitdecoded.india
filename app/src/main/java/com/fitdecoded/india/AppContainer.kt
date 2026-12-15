@@ -13,6 +13,9 @@ import com.fitdecoded.india.util.ImageStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Manual dependency container: one instance per process, created in [FitDecodedApp]. */
 class AppContainer(context: Context) {
@@ -52,4 +55,18 @@ class AppContainer(context: Context) {
         )
     }
     val sync: CloudSync by lazy { CloudSync(appContext, auth, backup, secure) { db } }
+
+    /**
+     * Sends consent changes (privacy policy, health data, cloud AI, barcode lookup) to the server's consent ledger,
+     * whichever screen changed them. Only the yes/no and policy version are sent, never health data.
+     */
+    fun watchConsents() {
+        if (!owner.configured) return
+        appScope.launch {
+            settings.settings
+                .map { com.fitdecoded.india.data.prefs.Policy.consents(it) }
+                .distinctUntilChanged()
+                .collect { c -> if (c != null) owner.recordConsents(c, com.fitdecoded.india.data.prefs.Policy.VERSION) }
+        }
+    }
 }

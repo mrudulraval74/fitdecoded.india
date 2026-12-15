@@ -1,13 +1,13 @@
 package com.fitdecoded.india.domain
 
 /**
- * Streak milestones, workout levels and challenge rewards.
+ * Daily streak, workout levels and challenge rewards. The streak earns no rewards itself (no badges, bonus XP or
+ * free Pro days): it just counts the days in a row you logged something.
  *
  * Everything is worked out from what the user has already logged, so nothing extra is stored or
  * synced and the result is the same on every device:
  *  - **Daily streak**: days in a row with a meal or a workout logged. Every 7 active days earn a
  *    streak shield (hold up to 2); a shield covers one missed day so the streak survives it.
- *  - **Streak milestones** (3, 7, 14 … 365 days, best streak ever): a badge and bonus XP each.
  *  - **XP and levels**: each finished workout gives XP (more for more working sets), each daily
  *    challenge gives its points, each fully completed 30/60/100-day challenge gives a big bonus.
  *    Levels need steadily more XP; every 5th level unlocks a new title.
@@ -32,11 +32,9 @@ object Rewards {
         val daysToNextShield: Int,
     )
 
-    data class StreakMilestone(val days: Int, val name: String, val xp: Int)
-
     data class LevelTitle(val fromLevel: Int, val title: String)
 
-    enum class Kind { STREAK, LEVEL, CHALLENGE }
+    enum class Kind { LEVEL, CHALLENGE }
 
     /** A title reward (every 5th level) rather than a plain level-up. */
     fun isTitle(r: Reward) = r.kind == Kind.LEVEL && TITLES.any { "level_${it.fromLevel}" == r.id }
@@ -52,7 +50,6 @@ object Rewards {
         /** XP gained inside the current level, and the XP that level needs in total. */
         val xpIntoLevel: Int,
         val xpForNextLevel: Int,
-        val nextStreakMilestone: StreakMilestone?,
         val nextTitle: LevelTitle?,
         val workouts: Int,
         val rewards: List<Reward>,
@@ -67,20 +64,6 @@ object Rewards {
     const val XP_PER_SET = 2
     const val MAX_SETS_COUNTED = 30
     const val XP_PER_CHALLENGE_DAY = 10
-
-    val STREAK_MILESTONES = listOf(
-        StreakMilestone(3, "Spark", 30),
-        StreakMilestone(7, "One week strong", 75),
-        StreakMilestone(14, "Fortnight fighter", 150),
-        StreakMilestone(21, "Habit formed", 200),
-        StreakMilestone(30, "Monthly machine", 300),
-        StreakMilestone(50, "Half century", 400),
-        StreakMilestone(75, "Unbreakable", 500),
-        StreakMilestone(100, "Centurion", 750),
-        StreakMilestone(150, "Iron will", 1000),
-        StreakMilestone(200, "Double century", 1250),
-        StreakMilestone(365, "Year of you", 2500),
-    )
 
     val TITLES = listOf(
         LevelTitle(1, "Rookie"),
@@ -138,19 +121,6 @@ object Rewards {
         return StreakState(cur, best, shields, if (cur > 0) runShielded else emptySet(), if (shields >= MAX_SHIELDS) 0 else toShield)
     }
 
-    /** A streak milestone that turns into free Pro days (set by the owner, checked by the server). */
-    data class ProReward(val milestone: Int, val proDays: Int)
-
-    /** The Pro reward the current streak has reached and not claimed yet (the smallest one first), if any. */
-    fun proRewardToClaim(table: Map<Int, Int>, claimed: Set<Int>, currentStreak: Int): ProReward? =
-        table.entries.filter { it.key <= currentStreak && it.key !in claimed }.minByOrNull { it.key }?.let { ProReward(it.key, it.value) }
-
-    /** The next Pro reward still ahead of the current streak, if any. */
-    fun nextProReward(table: Map<Int, Int>, claimed: Set<Int>, currentStreak: Int): ProReward? =
-        table.entries.filter { it.key > currentStreak && it.key !in claimed }.minByOrNull { it.key }?.let { ProReward(it.key, it.value) }
-
-    fun nextStreakMilestone(best: Int): StreakMilestone? = STREAK_MILESTONES.firstOrNull { it.days > best }
-
     /**
      * Everything earned so far. [dailyChallengeXp] is the sum of the daily challenge points
      * (see [DailyChallenge.points]).
@@ -164,16 +134,11 @@ object Rewards {
     ): Summary {
         val s = streak(activeDays, today)
         val rewards = mutableListOf<Reward>()
-        val earnedMilestones = STREAK_MILESTONES.filter { s.best >= it.days }
-        earnedMilestones.forEach {
-            rewards += Reward("streak_${it.days}", Kind.STREAK, "${it.name} · ${it.days}-day streak", "+${it.xp} XP bonus")
-        }
         val finished = challenges.filter { challengeFinished(it) }
         finished.forEach {
             rewards += Reward("challenge_${it.id}", Kind.CHALLENGE, "Challenge complete · ${it.name}", "${it.durationDays} of ${it.durationDays} days · +${challengeXp(it)} XP")
         }
-        val xp = workouts.sumOf { workoutXp(it) } + dailyChallengeXp.coerceAtLeast(0) +
-            earnedMilestones.sumOf { it.xp } + finished.sumOf { challengeXp(it) }
+        val xp = workouts.sumOf { workoutXp(it) } + dailyChallengeXp.coerceAtLeast(0) + finished.sumOf { challengeXp(it) }
         val level = levelFor(xp)
         for (l in 2..level) {
             val t = TITLES.firstOrNull { it.fromLevel == l }
@@ -188,7 +153,6 @@ object Rewards {
             title = titleFor(level),
             xpIntoLevel = xp - start,
             xpForNextLevel = xpToReach(level + 1) - start,
-            nextStreakMilestone = nextStreakMilestone(s.best),
             nextTitle = TITLES.firstOrNull { it.fromLevel > level },
             workouts = workouts.size,
             rewards = rewards,

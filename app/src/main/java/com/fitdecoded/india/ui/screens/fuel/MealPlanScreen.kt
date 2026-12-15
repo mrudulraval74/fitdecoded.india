@@ -32,6 +32,10 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     val targets by repo.targets.collectAsStateWithLifecycle(null)
     var foods by remember { mutableStateOf<Map<String, FoodItem>>(emptyMap()) }
     LaunchedEffect(Unit) { foods = repo.foodDao.allFoods().associateBy { it.name.lowercase() } }
+    // Conditions, medicines and vitals from this phone shape the plan (see HealthScreening).
+    val health by produceState<com.fitdecoded.india.domain.HealthScreening.Result?>(null, profile) {
+        value = runCatching { com.fitdecoded.india.domain.HealthScreening.load(repo) }.getOrNull()
+    }
     val today = Dates.today()
     var seed by rememberSaveable { mutableIntStateOf(today.toInt()) }
     var weekly by rememberSaveable { mutableStateOf(false) }
@@ -45,10 +49,12 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         val t = targets
         if (t == null || foods.isEmpty()) { EmptyState(Icons.Default.RestaurantMenu, "Preparing your plan", "Set your nutrition targets in Profile to get a meal plan."); return@ScreenScaffold }
         val fits: (FoodItem) -> Boolean = { f ->
-            f.fitsDiet(profile) && MealPlanner.fitsPreferences(f, profile?.allergies.orEmpty(), profile?.intolerances.orEmpty(), profile?.foodsToAvoid.orEmpty())
+            f.fitsDiet(profile) && MealPlanner.fitsPreferences(f, profile?.allergies.orEmpty(), profile?.intolerances.orEmpty(), profile?.foodsToAvoid.orEmpty()) &&
+                health?.foodOk(f) != false
         }
-        val weekPlans = remember(foods, seed, t.calories, t.proteinG, profile?.dietType, profile?.allergies, profile?.intolerances, profile?.foodsToAvoid) {
-            MealPlanner.planWeek(foods, fits, t.calories, seed, t.proteinG)
+        val weekPlans = remember(foods, seed, t.calories, t.proteinG, profile?.dietType, profile?.allergies, profile?.intolerances, profile?.foodsToAvoid, health) {
+            val h = health
+            MealPlanner.planWeek(foods, fits, t.calories, seed, if (h?.noProteinBoost == true) null else t.proteinG, h?.foodSwaps.orEmpty())
         }
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
@@ -57,6 +63,13 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = if (weekly) "7 Days" else "1 Day",
             height = 104.dp,
         )
+        health?.let { h ->
+            if (h.mealNotes.isNotEmpty()) FDCard {
+                Text("ADJUSTED FOR YOUR HEALTH", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
+                h.mealNotes.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+                Text("From the conditions, medicines and lab results in You › Health › Meds & ID.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
         ChoiceChips(listOf(false, true), weekly, { if (it) "7-day plan" else "Today's plan" }, { weekly = it; if (!it) dayIdx = 0 })
         if (weekly) {
             ChoiceChips((0..6).toList(), dayIdx, { "Day ${it + 1}" }, { dayIdx = it })
@@ -76,7 +89,7 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
                 else -> "Short on protein: add extra paneer, tofu, curd, eggs or a shake, or tap shuffle."
             }
             if (protein < t.proteinG * 0.85) Text(proteinTip, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
-            Text("Home-style Indian meals filtered by your diet and avoided foods, sized to your target.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+            Text("Home-style Indian meals filtered by your diet, avoided foods and health conditions, sized to your target.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(10.dp))
             SecondaryButton(if (weekly) "Add 7-day groceries to list" else "Add today's groceries to list", {
                 val gList = MealPlanner.groceryList(if (weekly) weekPlans else listOf(plan))

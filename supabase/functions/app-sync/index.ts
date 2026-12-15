@@ -2,11 +2,11 @@
 //
 // POST JSON { action, device_id, ... }
 //   hello     -> registers/updates the install, returns remote config + entitlement + gym
-//   referral  -> { code } attaches the install to a gym
+//   referral  -> { code } attaches the install (and the signed-in account) to a gym, within the referral window
 //   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
 //   cancel    -> { order_id } marks a (test) subscription cancelled
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
-//   reward_claim -> { milestone } grants free Pro days for a daily-streak milestone, checked against server check-ins
+//   consent   -> { consents: [{ type, granted, policy_version, at }] } appends to the consent ledger (no health data)
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
@@ -28,12 +28,12 @@ Deno.serve(async (req) => {
   try {
     switch (body.action) {
       case "hello": return await hello(db, req, deviceId, body);
-      case "referral": return await referral(db, deviceId, body);
+      case "referral": return await referral(db, req, deviceId, body);
       case "purchase": return await purchase(db, deviceId, body);
       case "cancel": return await cancel(db, deviceId, body);
       case "crash": return await crash(db, deviceId, body);
       case "refund_request": return await refundRequest(db, deviceId, body);
-      case "reward_claim": return await rewardClaim(db, req, deviceId, body);
+      case "consent": return await consent(db, req, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
@@ -61,18 +61,16 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
 
   const { error: upErr } = await db.from("devices").upsert(row, { onConflict: "id" });
   if (upErr) throw upErr;
+  if (user) await syncAccountGym(db, user.id, deviceId);
   await db.from("device_days").upsert({ device_id: deviceId, day: now.slice(0, 10) }, { onConflict: "device_id,day", ignoreDuplicates: true });
 
   const { data: dev } = await db.from("devices")
-    .select("pro_until,granted_pro_until,blocked,gym_id,ai_limit_override,gyms(name,referral_code)")
+    .select("pro_until,granted_pro_until,blocked,gym_id,ai_limit_override,first_seen,gyms(name,referral_code)")
     .eq("id", deviceId).single();
   const config = await loadConfig(db, true);
   const until = proUntil(dev);
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const { data: claims } = user
-    ? await db.from("reward_claims").select("milestone").eq("user_id", user.id)
-    : { data: [] as { milestone: number }[] };
   const { data: rr } = await db.from("refund_requests").select("status,owner_note,created_at,decided_at")
     .eq("device_id", deviceId).gt("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
 
@@ -86,27 +84,81 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     blocked: dev?.blocked ?? false,
     ai_daily_limit: dev?.ai_limit_override ?? null,
     gym: gym ? { name: gym.name, code: gym.referral_code } : null,
+    referral_open_until: gym ? null : (await referralOpenUntil(db, config, user?.id ?? null, dev?.first_seen ?? now))?.toISOString() ?? null,
     refund_request: rr ? { status: rr.status, note: rr.owner_note, created_at: rr.created_at } : null,
-    reward_claims: (claims ?? []).map((c) => c.milestone),
     server_time: now,
   });
 }
 
-async function referral(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+/**
+ * Last moment a gym code can still be entered: "referrals.window_days" (default 30) after the member's first install.
+ * For a signed-in member the earliest install on their account counts, so reinstalling doesn't reopen the window.
+ */
+async function referralOpenUntil(db: ReturnType<typeof admin>, cfg: Record<string, unknown>, userId: string | null, deviceFirstSeen: string): Promise<Date | null> {
+  const days = num(cfg["referrals.window_days"], 30);
+  if (days <= 0) return null; // 0 = no limit
+  let first = new Date(deviceFirstSeen).getTime();
+  if (userId) {
+    const { data } = await db.from("devices").select("first_seen").eq("user_id", userId).order("first_seen", { ascending: true }).limit(1);
+    const t = data?.[0]?.first_seen ? new Date(data[0].first_seen as string).getTime() : NaN;
+    if (!isNaN(t)) first = Math.min(first, t);
+  }
+  return new Date(first + days * 864e5);
+}
+
+/**
+ * Keeps the install and the account in step: an install without a gym takes the account's gym (a reinstall or new
+ * phone), and an account without a gym takes the gym its install was linked to by code.
+ */
+async function syncAccountGym(db: ReturnType<typeof admin>, userId: string, deviceId: string) {
+  const [{ data: acc }, { data: dev }] = await Promise.all([
+    db.from("account_gyms").select("gym_id,linked_at").eq("user_id", userId).maybeSingle(),
+    db.from("devices").select("gym_id,referred_at").eq("id", deviceId).maybeSingle(),
+  ]);
+  if (acc && !dev?.gym_id) {
+    await db.from("devices").update({ gym_id: acc.gym_id, referred_at: acc.linked_at, gym_source: "account" }).eq("id", deviceId).is("gym_id", null);
+  } else if (!acc && dev?.gym_id) {
+    await db.from("account_gyms").upsert({ user_id: userId, gym_id: dev.gym_id, device_id: deviceId, linked_at: dev.referred_at ?? new Date().toISOString() },
+      { onConflict: "user_id", ignoreDuplicates: true });
+  }
+}
+
+async function referral(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
   const cfg = await loadConfig(db, true);
   if (cfg["referrals.enabled"] === false) return fail("Referral codes are switched off right now.");
   const code = typeof b.code === "string" ? b.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
   if (code.length < 4) return fail("Enter the code your gym gave you.");
+  const user = await userFromRequest(db, req);
 
-  const { data: dev } = await db.from("devices").select("gym_id").eq("id", deviceId).maybeSingle();
+  // Onboarding can send the code before the first check-in, so make sure the install row exists.
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+  if (user) await db.from("devices").update({ user_id: user.id, email: user.email }).eq("id", deviceId).is("user_id", null);
+  const { data: dev } = await db.from("devices").select("gym_id,first_seen").eq("id", deviceId).maybeSingle();
   if (!dev) return fail("Open the app once with internet first, then try again.");
   const { data: gym } = await db.from("gyms").select("id,name,referral_code").eq("referral_code", code).eq("active", true).maybeSingle();
-  if (!gym) return fail("That code isn't valid. Check it with your gym.", 404);
-  if (dev.gym_id && dev.gym_id !== gym.id) return fail("This phone is already linked to another gym.", 409);
-  if (dev.gym_id === gym.id) return json({ gym: { name: gym.name, code: gym.referral_code } });
+  if (!gym) return fail("That code isn't valid. Check it with your gym.", 404, { code: "invalid" });
 
-  const { error } = await db.from("devices").update({ gym_id: gym.id, referred_at: new Date().toISOString() }).eq("id", deviceId);
-  if (error) throw error;
+  const { data: acc } = user ? await db.from("account_gyms").select("gym_id").eq("user_id", user.id).maybeSingle() : { data: null };
+  const linkedGym = dev.gym_id ?? acc?.gym_id ?? null;
+  if (linkedGym && linkedGym !== gym.id) {
+    const { data: other } = await db.from("gyms").select("name").eq("id", linkedGym).maybeSingle();
+    return fail(`You're already linked to ${other?.name ?? "another gym"}. Ask FitDecoded support if this is wrong.`, 409, { code: "other_gym" });
+  }
+  if (!linkedGym) {
+    const until = await referralOpenUntil(db, cfg, user?.id ?? null, dev.first_seen as string);
+    if (until && until.getTime() < Date.now()) {
+      return fail(`Gym codes can only be added within ${num(cfg["referrals.window_days"], 30)} days of installing the app.`, 409, { code: "window_closed" });
+    }
+  }
+
+  const now = new Date().toISOString();
+  if (dev.gym_id !== gym.id) {
+    const { error } = await db.from("devices").update({ gym_id: gym.id, referred_at: now, gym_source: "code" }).eq("id", deviceId);
+    if (error) throw error;
+  }
+  if (user && !acc) {
+    await db.from("account_gyms").upsert({ user_id: user.id, gym_id: gym.id, device_id: deviceId, linked_at: now }, { onConflict: "user_id", ignoreDuplicates: true });
+  }
   return json({ gym: { name: gym.name, code: gym.referral_code } });
 }
 
@@ -220,67 +272,39 @@ async function refundRequest(db: ReturnType<typeof admin>, deviceId: string, b: 
   return json({ ok: true });
 }
 
-/** Streak days -> free Pro days, from config ("rewards.pro_days"). */
-function rewardTable(cfg: Record<string, unknown>): Map<number, number> {
-  const raw = cfg["rewards.pro_days"];
-  const out = new Map<number, number>();
-  if (raw && typeof raw === "object") {
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      const m = Math.trunc(Number(k)); const d = Math.trunc(Number(v));
-      if (m > 0 && d > 0 && d <= 366) out.set(m, d);
-    }
-  }
-  return out;
-}
+const CONSENT_TYPES = new Set(["privacy_policy", "health_data", "ai_cloud", "barcode_lookup"]);
 
 /**
- * Free Pro days for a daily-streak milestone. The phone's streak comes from health data the server never sees,
- * so the server checks what it can: the account's phones must have checked in ("hello") on at least [milestone]
- * different days in the last [milestone] days plus a little slack (streak shields and time zones). A milestone
- * is claimable once per account, and "rewards.max_days_per_year" caps the total.
+ * Consent ledger: the app sends each consent the user gave or withdrew (privacy policy, on-phone health data, cloud
+ * AI, barcode lookup) with the policy version shown. Rows are append-only. Only the consent is stored, never the
+ * health data it covers.
  */
-async function rewardClaim(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
-  const cfg = await loadConfig(db);
-  if (cfg["rewards.enabled"] === false) return fail("Pro rewards are switched off right now.", 403, { code: "off" });
+async function consent(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
+  const list = Array.isArray(b.consents) ? b.consents.slice(0, 20) : [];
   const user = await userFromRequest(db, req);
-  if (!user) return fail("Sign in to claim free Pro days.", 401, { code: "sign_in" });
-  const milestone = typeof b.milestone === "number" ? Math.trunc(b.milestone) : 0;
-  const days = rewardTable(cfg).get(milestone);
-  if (!days) return fail("That reward isn't available.", 404, { code: "unknown" });
-
-  const { data: dev } = await db.from("devices").select("id,user_id,blocked,granted_pro_until").eq("id", deviceId).maybeSingle();
-  if (!dev || dev.user_id !== user.id) return fail("Open the app once with internet while signed in, then try again.", 409, { code: "not_linked" });
-  if (dev.blocked) return fail("Rewards aren't available on this phone.", 403, { code: "blocked" });
-
-  const { data: done } = await db.from("reward_claims").select("id").eq("user_id", user.id).eq("milestone", milestone).maybeSingle();
-  if (done) return json({ ok: true, already: true });
-
-  // Check-ins: days the server saw any of this account's phones.
-  const windowDays = milestone + Math.min(2, Math.floor(milestone / 7)) + 1;
-  const from = new Date(Date.now() - (windowDays - 1) * 864e5).toISOString().slice(0, 10);
-  const { data: devs } = await db.from("devices").select("id").eq("user_id", user.id);
-  const ids = (devs ?? []).map((d) => d.id as string);
-  const { data: seenRows } = await db.from("device_days").select("day").in("device_id", ids).gte("day", from).limit(5000);
-  const seen = new Set((seenRows ?? []).map((r) => r.day as string)).size;
-  if (seen < milestone) {
-    return fail(`We've seen you on ${seen} of the last ${windowDays} days. Open the app with internet every day and this unlocks at ${milestone}.`,
-      409, { code: "not_verified", seen, need: milestone });
+  const rows = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object") continue;
+    const c = raw as Record<string, unknown>;
+    const type = typeof c.type === "string" ? c.type : "";
+    if (!CONSENT_TYPES.has(type) || typeof c.granted !== "boolean") continue;
+    const at = typeof c.at === "string" && !isNaN(Date.parse(c.at)) ? new Date(c.at) : null;
+    rows.push({
+      device_id: deviceId,
+      user_id: user?.id ?? null,
+      consent_type: type,
+      granted: c.granted,
+      policy_version: clip(c.policy_version, 32) ?? "unknown",
+      app_version: clip(b.app_version, 32),
+      locale: clip(b.locale, 16),
+      // A phone clock far in the future is ignored.
+      client_time: at && at.getTime() <= Date.now() + 864e5 ? at.toISOString() : null,
+    });
   }
-
-  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString();
-  const { data: recent } = await db.from("reward_claims").select("pro_days").eq("user_id", user.id).gt("created_at", yearAgo);
-  const used = (recent ?? []).reduce((a, r) => a + (r.pro_days as number), 0);
-  const cap = num(cfg["rewards.max_days_per_year"], 60);
-  if (used + days > cap) return fail("You've reached this year's limit of free Pro days from rewards.", 409, { code: "cap" });
-
-  const base = Math.max(Date.now(), dev.granted_pro_until ? new Date(dev.granted_pro_until).getTime() : 0);
-  const until = new Date(base + days * 864e5).toISOString();
-  const { error: insErr } = await db.from("reward_claims").insert({ user_id: user.id, device_id: deviceId, milestone, pro_days: days, granted_until: until });
-  if (insErr) {
-    if ((insErr as { code?: string }).code === "23505") return json({ ok: true, already: true }); // claimed at the same moment
-    throw insErr;
-  }
-  const { error: upErr } = await db.from("devices").update({ granted_pro_until: until }).eq("id", deviceId);
-  if (upErr) throw upErr;
-  return json({ ok: true, pro_days: days, granted_until: until });
+  if (!rows.length) return fail("no valid consents");
+  // The install row must exist for the foreign key (consent can be sent before the first hello).
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+  const { error } = await db.from("user_consents").insert(rows);
+  if (error) throw error;
+  return json({ ok: true, stored: rows.length });
 }

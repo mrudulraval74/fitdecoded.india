@@ -8,7 +8,41 @@ type Device = {
   android_sdk: number | null; locale: string | null; gym_id: string | null; gym_name: string | null; referred_at: string | null; plan: string | null;
   pro_until: string | null; granted_pro_until: string | null; is_pro: boolean; blocked: boolean; ai_limit_override: number | null; notes: string | null;
   first_seen: string; last_seen: string; ai_requests_30d: number; ai_cost_inr: number; paid_inr: number;
+  gym_source: "code" | "account" | "owner" | null;
 };
+
+type SourceRow = { gym_id: string | null; source: string; referral_code: string | null; installs: number; installs_30d: number; pro_now: number };
+
+const SOURCE_LABEL = { code: "code", account: "via account", owner: "set by owner" } as const;
+
+/** Installs per gym and those without a code (ads / organic), so each gym's members are easy to count. */
+function SourceSummary() {
+  const { data, error, loading } = useLoad(async () => must(await supabase.from("installs_by_source").select("*")) as SourceRow[]);
+  const rows = (data ?? []).filter((r) => r.installs > 0 || r.gym_id === null).sort((a, b) => b.installs - a.installs);
+  return (
+    <div className="card stack">
+      <h2>Installs by source</h2>
+      <Status error={error} loading={loading} />
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Source</th><th>Code</th><th className="num">Installs</th><th className="num">Last 30 days</th><th className="num">Pro now</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.gym_id ?? "none"}>
+                <td>{r.gym_id ? <a href={`#/gym/${r.gym_id}`}>🏋 {r.source}</a> : <span className="muted">{r.source}</span>}</td>
+                <td>{r.referral_code ?? "—"}</td>
+                <td className="num">{r.installs}</td>
+                <td className="num">{r.installs_30d}</td>
+                <td className="num">{r.pro_now}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">Members are linked to a gym only by its referral code (in the app's setup or Settings, within the code window), carried to new phones through their account. Everyone else counts as ads / organic, with no commission.</p>
+    </div>
+  );
+}
 
 export default function Installs() {
   const [q, setQ] = useState("");
@@ -32,11 +66,12 @@ export default function Installs() {
       <div className="toolbar">
         <input placeholder="Search email, install ID, phone, gym…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 280 }} />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter">
-          <option value="all">All installs</option><option value="pro">Pro</option><option value="referred">From a gym</option><option value="direct">Direct (no gym)</option>
+          <option value="all">All installs</option><option value="pro">Pro</option><option value="referred">From a gym</option><option value="direct">No code (ads / organic)</option>
           <option value="signed">Signed in</option><option value="blocked">Blocked</option>
         </select>
         <span className="muted">{rows.length} shown</span>
       </div>
+      <SourceSummary />
       <Status error={error} loading={loading} />
       <div className="table-wrap">
         <table>
@@ -50,7 +85,7 @@ export default function Installs() {
                   {d.granted_pro_until && new Date(d.granted_pro_until) > new Date() && <Badge tone="info">granted</Badge>}
                   {d.blocked && <Badge tone="bad">blocked</Badge>}
                 </td>
-                <td>{d.gym_name ? <Badge tone="info">🏋 {d.gym_name}</Badge> : <Badge>Direct</Badge>}</td>
+                <td>{d.gym_name ? <Badge tone="info">🏋 {d.gym_name}{d.gym_source && d.gym_source !== "code" ? ` · ${SOURCE_LABEL[d.gym_source]}` : ""}</Badge> : <Badge>No code</Badge>}</td>
                 <td>{d.app_version ?? "—"}</td>
                 <td>{d.device_model ?? "—"}</td>
                 <td className="num">{d.ai_requests_30d}</td>
@@ -83,7 +118,13 @@ function DeviceEditor({ d, onClose, onSaved }: { d: Device; onClose: () => void;
       granted_pro_until: grant ? new Date(grant + "T23:59:59").toISOString() : null,
       blocked, ai_limit_override: limit === "" ? null : Number(limit), notes: notes || null,
       gym_id: gym || null, referred_at: gym && gym !== d.gym_id ? new Date().toISOString() : d.referred_at,
+      ...(gym !== (d.gym_id ?? "") ? { gym_source: gym ? "owner" : null } : {}),
     }).eq("id", d.id));
+    // Keep the member's account on the same gym, so a reinstall doesn't bring the old one back.
+    if (d.user_id && gym !== (d.gym_id ?? "")) {
+      if (gym) must(await supabase.from("account_gyms").upsert({ user_id: d.user_id, gym_id: gym, device_id: d.id, linked_at: new Date().toISOString() }, { onConflict: "user_id" }));
+      else must(await supabase.from("account_gyms").delete().eq("user_id", d.user_id));
+    }
     onSaved();
   });
 

@@ -24,6 +24,7 @@ class FitDecodedApp : Application() {
                 Seeder.seedIfNeeded(container.db, v) { com.fitdecoded.india.data.seed.OpenExercises.exercises(this@FitDecodedApp) }
             }
             flags.edit().putInt("food_seed_version", applied).apply()
+            container.watchConsents()
             // Cloud sync watches the database only after seeding, so seed data isn't treated as a user change.
             container.sync.attach(container.db)
             if (container.sync.enabled) { container.sync.schedulePeriodic(); container.sync.schedule(delaySeconds = 5) }

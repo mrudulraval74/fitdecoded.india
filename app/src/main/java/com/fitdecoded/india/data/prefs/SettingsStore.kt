@@ -58,12 +58,33 @@ data class Settings(
     val recentTools: List<String> = emptyList(),
     /** Reward ids already celebrated; null until rewards have been shown once on this phone. */
     val seenRewards: Set<String>? = null,
+    /** Privacy policy version the user agreed to ([Policy.VERSION]); null if never. */
+    val policyAccepted: String? = null,
+    /** Agreed that health data (conditions, medicines, vitals) is stored on this phone and used for suggestions. */
+    val healthDataConsent: Boolean = false,
 ) {
+    val policyCurrent: Boolean get() = policyAccepted == Policy.VERSION && healthDataConsent
+
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
         .mapNotNull { entry ->
             val parts = entry.split(':')
             if (parts.size == 2 && parts[0].toLongOrNull() == planId) parts[1].toIntOrNull() else null
         }.firstOrNull()
+}
+
+/** The privacy policy version in assets/privacy_policy.md. Bump it when the policy changes so users agree again. */
+object Policy {
+    const val VERSION = "2026-12-15"
+
+    /** Consent state reported to the server's consent ledger (only once the user has accepted a policy). */
+    fun consents(s: Settings): Map<String, Boolean>? = s.policyAccepted?.let {
+        mapOf(
+            "privacy_policy" to (it == VERSION),
+            "health_data" to s.healthDataConsent,
+            "ai_cloud" to s.cloudAiConsent,
+            "barcode_lookup" to s.barcodeLookupConsent,
+        )
+    }
 }
 
 class SettingsStore(private val context: Context) {
@@ -92,6 +113,8 @@ class SettingsStore(private val context: Context) {
         val pinnedTools = stringPreferencesKey("pinned_tools")
         val recentTools = stringPreferencesKey("recent_tools")
         val seenRewards = androidx.datastore.preferences.core.stringSetPreferencesKey("seen_rewards")
+        val policyAccepted = stringPreferencesKey("policy_accepted_version")
+        val healthDataConsent = booleanPreferencesKey("health_data_consent")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -125,6 +148,8 @@ class SettingsStore(private val context: Context) {
         pinnedTools = this[K.pinnedTools]?.let { csv(it) },
         recentTools = this[K.recentTools]?.let { csv(it) }.orEmpty(),
         seenRewards = this[K.seenRewards],
+        policyAccepted = this[K.policyAccepted],
+        healthDataConsent = this[K.healthDataConsent] ?: false,
     )
 
     private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -138,6 +163,10 @@ class SettingsStore(private val context: Context) {
         prefs[K.recentTools] = now.take(keep).joinToString(",")
     }
 
+    /** The user agreed to the current privacy policy, and chose whether health data may be stored and used. */
+    suspend fun acceptPolicy(healthData: Boolean) = context.dataStore.edit {
+        it[K.policyAccepted] = Policy.VERSION; it[K.healthDataConsent] = healthData
+    }
     suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
     suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
     suspend fun markRewardsSeen(ids: Set<String>) = context.dataStore.edit { it[K.seenRewards] = (it[K.seenRewards] ?: emptySet()) + ids }

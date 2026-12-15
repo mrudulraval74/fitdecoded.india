@@ -46,6 +46,13 @@ class WorkoutRecommender(private val repo: FitRepository) {
         val recovery = repo.lifestyleDao.recoveryRange(today - 1, today).lastOrNull()
         val lastSleep = repo.lifestyleDao.sleepRange(today - 1, today).lastOrNull()
         val reasons = mutableListOf<String>()
+        val health = runCatching { HealthScreening.load(repo) }.getOrNull()
+
+        // 0. Health red flags (very high BP, very high/low sugar, low SpO2…) always mean rest.
+        if (health != null && health.stopToday.isNotEmpty()) {
+            return Recommendation("Rest today: health check", emptyList(), true, null, emptyList(),
+                health.stopToday.joinToString(" ") + " Update the reading in You › Health once it's back in range.")
+        }
 
         // 1. Readiness check from the user's own check-ins.
         val sleepHours = lastSleep?.let { (it.sleepEnd - it.sleepStart) / 3_600_000.0 }
@@ -81,16 +88,27 @@ class WorkoutRecommender(private val repo: FitRepository) {
             val next = nextNonEmptyPlanDay(allDays, { counts[it] ?: 0 }, sessions.map { it.planDayId })
             if (next != null) {
                 val planEx = repo.planDao.dayExercises(next.id)
-                val exs = planEx.mapNotNull { repo.exerciseDao.get(it.exerciseId)?.let { e -> e to it } }
+                val allExs = planEx.mapNotNull { repo.exerciseDao.get(it.exerciseId)?.let { e -> e to it } }
+                // Plan exercises that clash with a health condition are swapped for a safe one on the same muscle.
+                val exs = allExs.map { (e, pe) ->
+                    if (health == null || health.exerciseOk(e.name, e.primaryMuscle, e.secondaryMuscles)) e to pe
+                    else (safeSwap(e, profile?.equipment.orEmpty(), health)?.let { it to pe }) ?: (e to pe.copy(sets = 0))
+                }.filter { it.second.sets > 0 }
                 val muscles = exs.map { it.first.primaryMuscle }.distinct()
                 val notReady = muscles.filterNot { ready(it) }
-                if (notReady.isEmpty() || notReady.size < muscles.size / 2.0) {
+                if (exs.isNotEmpty() && (notReady.isEmpty() || notReady.size < muscles.size / 2.0)) {
                     val lastPlanName = sessions.lastOrNull()?.name
                     reasons += if (lastPlanName != null) "Your last session was \"$lastPlanName\". Next in your \"${plan.name}\" plan is \"${next.name}\"."
                     else "\"${next.name}\" is the next day in your \"${plan.name}\" plan."
                     if (notReady.isNotEmpty()) reasons += "${notReady.joinToString()} may still be recovering, so keep those sets lighter."
+                    if (exs.zip(allExs).any { (a, b) -> a.first.id != b.first.id } || exs.size < allExs.size)
+                        reasons += "Some plan exercises were swapped for safer options because of your health details."
+                    health?.let { reasons += healthReasons(it) }
                     return Recommendation(next.name, muscles, false, next.id,
-                        exs.map { (e, pe) -> suggestion(e, pe.sets, pe.repMin, pe.repMax, pe.restSeconds, goal, profile?.equipment) },
+                        exs.map { (e, pe) ->
+                            if (health?.lowerIntensity == true) suggestion(e, minOf(pe.sets, 3), maxOf(pe.repMin, 10), maxOf(pe.repMax, 15), maxOf(pe.restSeconds, 90), goal, profile?.equipment, health)
+                            else suggestion(e, pe.sets, pe.repMin, pe.repMax, pe.restSeconds, goal, profile?.equipment, health)
+                        },
                         reasons.joinToString(" "))
                 }
                 reasons += "\"${next.name}\" is next in your plan, but ${notReady.joinToString()} haven't recovered yet, so here's an alternative."
@@ -113,11 +131,13 @@ class WorkoutRecommender(private val repo: FitRepository) {
 
         val allEx = repo.exerciseDao.all()
         val equipment = profile?.equipment.orEmpty()
-        val picks = muscles.flatMap { m -> pickExercises(allEx, m, equipment, history, if (m == muscles.first()) 2 else 1) }
-        val (sets, rMin, rMax, rest) = repScheme(goal, selectedGoals)
-        if (GoalMix.strengthAndSize(selectedGoals)) reasons += "You chose strength and size goals together, so sets use a mixed 6–10 rep range with longer rests."
+        val safeEx = if (health == null) allEx else allEx.filter { health.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) }
+        val picks = muscles.flatMap { m -> pickExercises(safeEx, m, equipment, history, if (m == muscles.first()) 2 else 1) }
+        val (sets, rMin, rMax, rest) = if (health?.lowerIntensity == true) Scheme(3, 12, 15, 90) else repScheme(goal, selectedGoals)
+        if (GoalMix.strengthAndSize(selectedGoals) && health?.lowerIntensity != true) reasons += "You chose strength and size goals together, so sets use a mixed 6–10 rep range with longer rests."
+        health?.let { reasons += healthReasons(it) }
         return Recommendation(name, muscles, false, null,
-            picks.map { suggestion(it, sets, rMin, rMax, rest, goal, equipment) }, reasons.joinToString(" "))
+            picks.map { suggestion(it, sets, rMin, rMax, rest, goal, equipment, health) }, reasons.joinToString(" "))
     }
 
     companion object {
@@ -149,6 +169,22 @@ class WorkoutRecommender(private val repo: FitRepository) {
             val idx = playable.indexOfFirst { it.id == lastDone }
             return playable[(idx + 1) % playable.size]
         }
+    }
+
+    /** Short reasons when the health screen changed the session. */
+    private fun healthReasons(h: HealthScreening.Result): List<String> = buildList {
+        if (h.lowerIntensity) add("Because of your health details, sets stay moderate (12–15 reps, 3 reps left in the tank, no maximal lifts).")
+        if (h.exerciseAvoid.isNotEmpty()) add("Movements that don't suit your conditions or injuries are left out.")
+        if (h.needsDoctorClearance) add("Please get your doctor's OK before hard exercise.")
+    }
+
+    /** A same-muscle exercise that passes the health screen and the equipment, or null. */
+    private suspend fun safeSwap(e: Exercise, equipment: String, h: HealthScreening.Result): Exercise? {
+        val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
+        return repo.exerciseDao.all()
+            .filter { it.primaryMuscle == e.primaryMuscle && it.id != e.id && equipmentOk(it, equipment) && h.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) && !Hyrox.isHyroxExercise(it.name) }
+            .sortedWith(compareByDescending<Exercise> { it.name.lowercase() in curated }.thenBy { isStretchOrMobility(it) })
+            .firstOrNull()
     }
 
     private data class Scheme(val sets: Int, val repMin: Int, val repMax: Int, val rest: Int)
@@ -188,12 +224,12 @@ class WorkoutRecommender(private val repo: FitRepository) {
             listOf("stretch", "circles", "rollout", "smr", "foam", "cat ", "windmill", "warm-up").any { it in n }
     }
 
-    private suspend fun suggestion(e: Exercise, sets: Int, rMin: Int, rMax: Int, rest: Int, goal: Goal, equipment: String?): ExerciseSuggestion {
+    private suspend fun suggestion(e: Exercise, sets: Int, rMin: Int, rMax: Int, rest: Int, goal: Goal, equipment: String?, health: HealthScreening.Result? = null): ExerciseSuggestion {
         val last = repo.lastSessionSets(e.id)
         val prog = TrainingMath.progression(last, rMin, rMax, e.primaryMuscle in TrainingMath.LOWER_BODY)
         val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
         val alts = repo.exerciseDao.all()
-            .filter { it.primaryMuscle == e.primaryMuscle && it.id != e.id && equipmentOk(it, equipment.orEmpty()) }
+            .filter { it.primaryMuscle == e.primaryMuscle && it.id != e.id && equipmentOk(it, equipment.orEmpty()) && health?.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) != false }
             .sortedWith(compareByDescending<Exercise> { it.name.lowercase() in curated }.thenBy { isStretchOrMobility(it) })
             .take(3)
         return ExerciseSuggestion(

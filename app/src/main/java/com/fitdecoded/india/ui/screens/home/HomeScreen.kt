@@ -326,7 +326,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
         NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
 
-        // Level, streak rewards and badges; a pop-up celebrates anything newly earned.
+        // Level, streak and badges; a pop-up celebrates anything newly earned.
         val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
         rewards?.let { RewardsCard(it) { nav(R.CHALLENGES) } }
         RewardsCelebration(rewards)
