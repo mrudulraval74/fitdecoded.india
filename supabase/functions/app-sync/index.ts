@@ -7,6 +7,7 @@
 //   cancel    -> { order_id } marks a (test) subscription cancelled
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
 //   consent   -> { consents: [{ type, granted, policy_version, at }] } appends to the consent ledger (no health data)
+//   ai_report -> { feature, reason, note?, ai_text? } a user flagged an AI answer (Play AI-generated content policy)
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
       case "crash": return await crash(db, deviceId, body);
       case "refund_request": return await refundRequest(db, deviceId, body);
       case "consent": return await consent(db, req, deviceId, body);
+      case "ai_report": return await aiReport(db, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
@@ -307,4 +309,26 @@ async function consent(db: ReturnType<typeof admin>, req: Request, deviceId: str
   const { error } = await db.from("user_consents").insert(rows);
   if (error) throw error;
   return json({ ok: true, stored: rows.length });
+}
+
+const REPORT_FEATURES = new Set(["coach", "recipes", "body_photo", "workout_plan", "food_photo", "other"]);
+const REPORT_REASONS = new Set(["offensive", "unsafe", "wrong", "other"]);
+
+/** A user flagged an AI answer. At most 30 reports per install per day. */
+async function aiReport(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const feature = typeof b.feature === "string" && REPORT_FEATURES.has(b.feature) ? b.feature : "other";
+  const reason = typeof b.reason === "string" && REPORT_REASONS.has(b.reason) ? b.reason : null;
+  if (!reason) return fail("reason missing");
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { count } = await db.from("ai_reports").select("id", { count: "exact", head: true }).eq("device_id", deviceId).gte("created_at", since);
+  if ((count ?? 0) >= 30) return json({ ok: true, stored: false });
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+  const { error } = await db.from("ai_reports").insert({
+    device_id: deviceId, feature, reason,
+    note: clip(b.note, 1000)?.trim() || null,
+    ai_text: clip(b.ai_text, 6000),
+    app_version: clip(b.app_version, 32),
+  });
+  if (error) throw error;
+  return json({ ok: true, stored: true });
 }

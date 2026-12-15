@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 10 December 2026
+**Effective date:** 15 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
 
@@ -25,15 +25,15 @@ When cloud accounts are enabled in a release build, you sign in or register with
 
 The sync file is encrypted **on your phone** with a passphrase only you know (AES-256-GCM; the key is derived with PBKDF2). We can't read it, and neither can our providers. If you forget the passphrase, the cloud copy can't be recovered.
 
-**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app at https://veriqon-technologies.onrender.com/fitdecoded/delete-account or by emailing privacy@veriqon.com.
+**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing privacy@veriqon.com from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
 
 ## 3. Optional AI features and on-device camera scanning
 
 - **Camera permission:** Used strictly when you open the live barcode scanner, photograph a nutrition facts label, scale display, meal, or progress photo. Barcode scanning, nutrition-label OCR and scale reading run **on-device** using CameraX and ML Kit without uploading images.
 - **Optional cloud AI features** (meal-photo nutrition estimation, AI recipes, body-photo analysis, cloud coach chat answers) are **off by default**:
-  - With **Google Gemini**, the photo or question you choose is sent to Google only after you give explicit consent, either the first time you use an AI feature or in *Settings › AI*. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. Unless you add your own Gemini key, the request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
-  - With **Ollama**, requests go only to a server you operate yourself.
-  - Without cloud AI configured, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
+  - AI uses **Google Gemini**. The photo or question you choose is sent only after you give explicit consent, either the first time you use an AI feature or in *Settings › AI features*, where you can also withdraw it. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
+  - If you **report an AI answer** (the Report link under it), that answer's text and your optional note are sent to our server so we can review it. Nothing else is included.
+  - Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
 
 ## 4. Health Connect
 
@@ -68,6 +68,21 @@ To run the service, the app sends our server (Supabase) a small status message w
 - the gym you're linked to, only if you enter a gym referral code. The gym is told how many members joined with its code and earns a commission on their subscriptions; it never sees your health data.
 
 No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.
+
+## 5c. Consent records
+
+To show which permissions you gave, our server (Supabase) keeps a record each time you agree to or withdraw:
+
+- this privacy policy (and which version you saw);
+- storing and using your health data on your phone to personalise workouts and meals;
+- cloud AI processing (section 3); and
+- online barcode lookups (section 5).
+
+Each record holds only the install ID, your account ID if you're signed in, the consent, yes or no, the policy version, the app version, language and time. It never contains the health data the consent covers. Records are kept as proof of consent while your account or install exists, and you can withdraw any optional consent at any time in *Settings*.
+
+## 5d. Health safety checks
+
+Workout and meal suggestions are checked against the conditions, injuries, medicines, vitals and lab results you enter (for example, no maximal lifts with high blood pressure, fewer sweets with high blood sugar, and a rest day with a dangerously high reading). This check runs **entirely on your phone**; these details aren't sent to our server. It's a cautious filter, not a diagnosis, and it doesn't replace your doctor's advice.
 
 ## 6. What we never do
 

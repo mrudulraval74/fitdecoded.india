@@ -25,13 +25,14 @@ When cloud accounts are enabled in a release build, you sign in or register with
 
 The sync file is encrypted **on your phone** with a passphrase only you know (AES-256-GCM; the key is derived with PBKDF2). We can't read it, and neither can our providers. If you forget the passphrase, the cloud copy can't be recovered.
 
-**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app at https://veriqon-technologies.onrender.com/fitdecoded/delete-account or by emailing privacy@veriqon.com.
+**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing privacy@veriqon.com from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
 
 ## 3. Optional AI features and on-device camera scanning
 
 - **Camera permission:** Used strictly when you open the live barcode scanner, photograph a nutrition facts label, scale display, meal, or progress photo. Barcode scanning, nutrition-label OCR and scale reading run **on-device** using CameraX and ML Kit without uploading images.
 - **Optional cloud AI features** (meal-photo nutrition estimation, AI recipes, body-photo analysis, cloud coach chat answers) are **off by default**:
   - AI uses **Google Gemini**. The photo or question you choose is sent only after you give explicit consent, either the first time you use an AI feature or in *Settings › AI features*, where you can also withdraw it. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
+  - If you **report an AI answer** (the Report link under it), that answer's text and your optional note are sent to our server so we can review it. Nothing else is included.
   - Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
 
 ## 4. Health Connect
