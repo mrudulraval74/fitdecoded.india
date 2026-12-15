@@ -150,7 +150,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         val imp = Units.isImperial(form.units)
         when {
             form.name.isBlank() -> "Enter your name to continue."
-            Dates.age(form.dob) !in 13..100 -> "Date of birth must put age between 13 and 100."
+            Dates.age(form.dob) !in 18..100 -> "FitDecoded is for adults (18+). Check your date of birth."
             (form.heightCm ?: 0.0) !in 100.0..250.0 -> if (imp) "Enter height in total inches (39–98 in, e.g. 5'9\" = 69)." else "Enter height between 100 and 250 cm."
             (form.weightKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter current weight between 55 and 660 lb." else "Enter current weight between 25 and 300 kg."
             (form.targetKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter target weight between 55 and 660 lb." else "Enter target weight between 25 and 300 kg."
@@ -293,12 +293,12 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Next),
     )
     val age = Dates.age(form.dob)
-    val ageBad = age !in 13..100
+    val ageBad = age !in 18..100
     OutlinedButton({ showDate = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(8.dp))
         Text("Date of birth: ${Dates.fmtDay(form.dob)} (age $age)", color = if (ageBad) FD.Error else FD.Text)
     }
-    if (ageBad) Text("Age must be between 13 and 100 years.", style = MaterialTheme.typography.bodySmall, color = FD.Error)
+    if (ageBad) Text("FitDecoded is for adults: age must be 18–100.", style = MaterialTheme.typography.bodySmall, color = FD.Error)
     if (showDate) {
         FDDatePickerDialog(initialDay = form.dob, allowFuture = false, onSelect = { form.dob = it }) { showDate = false }
     }
@@ -449,7 +449,7 @@ private fun TargetsStep(
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
     }
     Text(t.explanation, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-    Disclaimer("BMI and calorie figures are estimates based on population formulas. They are not a medical diagnosis. BMI doesn't distinguish muscle from fat. You can edit every target later in Profile › Nutrition targets. If you have a medical condition, are pregnant, or are under 18, consult a qualified professional.")
+    Disclaimer("BMI and calorie figures are estimates based on population formulas. They are not a medical diagnosis. BMI doesn't distinguish muscle from fat. You can edit every target later in Profile › Nutrition targets. If you have a medical condition or are pregnant, consult a qualified professional.")
 }
 
 private const val LAST_STEP = 5

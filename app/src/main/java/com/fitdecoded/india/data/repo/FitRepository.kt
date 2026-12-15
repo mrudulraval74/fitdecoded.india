@@ -40,7 +40,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         require(p.startWeightKg in 25.0..300.0, "Weight must be between 25 and 300 kg")
         require(p.targetWeightKg in 25.0..300.0, "Target weight must be between 25 and 300 kg")
         val age = Dates.age(p.dateOfBirthEpochDay)
-        require(age in 13..100, "Age must be between 13 and 100 years")
+        require(age in 18..100, "FitDecoded is for adults: age must be between 18 and 100 years")
         require(p.workoutDaysPerWeek in 0..7, "Workout days must be 0–7")
     }
 
