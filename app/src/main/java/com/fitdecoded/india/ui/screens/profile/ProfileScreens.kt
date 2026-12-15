@@ -177,7 +177,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     }
                 }
                 FDSettingRow(Icons.Default.Notifications, "Reminders & schedules", "Workout, water, meals, meds & supplements") { nav(R.REMINDERS) }
-                FDSettingRow(Icons.Default.SmartToy, "AI configuration", settings?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
+                FDSettingRow(Icons.Default.SmartToy, "AI features", if (settings?.cloudAiConsent == true) "Allowed" else "Not allowed") { nav(R.AI_SETTINGS) }
                 FDSettingRow(Icons.Default.Person, "Edit personal profile", "Height, age, activity & diet") { nav(R.EDIT_PROFILE) }
             }
 

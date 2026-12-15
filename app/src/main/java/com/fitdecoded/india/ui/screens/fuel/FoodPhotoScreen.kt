@@ -135,7 +135,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         when (val a = availability) {
             is AiService.Availability.Offline, is AiService.Availability.NeedsKey -> FDCard {
                 Text("AI photo recognition is off", style = MaterialTheme.typography.titleMedium)
-                Text("To estimate nutrition from photos, choose an AI provider in Settings › AI: Gemini (cloud, needs your consent) or Ollama (your own local server). You can still attach the photo and enter foods manually.",
+                Text("To estimate nutrition from photos, allow AI features in Settings › AI features. You can still attach the photo and enter foods manually.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Spacer(Modifier.height(8.dp)); SecondaryButton("Open AI settings", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth())
             }
@@ -222,7 +222,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
             actions.run(onDone = { askConsent = false; if (openCamera && photo == null) picker.takePhoto() }) { settings.setCloudConsent(true); availability = ai.availability() }
         }) {
             Text("When you analyse a meal or scale photo, the image (with location data removed) is sent to Google's Gemini API, which processes it under Google's terms. " +
-                "Coach answers, workout plans and AI recipes send a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals and lab results) so suggestions are safe for you. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI.", color = FD.TextMuted)
+                "Coach answers, workout plans and AI recipes send a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals and lab results) so suggestions are safe for you. Nothing is sent until you press Analyse or Ask. You can withdraw consent anytime in Profile › Settings › AI features.", color = FD.TextMuted)
         }
     }
 }

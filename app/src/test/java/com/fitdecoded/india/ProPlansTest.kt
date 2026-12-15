@@ -13,8 +13,8 @@ class ProPlansTest {
 
     @Test fun fourPlansStartingAt79() {
         assertEquals(listOf(1.0, 3.0, 6.0, 12.0), ProPlans.defaults.map { it.months })
-        assertEquals(79, Plan.MONTHLY.suggestedInr)
-        assertEquals("₹79", ProPlans.suggestedPrice(Plan.MONTHLY))
+        assertEquals(99, Plan.MONTHLY.suggestedInr)
+        assertEquals("₹99", ProPlans.suggestedPrice(Plan.MONTHLY))
     }
 
     @Test fun longerPlansAreCheaperPerMonth() {
@@ -23,10 +23,10 @@ class ProPlansTest {
     }
 
     @Test fun savingsVersusMonthly() {
-        assertEquals(0, ProPlans.savingPercent(79 * m, Plan.MONTHLY, 79 * m))
-        assertEquals(16, ProPlans.savingPercent(199 * m, Plan.QUARTERLY, 79 * m))
-        assertEquals(26, ProPlans.savingPercent(349 * m, Plan.HALF_YEARLY, 79 * m))
-        assertEquals(36, ProPlans.savingPercent(599 * m, Plan.YEARLY, 79 * m))
+        assertEquals(0, ProPlans.savingPercent(99 * m, Plan.MONTHLY, 99 * m))
+        assertEquals(16, ProPlans.savingPercent(249 * m, Plan.QUARTERLY, 99 * m))
+        assertEquals(24, ProPlans.savingPercent(449 * m, Plan.HALF_YEARLY, 99 * m))
+        assertEquals(32, ProPlans.savingPercent(799 * m, Plan.YEARLY, 99 * m))
         assertEquals(0, ProPlans.savingPercent(1000 * m, Plan.YEARLY, 0))
     }
 
@@ -52,7 +52,7 @@ class ProPlansTest {
         val weekly = ProPlans.fromBasePlanId("weekly", "P1W")
         assertEquals("Weekly", weekly.label)
         assertEquals("weekly", weekly.key)
-        assertEquals(0, ProPlans.savingPercent(29 * m, weekly, 79 * m))
+        assertEquals(0, ProPlans.savingPercent(29 * m, weekly, 99 * m))
         val two = ProPlans.fromBasePlanId("2-months", "P2M", "Festive offer")
         assertEquals("Festive offer", two.label)
         assertEquals("2_months", two.key)

@@ -36,7 +36,8 @@ class FitDecodedApp : Application() {
             launch { container.owner.state.collect { container.billing.recompute(); container.billing.refresh() } }
             // The home-screen widget is Pro: redraw it whenever Pro is gained or lost.
             launch { container.billing.isPro.collect { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this@FitDecodedApp) } }
-            // Builds with a built-in Gemini key use it by default (AiService.geminiKey); users don't need their own.
+            // AI is managed by the owner only: a key the user once added in the app is no longer used, so remove it.
+            if (container.secure.get(SecureStore.GEMINI_KEY) != null) container.secure.put(SecureStore.GEMINI_KEY, null)
             // Installs that were left on "Offline" before the built-in key existed are switched to Gemini once.
             val aiFlags = getSharedPreferences("fd_flags", MODE_PRIVATE)
             if (com.fitdecoded.india.ai.AiService.hasBuiltInKey && !aiFlags.getBoolean("ai_builtin_default", false)) {

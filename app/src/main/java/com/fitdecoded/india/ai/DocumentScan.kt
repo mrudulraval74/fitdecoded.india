@@ -23,11 +23,11 @@ data class ScannedMedication(val name: String, val dosage: String, val form: Str
 
 /**
  * Photo scanning for health documents: lab reports, BP / glucose meter screens, supplement labels and medicine packs.
- * Uses the configured AI provider (Gemini or Ollama) because these documents vary too much for on-device OCR rules.
+ * Uses AI (Gemini through the owner's server) because these documents vary too much for on-device OCR rules.
  * Nothing is saved automatically: every screen shows what was read so the user can correct it first.
  */
 object DocumentScan {
-    private const val NEEDS_AI = "Reading photos needs AI. Turn on Gemini or Ollama in Profile › Settings › AI, or enter the values by hand."
+    private const val NEEDS_AI = "Reading photos needs AI. Allow AI features in Profile › Settings › AI features, or enter the values by hand."
 
     private suspend fun ask(ai: AiService, image: Uri, system: String, prompt: String): JsonObject {
         val c = ai.client(vision = true, feature = "document_scan") ?: throw AiException(NEEDS_AI)

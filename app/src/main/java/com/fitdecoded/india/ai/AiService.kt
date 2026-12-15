@@ -43,10 +43,10 @@ data class ScaleReading(val weightKg: Double, val confidence: Double, val rawTex
 data class ScaleReadResult(val reading: ScaleReading?, val hint: String? = null)
 
 /**
- * Orchestrates AI features with privacy rules:
- *  - Provider NONE: no network AI. OCR runs on-device (ML Kit). Coach uses the offline engine.
- *  - Provider GEMINI: requires explicit cloud consent; data/images are sent to Google only after consent.
- *  - Provider OLLAMA: requests go to the user's own server.
+ * Orchestrates AI features with privacy rules. AI is set up and managed by the owner only (owner console › AI:
+ * on/off, model, fallbacks, limits, per-feature switches); there is nothing to configure in the app.
+ *  - Requests go through the owner's server (ai-proxy) to Google Gemini, and only after the user's cloud consent.
+ *  - Without consent, or when the owner pauses AI, the offline tools are used (on-device OCR, offline coach, rules).
  */
 class AiService(
     private val context: Context,
@@ -64,28 +64,25 @@ class AiService(
 
     suspend fun availability(): Availability {
         val s = settings.current()
-        return when (s.aiProvider) {
-            AiProvider.NONE -> Availability.Offline
-            AiProvider.GEMINI -> when {
-                // The owner switched cloud AI off (or blocked this install): use the offline tools unless the user brought their own key.
-                ownKey() == null && owner?.configured == true && (!owner.state.value.aiEnabled || owner.state.value.blocked) -> Availability.Offline
-                geminiKey() == null && !usesProxy() -> Availability.NeedsKey(AiProvider.GEMINI)
-                !s.cloudAiConsent -> Availability.NeedsConsent(AiProvider.GEMINI)
-                else -> Availability.Ready(AiProvider.GEMINI)
-            }
-            AiProvider.OLLAMA -> Availability.Ready(AiProvider.OLLAMA)
+        return when {
+            // The owner switched AI off or blocked this install: the offline tools take over.
+            owner?.configured == true && (!owner.state.value.aiEnabled || owner.state.value.blocked) -> Availability.Offline
+            !usesProxy() && geminiKey() == null -> Availability.Offline
+            !s.cloudAiConsent -> Availability.NeedsConsent(AiProvider.GEMINI)
+            else -> Availability.Ready(AiProvider.GEMINI)
         }
     }
 
+    /** True when the owner has AI switched on for this install (whatever the user's consent). */
+    fun ownerAllowsAi(): Boolean = owner?.configured != true || (owner.state.value.aiEnabled && !owner.state.value.blocked)
+
     internal val appContext: Context get() = context
 
-    /** The user's own key if they added one, otherwise the app's built-in key (null only if the build has none). */
-    fun geminiKey(): String? = ownKey() ?: com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }
+    /** The build's own key, used only as a fallback while the owner's server can't be reached (null if the build has none). */
+    fun geminiKey(): String? = com.fitdecoded.india.BuildConfig.GEMINI_API_KEY.takeIf { it.isNotBlank() }
 
-    private fun ownKey(): String? = secure.get(SecureStore.GEMINI_KEY)?.takeIf { it.isNotBlank() }
-
-    /** Built-in AI goes through the owner's server (ai-proxy) unless the user added their own Gemini key. */
-    private fun usesProxy(): Boolean = ownKey() == null && owner?.configured == true
+    /** AI goes through the owner's server (ai-proxy), which uses the model and limits set in the owner console. */
+    private fun usesProxy(): Boolean = owner?.configured == true
 
     companion object {
         /**
@@ -98,20 +95,14 @@ class AiService(
 
     /** [feature] names the AI feature for the owner's usage reports and per-feature switches. */
     internal suspend fun client(vision: Boolean, feature: String = "other"): LlmClient? {
-        val s = settings.current()
         if (availability() !is Availability.Ready) return null
-        return when (s.aiProvider) {
-            AiProvider.GEMINI -> if (usesProxy()) {
-                com.fitdecoded.india.owner.ProxyLlmClient(owner!!, feature, geminiKey()?.let { GeminiClient(it, s.geminiModel) })
-            } else GeminiClient(geminiKey()!!, s.geminiModel)
-            AiProvider.OLLAMA -> OllamaClient(s.ollamaUrl, if (vision) s.ollamaVisionModel else s.ollamaModel)
-            AiProvider.NONE -> null
-        }
+        val fallbackModel = com.fitdecoded.india.data.prefs.Settings().geminiModel
+        return if (usesProxy()) {
+            com.fitdecoded.india.owner.ProxyLlmClient(owner!!, feature, geminiKey()?.let { GeminiClient(it, fallbackModel) })
+        } else GeminiClient(geminiKey()!!, fallbackModel)
     }
 
-    suspend fun providerName(): String = when ((availability() as? Availability.Ready)?.provider) {
-        AiProvider.GEMINI -> "gemini"; AiProvider.OLLAMA -> "ollama"; else -> "rules"
-    }
+    suspend fun providerName(): String = if (availability() is Availability.Ready) "gemini" else "rules"
 
     internal fun toBase64(bmp: Bitmap, quality: Int = 80): String {
         val out = ByteArrayOutputStream()
@@ -121,7 +112,7 @@ class AiService(
 
     // ---------------- Food photo recognition ----------------
     suspend fun analyseFood(image: Uri, dietNote: String): List<DetectedFood> {
-        val c = client(vision = true, feature = "food_photo") ?: throw AiException("Food photo recognition needs an AI provider. Enable Gemini or Ollama in Settings › AI, or add foods manually.")
+        val c = client(vision = true, feature = "food_photo") ?: throw AiException("Food photo recognition needs AI. Allow AI features in Profile › Settings › AI features, or add foods manually.")
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
         val foods = repo.foodDao.allFoods()
@@ -139,7 +130,7 @@ class AiService(
     // ---------------- Typed food not in the database ----------------
     /** Estimates one typed food (e.g. "kaju kari nu shaak 1 katori"). Only the text is sent, never photos or history. */
     suspend fun estimateTypedFood(description: String, dietNote: String): com.fitdecoded.india.domain.AiFoodGuess {
-        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need an AI provider. Turn on Gemini or Ollama in Settings › AI, or create the food yourself.")
+        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need AI. Allow AI features in Profile › Settings › AI features, or create the food yourself.")
         val raw = c.generate(com.fitdecoded.india.domain.AiFoodGuesses.SYSTEM_PROMPT, com.fitdecoded.india.domain.AiFoodGuesses.prompt(description, dietNote), json = true)
         return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)
             ?: throw AiException("The AI couldn't estimate \"${description.trim()}\". Try adding a quantity (e.g. 1 katori) or create the food yourself.")
@@ -222,11 +213,11 @@ class AiService(
             )
             is Availability.NeedsKey -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
-                "Couldn't read a weight on-device. Add a Gemini API key in Settings › AI for AI fallback, or enter manually.",
+                "Couldn't read a weight on-device. Enter it manually.",
             )
             is Availability.NeedsConsent -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
-                "Couldn't read a weight on-device. Turn on 'Allow sending data to Google' in Settings › AI for AI fallback, or enter manually.",
+                "Couldn't read a weight on-device. Allow AI features in Profile › Settings › AI features for an AI fallback, or enter it manually.",
             )
             is Availability.Ready -> {
                 val localResult = local?.let { ScaleReadResult(it.reading, farHint(it.reading)) }
@@ -314,13 +305,13 @@ class AiService(
         }
         val rationale = o["rationale"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
         pb.validate(c, o["name"]?.jsonPrimitive?.content.orEmpty(), days, rationale, allowed,
-            "AI coach (${if (provider == "gemini") "Gemini" else "Ollama"})")
+            "AI coach")
     }.getOrNull()
 
     // ---------------- Recipes ----------------
     /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
-        val c = client(vision = false, feature = "recipes") ?: throw AiException("Turn on AI in Settings › AI to create new recipes. The recipe library works offline.")
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Profile › Settings › AI features to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 25_000L

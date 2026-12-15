@@ -89,7 +89,7 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
                 }
             }
             else -> {
-                Text("Turn on an AI provider to estimate foods that aren't in the list. Or create the food yourself.",
+                Text("Allow AI features to estimate foods that aren't in the list. Or create the food yourself.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton("Set up AI", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.Settings)

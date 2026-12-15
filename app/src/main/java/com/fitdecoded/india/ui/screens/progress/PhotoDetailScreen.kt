@@ -142,8 +142,8 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 is AiService.Availability.NeedsConsent -> PrimaryButton("Turn on AI to analyse", { askAiConsent = true }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
                 else -> {
                     Text(when (av) { is AiService.Availability.NeedsKey -> "Add your AI key to enable photo analysis."
-                        is AiService.Availability.NeedsConsent -> "Allow cloud AI in Profile › Settings › AI to enable photo analysis."
-                        else -> "Photo analysis needs an AI provider (Gemini, or Ollama on your own computer)." }, style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+                        is AiService.Availability.NeedsConsent -> "Allow AI features in Profile › Settings › AI features to enable photo analysis."
+                        else -> "AI is paused right now. Try again later." }, style = MaterialTheme.typography.bodySmall, color = FD.Warning)
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("Set up AI", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.Settings)
                 }
@@ -153,12 +153,9 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     }
 
     if (confirmSend && photo != null) {
-        val ready = availability as? AiService.Availability.Ready
-        val cloud = ready?.provider == AiProvider.GEMINI
         val prev = snapshot?.previous
         ConfirmDialog("Send photo for analysis?",
-            (if (cloud) "This ${if (prev != null) "photo and your previous ${photo.pose} photo will" else "photo will"} be sent to Google Gemini for analysis. Google's terms apply. Nothing is stored by FitDecoded outside this phone."
-            else "The photo${if (prev != null) "s" else ""} will be sent to your own Ollama server on your network.") +
+            "This ${if (prev != null) "photo and your previous ${photo.pose} photo will" else "photo will"} be sent to Google Gemini for analysis. Google's terms apply. Nothing is stored by FitDecoded outside this phone." +
                 " Your name is not included, only age, height and recent weight for context.",
             "Send & analyse", {
                 analysing = true

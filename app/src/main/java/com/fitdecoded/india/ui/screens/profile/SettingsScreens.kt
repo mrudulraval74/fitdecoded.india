@@ -46,7 +46,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
             title = "Preferences & security",
-            subtitle = "Units, appearance, AI providers, alerts & encrypted data vaults",
+            subtitle = "Units, appearance, AI, alerts & encrypted data vaults",
             badge = "Settings",
             height = 100.dp,
         )
@@ -76,7 +76,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
             "AI & Alerts" -> {
                 NavRow(Icons.Default.Notifications, "Habit reminders", "Workout, water, meals, sleep, weight") { nav(R.REMINDERS) }
                 NavRow(Icons.Default.Vaccines, "Medication & supplement alerts", "Per-dose timed reminders & schedule") { nav(R.MEDICATIONS) }
-                NavRow(Icons.Default.AutoAwesome, "AI configuration", s?.aiProvider?.label ?: "Offline") { nav(R.AI_SETTINGS) }
+                NavRow(Icons.Default.AutoAwesome, "AI features", if (s?.cloudAiConsent == true) "Allowed" else "Not allowed") { nav(R.AI_SETTINGS) }
                 NavRow(Icons.Default.Watch, "Watch & Health Connect", "2-way steps, sleep, HR, BP & glucose") { nav(R.HEALTH) }
             }
             else -> {
@@ -99,84 +99,44 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
 }
 
+/**
+ * AI features: the user's consent switch and the current status. AI itself (model, limits, which features are on) is
+ * set up by the owner in the owner console, so there is nothing to configure here.
+ */
 @Composable
 fun AiSettingsScreen(back: () -> Unit) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     val s by c.settings.settings.collectAsStateWithLifecycle(null)
+    val remote by c.owner.state.collectAsStateWithLifecycle()
     val st = s ?: return
-    var key by remember { mutableStateOf("") }
-    var hasKey by remember { mutableStateOf(false) }
-    var url by remember(st.ollamaUrl) { mutableStateOf(st.ollamaUrl) }
-    var model by remember(st.ollamaModel) { mutableStateOf(st.ollamaModel) }
-    var vision by remember(st.ollamaVisionModel) { mutableStateOf(st.ollamaVisionModel) }
-    var gModel by remember(st.geminiModel) { mutableStateOf(st.geminiModel) }
-    var testing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasKey = !c.secure.get(SecureStore.GEMINI_KEY).isNullOrBlank() }
-    ScreenScaffold("AI configuration", back) {
+    val ownerOn = remember(remote) { c.ai.ownerAllowsAi() }
+    ScreenScaffold("AI features", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "On-device & cloud AI",
-            subtitle = if (com.fitdecoded.india.ai.AiService.hasBuiltInKey) "AI is included: no key needed" else "Offline works everywhere; optionally connect Gemini or local Ollama",
-            badge = st.aiProvider.label,
+            title = "AI by FitDecoded",
+            subtitle = "Included and set up for you: no key or setup needed",
+            badge = when { !ownerOn -> "Paused"; st.cloudAiConsent -> "On"; else -> "Off" },
             height = 100.dp,
         )
-        Disclaimer("Core tracking works fully offline. AI adds food-photo recognition, open-ended coach answers and a fallback for hard-to-read scales. Workout recommendations and weight OCR always work offline.")
-        Text("Provider", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        ChoiceChips(AiProvider.entries, st.aiProvider, { it.label }, { p -> actions.run { settings.setAiProvider(p) } })
-        when (st.aiProvider) {
-            AiProvider.NONE -> FDCard { Text("Offline only. Nothing is sent anywhere. The coach answers common questions from your data on-device.", color = FD.TextMuted) }
-            AiProvider.GEMINI -> {
-                FDCard {
-                    val builtIn = com.fitdecoded.india.ai.AiService.hasBuiltInKey
-                    var advanced by remember { mutableStateOf(false) }
-                    Text(if (builtIn) "AI is ready" else "Google Gemini API key", style = MaterialTheme.typography.titleSmall)
-                    if (builtIn && !hasKey && !advanced) {
-                        Text("AI is included with FITDECODED. There's no key or setup needed: just allow it below.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        TextButton({ advanced = true }) { Text("Advanced: use your own Gemini key", color = FD.TextFaint) }
-                    } else {
-                    Text(when {
-                        hasKey -> "Using your own key, stored encrypted with the Android Keystore." + if (builtIn) " Remove it to go back to the built-in key." else ""
-                        builtIn -> "FITDECODED's built-in key is active. No setup needed. Optionally add your own key (from aistudio.google.com) to use your own quota."
-                        else -> "No key stored. Get one at aistudio.google.com."
-                    }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                    OutlinedTextField(key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text(if (hasKey) "Replace your key" else if (builtIn) "Your own key (optional)" else "Paste key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        PrimaryButton("Save key", { actions.run("Key saved securely", onDone = { key = ""; hasKey = true }) { secure.put(SecureStore.GEMINI_KEY, key) } }, Modifier.weight(1f), enabled = key.length > 10)
-                        if (hasKey) SecondaryButton("Remove", { actions.run("Key removed", onDone = { hasKey = false }) { secure.put(SecureStore.GEMINI_KEY, null) } }, Modifier.weight(1f), color = FD.Error)
-                    }
-                    TextInput(gModel, { gModel = it }, "Model")
-                    TextButton({ actions.run("Model saved") { settings.setGeminiModel(gModel) } }) { Text("Save model", color = FD.Accent) }
-                    }
+        FDCard {
+            Text(when {
+                !ownerOn -> "AI is paused by FitDecoded right now. Offline tools keep working."
+                st.cloudAiConsent -> "AI is on: meal and scale photos, the AI coach, AI plans and recipes are ready."
+                else -> "AI is off. Allow it below, or the first time you use an AI feature."
+            }, style = MaterialTheme.typography.bodyMedium)
+        }
+        FDCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow AI features", style = MaterialTheme.typography.titleSmall)
+                    Text("When you tap Analyse or Ask: meal/scale/report photos (location stripped) and a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) are sent through FitDecoded's server to Google's Gemini AI and processed under Google's terms. Nothing is stored on our server and nothing is sent in the background.",
+                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
-                FDCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow sending data to Google", style = MaterialTheme.typography.titleSmall)
-                            Text("When you tap Analyse or Ask: meal/scale/report photos (location stripped) and a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) are sent to Google's Gemini API and processed under Google's terms. Nothing is sent in the background.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        }
-                        Switch(st.cloudAiConsent, { v -> actions.run(if (v) "Consent given" else "Consent withdrawn") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
-                    }
-                }
-            }
-            AiProvider.OLLAMA -> FDCard {
-                Text("Ollama server", style = MaterialTheme.typography.titleSmall)
-                Text("Runs AI on your own computer. Start Ollama with OLLAMA_HOST=0.0.0.0 and use your computer's LAN address. Plain http:// works only for private network addresses (192.168.x.x, 10.x.x.x); use https:// for anything else.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                TextInput(url, { url = it }, "Server URL, e.g. http://192.168.1.20:11434")
-                if (url.isNotBlank() && !com.fitdecoded.india.ai.OllamaClient.isAllowedUrl(url)) Text("Use a local network address or https://", style = MaterialTheme.typography.bodySmall, color = FD.Error)
-                TextInput(model, { model = it }, "Text model, e.g. llama3.2")
-                TextInput(vision, { vision = it }, "Vision model, e.g. llava")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    PrimaryButton("Save", { actions.run("Saved") { settings.setOllama(url, model, vision) } }, Modifier.weight(1f))
-                    SecondaryButton(if (testing) "Testing…" else "Test", {
-                        testing = true
-                        actions.run(onDone = { testing = false }) {
-                            try { settings.setOllama(url, model, vision); val a = ai.ask("Reply with OK."); actions.toast(if (a.source == "ollama") "Connected to Ollama ✔" else "Couldn't reach Ollama. Check URL and that the model is pulled.") } finally { testing = false }
-                        }
-                    }, Modifier.weight(1f))
-                }
+                Switch(st.cloudAiConsent, { v -> actions.run(if (v) "AI allowed" else "AI turned off") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
             }
         }
+        Disclaimer("Core tracking works fully offline. Workout suggestions, health safety checks, weight-scale reading and the offline coach always run on this phone, with or without AI.")
     }
 }
 
@@ -322,7 +282,7 @@ fun PrivacyScreen(back: () -> Unit) {
                 "Account & cloud sync is optional and encrypted on this device before upload.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
-                "Data leaves the device only when YOU trigger it: AI requests to Gemini (after consent) or your own Ollama server; barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
+                "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
                 "Health safety checks on workouts and meal plans run on this phone. Your conditions, medicines and vitals are never sent to our server.",
                 "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups): yes/no, policy version and time.",
                 "API keys are encrypted with the Android Keystore.",
