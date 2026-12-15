@@ -303,6 +303,20 @@ class OwnerSync(
         prefs.edit().putLong(KEY_SYNCED, 0).apply() // pick up the owner's answer on the next sync
     }
 
+    /**
+     * Sends a report about an AI answer the user flagged (offensive, unsafe, wrong). The user sees that the answer
+     * text is included before sending. Throws with a message for the user.
+     */
+    suspend fun reportAi(feature: String, reason: String, note: String, aiText: String) {
+        if (!configured) throw IllegalStateException("Reports need an internet connection to the FitDecoded server.")
+        val body = buildJsonObject {
+            put("action", "ai_report"); put("device_id", deviceId); put("feature", feature); put("reason", reason)
+            put("note", note.take(1000)); put("ai_text", aiText.take(6000)); put("app_version", BuildConfig.VERSION_NAME)
+        }
+        val (status, _) = try { post("app-sync", body) } catch (e: java.io.IOException) { throw IllegalStateException("No internet connection. Try again.") }
+        if (status !in 200..299) throw IllegalStateException("Couldn't send the report (error $status). Try again later.")
+    }
+
     /** Sends a crash report the user agreed to share. True if the server stored it. */
     suspend fun sendCrash(report: String): Boolean {
         if (!configured) return false

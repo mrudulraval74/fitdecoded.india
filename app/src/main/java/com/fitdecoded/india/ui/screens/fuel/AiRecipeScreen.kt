@@ -83,6 +83,7 @@ fun AiRecipeScreen(back: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.titleLarge)
                     Text("${r.meal} · ${r.minutes} min · AI recipe", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    com.fitdecoded.india.ui.components.AiReportButton("recipes", r.name + "\n" + r.items.joinToString { it.first.name } + "\n" + r.steps.joinToString("\n"))
                 }
                 Surface(color = FD.Accent.copy(alpha = 0.15f), shape = MaterialTheme.shapes.small) {
                     Text(r.diet.label, style = MaterialTheme.typography.labelSmall, color = FD.Accent, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))

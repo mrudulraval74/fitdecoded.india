@@ -466,7 +466,11 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                     }, Modifier.fillMaxWidth())
                                 }
                             }
-                            if (!m.isUser && m.source.isNotBlank()) Text(if (m.source == "offline") "offline coach" else m.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                            if (!m.isUser && m.source.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (m.source == "offline") "offline coach" else m.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                                // AI answers can be reported (Google Play AI-generated content policy).
+                                if (m.source != "offline") com.fitdecoded.india.ui.components.AiReportButton("coach", m.text)
+                            }
                         }
                     }
                 }

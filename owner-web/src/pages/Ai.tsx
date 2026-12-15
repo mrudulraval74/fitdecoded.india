@@ -12,6 +12,40 @@ type Summary = {
 };
 const FEATURES: Record<string, string> = { food_photo: "Meal photo recognition", food_text: "Typed food estimates", coach: "AI coach chat", recipes: "AI recipes", body_photo: "Body photo analysis" };
 
+type Report = { id: number; created_at: string; device_id: string | null; feature: string; reason: string; note: string | null; ai_text: string | null; app_version: string | null; status: string };
+const REASONS: Record<string, string> = { offensive: "Offensive", unsafe: "Unsafe advice", wrong: "Wrong / misleading", other: "Other" };
+
+/** AI answers users flagged in the app (Play AI-generated content policy). Review, then mark as reviewed. */
+function AiReports() {
+  const [all, setAll] = useState(false);
+  const list = useLoad(async () => {
+    let q = supabase.from("ai_reports").select("*").order("created_at", { ascending: false }).limit(100);
+    if (!all) q = q.eq("status", "open");
+    return must(await q) as Report[];
+  }, [all]);
+  const { busy, run } = useAction();
+  const rows = list.data ?? [];
+  return (
+    <div className="card stack">
+      <div className="page-head"><h2>Reported AI answers</h2>
+        <label className="row small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show reviewed too</label></div>
+      <Status error={list.error} loading={list.loading} />
+      {rows.length === 0 && !list.loading && <p className="muted small">No {all ? "" : "open "}reports.</p>}
+      {rows.map((r) => (
+        <div key={r.id} className="card" style={{ margin: 0 }}>
+          <div className="row small">
+            <b>{REASONS[r.reason] ?? r.reason}</b><span className="muted">· {FEATURES[r.feature] ?? r.feature} · {new Date(r.created_at).toLocaleString("en-IN")} · app {r.app_version ?? "?"} · install {r.device_id?.slice(0, 8) ?? "—"}</span>
+          </div>
+          {r.note && <p className="small">“{r.note}”</p>}
+          {r.ai_text && <pre className="small" style={{ whiteSpace: "pre-wrap", maxHeight: 200, overflow: "auto" }}>{r.ai_text}</pre>}
+          {r.status === "open" && <button className="ghost" disabled={busy} onClick={() => run(async () => { must(await supabase.from("ai_reports").update({ status: "reviewed" }).eq("id", r.id)); list.reload(); })}>Mark reviewed</button>}
+        </div>
+      ))}
+      <p className="muted small">If an answer is harmful, adjust the AI model or switch the feature off in AI settings below.</p>
+    </div>
+  );
+}
+
 export default function Ai() {
   const [range, setRange] = useState(30);
   const sum = useLoad(async () => must(await supabase.rpc("admin_ai_summary", { p_from: daysAgo(range - 1), p_to: new Date().toISOString().slice(0, 10) })) as Summary, [range]);
@@ -38,6 +72,7 @@ export default function Ai() {
           <table><tbody>{errors.data!.map((e, i) => <tr key={i}><td className="small">{new Date(e.created_at).toLocaleString("en-IN")}</td><td>{e.feature}</td><td className="small">{e.model}</td><td style={{ whiteSpace: "normal" }}>{e.error}</td></tr>)}</tbody></table>
         </div>
       )}
+      <AiReports />
       {cfg.data && <AiSettings cfg={cfg.data} onSaved={cfg.reload} />}
       {s && <div className="grid2">
         <div className="card"><h3>By feature</h3><table><thead><tr><th>Feature</th><th className="num">Requests</th><th className="num">Tokens in/out</th><th className="num">Cost</th><th className="num">Errors</th><th className="num">Avg time</th></tr></thead>

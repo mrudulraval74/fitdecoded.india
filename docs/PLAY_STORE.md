@@ -20,8 +20,8 @@ Everything needed to submit FitDecoded to Google Play: the files to upload, the 
 ## 1. Before you submit (blocking)
 
 - [ ] **Play Console developer account.** New personal accounts must run a **closed test with at least 12 testers for 14 continuous days** before they can apply for production access. Organisation accounts are exempt; use a D-U-N-S number for VERIQON TECHNOLOGIES to register as one.
-- [ ] **Public privacy policy URL.** Publish [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) on the VERIQON website (for example `https://veriqon-technologies.onrender.com/fitdecoded/privacy`). It must be a public, non-PDF web page.
-- [ ] **Account-deletion web page.** Play requires a URL where people can ask for their account to be deleted **without installing the app**. A page with the in-app steps plus a contact email is enough (suggested text in section 6).
+- [x] **Public privacy policy URL.** Hosted with the owner console on Netlify: `https://<your-console-site>/privacy/` (built from `owner-web/public/privacy/index.html`, generated from [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md)). Regenerate it when the policy changes.
+- [x] **Account-deletion web page.** `https://<your-console-site>/delete-account/` (`owner-web/public/delete-account/index.html`): in-app steps, email request, and what is deleted or kept.
 - [ ] **Support email** for the store listing, for example `support@…`.
 - [ ] **Supabase.** Run [`SUPABASE_SETUP.sql`](SUPABASE_SETUP.sql), then add your own SMTP provider. See [`ACCOUNTS_SETUP.md`](ACCOUNTS_SETUP.md). Without this, cloud sync and in-app account deletion fail, and reviewers test deletion.
 - [ ] **Rotate the Gemini API key** that was shared during development. Release builds don't contain it. AI runs through the `ai-proxy` server function, which holds the key as a Supabase secret (`GEMINI_API_KEY`), so users need no key of their own.
@@ -113,7 +113,7 @@ Developed by VERIQON TECHNOLOGIES.
 
 General answers:
 - **Does your app collect or share any of the required user data types?** Yes.
-- **Is all user data encrypted in transit?** Yes (HTTPS/TLS. Plain HTTP is only allowed to a self-hosted Ollama server on the user's own LAN).
+- **Is all user data encrypted in transit?** Yes (HTTPS/TLS only).
 - **Do you provide a way for users to request that their data be deleted?** Yes: in the app and via the web page.
 
 "Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. FitDecoded works locally by default and only sends data off the device when the user signs in for optional cloud sync or opts into cloud AI, so mark every type below as **Optional**.
@@ -127,13 +127,18 @@ General answers:
 | Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file |
 | Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal or body photo sent to Gemini only when the user taps Analyse and confirms |
 | App info and performance › **Crash logs** | Yes | No | Yes | App functionality (fixing crashes) | Only when the user taps Send report after a crash |
-| App activity / Location / Contacts / Financial / Messages | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
+| Device or other IDs › **Device or other IDs** | Yes | No | No | App functionality, fraud prevention | Random install ID (not the advertising ID or IMEI): settings, Pro status, AI limits, gym link |
+| Financial info › **Purchase history** | Yes | No | Yes | App functionality, account management | Order ID, plan, price and date of Pro purchases (never card or UPI details) |
+| App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety) | An AI answer the user chooses to report, with their optional note |
+| App activity › **Other actions** | Yes | No | No | App functionality, legal compliance | Consent records: which consents were given or withdrawn, policy version and time |
+| Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
 
 Notes for the form:
 - **Shared = No.** Google (Gemini) and Supabase act as **service providers** processing on our behalf. Under Play's definitions, sending data to them is not "sharing".
 - **Ephemeral processing:** Gemini requests are processed only to return the result. They aren't stored by FitDecoded.
 - The barcode lookup sends only a product barcode to Open Food Facts, which isn't user data.
 - Health Connect data is never used for ads and never sold. It only leaves the phone inside the user's encrypted sync file or an AI request the user starts.
+- The setup health check (conditions, medicines, vitals) is stored on the phone only; it is declared under Health info because it can be part of an AI request or the encrypted sync file.
 
 ---
 

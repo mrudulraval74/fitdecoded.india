@@ -129,6 +129,8 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 if (a.symmetry.isNotBlank()) AnalysisBlock("Symmetry", listOf(a.symmetry), Icons.Default.Balance)
                 if (a.focus.isNotEmpty()) AnalysisBlock("What to focus on", a.focus, Icons.Default.Flag)
                 if (a.photoQuality.isNotBlank()) AnalysisBlock("For better comparisons", listOf(a.photoQuality), Icons.Default.PhotoCamera)
+                com.fitdecoded.india.ui.components.AiReportButton("body_photo",
+                    listOf(a.physique, a.changesSincePrevious.orEmpty(), (a.muscleNotes + a.focus).joinToString("\n"), a.posture, a.symmetry).filter { it.isNotBlank() }.joinToString("\n"))
                 Spacer(Modifier.height(10.dp))
             } else {
                 Text("Get an estimated body-fat range, muscle development, posture and symmetry notes" + (if (s?.previous != null) ", plus visible changes since your previous ${photo.pose} photo." else "."),
