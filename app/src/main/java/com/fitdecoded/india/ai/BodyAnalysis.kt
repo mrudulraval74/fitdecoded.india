@@ -84,7 +84,7 @@ internal fun sideBySide(current: Bitmap, previous: Bitmap?): Bitmap {
 
 /** Runs the AI analysis. Caller must have obtained the user's explicit confirmation to send the photo(s). */
 suspend fun AiService.analyseBody(photo: ProgressPhoto, previous: ProgressPhoto?, context: String): BodyAnalysis {
-    val client = client(vision = true, feature = "body_photo") ?: throw AiException("Set up an AI provider in Settings › AI first.")
+    val client = client(vision = true, feature = "body_photo") ?: throw AiException("Allow AI features in Profile › Settings › AI features first.")
     val bmp = withContext(Dispatchers.IO) {
         fun load(p: ProgressPhoto) = BitmapFactory.decodeFile(p.filePath, BitmapFactory.Options().apply { inSampleSize = 2 })
         val cur = load(photo) ?: throw AiException("Couldn't open the photo")

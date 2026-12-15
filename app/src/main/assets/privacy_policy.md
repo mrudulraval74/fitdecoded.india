@@ -31,9 +31,8 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
 
 - **Camera permission:** Used strictly when you open the live barcode scanner, photograph a nutrition facts label, scale display, meal, or progress photo. Barcode scanning, nutrition-label OCR and scale reading run **on-device** using CameraX and ML Kit without uploading images.
 - **Optional cloud AI features** (meal-photo nutrition estimation, AI recipes, body-photo analysis, cloud coach chat answers) are **off by default**:
-  - With **Google Gemini**, the photo or question you choose is sent to Google only after you give explicit consent, either the first time you use an AI feature or in *Settings › AI*. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. Unless you add your own Gemini key, the request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
-  - With **Ollama**, requests go only to a server you operate yourself.
-  - Without cloud AI configured, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
+  - AI uses **Google Gemini**. The photo or question you choose is sent only after you give explicit consent, either the first time you use an AI feature or in *Settings › AI features*, where you can also withdraw it. Body-photo analysis asks for confirmation **every time**. Google's terms apply to that processing. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are **not** stored on our server.
+  - Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
 
 ## 4. Health Connect
 

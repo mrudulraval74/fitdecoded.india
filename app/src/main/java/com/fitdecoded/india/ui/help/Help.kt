@@ -83,7 +83,7 @@ val PageTips: Map<String, String> = mapOf(
     R.COACH_CHAT to "Ask anything about training or food. You can also say things like \"log 2 rotis for lunch\".",
     R.CARE to "Quick first-aid steps and emergency numbers. In an emergency, call 112 first.",
     R.SETTINGS to "Change units, theme and language here. App guide & tour are under About.",
-    R.AI_SETTINGS to "Choose Offline, Google Gemini or your own Ollama server. Photo and chat features need one of the AI options.",
+    R.AI_SETTINGS to "Allow or stop AI features. AI is set up by FitDecoded, so there is nothing to configure.",
     R.REMINDERS to "Reminders skip themselves if you've already logged that thing today.",
     R.BACKUP to "Make an encrypted backup before changing phones. Keep the password safe: it can't be recovered.",
     R.FEATURES to "Search for any tool by name. Everything in the app is listed here.",
@@ -305,7 +305,7 @@ private val guide = listOf(
         "Reports exports a PDF or CSV for any date range, e.g. to share with a coach or doctor.",
     ), R.PROGRESS),
     GuideSection(Icons.Default.SmartToy, "AI coach", listOf(
-        "AI is included, with no key needed. Allow it the first time you use an AI feature, or in Settings › AI. Advanced users can use their own Gemini key or Ollama server there.",
+        "AI is included, with no key or setup needed. Allow it the first time you use an AI feature, or in Settings › AI features, where you can also turn it off.",
         "Coach chat answers training and diet questions and can log things for you (\"log 300 ml water\").",
         "If Gemini is busy, the app retries automatically. If it still fails, try again in a minute or log manually.",
     ), R.AI_SETTINGS),
