@@ -20,10 +20,10 @@ object ProPlans {
         fun sameAs(other: Plan?) = other != null && other.basePlanId == basePlanId
 
         companion object {
-            val MONTHLY = Plan("monthly", "P1M", "Monthly", 79)
-            val QUARTERLY = Plan("quarterly", "P3M", "3 months", 199)
-            val HALF_YEARLY = Plan("half-yearly", "P6M", "6 months", 349)
-            val YEARLY = Plan("yearly", "P1Y", "Yearly", 599)
+            val MONTHLY = Plan("monthly", "P1M", "Monthly", 99)
+            val QUARTERLY = Plan("quarterly", "P3M", "3 months", 249)
+            val HALF_YEARLY = Plan("half-yearly", "P6M", "6 months", 449)
+            val YEARLY = Plan("yearly", "P1Y", "Yearly", 799)
         }
     }
 
@@ -71,7 +71,7 @@ object ProPlans {
         return Plan(id, p, label?.takeIf { it.isNotBlank() } ?: known?.label ?: periodLabel(p), known?.suggestedInr ?: 0)
     }
 
-    /** Fallback price text before Play answers (e.g. "₹79"). */
+    /** Fallback price text before Play answers (e.g. "₹99"). */
     fun suggestedPrice(plan: Plan): String = "₹${plan.suggestedInr}"
 
     /** Per-month price in micros, for "₹50/month" and savings. */

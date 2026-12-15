@@ -48,7 +48,7 @@ fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, content: @Composable
     if (pro) content() else PaywallScreen(onBack, lockedFeature = feature)
 }
 
-/** FITDECODED Pro plans: monthly from ₹79, 3 months, 6 months and yearly, bought through Google Play. */
+/** FITDECODED Pro plans: monthly from ₹99, 3 months, 6 months and yearly, bought through Google Play. */
 @Composable
 fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     val ctx = LocalContext.current

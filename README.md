@@ -2,7 +2,7 @@
 
 **UNDERSTAND YOUR BODY. TRAIN SMARTER.**
 
-FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. When cloud accounts are configured (`supabase.url` / `supabase.key`), sign-in (email or Google) is required to unlock the app and enable end-to-end encrypted cloud sync. There are no ads and no third-party analytics. The app reports an anonymous install ID, app version, phone model and purchase records to the owner's own server (see the [privacy policy](docs/PRIVACY_POLICY.md)); no health data leaves the phone unless you turn on encrypted sync or use AI. Core logging is free; FITDECODED Pro (from ₹79/month through Google Play) unlocks the AI, scanning, planning and sync features.
+FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. When cloud accounts are configured (`supabase.url` / `supabase.key`), sign-in (email or Google) is required to unlock the app and enable end-to-end encrypted cloud sync. There are no ads and no third-party analytics. The app reports an anonymous install ID, app version, phone model and purchase records to the owner's own server (see the [privacy policy](docs/PRIVACY_POLICY.md)); no health data leaves the phone unless you turn on encrypted sync or use AI. Core logging is free; FITDECODED Pro (from ₹99/month through Google Play) unlocks the AI, scanning, planning and sync features.
 
 Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) ·
 [Instagram](https://www.instagram.com/fitdecoded.india?avpt=MWQ1ZGJycDhuYm5jOA%3D%3D) ·
@@ -22,7 +22,7 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) 
 | Wellbeing & Labs | Daily Readiness & Strain score, guided Breathwork & mobility timer with haptics, Vitals & Blood Labs (13 clinical markers + Health Connect BP/glucose), opt-in Cycle & symptom awareness, persistent fasting/water/sleep/recovery/supplements & 30/60/100-day habit challenges. |
 | Account & sync | Supabase account (required when configured; email or Google) with PBKDF2 → AES-256-GCM encrypted cloud backup & conflict resolution. |
 | Coach | Persistent multi-turn AI coach chat grounded in your logged data, with voice input, care/first-aid triage, and one-tap confirmable quick-log actions (Gemini or Ollama optional; works offline). |
-| Pro subscription | Google Play Billing (Google Pay, UPI, cards): Monthly ₹79, 3 months, 6 months and yearly plans. Core logging stays free. See [Subscriptions](docs/SUBSCRIPTIONS.md). |
+| Pro subscription | Google Play Billing (Google Pay, UPI, cards): Monthly ₹99, 3 months ₹249, 6 months ₹449 and yearly ₹799. Core logging stays free. See [Subscriptions](docs/SUBSCRIPTIONS.md). |
 | Platform | Android Home-Screen Widget with `+250 ml` quick water button, Hindi/Gujarati/English i18n, Metric/Imperial units, Dark/Light/System themes, biometric app lock. |
 
 ## Privacy model

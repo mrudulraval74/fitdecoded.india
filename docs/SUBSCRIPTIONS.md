@@ -13,10 +13,10 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 
 | Base plan ID | Length | Suggested price | Per month | Saving vs monthly |
 |---|---|---|---|---|
-| `monthly` | 1 month | ₹79 | ₹79 | – |
-| `quarterly` | 3 months | ₹199 | ₹66 | 16% |
-| `half-yearly` | 6 months | ₹349 | ₹58 | 26% |
-| `yearly` | 12 months | ₹599 | ₹50 | 36% |
+| `monthly` | 1 month | ₹99 | ₹99 | – |
+| `quarterly` | 3 months | ₹249 | ₹83 | 16% |
+| `half-yearly` | 6 months | ₹449 | ₹75 | 24% |
+| `yearly` | 12 months | ₹799 | ₹67 | 32% |
 
 The app shows whatever price Play returns, so you can change prices in Play Console without a new release. The suggested prices are only shown while Play is loading.
 
