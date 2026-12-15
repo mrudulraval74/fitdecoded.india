@@ -61,9 +61,13 @@ fun rememberRewards(key: Any?): Rewards.Summary? {
     return state
 }
 
-/** Level, XP to the next level, daily streak with shields, the next streak reward and the badges earned. */
+/**
+ * Level, XP to the next level, daily streak with shields, the next streak reward and the badges earned.
+ * [compact] (Today) keeps the level, XP bar, next reward and Claim; the shield details, badges and how XP
+ * is earned show on Challenges & habits, where the card is opened.
+ */
 @Composable
-fun RewardsCard(s: Rewards.Summary, onClick: (() -> Unit)? = null) {
+fun RewardsCard(s: Rewards.Summary, compact: Boolean = false, onClick: (() -> Unit)? = null) {
     FDCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.MilitaryTech, null, tint = FD.Warning)
@@ -92,6 +96,12 @@ fun RewardsCard(s: Rewards.Summary, onClick: (() -> Unit)? = null) {
             val left = m.days - s.streak.current
             Text("Next streak reward: ${m.name} at ${m.days} days · +${m.xp} XP" + (if (left > 0) " ($left to go)" else ""),
                 style = MaterialTheme.typography.bodySmall)
+        }
+        if (compact) {
+            ProRewardRow(s)
+            if (onClick != null) Text("Tap for shields, badges and how to earn XP", style = MaterialTheme.typography.labelSmall,
+                color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
+            return@FDCard
         }
         Text(
             when {

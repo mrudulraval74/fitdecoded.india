@@ -328,7 +328,7 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         // Level, streak rewards and badges; a pop-up celebrates anything newly earned.
         val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
-        rewards?.let { RewardsCard(it) { nav(R.CHALLENGES) } }
+        rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
         RewardsCelebration(rewards)
 
         // Daily challenges and habits are free: they keep people opening the app every day.

@@ -52,9 +52,9 @@ import kotlinx.coroutines.launch
 val PageTips: Map<String, String> = mapOf(
     R.HOME to "Tap the camera button to log a meal from a photo. The calorie card opens your Fuel diary, + on Water logs a glass, and the grid icon lists every tool.",
     R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
-    R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate.",
+    R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and tap a meal's name for photo, barcode, quick add and copy.",
     R.HEALTH_HUB to "Switch between Progress and Health at the top of the You tab. Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
-    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos from the photo header and compare them side by side in Body & Photos.",
+    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with Add photo, and see or compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
     R.FOOD_PHOTO to "Take a clear photo from above in good light. Check the total, tap any item to fix it, then Log: AI estimates can be off.",
