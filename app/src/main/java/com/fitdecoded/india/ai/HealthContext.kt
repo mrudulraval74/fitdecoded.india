@@ -76,6 +76,10 @@ object HealthContext {
         )
         if (watch.isNotEmpty()) lines += "Watch, 7-day average: ${watch.joinToString(", ")}."
 
+        runCatching { com.fitdecoded.india.domain.HealthScreening.load(repo) }.getOrNull()?.summary()?.takeIf { it.isNotBlank() }?.let {
+            lines += "App safety screen (follow it): $it"
+        }
+
         runCatching { repo.computeReadinessToday(today) }.getOrNull()?.let { r ->
             r.score?.let { s -> lines += "Today's readiness: $s/100 (${r.band}). ${r.advice}" }
         }

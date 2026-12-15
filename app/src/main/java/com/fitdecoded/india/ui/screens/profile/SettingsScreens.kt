@@ -323,6 +323,8 @@ fun PrivacyScreen(back: () -> Unit) {
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests to Gemini (after consent) or your own Ollama server; barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
+                "Health safety checks on workouts and meal plans run on this phone. Your conditions, medicines and vitals are never sent to our server.",
+                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups): yes/no, policy version and time.",
                 "API keys are encrypted with the Android Keystore.",
             ).forEach { Row(Modifier.padding(vertical = 3.dp)) { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
         }

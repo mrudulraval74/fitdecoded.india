@@ -32,6 +32,10 @@ import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.GoalMix
+import com.fitdecoded.india.domain.HealthScreening
+import com.fitdecoded.india.domain.Biomarkers
+import com.fitdecoded.india.container
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
@@ -136,6 +140,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     val form = rememberSaveable(saver = ProfileForm.Saver) { ProfileForm() }
+    val health = rememberSaveable(saver = HealthForm.Saver) { HealthForm() }
     val actions = rememberActions()
     var createStarterPlan by rememberSaveable { mutableStateOf(true) }
     var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
@@ -152,18 +157,21 @@ fun OnboardingScreen(onDone: () -> Unit) {
             else -> null
         }
     }
+    val healthIssue = health.issue()
     val stepValid = when (step) {
         1 -> step1Issue == null
+        3 -> healthIssue == null
         else -> true
     }
     Scaffold(containerColor = FD.Clear, bottomBar = {
         if (step > 0) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).navigationBarsPadding()) {
-            if (step == 1 && step1Issue != null) {
-                Text(step1Issue, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(bottom = 6.dp))
+            val issue = when (step) { 1 -> step1Issue; 3 -> healthIssue; else -> null }
+            if (issue != null) {
+                Text(issue, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(bottom = 6.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SecondaryButton("Back", { step-- }, Modifier.weight(1f))
-                if (step < 4) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
+                if (step < LAST_STEP) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
                 else PrimaryButton("Start my journey", {
                     val reminderWanted = enableEveningReminder
                     actions.run(onDone = onDone, guardKey = "complete_onboarding") {
@@ -173,6 +181,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                             createStarterPlan = createStarterPlan,
                             createStarterChallenge = createStarterChallenge,
                         )
+                        health.save(repo)
                         settings.setUnitSystem(form.units)
                         if (reminderWanted) {
                             val rs = com.fitdecoded.india.data.db.ReminderSetting(
@@ -195,21 +204,25 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 val (heroImg, heroBadge, heroTitle) = when (step) {
                     1 -> Triple(AppR.drawable.hero_onboarding_setup, "Step 1 · Baseline", "Personal stats & units")
                     2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
-                    3 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 3 · Fuel", "Diet, allergies & staples")
-                    else -> Triple(AppR.drawable.hero_coach_ai, "Step 4 · Launch", "Daily targets & starter plan")
+                    3 -> Triple(AppR.drawable.hero_health_wellness, "Step 3 · Health check", "Conditions, medicines & vitals")
+                    4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Fuel", "Diet, allergies & staples")
+                    else -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
                 }
                 FDHeroHeader(imageRes = heroImg, title = "", modifier = Modifier.bleed(20.dp), height = 210.dp) {
                     HeroEyebrow(heroBadge)
                     Text(heroTitle, style = MaterialTheme.typography.headlineMedium)
                 }
-                FDStepProgress(step, 4)
+                FDStepProgress(step, LAST_STEP)
             }
             when (step) {
-                0 -> Welcome { step = 1 }
+                0 -> Welcome {
+                    actions.run(onDone = { step = 1 }, guardKey = "accept_policy") { settings.acceptPolicy(healthData = true) }
+                }
                 1 -> PersonalStep(form)
                 2 -> FitnessStep(form)
-                3 -> NutritionStep(form)
-                4 -> TargetsStep(
+                3 -> HealthStep(health, form)
+                4 -> NutritionStep(form)
+                5 -> TargetsStep(
                     form = form,
                     createStarterPlan = createStarterPlan,
                     onStarterPlanChange = { createStarterPlan = it },
@@ -217,6 +230,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     onStarterChallengeChange = { createStarterChallenge = it },
                     enableEveningReminder = enableEveningReminder,
                     onEveningReminderChange = { enableEveningReminder = it },
+                    health = health,
                 )
             }
         }
@@ -238,7 +252,9 @@ private fun Welcome(onStart: () -> Unit) {
             HeroStat("AI", "Photo logging", Modifier.weight(1f))
             HeroStat("Coach", "Daily plan", Modifier.weight(1f))
         }
-        PrimaryButton("Get started", onStart, Modifier.fillMaxWidth())
+        val checks = remember { PolicyChecks() }
+        PolicyConsentChecks(checks)
+        PrimaryButton("Get started", onStart, Modifier.fillMaxWidth(), enabled = checks.ready)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
@@ -380,6 +396,7 @@ private fun TargetsStep(
     onStarterChallengeChange: (Boolean) -> Unit,
     enableEveningReminder: Boolean,
     onEveningReminderChange: (Boolean) -> Unit,
+    health: HealthForm,
 ) {
     val ctx = LocalContext.current
     val w = form.weightKg ?: return; val h = form.heightCm ?: return
@@ -424,8 +441,154 @@ private fun TargetsStep(
             },
         )
     }
+    GymCodeOnboarding()
+    val screen = health.screen(form)
+    if (!screen.isClear) FDCard {
+        Text("Tailored to your health", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+        Text("Your workout suggestions and meal plans will follow ${screen.cautions.size + screen.mealNotes.size + screen.stopToday.size} safety rules from your health check. You can review them on the plan screens.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
+    }
     Text(t.explanation, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     Disclaimer("BMI and calorie figures are estimates based on population formulas. They are not a medical diagnosis. BMI doesn't distinguish muscle from fat. You can edit every target later in Profile › Nutrition targets. If you have a medical condition, are pregnant, or are under 18, consult a qualified professional.")
+}
+
+private const val LAST_STEP = 5
+
+/** Optional gym code at the end of setup, so members linked by their gym don't have to find it in Settings later. */
+@Composable
+private fun GymCodeOnboarding() {
+    val c = LocalContext.current.container
+    if (!c.owner.configured) return
+    val state by c.owner.state.collectAsStateWithLifecycle()
+    if (!state.referralsEnabled && state.gym == null) return
+    FDCard {
+        Text("Did a gym suggest FitDecoded?", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+        Text("Enter the code they gave you (optional). You can also add it later in Settings.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+        com.fitdecoded.india.owner.GymCodeEntry()
+    }
+}
+
+/**
+ * Health check answers from onboarding (PAR-Q style screening, medicines and optional vitals). Saved to the
+ * Medical ID, medicines and vitals on this phone; never sent to the server.
+ */
+class HealthForm {
+    var conditions by mutableStateOf(setOf<HealthScreening.Condition>())
+    var none by mutableStateOf(false)
+    var other by mutableStateOf("")
+    var injuries by mutableStateOf("")
+    var medicines by mutableStateOf("")
+    var bpSys by mutableStateOf("")
+    var bpDia by mutableStateOf("")
+    var glucose by mutableStateOf("")
+    var restingHr by mutableStateOf("")
+
+    private fun num(s: String) = s.trim().toDoubleOrNull()
+
+    fun issue(): String? = when {
+        conditions.isEmpty() && !none && other.isBlank() -> "Pick any that apply, or \"None of these\"."
+        bpSys.isNotBlank() != bpDia.isNotBlank() -> "Enter both blood pressure numbers (e.g. 120 / 80), or leave both empty."
+        bpSys.isNotBlank() && num(bpSys)?.let { it in 70.0..260.0 } != true -> "Systolic (top) blood pressure should be 70–260."
+        bpDia.isNotBlank() && num(bpDia)?.let { it in 40.0..160.0 } != true -> "Diastolic (bottom) blood pressure should be 40–160."
+        glucose.isNotBlank() && num(glucose)?.let { it in 30.0..600.0 } != true -> "Fasting sugar should be 30–600 mg/dL."
+        restingHr.isNotBlank() && num(restingHr)?.let { it in 30.0..220.0 } != true -> "Resting heart rate should be 30–220 bpm."
+        else -> null
+    }
+
+    fun conditionsText(): String = (conditions.map { it.label } + listOfNotNull(other.trim().takeIf { it.isNotEmpty() }) +
+        listOfNotNull(injuries.trim().takeIf { it.isNotEmpty() }?.let { "Injuries: $it" })).joinToString(", ")
+
+    fun screen(form: ProfileForm): HealthScreening.Result {
+        val w = form.weightKg; val h = form.heightCm
+        val vitals = buildMap {
+            num(bpSys)?.let { put("blood_pressure", it to num(bpDia)) }
+            num(glucose)?.let { put("fasting_glucose", it to null) }
+        }
+        return HealthScreening.screen(HealthScreening.Input(
+            age = Dates.age(form.dob), bmi = if (w != null && h != null && h > 0) w / ((h / 100) * (h / 100)) else null,
+            conditions = conditionsText() + ", " + form.preferences,
+            medicines = medicines.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+            vitals = vitals, restingHr = num(restingHr),
+        ))
+    }
+
+    /** Writes the answers into the Medical ID, medicines, vitals and resting heart rate on this phone. */
+    suspend fun save(repo: com.fitdecoded.india.data.repo.FitRepository) {
+        val day = Dates.today()
+        val text = conditionsText()
+        if (text.isNotBlank()) {
+            val mp = repo.medicalDao.profile() ?: com.fitdecoded.india.data.db.MedicalProfile()
+            val merged = listOf(mp.conditions, text).filter { it.isNotBlank() }.joinToString(", ")
+            repo.medicalDao.upsertProfile(mp.copy(conditions = merged, updatedAt = System.currentTimeMillis()))
+        }
+        val have = repo.medicalDao.activeMedications().map { it.name.lowercase() }.toSet()
+        medicines.split(',').map { it.trim() }.filter { it.isNotEmpty() && it.lowercase() !in have }.forEach {
+            repo.medicalDao.insertMedication(com.fitdecoded.india.data.db.Medication(name = it.take(80)))
+        }
+        fun bio(key: String, v: Double, second: Double? = null) = com.fitdecoded.india.data.db.BiomarkerEntry(
+            epochDay = day, type = key, value = v, secondaryValue = second, unit = Biomarkers.byKey(key)?.unit.orEmpty(), notes = "From setup")
+        num(bpSys)?.let { s -> num(bpDia)?.let { d -> repo.habitDao.upsertBiomarker(bio("blood_pressure", s, d)) } }
+        num(glucose)?.let { repo.habitDao.upsertBiomarker(bio("fasting_glucose", it)) }
+        num(restingHr)?.let { repo.healthDao.upsert(com.fitdecoded.india.data.db.HealthMetric(epochDay = day, type = "resting_hr", value = it, source = "manual")) }
+    }
+
+    companion object {
+        val Saver = listSaver<HealthForm, Any?>(
+            save = { f -> listOf(f.conditions.joinToString(",") { it.name }, f.none, f.other, f.injuries, f.medicines, f.bpSys, f.bpDia, f.glucose, f.restingHr) },
+            restore = { l ->
+                HealthForm().apply {
+                    conditions = (l[0] as String).split(",").mapNotNull { runCatching { HealthScreening.Condition.valueOf(it) }.getOrNull() }.toSet()
+                    none = l[1] as Boolean; other = l[2] as String; injuries = l[3] as String; medicines = l[4] as String
+                    bpSys = l[5] as String; bpDia = l[6] as String; glucose = l[7] as String; restingHr = l[8] as String
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun HealthStep(h: HealthForm, form: ProfileForm) {
+    var showVitals by rememberSaveable { mutableStateOf(listOf(h.bpSys, h.glucose, h.restingHr).any { it.isNotBlank() }) }
+    Text("Your health check", style = MaterialTheme.typography.headlineMedium)
+    Text("So we never suggest a workout or meal that isn't safe for you. Your answers stay on this phone.",
+        style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+    Label("Do any of these apply to you?")
+    MultiChips(HealthScreening.Condition.entries, h.conditions, { it.label }, { c ->
+        h.conditions = if (c in h.conditions) h.conditions - c else h.conditions + c
+        if (h.conditions.isNotEmpty()) h.none = false
+    })
+    FDChip("None of these", h.none) { h.none = !h.none; if (h.none) h.conditions = emptySet() }
+    TextInput(h.other, { h.other = it }, "Other conditions (optional), e.g. migraine, epilepsy")
+    TextInput(h.injuries, { h.injuries = it }, "Injuries or pain (optional), e.g. bad left knee, lower back pain")
+    TextInput(h.medicines, { h.medicines = it }, "Regular medicines (optional, comma separated)")
+    Row(Modifier.fillMaxWidth().clickable { showVitals = !showVitals }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Add recent vitals (optional)", style = MaterialTheme.typography.labelMedium, color = FD.Accent, modifier = Modifier.weight(1f))
+        Icon(if (showVitals) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = FD.Accent)
+    }
+    if (showVitals) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NumberField(h.bpSys, { h.bpSys = it }, "BP top", Modifier.weight(1f), "mmHg")
+            NumberField(h.bpDia, { h.bpDia = it }, "BP bottom", Modifier.weight(1f), "mmHg")
+        }
+        NumberField(h.glucose, { h.glucose = it }, "Fasting blood sugar", Modifier.fillMaxWidth(), "mg/dL")
+        NumberField(h.restingHr, { h.restingHr = it }, "Resting heart rate", Modifier.fillMaxWidth(), "bpm")
+        Text("Add lab reports (HbA1c, cholesterol, hemoglobin, thyroid…) later in You › Health › Vitals & labs; plans adjust automatically.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+    }
+    if (h.issue() == null) {
+        val r = h.screen(form)
+        if (r.stopToday.isNotEmpty() || r.needsDoctorClearance) FDCard {
+            Text("Check with a doctor first", style = MaterialTheme.typography.titleSmall, color = FD.Warning)
+            (r.stopToday + r.cautions.take(1)).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            Text("You can still set up the app. Workouts stay gentle until your readings and your doctor say otherwise.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 6.dp))
+        } else if (!r.isClear) FDCard {
+            Text("We'll adjust for you", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
+            (r.cautions + r.mealNotes).take(4).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+        }
+    }
+    Disclaimer("This is a safety filter, not a diagnosis. If you have a medical condition or are pregnant, ask your doctor before starting a new exercise programme.")
 }
 
 @Composable

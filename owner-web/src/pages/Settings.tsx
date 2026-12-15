@@ -26,11 +26,12 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
   const [mode, setMode] = useState(String(cfg["payments.mode"]?.value ?? "play"));
   const [fee, setFee] = useState(Number(cfg["payments.store_fee_percent"]?.value ?? 15));
   const [referrals, setReferrals] = useState(cfg["referrals.enabled"]?.value !== false);
+  const [windowDays, setWindowDays] = useState(Number(cfg["referrals.window_days"]?.value ?? 30));
   const { busy, run } = useAction();
   const save = () => run(async () => {
     const was = String(cfg["payments.mode"]?.value ?? "play");
     if (mode === "test" && was !== "test" && !confirm("Turn test payments ON? Every phone gets a fake checkout and anyone can unlock Pro for free until you turn it off.")) return;
-    await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, "referrals.enabled": referrals }); onSaved();
+    await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, "referrals.enabled": referrals, "referrals.window_days": Math.max(0, Math.round(windowDays)) }); onSaved();
   });
   return (
     <div className="card stack">
@@ -52,6 +53,9 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
       </div>
       <p className="small muted">Add, reprice, hide or delete plans on the <a href="#/plans">Plans &amp; prices</a> page.</p>
       <label className="row"><input type="checkbox" checked={referrals} onChange={(e) => setReferrals(e.target.checked)} /> Gym referral codes enabled in the app</label>
+      <Field label="Gym code window (days)" hint="How long after installing a member can still enter a gym code. 0 = no limit.">
+        <input type="number" min={0} max={365} value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} style={{ maxWidth: 120 }} />
+      </Field>
       <div><button onClick={save} disabled={busy}>Save payments</button></div>
     </div>
   );

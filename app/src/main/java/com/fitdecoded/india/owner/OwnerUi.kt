@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -47,38 +48,67 @@ fun GymReferralCard() {
     if (!c.owner.configured) return
     val state by c.owner.state.collectAsStateWithLifecycle()
     if (!state.referralsEnabled && state.gym == null) return
-    val scope = rememberCoroutineScope()
-    var code by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
 
     FDCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.FitnessCenter, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Gym referral code", style = MaterialTheme.typography.titleSmall)
-                Text(state.gym?.let { "Linked to ${it.name} (${it.code})" } ?: "Joined through your gym? Enter their code.",
+                Text(state.gym?.let { "Linked to ${it.name} (${it.code})" } ?: "Did a gym suggest FitDecoded? Enter their code.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }
         if (state.gym == null) {
-            Spacer(Modifier.width(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(code, { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(16) }, Modifier.fillMaxWidth(),
-                    label = { Text("Code") }, singleLine = true, colors = fieldColors(),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
-                PrimaryButton(if (busy) "Checking…" else "Apply code", {
-                    busy = true; message = null
-                    scope.launch {
-                        message = try { "Linked to ${c.owner.claimReferral(code)}. Thanks!" } catch (e: Exception) { e.message ?: "Couldn't apply the code." }
-                        busy = false
-                    }
-                }, Modifier.fillMaxWidth(), enabled = !busy && code.length >= 4)
-                message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                Text("Only an anonymous install ID is shared with the FitDecoded server, never your health data.",
-                    style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-            }
+            Spacer(Modifier.height(8.dp))
+            GymCodeEntry()
         }
+    }
+}
+
+/**
+ * Code box with live feedback ("✓ Linked to MP Fitness"). Used in onboarding and Settings. Hidden once linked, and
+ * replaced by a note once the code window (N days after install, set by the owner) has closed.
+ */
+@Composable
+fun GymCodeEntry(onLinked: (String) -> Unit = {}) {
+    val c = LocalContext.current.container
+    val state by c.owner.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var linked by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val gym = state.gym
+    if (gym != null || linked != null) {
+        Text("✓ Linked to ${gym?.name ?: linked}", style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
+        return
+    }
+    val until = state.referralOpenUntil
+    if (until != null && until < System.currentTimeMillis()) {
+        Text("Gym codes can only be added in the first weeks after installing, and that time has passed. Ask FitDecoded support if your gym should be linked.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(code, { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(16); error = null }, Modifier.fillMaxWidth(),
+            label = { Text("Gym code") }, singleLine = true, colors = fieldColors(), isError = error != null,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+        PrimaryButton(if (busy) "Checking…" else "Apply code", {
+            busy = true; error = null
+            scope.launch {
+                try { val name = c.owner.claimReferral(code); linked = name; onLinked(name) }
+                catch (e: Exception) { error = e.message ?: "Couldn't apply the code." }
+                busy = false
+            }
+        }, Modifier.fillMaxWidth(), enabled = !busy && code.length >= 4)
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Error) }
+        until?.let {
+            val days = ((it - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
+            Text("You can add a code for $days more day${if (days == 1L) "" else "s"}.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        }
+        Text("Only an anonymous install ID (and your account, if signed in) is shared with the FitDecoded server, never your health data.",
+            style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
     }
 }
 

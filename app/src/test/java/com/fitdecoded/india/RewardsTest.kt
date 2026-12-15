@@ -78,37 +78,37 @@ class RewardsTest {
         assertEquals(110, Rewards.workoutXp(Rewards.Workout(today, 500)))
     }
 
-    @Test fun summaryAddsWorkoutChallengeAndMilestoneXp() {
-        val active = run(today - 6, today) // 7-day streak: Spark (30) + One week strong (75)
+    @Test fun summaryAddsWorkoutAndChallengeXpButNothingForTheStreak() {
+        val active = run(today - 6, today) // 7-day streak: no reward of its own
         val workouts = (0 until 7).map { Rewards.Workout(today - it, 10) } // 7 × 70 = 490
         val challenges = listOf(
             Rewards.ChallengeResult(1, "30-day challenge", 30, 30), // finished: +300
             Rewards.ChallengeResult(2, "60-day challenge", 60, 59), // not finished
         )
         val s = Rewards.summarize(active, workouts, dailyChallengeXp = 40, challenges = challenges, today = today)
-        assertEquals(490 + 40 + 30 + 75 + 300, s.xp)
+        assertEquals(490 + 40 + 300, s.xp)
         assertEquals(Rewards.levelFor(s.xp), s.level)
-        assertEquals(4, s.level) // 935 XP; level 4 starts at 900
+        assertEquals(3, s.level) // 830 XP; level 3 starts at 450, level 4 at 900
         assertEquals("Rookie", s.title)
-        assertEquals(s.xp - Rewards.xpToReach(4), s.xpIntoLevel)
-        assertEquals(Rewards.xpToReach(5) - Rewards.xpToReach(4), s.xpForNextLevel)
-        assertEquals(14, s.nextStreakMilestone?.days)
+        assertEquals(s.xp - Rewards.xpToReach(3), s.xpIntoLevel)
+        assertEquals(Rewards.xpToReach(4) - Rewards.xpToReach(3), s.xpForNextLevel)
+        assertEquals(7, s.streak.current)
         assertEquals(5, s.nextTitle?.fromLevel)
         val ids = s.rewards.map { it.id }
-        assertTrue("streak_3" in ids && "streak_7" in ids)
+        assertTrue(ids.none { it.startsWith("streak_") })
         assertTrue("challenge_1" in ids)
         assertFalse("challenge_2" in ids)
-        assertTrue("level_2" in ids && "level_4" in ids && "level_5" !in ids)
+        assertTrue("level_2" in ids && "level_3" in ids && "level_4" !in ids)
         assertFalse(Rewards.isTitle(s.rewards.first { it.id == "level_2" }))
     }
 
-    @Test fun milestonesStayEarnedAfterAStreakBreaks() {
+    @Test fun aLongStreakAloneEarnsNoXpOrRewards() {
         val active = run(today - 40, today - 20) // best 21, broken since
         val s = Rewards.summarize(active, emptyList(), 0, emptyList(), today)
         assertEquals(0, s.streak.current)
         assertEquals(21, s.streak.best)
-        assertTrue(s.rewards.any { it.id == "streak_21" })
-        assertEquals(30, s.nextStreakMilestone?.days)
+        assertEquals(0, s.xp)
+        assertTrue(s.rewards.isEmpty())
     }
 
     @Test fun nothingLoggedMeansLevelOneAndNoRewards() {
@@ -116,19 +116,5 @@ class RewardsTest {
         assertEquals(1, s.level)
         assertEquals(0, s.xp)
         assertTrue(s.rewards.isEmpty())
-        assertEquals(3, s.nextStreakMilestone?.days)
-        assertNull(Rewards.nextStreakMilestone(10_000))
-    }
-
-    @Test fun proRewardsPickTheSmallestUnclaimedReachedMilestone() {
-        val table = mapOf(7 to 3, 30 to 7, 100 to 30)
-        assertNull(Rewards.proRewardToClaim(table, emptySet(), 6))
-        assertEquals(Rewards.ProReward(7, 3), Rewards.proRewardToClaim(table, emptySet(), 7))
-        assertEquals(Rewards.ProReward(7, 3), Rewards.proRewardToClaim(table, emptySet(), 45))
-        assertEquals(Rewards.ProReward(30, 7), Rewards.proRewardToClaim(table, setOf(7), 45))
-        assertNull(Rewards.proRewardToClaim(table, setOf(7, 30), 45))
-        assertEquals(Rewards.ProReward(100, 30), Rewards.nextProReward(table, setOf(7, 30), 45))
-        assertEquals(Rewards.ProReward(30, 7), Rewards.nextProReward(table, setOf(7), 10))
-        assertNull(Rewards.nextProReward(emptyMap(), emptySet(), 10))
     }
 }

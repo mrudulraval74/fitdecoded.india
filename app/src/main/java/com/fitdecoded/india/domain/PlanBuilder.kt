@@ -21,6 +21,8 @@ object PlanBuilder {
         val limitations: String = "",    // injuries / movements to avoid (free text)
         val notes: String = "",
         val mesocycleWeeks: Int = 4,     // 4 | 6 | 8 week block with scheduled deload
+        /** Exercise keywords to leave out because of health conditions ([HealthScreening.Result.exerciseAvoid]). */
+        val healthAvoid: Set<String> = emptySet(),
     )
 
     data class Item(val exercise: Exercise, val sets: Int, val repMin: Int, val repMax: Int, val restSeconds: Int)
@@ -56,7 +58,7 @@ object PlanBuilder {
     fun allowedExercises(c: Choices, library: List<Exercise>): List<Exercise> {
         val eq = allowedEquipment(c)
         val lvl = LEVEL[c.experience] ?: 0
-        val avoid = avoidWords(c.limitations)
+        val avoid = avoidWords(c.limitations) + c.healthAvoid
         val needsBar = "Pull-up bar" in c.equipment || c.location == "gym" || "Full gym" in c.equipment
         return library.filter { e ->
             (eq == null || e.equipment in eq) &&

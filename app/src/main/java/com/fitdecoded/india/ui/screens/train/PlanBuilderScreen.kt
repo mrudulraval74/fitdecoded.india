@@ -49,6 +49,9 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
     var aiReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { aiReady = c.ai.availability() is com.fitdecoded.india.ai.AiService.Availability.Ready }
+    val health by produceState<com.fitdecoded.india.domain.HealthScreening.Result?>(null) {
+        value = runCatching { com.fitdecoded.india.domain.HealthScreening.load(c.repo) }.getOrNull()
+    }
     // Start from the profile once it's loaded.
     LaunchedEffect(profile, goalRow) {
         val p = profile ?: return@LaunchedEffect
@@ -62,7 +65,8 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
         notes = p.trainingPreferences
         prefilled = true
     }
-    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes, mesoWeeks)
+    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes, mesoWeeks,
+        healthAvoid = health?.exerciseAvoid.orEmpty())
 
     fun build() {
         actions.run { draft = ai.buildPlan(choices, repo.exerciseDao.all()) }
@@ -102,6 +106,13 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
             SectionTitle("Muscles to focus on (optional)")
             MultiChips(MUSCLE_GROUPS.filter { it != "Cardio" && it != "Full body" }, focus, { it }, { m -> focus = if (m in focus) focus - m else focus + m })
+            health?.takeIf { it.cautions.isNotEmpty() || it.stopToday.isNotEmpty() }?.let { h ->
+                FDCard {
+                    Text("HEALTH CHECK", style = MaterialTheme.typography.labelMedium, color = if (h.stopToday.isNotEmpty() || h.needsDoctorClearance) FD.Warning else FD.Accent)
+                    (h.stopToday + h.cautions).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+                    Text("The plan leaves out movements that don't suit these.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             SectionTitle("Injuries or limits (optional)")
             TextInput(limits, { limits = it }, "e.g. bad knee, lower back pain")
             TextInput(notes, { notes = it }, "Preferences, e.g. no running, likes supersets", singleLine = false)

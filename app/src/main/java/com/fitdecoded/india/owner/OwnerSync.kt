@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Talks to the owner backend (Supabase edge function app-sync). It sends an anonymous random install ID, the app
  * and phone version, and (if signed in) the account email, and receives the owner's remote settings, any Pro the
- * owner granted, and the linked gym. No health data is ever sent.
+ * owner granted, and the linked gym, and records the consents the user gave or withdrew (not the data they cover).
+ * No health data is ever sent.
  *
  * Everything is best-effort: offline or before the backend is deployed, the app keeps its last answer (or the
  * built-in defaults) and works as before.
@@ -56,8 +57,8 @@ class OwnerSync(
         val gym: Gym? = null,
         val blocked: Boolean = false,
         val refundRequest: RefundRequest? = null,
-        /** Streak milestones this account already turned into free Pro days. */
-        val claimedRewards: Set<Int> = emptySet(),
+        /** Last moment a gym code can still be entered (server rule: N days after first install); null = no limit or already linked. */
+        val referralOpenUntil: Long? = null,
         val syncedAt: Long = 0,
     ) {
         private fun prim(key: String) = (config[key] as? JsonPrimitive)
@@ -75,13 +76,6 @@ class OwnerSync(
         val minVersionCode: Int get() = int("app.min_version_code", 0)
         val latestVersionCode: Int get() = int("app.latest_version_code", 0)
         val grantActive: Boolean get() = (grantedProUntil ?: 0) > System.currentTimeMillis()
-
-        /** Streak days -> free Pro days, as the owner set them; empty when rewards are off or not deployed. */
-        val rewardProDays: Map<Int, Int> get() = if (!bool("rewards.enabled", false)) emptyMap() else
-            obj("rewards.pro_days")?.mapNotNull { (k, v) ->
-                val m = k.toIntOrNull(); val d = (v as? JsonPrimitive)?.intOrNull
-                if (m != null && m > 0 && d != null && d > 0) m to d else null
-            }?.toMap().orEmpty()
 
         /** A plan as the owner set it up in the console: key is the base plan ID with "-" as "_". */
         data class PlanConfig(val key: String, val label: String?, val period: String, val priceInr: Double?, val shown: Boolean)
@@ -149,8 +143,7 @@ class OwnerSync(
                 RefundRequest(st, (r["note"] as? JsonPrimitive)?.contentOrNull,
                     (r["created_at"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L)
             },
-            claimedRewards = (o["reward_claims"] as? kotlinx.serialization.json.JsonArray)
-                ?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
+            referralOpenUntil = (o["referral_open_until"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
             syncedAt = syncedAt,
         )
     }
@@ -182,10 +175,13 @@ class OwnerSync(
         } finally { helloLock.unlock() }
     }
 
-    /** Links this install to a gym. Returns the gym name, or throws with a message for the user. */
+    /**
+     * Links this install, and the signed-in account, to a gym. Returns the gym name, or throws with a message for the
+     * user (invalid code, already linked to another gym, or past the code window).
+     */
     suspend fun claimReferral(code: String): String {
         if (!configured) throw IllegalStateException("Referral codes need an internet connection to the FitDecoded server.")
-        val (status, text) = try { post("app-sync", buildJsonObject { put("action", "referral"); put("device_id", deviceId); put("code", code) }) }
+        val (status, text) = try { post("app-sync", buildJsonObject { put("action", "referral"); put("device_id", deviceId); put("code", code) }, withUser = true) }
             catch (e: java.io.IOException) { throw IllegalStateException("No internet connection. Try again.") }
         val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
         if (status !in 200..299) {
@@ -194,36 +190,56 @@ class OwnerSync(
         }
         val gym = (o?.get("gym") as? JsonObject)?.let { Gym(it["name"]!!.jsonPrimitive.content, it["code"]!!.jsonPrimitive.content) }
             ?: throw IllegalStateException("Couldn't apply the code.")
-        _state.value = _state.value.copy(gym = gym)
+        _state.value = _state.value.copy(gym = gym, referralOpenUntil = null)
         prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
         return gym.name
     }
 
     /**
-     * Turns a daily-streak milestone into free Pro days. The server checks the streak against the days it saw this
-     * account check in. Returns the Pro days granted (0 if this milestone was already claimed), or throws with a
-     * message for the user.
+     * Records consents in the owner database's consent ledger (privacy policy, on-phone health data, cloud AI,
+     * barcode lookup). [current] is the state on this phone; only changes since the last successful send are queued,
+     * so calling this on every app start is cheap. Queued in prefs and retried while offline. No health data is sent.
      */
-    suspend fun claimReward(milestone: Int): Int {
-        if (!configured) throw IllegalArgumentException("Pro rewards need an internet connection to the FitDecoded server.")
-        if (auth.session.value == null) throw IllegalArgumentException("Sign in to claim free Pro days.")
-        val (status, text) = try {
-            post("app-sync", buildJsonObject { put("action", "reward_claim"); put("device_id", deviceId); put("milestone", milestone) }, withUser = true)
-        } catch (e: java.io.IOException) { throw IllegalArgumentException("No internet connection. Try again.") }
-        val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-        if (status !in 200..299) {
-            throw IllegalArgumentException((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Couldn't claim the reward (error $status).")
+    fun recordConsents(current: Map<String, Boolean>, policyVersion: String) {
+        if (!configured) return
+        val last = prefs.getString(KEY_CONSENT_STATE, null)?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val changed = current.filter { (k, v) ->
+            val prev = last?.get(k)?.jsonPrimitive?.contentOrNull
+            prev != "$v|$policyVersion"
         }
-        val days = (o?.get("pro_days") as? JsonPrimitive)?.intOrNull ?: 0
-        val until = (o?.get("granted_until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-        val cur = _state.value
-        _state.value = cur.copy(
-            claimedRewards = cur.claimedRewards + milestone,
-            grantedProUntil = if (until != null) maxOf(until, cur.grantedProUntil ?: 0) else cur.grantedProUntil,
-            syncedAt = maxOf(cur.syncedAt, 1),
-        )
-        prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
-        return days
+        if (changed.isNotEmpty()) {
+            val at = java.time.Instant.now().toString()
+            val queued = prefs.getStringSet(KEY_CONSENT_QUEUE, emptySet()).orEmpty() + changed.map { (k, v) ->
+                buildJsonObject { put("type", k); put("granted", v); put("policy_version", policyVersion); put("at", at) }.toString()
+            }
+            val state = buildJsonObject {
+                last?.forEach { (k, v) -> put(k, v) }
+                changed.forEach { (k, v) -> put(k, "$v|$policyVersion") }
+            }
+            prefs.edit().putStringSet(KEY_CONSENT_QUEUE, queued).putString(KEY_CONSENT_STATE, state.toString()).apply()
+        }
+        flushConsents()
+    }
+
+    private val consentLock = Mutex()
+
+    private fun flushConsents() {
+        if (!configured) return
+        scope.launch {
+            if (!consentLock.tryLock()) return@launch
+            try {
+                val queued = prefs.getStringSet(KEY_CONSENT_QUEUE, emptySet()).orEmpty()
+                if (queued.isEmpty()) return@launch
+                val items = queued.mapNotNull { runCatching { json.parseToJsonElement(it) }.getOrNull() }
+                val body = buildJsonObject {
+                    put("action", "consent"); put("device_id", deviceId)
+                    put("app_version", BuildConfig.VERSION_NAME); put("locale", java.util.Locale.getDefault().toLanguageTag())
+                    put("consents", kotlinx.serialization.json.JsonArray(items))
+                }
+                val ok = runCatching { post("app-sync", body, withUser = true).first in 200..299 }.getOrDefault(false)
+                if (ok) prefs.edit().putStringSet(KEY_CONSENT_QUEUE, prefs.getStringSet(KEY_CONSENT_QUEUE, emptySet()).orEmpty() - queued).apply()
+            } finally { consentLock.unlock() }
+        }
     }
 
     /**
@@ -256,6 +272,7 @@ class OwnerSync(
     /** Sends any purchases that couldn't be sent earlier. */
     fun flushQueue() {
         if (!configured) return
+        flushConsents()
         scope.launch {
             val queue = prefs.getStringSet(KEY_QUEUE, emptySet()).orEmpty()
             for (item in queue) {
@@ -314,6 +331,8 @@ class OwnerSync(
         private const val KEY_STATE = "state_json"
         private const val KEY_SYNCED = "synced_at"
         private const val KEY_QUEUE = "purchase_queue"
+        private const val KEY_CONSENT_QUEUE = "consent_queue"
+        private const val KEY_CONSENT_STATE = "consent_sent"
         private const val KEY_SENT_ORDERS = "sent_orders"
         private const val MIN_INTERVAL_MS = 5 * 60_000L
 

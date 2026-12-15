@@ -77,10 +77,16 @@ object MealPlanner {
         ),
     )
 
-    /** Templates for [type] whose foods all exist and fit the diet. */
-    fun options(type: MealType, foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean): List<List<PlanItem>> =
+    /**
+     * Templates for [type] whose foods all exist and fit the diet. [swaps] replaces a food by name first (for example
+     * white rice with brown rice for blood sugar, see [HealthScreening]); the original is kept if the swap isn't found.
+     */
+    fun options(type: MealType, foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, swaps: Map<String, String> = emptyMap()): List<List<PlanItem>> =
         TEMPLATES[type].orEmpty().mapNotNull { t ->
-            val items = t.map { (name, g) -> foods[name.lowercase()]?.takeIf(fits)?.let { PlanItem(it, g) } ?: return@mapNotNull null }
+            val items = t.map { (name, g) ->
+                val food = swaps[name]?.let { foods[it.lowercase()] } ?: foods[name.lowercase()]
+                food?.takeIf(fits)?.let { PlanItem(it, g) } ?: return@mapNotNull null
+            }
             items
         }
 
@@ -110,9 +116,9 @@ object MealPlanner {
     }
 
     /** [seed] rotates through options so "Shuffle" gives a different day. Meals with no fitting template are skipped. */
-    fun plan(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, seed: Int, targetProteinG: Int? = null): List<PlanMeal> {
+    fun plan(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, seed: Int, targetProteinG: Int? = null, swaps: Map<String, String> = emptyMap()): List<PlanMeal> {
         val meals = SPLIT.mapNotNull { (type, share) ->
-            val opts = options(type, foods, fits)
+            val opts = options(type, foods, fits, swaps)
             if (opts.isEmpty()) null
             else PlanMeal(type, scale(opts[Math.floorMod(seed * 7 + type.ordinal * 3, opts.size)], targetKcal * share))
         }.toMutableList()
@@ -139,8 +145,8 @@ object MealPlanner {
     }
 
     /** 7-day plan using consecutive seeds. */
-    fun planWeek(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, startSeed: Int, targetProteinG: Int? = null): List<List<PlanMeal>> =
-        (0..6).map { offset -> plan(foods, fits, targetKcal, startSeed + offset, targetProteinG) }
+    fun planWeek(foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean, targetKcal: Int, startSeed: Int, targetProteinG: Int? = null, swaps: Map<String, String> = emptyMap()): List<List<PlanMeal>> =
+        (0..6).map { offset -> plan(foods, fits, targetKcal, startSeed + offset, targetProteinG, swaps) }
 
     data class GroceryEntry(val name: String, val grams: Double)
 
