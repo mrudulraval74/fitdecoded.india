@@ -181,7 +181,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
         }
         FDCard {
             Text("Read from scale photo", style = MaterialTheme.typography.titleMedium)
-            Text("On-device text recognition reads the display. Nothing is uploaded unless you've enabled a cloud AI fallback.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Text("On-device text recognition reads the display. Nothing is uploaded unless you've turned on Allow AI features in Settings.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             Spacer(Modifier.height(10.dp))
             ImageSourceButtons(picker)
             photo?.let {

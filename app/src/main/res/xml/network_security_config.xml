@@ -1,14 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  All built-in endpoints (Gemini, Open Food Facts) are hard-coded HTTPS.
-  Cleartext is permitted at platform level only so a user-configured Ollama server on the home LAN
-  (which serves plain HTTP) can be reached; OllamaClient itself refuses http:// to any non-private address.
+  All network traffic must use HTTPS: Gemini (via the owner proxy), Open Food Facts and Supabase are all https.
+  Cleartext used to be allowed for a home-LAN Ollama server; that option is gone (AI is cloud-only).
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">googleapis.com</domain>
-        <domain includeSubdomains="true">openfoodfacts.org</domain>
-        <domain includeSubdomains="true">supabase.co</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

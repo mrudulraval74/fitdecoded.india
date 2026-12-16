@@ -1,5 +1,7 @@
 package com.fitdecoded.india.ui.screens.train
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.fitdecoded.india.ui.i18n.Text
 import android.Manifest
 import android.os.Build
@@ -449,11 +451,11 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         )
         when (type) {
             "weight_reps", "bodyweight_reps" -> {
-                CompactField(w, { w = it }, Modifier.weight(0.95f))
-                CompactField(r, { r = it }, Modifier.weight(0.85f), decimal = false)
+                CompactField(w, { w = it }, Modifier.weight(0.95f), desc = "Set ${i + 1} weight")
+                CompactField(r, { r = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} reps")
             }
-            "duration" -> CompactField(d, { d = it }, Modifier.weight(1.8f), decimal = false)
-            else -> { CompactField(km, { km = it }, Modifier.weight(0.95f)); CompactField(d, { d = it }, Modifier.weight(0.85f), decimal = false) }
+            "duration" -> CompactField(d, { d = it }, Modifier.weight(1.8f), decimal = false, desc = "Set ${i + 1} seconds")
+            else -> { CompactField(km, { km = it }, Modifier.weight(0.95f), desc = "Set ${i + 1} distance"); CompactField(d, { d = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} minutes") }
         }
         Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
             Text(
@@ -485,9 +487,9 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
 }
 
 @Composable
-private fun CompactField(value: String, onChange: (String) -> Unit, modifier: Modifier, decimal: Boolean = true) {
+private fun CompactField(value: String, onChange: (String) -> Unit, modifier: Modifier, decimal: Boolean = true, desc: String) {
     OutlinedTextField(value, { v -> if (v.isEmpty() || v.matches(Regex(if (decimal) "^\\d{0,4}([.,]\\d{0,2})?$" else "^\\d{0,5}$"))) onChange(v.replace(',', '.')) },
-        modifier.padding(horizontal = 3.dp).heightIn(min = 48.dp), singleLine = true, textStyle = MaterialTheme.typography.bodyMedium, colors = fieldColors(),
+        modifier.padding(horizontal = 3.dp).heightIn(min = 48.dp).semantics { contentDescription = desc }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium, colors = fieldColors(),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (decimal) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Number))
 }
 

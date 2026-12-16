@@ -174,7 +174,7 @@ private val tourPages = listOf(
             Icons.Default.QrCodeScanner to "Scan a packet barcode",
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
-    TourPage(AppR.drawable.hero_health_wellness, "Progress · Health", "Recover and stay safe",
+    TourPage(AppR.drawable.hero_health_wellness, "Health", "Recover and stay safe",
         "Under the Health tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
