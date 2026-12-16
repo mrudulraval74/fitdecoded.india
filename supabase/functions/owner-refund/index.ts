@@ -2,10 +2,10 @@
 //
 // POST { payment_id, revoke?: boolean, request_id?: number }   refund (Google Play orders are refunded through Google)
 // POST { request_id, decline: true, note?: string }           decline a request; the note is shown in the app
-import { admin, cors, fail, isAdminRequest, json } from "../_shared/util.ts";
+import { admin, cors, fail, isAdminRequest, json, withRequestLog } from "../_shared/util.ts";
 import { playConfigured, refundOrder } from "../_shared/googlePlay.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(withRequestLog("owner-refund", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
 
@@ -62,4 +62,4 @@ Deno.serve(async (req) => {
     console.error("owner-refund", e);
     return fail(e instanceof Error ? e.message : "server error", 500);
   }
-});
+}));

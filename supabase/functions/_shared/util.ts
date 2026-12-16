@@ -84,3 +84,72 @@ export function addPeriod(from: Date, period: string): Date {
   else d.setFullYear(d.getFullYear() + n);
   return d;
 }
+
+/**
+ * Wraps an edge function so every call is written to api_request_logs: the function, the action (or AI feature),
+ * the anonymous install ID, the app version, the HTTP status, how long it took, a short request ID (also returned in
+ * the x-request-id header) and, for failures, the error message. Never the request body, so no health data, photos
+ * or questions are logged. Logging is best effort and never changes the response. Rows older than 30 days are
+ * cleared now and then.
+ */
+export function withRequestLog(fn: string, handler: (req: Request) => Promise<Response>): (req: Request) => Promise<Response> {
+  return async (req: Request): Promise<Response> => {
+    if (req.method === "OPTIONS") return handler(req);
+    const started = Date.now();
+    const requestId = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+    let action: string | null = null, deviceId: string | null = null, appVersion: string | null = null;
+    try {
+      const peek = await req.clone().json();
+      if (peek && typeof peek === "object") {
+        const p = peek as Record<string, unknown>;
+        const a = typeof p.action === "string" ? p.action : typeof p.feature === "string" ? p.feature : null;
+        action = a ? a.slice(0, 40) : null;
+        deviceId = isUuid(p.device_id) ? p.device_id : null;
+        appVersion = typeof p.app_version === "string" ? p.app_version.slice(0, 32) : null;
+      }
+    } catch { /* not JSON: nothing to note */ }
+
+    let res: Response;
+    let error: string | null = null;
+    try {
+      res = await handler(req);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      res = fail("server error", 500);
+    }
+    if (res.status >= 400 && !error) {
+      try {
+        const t = await res.clone().json() as Record<string, unknown>;
+        error = typeof t?.error === "string" ? t.error : null;
+      } catch { /* body wasn't JSON */ }
+    }
+    const headers = new Headers(res.headers);
+    headers.set("x-request-id", requestId);
+    const out = new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+
+    const row = {
+      function_name: fn,
+      action,
+      device_id: deviceId,
+      app_version: appVersion,
+      status: res.status,
+      duration_ms: Date.now() - started,
+      request_id: requestId,
+      error: error ? error.slice(0, 300) : null,
+    };
+    const write = (async () => {
+      try {
+        const db = admin();
+        await db.from("api_request_logs").insert(row);
+        if (Math.random() < 0.01) {
+          await db.from("api_request_logs").delete().lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
+        }
+      } catch (e) {
+        console.error("request log", e);
+      }
+    })();
+    const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(write); else await write;
+    return out;
+  };
+}

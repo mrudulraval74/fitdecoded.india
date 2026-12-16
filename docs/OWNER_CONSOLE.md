@@ -76,6 +76,16 @@ Run these from the repo root. They need the Supabase CLI (`npx supabase …`) lo
    Cloudflare Pages works the same way (root `owner-web`, build `npm run build`, output `dist`, same two variables). `owner-web/public/_headers` adds security headers and keeps the site out of search engines on both.
 6. **Become the owner.** Sign in to the website **right after deploying** with your FitDecoded account (email and password). The first account to sign in is made the owner; after that nobody else can claim it. To add another admin later, insert their user ID into `public.admins` in the SQL editor.
 
+## Redesign update (16 Dec 2026): usage and server logs
+
+Two new console pages under **App**: **Feature usage** (which pages people open and log from, only for installs that turned on *Share usage analytics*) and **Server logs** (every edge-function request with status, time taken and error, kept 30 days).
+
+To deploy, run from the repo root (logged in and linked as above):
+```
+bash scripts/deploy-backend.sh
+```
+It applies `20261216000000_feature_usage_and_request_logs.sql` with `db query --remote` and redeploys all five functions.
+
 ## After deploying
 
 - **AI**: once `ai-proxy` is live, the app's built-in AI goes through it. Until then the app falls back to the key in the build, so AI keeps working during setup. When the proxy works, you can remove `gemini.api.key` from `local.properties` so new builds don't carry the key; release builds already leave it out and now use the proxy.

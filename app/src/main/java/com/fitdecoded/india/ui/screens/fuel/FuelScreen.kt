@@ -104,10 +104,11 @@ fun FuelScreen(nav: (String) -> Unit) {
     val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         FDHeroHeader(
-            imageRes = AppR.drawable.hero_fuel_nutrition,
+            imageRes = AppR.drawable.hero_f_food_diary,
             title = "Fuel",
             height = 270.dp,
             actions = {
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.ShoppingCart, "Grocery list") { nav(R.GROCERY) }
                 HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
                 HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }

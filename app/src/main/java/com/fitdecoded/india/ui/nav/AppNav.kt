@@ -47,8 +47,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /**
- * Four tabs with the camera in the middle: Today · Fuel · [Snap] · Train · You.
- * "You" holds Progress and Health; [aliases] are other routes that show the same tab.
+ * Four tabs with a raised + in the middle: Today · Fuel · [+ Log] · Progress · You.
+ * + opens "Log anything" (Snap is its first tile). "Progress" holds Progress and Health; "You" is the
+ * profile, goals and settings. Train is one tap away from Today, Log and Jump to, and keeps the bar
+ * visible so moving between pages stays easy. [aliases] are other routes that show the same tab.
  */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
     fun owns(r: String?) = r == route || r in aliases
@@ -56,10 +58,12 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(R.HOME, "Today", Icons.Default.Home),
     Tab(R.FUEL, "Fuel", Icons.Default.Restaurant),
-    Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
-    Tab(R.PROGRESS, "You", Icons.Default.Person, aliases = setOf(R.HEALTH_HUB)),
+    Tab(R.PROGRESS, "Progress", Icons.Default.Insights, aliases = setOf(R.HEALTH_HUB)),
+    Tab(R.PROFILE, "You", Icons.Default.Person),
 )
 private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
+/** Pages that show the bottom bar: the tabs, plus Train, which no longer has a tab of its own. */
+private fun showsBar(r: String?) = isTabRoot(r) || r == R.TRAIN
 
 private const val PICKED = "picked_exercise"
 
@@ -72,7 +76,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     // The floating tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeOpen = WindowInsets.isImeVisible
-    val showBar = isTabRoot(route) && !imeOpen
+    val showBar = showsBar(route) && !imeOpen
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect
@@ -87,11 +91,19 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     }
     val settingsState by appCtx.container.settings.settings.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
+    var showLog by remember { mutableStateOf(false) }
+    // Remember which features this person has opened (for "New to you" and Discover), and count it for
+    // the anonymous usage report when they have allowed that.
+    LaunchedEffect(route) {
+        val id = com.fitdecoded.india.ui.screens.home.toolIdForRoute(route) ?: return@LaunchedEffect
+        appCtx.container.settings.markToolUsed(id)
+        com.fitdecoded.india.owner.UsageReport.open(appCtx, id)
+    }
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) GlassTabBar(route, onSnap = { nav.navigate(R.SNAP) { launchSingleTop = true } }) { t ->
+                if (showBar) GlassTabBar(route, onLog = { showLog = true }) { t ->
                     nav.navigate(t) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
                 }
             }) { pad ->
@@ -101,6 +113,15 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
                         Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding()))
                 }
             }
+        // Lives as long as the app screen, so a one-tap log's "Undo" still works after the sheet closes.
+        val appActions = com.fitdecoded.india.ui.components.rememberActions()
+        if (showLog) {
+            com.fitdecoded.india.ui.screens.log.LogSheet(
+                actions = appActions,
+                onDismiss = { showLog = false },
+                go = { r -> showLog = false; nav.navigate(r) { launchSingleTop = true } },
+            )
+        }
         var crash by remember { mutableStateOf(com.fitdecoded.india.util.CrashReporter.pending(appCtx)) }
         crash?.let { report ->
             com.fitdecoded.india.ui.components.ConfirmDialog(
@@ -142,16 +163,20 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         popEnterTransition = { if (isTabSwitch()) Motion.tabIn else Motion.popIn },
         popExitTransition = { if (isTabSwitch()) Motion.tabOut else Motion.popOut }) {
         // Pro screens show the paywall instead of their content until the user subscribes (see ProPlans.proRoutes).
+        // Every feature page shows its own photo in its hero (see FeatureHeroes); tab roots choose theirs.
+        fun screen(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
+            composable(route, arguments) { e -> com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } }
         fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
-            composable(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back) { content(e) } }
+            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back) { content(e) } }
         composable(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
         composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
         composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
-        composable(R.PROFILE) { ProfileScreen(go, onBack = back) }
-        composable(R.GUIDE) {
+        composable(R.PROFILE) { ProfileScreen(go) }
+        screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
+        screen(R.GUIDE) {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val sc = rememberCoroutineScope()
             com.fitdecoded.india.ui.help.UserGuideScreen(go, back, onReplayTour = { sc.launch { ctx.container.settings.setTourSeen(false) } })
@@ -170,45 +195,45 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
         gated(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
         composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onBack = back) }
-        composable(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
+        screen(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 
-        composable(R.WEIGHT) { WeightHistoryScreen(go, back) }
-        composable(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
+        screen(R.WEIGHT) { WeightHistoryScreen(go, back) }
+        screen(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
 
         val mealArgs = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "auto" }, navArgument("day") { type = NavType.LongType; defaultValue = 0L })
         val photoArgs = mealArgs + navArgument("cam") { type = NavType.BoolType; defaultValue = false }
         fun day(v: Long) = if (v == 0L) com.fitdecoded.india.util.Dates.today() else v
         fun mealSlot(raw: String?) = if (raw.isNullOrBlank() || raw == "auto") com.fitdecoded.india.ui.screens.home.defaultMeal().name else R.decodeArg(raw)
-        composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
+        screen(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
         gated(R.FOOD_PHOTO, photoArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, openCamera = it.arguments!!.getBoolean("cam")) }
         gated(R.BARCODE, mealArgs) { BarcodeScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
-        composable(R.FOOD_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }, navArgument("barcode") { type = NavType.StringType; defaultValue = "" }, navArgument("category") { type = NavType.StringType; defaultValue = "" })) {
+        screen(R.FOOD_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }, navArgument("barcode") { type = NavType.StringType; defaultValue = "" }, navArgument("category") { type = NavType.StringType; defaultValue = "" })) {
             FoodEditScreen(it.arguments!!.getLong("id"), R.decodeArg(it.arguments!!.getString("barcode").orEmpty()), back, R.decodeArg(it.arguments!!.getString("category").orEmpty()))
         }
-        composable(R.RECIPES) { RecipesScreen(go, back) }
-        composable(R.RECIPE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { RecipeEditScreen(it.arguments!!.getLong("id"), back) }
+        screen(R.RECIPES) { RecipesScreen(go, back) }
+        screen(R.RECIPE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { RecipeEditScreen(it.arguments!!.getLong("id"), back) }
         gated(R.NUTRITION_INSIGHTS) { NutritionInsightsScreen(back) }
 
-        composable(R.SESSION) { e ->
+        screen(R.SESSION) { e ->
             val p by e.savedStateHandle.getStateFlow<Long?>(PICKED, null).collectAsState()
             SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id, prs -> nav.navigate(R.sessionDetail(id, prs)) { popUpTo(R.SESSION) { inclusive = true } } }
         }
-        composable(R.EXERCISES, listOf(navArgument("pick") { type = NavType.BoolType; defaultValue = false })) {
+        screen(R.EXERCISES, listOf(navArgument("pick") { type = NavType.BoolType; defaultValue = false })) {
             ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); nav.popBackStack() }, back)
         }
-        composable(R.EXERCISE, listOf(navArgument("id") { type = NavType.LongType })) { ExerciseDetailScreen(it.arguments!!.getLong("id"), go, back) }
+        screen(R.EXERCISE, listOf(navArgument("id") { type = NavType.LongType })) { ExerciseDetailScreen(it.arguments!!.getLong("id"), go, back) }
         gated(R.EXERCISE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { ExerciseEditScreen(it.arguments!!.getLong("id"), back) }
-        composable(R.PLANS) { PlansScreen(go, back) }
-        composable(R.PLAN, listOf(navArgument("id") { type = NavType.LongType })) { e ->
+        screen(R.PLANS) { PlansScreen(go, back) }
+        screen(R.PLAN, listOf(navArgument("id") { type = NavType.LongType })) { e ->
             val p by e.savedStateHandle.getStateFlow<Long?>(PICKED, null).collectAsState()
             PlanDetailScreen(e.arguments!!.getLong("id"), p, { e.savedStateHandle.remove<Long>(PICKED) }, go, back)
         }
-        composable(R.HISTORY) { HistoryScreen(go, back) }
-        composable(R.SESSION_DETAIL, listOf(navArgument("id") { type = NavType.LongType }, navArgument("prs") { type = NavType.IntType; defaultValue = 0 })) {
+        screen(R.HISTORY) { HistoryScreen(go, back) }
+        screen(R.SESSION_DETAIL, listOf(navArgument("id") { type = NavType.LongType }, navArgument("prs") { type = NavType.IntType; defaultValue = 0 })) {
             SessionDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("prs"), back)
         }
         gated(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
-        composable(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.sessionDetail(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
+        screen(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.sessionDetail(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
         gated(R.RECORDS) { RecordsScreen(go, back) }
 
         gated(R.MEASUREMENTS) { MeasurementsScreen(back) }
@@ -216,40 +241,40 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.COMPARE) { CompareScreen(back) }
         gated(R.REPORTS) { ReportsScreen(back) }
 
-        composable(R.EDIT_PROFILE) { EditProfileScreen(back) }
-        composable(R.TARGETS) { TargetsScreen(back) }
-        composable(R.GOALS) { GoalsScreen(back) }
-        composable(R.WATER) { WaterScreen(back) }
-        composable(R.SLEEP) { SleepScreen(back) }
-        composable(R.RECOVERY) { RecoveryScreen(back) }
-        composable(R.ACTIVITY) { ActivityScreen(back) }
+        screen(R.EDIT_PROFILE) { EditProfileScreen(back) }
+        screen(R.TARGETS) { TargetsScreen(back) }
+        screen(R.GOALS) { GoalsScreen(back) }
+        screen(R.WATER) { WaterScreen(back) }
+        screen(R.SLEEP) { SleepScreen(back) }
+        screen(R.RECOVERY) { RecoveryScreen(back) }
+        screen(R.ACTIVITY) { ActivityScreen(back) }
         gated(R.SUPPLEMENTS) { SupplementsScreen(go, back) }
         gated(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType })) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
-        composable(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
-        composable(R.MEDICATIONS) { MedicationsScreen(go, back) }
-        composable(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
+        screen(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
+        screen(R.MEDICATIONS) { MedicationsScreen(go, back) }
+        screen(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
         gated(R.CHALLENGES) { ChallengesScreen(back) }
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
-        composable(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
-        composable(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
-        composable(R.SETTINGS) { ProfileScreen(go, initialTab = "Settings", onBack = back) }
-        composable(R.AI_SETTINGS) { AiSettingsScreen(back) }
-        composable(R.REMINDERS) { RemindersScreen(back) }
-        composable(R.FEATURES, listOf(navArgument("group") { type = NavType.StringType; defaultValue = "" })) {
+        screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
+        screen(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
+        screen(R.SETTINGS) { ProfileScreen(go, initialTab = "Settings", onBack = back) }
+        screen(R.AI_SETTINGS) { AiSettingsScreen(back) }
+        screen(R.REMINDERS) { RemindersScreen(back) }
+        screen(R.FEATURES, listOf(navArgument("group") { type = NavType.StringType; defaultValue = "" })) {
             com.fitdecoded.india.ui.screens.home.FeaturesScreen(go, back, it.arguments?.getString("group").orEmpty())
         }
-        composable(R.BACKUP) { BackupScreen(back) }
-        composable(R.PRIVACY) { PrivacyScreen(back) }
-        composable(R.ABOUT) { AboutScreen(back, go) }
+        screen(R.BACKUP) { BackupScreen(back) }
+        screen(R.PRIVACY) { PrivacyScreen(back) }
+        screen(R.ABOUT) { AboutScreen(back, go) }
     }
 }
 
 /**
- * Bottom bar: two tabs, a raised camera button, two tabs. Every tab keeps its label (easier to learn
- * than icon-only), and the selected one gets a lime pill behind its icon.
+ * Bottom bar: two tabs, a raised + button, two tabs. Every tab keeps its label (easier to learn than
+ * icon-only), and the selected one gets a lime pill behind its icon.
  */
 @Composable
-private fun GlassTabBar(route: String?, onSnap: () -> Unit, onSelect: (String) -> Unit) {
+private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
         Row(
@@ -260,7 +285,7 @@ private fun GlassTabBar(route: String?, onSnap: () -> Unit, onSelect: (String) -
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
-            SnapButton(onSnap, Modifier.weight(1f))
+            LogButton(onLog, Modifier.weight(1f))
             tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
         }
     }
@@ -289,24 +314,23 @@ private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Uni
     }
 }
 
-/** The one action people do most: photograph a meal. Big, central and always one tap away. */
+/**
+ * The one thing people do most: log something. Big, central and always one tap away. It opens
+ * "Log anything", where Snap a meal is the first tile and water, doses and fasting take one tap.
+ */
 @Composable
-private fun SnapButton(onClick: () -> Unit, modifier: Modifier) {
+private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(56.dp)
                 .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(AccentFillBrush)
-                .clickable(role = Role.Button, onClickLabel = "Snap a meal", onClick = onClick)
-                .semantics { contentDescription = "Snap a meal" },
+                .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
+                .semantics { contentDescription = "Log anything" },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.PhotoCamera, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
-        }
-        // Meal photos are Pro: say so up front instead of surprising free users with the paywall.
-        if (!com.fitdecoded.india.ui.screens.pro.rememberIsPro()) {
-            com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopCenter).padding(top = 2.dp).offset(x = 22.dp))
+            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(30.dp))
         }
     }
 }

@@ -263,6 +263,7 @@ fun BackupScreen(back: () -> Unit) {
 fun PrivacyScreen(back: () -> Unit) {
     val ctx = LocalContext.current
     val actions = rememberActions()
+    val prefs by ctx.container.settings.settings.collectAsStateWithLifecycle(null)
     var step by remember { mutableIntStateOf(0) }
     ScreenScaffold("Privacy", back) {
         FDHeroBanner(
@@ -277,16 +278,31 @@ fun PrivacyScreen(back: () -> Unit) {
             Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             listOf(
-                "No ads, no analytics, no data selling or third-party tracking SDKs.",
+                "No ads, no data selling and no third-party tracking or analytics SDKs.",
                 "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
                 "Account & cloud sync is optional and encrypted on this device before upload.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
                 "Health safety checks on workouts and meal plans run on this phone. Your conditions, medicines and vitals are never sent to our server.",
-                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups): yes/no, policy version and time.",
+                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups, usage analytics): yes/no, policy version and time.",
                 "API keys are encrypted with the Android Keystore.",
             ).forEach { Row(Modifier.padding(vertical = 3.dp)) { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
+        }
+        SectionTitle("Help improve FitDecoded")
+        FDCard {
+            FDSwitchRow(
+                title = "Share usage analytics",
+                checked = prefs?.usageAnalytics == true,
+                onCheckedChange = { on ->
+                    actions.run(if (on) "Thanks! Only feature names and counts are shared" else "Usage sharing is off") {
+                        settings.setUsageAnalytics(on)
+                        if (!on) com.fitdecoded.india.owner.UsageReport.clear(ctx)
+                    }
+                },
+                subtitle = "Off by default. Sends which features you open and how often you log with one tap, e.g. \"water: 3 opens, 2 logs\", with your anonymous install ID. Never amounts, foods, weights, doses or any other health data. Turning it off deletes anything not yet sent.",
+                icon = Icons.Default.Insights,
+            )
         }
         SectionTitle("Danger zone")
         FDCard {

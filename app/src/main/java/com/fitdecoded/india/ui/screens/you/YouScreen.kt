@@ -59,7 +59,7 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
                         Text("Profile, goals & account", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                 }
-                IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.TextMuted) }
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav)
                 IconButton({ nav(R.SETTINGS) }) { Icon(Icons.Default.Settings, "Settings", tint = FD.TextMuted) }
             }
             Box(Modifier.padding(end = 8.dp)) {

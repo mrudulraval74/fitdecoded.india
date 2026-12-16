@@ -184,6 +184,16 @@ object Translator {
         "all" to "सभी", "challenges & habits" to "चुनौतियाँ और आदतें", "reports" to "रिपोर्ट", "recipes" to "रेसिपी", "meal plan" to "भोजन योजना",
         "avoid" to "इनसे बचें", "see a doctor if" to "डॉक्टर को दिखाएँ अगर", "what to do" to "क्या करें", "do this now" to "अभी यह करें",
         "emergency" to "आपातकाल", "ambulance" to "एम्बुलेंस", "undo" to "वापस लें", "start" to "शुरू", "finish" to "पूरा",
+        "today" to "आज", "you" to "आप", "log" to "लॉग", "log anything" to "कुछ भी लॉग करें", "activity log" to "गतिविधि लॉग",
+        "jump to" to "यहाँ जाएँ", "jump to a feature" to "किसी फ़ीचर पर जाएँ", "all features" to "सभी फ़ीचर", "new to you" to "आपके लिए नया",
+        "one tap" to "एक टैप", "open to log" to "लॉग करने के लिए खोलें", "everything you logged" to "आपने जो कुछ लॉग किया",
+        "nothing logged here yet" to "यहाँ अभी कुछ लॉग नहीं हुआ", "show older" to "पुराना दिखाएँ", "show older entries" to "पुरानी एंट्री दिखाएँ",
+        "food" to "भोजन", "training" to "ट्रेनिंग", "start fast" to "उपवास शुरू करें", "end fast" to "उपवास खत्म करें",
+        "fast started" to "उपवास शुरू हुआ", "fast ended" to "उपवास खत्म हुआ", "logged" to "लॉग हो गया", "supplements" to "सप्लीमेंट",
+        "medicines" to "दवाइयाँ", "measurements" to "माप", "progress photo" to "प्रगति फ़ोटो", "scale photo" to "तराज़ू की फ़ोटो",
+        "steps & cardio" to "कदम और कार्डियो", "vitals & labs" to "वाइटल्स और लैब", "saved combo" to "सेव किया कॉम्बो", "search food" to "खाना खोजें",
+        "snap a meal" to "भोजन की फ़ोटो लें", "barcode" to "बारकोड", "breathing" to "श्वास", "cycle" to "मासिक चक्र",
+        "share usage analytics" to "उपयोग की जानकारी साझा करें",
     )
     private val GU = mapOf(
         "home" to "હોમ", "train" to "ટ્રેનિંગ", "fuel" to "આહાર", "progress" to "પ્રગતિ", "profile" to "પ્રોફાઇલ", "settings" to "સેટિંગ્સ",
@@ -199,5 +209,15 @@ object Translator {
         "all" to "બધા", "challenges & habits" to "પડકારો અને ટેવો", "reports" to "રિપોર્ટ", "recipes" to "રેસીપી", "meal plan" to "ભોજન યોજના",
         "avoid" to "આનાથી બચો", "see a doctor if" to "ડૉક્ટરને બતાવો જો", "what to do" to "શું કરવું", "do this now" to "હમણાં આ કરો",
         "emergency" to "કટોકટી", "ambulance" to "એમ્બ્યુલન્સ", "undo" to "પાછું લો", "start" to "શરૂ", "finish" to "પૂર્ણ",
+        "today" to "આજે", "you" to "તમે", "log" to "લૉગ", "log anything" to "કંઈપણ લૉગ કરો", "activity log" to "પ્રવૃત્તિ લૉગ",
+        "jump to" to "અહીં જાઓ", "jump to a feature" to "કોઈ ફીચર પર જાઓ", "all features" to "બધા ફીચર", "new to you" to "તમારા માટે નવું",
+        "one tap" to "એક ટેપ", "open to log" to "લૉગ કરવા ખોલો", "everything you logged" to "તમે લૉગ કરેલું બધું",
+        "nothing logged here yet" to "અહીં હજી કંઈ લૉગ થયું નથી", "show older" to "જૂનું બતાવો", "show older entries" to "જૂની એન્ટ્રી બતાવો",
+        "food" to "ખોરાક", "training" to "ટ્રેનિંગ", "start fast" to "ઉપવાસ શરૂ કરો", "end fast" to "ઉપવાસ પૂરો કરો",
+        "fast started" to "ઉપવાસ શરૂ થયો", "fast ended" to "ઉપવાસ પૂરો થયો", "logged" to "લૉગ થયું", "supplements" to "સપ્લીમેન્ટ",
+        "medicines" to "દવાઓ", "measurements" to "માપ", "progress photo" to "પ્રગતિ ફોટો", "scale photo" to "વજનકાંટાનો ફોટો",
+        "steps & cardio" to "પગલાં અને કાર્ડિયો", "vitals & labs" to "વાઇટલ્સ અને લેબ", "saved combo" to "સેવ કરેલ કોમ્બો", "search food" to "ખોરાક શોધો",
+        "snap a meal" to "ભોજનનો ફોટો લો", "barcode" to "બારકોડ", "breathing" to "શ્વાસ", "cycle" to "માસિક ચક્ર",
+        "share usage analytics" to "ઉપયોગની માહિતી શેર કરો",
     )
 }

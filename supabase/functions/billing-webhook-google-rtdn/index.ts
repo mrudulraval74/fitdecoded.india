@@ -9,14 +9,14 @@
 // Setup (docs/SUBSCRIPTIONS.md): Pub/Sub topic + push subscription to
 //   https://<project>.supabase.co/functions/v1/billing-webhook-google-rtdn?secret=<RTDN_SECRET>
 // and the same RTDN_SECRET as a Supabase secret. Requests without it are refused.
-import { admin, cors, fail, json, loadConfig, num } from "../_shared/util.ts";
+import { admin, cors, fail, json, loadConfig, num, withRequestLog } from "../_shared/util.ts";
 import { getSubscription, packageName, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 
 // https://developer.android.com/google/play/billing/rtdn-reference
 const RECOVERED = 1, RENEWED = 2, CANCELED = 3, PURCHASED = 4, ON_HOLD = 5, IN_GRACE = 6, RESTARTED = 7,
   PAUSED = 10, REVOKED = 12, EXPIRED = 13;
 
-Deno.serve(async (req) => {
+Deno.serve(withRequestLog("billing-webhook-google-rtdn", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
   const secret = Deno.env.get("RTDN_SECRET");
@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
     console.error("rtdn", e);
     return fail("server error", 500); // Pub/Sub retries later
   }
-});
+}));
 
 async function endProFor(db: ReturnType<typeof admin>, token: string | undefined) {
   if (!token) return;
