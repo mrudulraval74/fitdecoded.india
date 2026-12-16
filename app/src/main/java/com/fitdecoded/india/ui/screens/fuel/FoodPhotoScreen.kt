@@ -73,7 +73,7 @@ class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Doubl
 }
 
 @Composable
-fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, openCamera: Boolean = false) {
+fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, openCamera: Boolean = false, onLogged: () -> Unit = back) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     var selectedMealKey by remember(mealKey) { mutableStateOf(mealKey) }
@@ -115,7 +115,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         val items = rows.map { it.toItem() }
         if (items.any { it.name.isBlank() || it.grams <= 0 }) { actions.toast("Every item needs a name and an amount"); return }
         val (type, custom) = parseMealKey(selectedMealKey)
-        actions.run("Meal logged", guardKey = "confirm_photo_meal", onDone = back) {
+        actions.run("Meal logged", guardKey = "confirm_photo_meal", onDone = onLogged) {
             val path = images.importToPrivate(photo!!, "meals")
             repo.addToMeal(day, type, custom, items, path, aiEstimated = analysed)
             images.clearCaptures()
