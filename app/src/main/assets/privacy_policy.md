@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 15 December 2026
+**Effective date:** 16 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
 
@@ -69,6 +69,8 @@ To run the service, the app sends our server (Supabase) a small status message w
 
 No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.
 
+**Optional usage analytics (off unless you turn it on).** In *Settings › Privacy* you can choose **Share usage analytics**. If you do, the app also sends, with the install ID and app version, how many times a day each feature's page was opened and how many times something was logged with one tap (for example "water: 3 opens, 2 logs"). Only the feature name, the date and those two counts are sent; never amounts, foods, weights, doses or any other health data. We use them to see which features people find and which stay hidden. Counts are kept for 12 months. Turning the switch off stops sharing and deletes any counts not yet sent from your phone.
+
 ## 5c. Consent records
 
 To show which permissions you gave, our server (Supabase) keeps a record each time you agree to or withdraw:
@@ -76,7 +78,8 @@ To show which permissions you gave, our server (Supabase) keeps a record each ti
 - this privacy policy (and which version you saw);
 - storing and using your health data on your phone to personalise workouts and meals;
 - cloud AI processing (section 3); and
-- online barcode lookups (section 5).
+- online barcode lookups (section 5); and
+- optional usage analytics (section 5b).
 
 Each record holds only the install ID, your account ID if you're signed in, the consent, yes or no, the policy version, the app version, language and time. It never contains the health data the consent covers. Records are kept as proof of consent while your account or install exists, and you can withdraw any optional consent at any time in *Settings*.
 

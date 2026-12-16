@@ -81,6 +81,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             }
             Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            com.fitdecoded.india.ui.screens.log.JumpButton(nav)
             IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.Accent) }
         }
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
@@ -89,7 +90,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             "Account" -> {
                 p?.let { pr ->
                     FDHeroCoverCard(
-                        imageRes = AppR.drawable.hero_profile_identity,
+                        imageRes = AppR.drawable.hero_f_profile,
                         title = pr.name,
                         subtitle = "${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}",
                         badge = "Athlete Profile",
@@ -145,7 +146,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
 
             "Settings" -> {
                 FDHeroBanner(
-                    imageRes = AppR.drawable.hero_profile_identity,
+                    imageRes = AppR.drawable.hero_f_settings,
                     title = "Preferences & security",
                     subtitle = "Language, theme, units, app lock, reminders & AI engine",
                     badge = "Preferences",
@@ -183,7 +184,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
 
             else -> {
                 FDHeroBanner(
-                    imageRes = AppR.drawable.hero_onboarding_setup,
+                    imageRes = AppR.drawable.hero_f_reminders,
                     title = "Your data, under your control",
                     subtitle = "Encrypted backups, CSV spreadsheets & local privacy guarantees",
                     badge = "Data Vault",

@@ -96,7 +96,7 @@ fun FDHeroBanner(
     val shape = RoundedCornerShape(FDRadius.Card)
     val boxContent: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().heightIn(min = height.coerceAtLeast(168.dp))) {
-            Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(heroScrim()))
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
@@ -146,7 +146,7 @@ fun FDHeroCoverCard(
     val inner: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().heightIn(min = coverHeight.coerceAtLeast(132.dp))) {
-                Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(heroScrim(FD.Card)))
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
@@ -189,7 +189,7 @@ fun FDHeroHeader(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(modifier.fillMaxWidth().heightIn(min = height)) {
-        Image(painterResource(imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
             0.30f to Color.Transparent,

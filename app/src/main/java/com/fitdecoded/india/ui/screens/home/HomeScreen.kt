@@ -155,21 +155,30 @@ fun HomeScreen(nav: (String) -> Unit) {
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Header: greeting, streak, all tools, profile
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(Dates.fmtDow(today), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
+        // Header: photo, greeting and streak, with Jump to, the activity log and your profile on top.
+        FDHeroHeader(
+            imageRes = com.fitdecoded.india.R.drawable.hero_f_today,
+            title = "Today",
+            height = 250.dp,
+            actions = {
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
+                HeroIconButton(Icons.Default.History, "Activity log") { nav(R.ACTIVITY_LOG) }
+                Spacer(Modifier.width(8.dp))
+                ProfileAvatar(profile?.name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
+            },
+        ) {
+            HeroEyebrow(Dates.fmtDow(today))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val first = profile?.name?.split(" ")?.firstOrNull().orEmpty()
                 Text(if (first.isBlank()) "Namaste" else "Namaste, $first", style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
-                    modifier = Modifier.padding(top = 2.dp).heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                StreakChip(activeStreak) { nav(R.CHALLENGES) }
             }
-            StreakChip(activeStreak) { nav(R.CHALLENGES) }
-            IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.TextMuted) }
-            ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
+            if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
+                modifier = Modifier.heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
         }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
         WeekStrip(today, loggedDays) { d -> com.fitdecoded.india.ui.screens.fuel.FuelDiaryDay.requested.value = d; nav(R.FUEL) }
 
@@ -293,6 +302,19 @@ fun HomeScreen(nav: (String) -> Unit) {
             ShortcutButton(Icons.Default.Apps, "All tools") { nav(R.features()) }
         }
 
+        // Discover: one feature you haven't opened yet, so the rest of the app doesn't stay hidden.
+        val used = settings?.usedTools.orEmpty()
+        val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
+        if (settings != null && notTried.isNotEmpty()) {
+            DiscoverCard(
+                tried = allTools.count { it.id in used },
+                total = allTools.size,
+                suggestion = notTried[(today % notTried.size).toInt()],
+                onTry = { t -> nav(t.route) },
+                onSeeAll = { nav(R.features()) },
+            )
+        }
+
         // Up next: one clear suggestion instead of a wall of coach lines.
         SectionTitle("Up next")
         val sd = scheduledTodayDay
@@ -334,6 +356,40 @@ fun HomeScreen(nav: (String) -> Unit) {
         // Daily challenges and habits are free: they keep people opening the app every day.
         DailyChallengeCard()
     }
+    }
+    }
+}
+
+/** "You've tried 18 of 52 features" with one you haven't opened yet and a Try button. */
+@Composable
+private fun DiscoverCard(tried: Int, total: Int, suggestion: Tool, onTry: (Tool) -> Unit, onSeeAll: () -> Unit) {
+    FDCard(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProgressRing(if (total == 0) 0f else tried.toFloat() / total, size = 46.dp, stroke = 5.dp, color = FD.Accent2) {
+                Text("$tried", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                HeroEyebrow("Discover", FD.Accent2)
+                Text("You've tried $tried of $total features", style = MaterialTheme.typography.titleSmall)
+            }
+            TextButton(onSeeAll) { Text("See all", color = FD.Accent) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Surface(onClick = { onTry(suggestion) }, shape = RoundedCornerShape(FDRadius.Button), color = FD.CardRaised, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(suggestion.icon, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(suggestion.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(suggestion.subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(color = FD.AccentFill, shape = RoundedCornerShape(12.dp)) {
+                    Text("Try", color = FD.OnAccentFill, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                }
+            }
+        }
     }
 }
 

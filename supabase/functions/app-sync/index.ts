@@ -8,15 +8,16 @@
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
 //   consent   -> { consents: [{ type, granted, policy_version, at }] } appends to the consent ledger (no health data)
 //   ai_report -> { feature, reason, note?, ai_text? } a user flagged an AI answer (Play AI-generated content policy)
+//   usage     -> { items: [{ day, tool, opens, logs }] } feature-usage counts, only from installs that opted in
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
-import { addPeriod, admin, cors, fail, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest } from "../_shared/util.ts";
+import { addPeriod, admin, cors, fail, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest, withRequestLog } from "../_shared/util.ts";
 import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
 
-Deno.serve(async (req) => {
+Deno.serve(withRequestLog("app-sync", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
 
@@ -36,13 +37,14 @@ Deno.serve(async (req) => {
       case "refund_request": return await refundRequest(db, deviceId, body);
       case "consent": return await consent(db, req, deviceId, body);
       case "ai_report": return await aiReport(db, deviceId, body);
+      case "usage": return await usage(db, deviceId, body);
       default: return fail("unknown action");
     }
   } catch (e) {
     console.error("app-sync", body.action, e);
     return fail("server error", 500);
   }
-});
+}));
 
 async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
   const user = await userFromRequest(db, req);
@@ -274,7 +276,7 @@ async function refundRequest(db: ReturnType<typeof admin>, deviceId: string, b: 
   return json({ ok: true });
 }
 
-const CONSENT_TYPES = new Set(["privacy_policy", "health_data", "ai_cloud", "barcode_lookup"]);
+const CONSENT_TYPES = new Set(["privacy_policy", "health_data", "ai_cloud", "barcode_lookup", "usage_analytics"]);
 
 /**
  * Consent ledger: the app sends each consent the user gave or withdrew (privacy policy, on-phone health data, cloud
@@ -331,4 +333,35 @@ async function aiReport(db: ReturnType<typeof admin>, deviceId: string, b: Recor
   });
   if (error) throw error;
   return json({ ok: true, stored: true });
+}
+
+const TOOL_ID = /^[a-z0-9_]{1,40}$/;
+
+/**
+ * Feature-usage counts from installs whose user turned on "Share usage analytics". Each item is one feature on one
+ * day: how many times its page was opened and how many one-tap logs were made. Only names and counts arrive here,
+ * never health data. Counts add up per install, day and feature (record_feature_usage), and only the last 14 days
+ * are accepted so a phone that was offline for a while can still catch up without rewriting old history.
+ */
+async function usage(db: ReturnType<typeof admin>, deviceId: string, b: Record<string, unknown>) {
+  const list = Array.isArray(b.items) ? b.items.slice(0, 200) : [];
+  const oldest = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const newest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const items = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object") continue;
+    const it = raw as Record<string, unknown>;
+    const day = typeof it.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.day) ? it.day : null;
+    const tool = typeof it.tool === "string" && TOOL_ID.test(it.tool) ? it.tool : null;
+    const opens = Math.min(Math.max(Math.trunc(num(it.opens, 0)), 0), 1000);
+    const logs = Math.min(Math.max(Math.trunc(num(it.logs, 0)), 0), 1000);
+    if (!day || !tool || day < oldest || day > newest || opens + logs === 0) continue;
+    items.push({ day, tool, opens, logs });
+  }
+  if (!items.length) return json({ ok: true, stored: 0 });
+  // The install row must exist for the foreign key (usage can be sent before the first hello).
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+  const { error } = await db.rpc("record_feature_usage", { p_device: deviceId, p_app_version: clip(b.app_version, 32), p_items: items });
+  if (error) throw error;
+  return json({ ok: true, stored: items.length });
 }

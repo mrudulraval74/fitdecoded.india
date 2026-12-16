@@ -50,10 +50,11 @@ import kotlinx.coroutines.launch
 
 /** One short, practical tip per screen, keyed by navigation route pattern. */
 val PageTips: Map<String, String> = mapOf(
-    R.HOME to "Tap the camera button to log a meal from a photo. The calorie card opens your Fuel diary, + on Water logs a glass, and the grid icon lists every tool.",
+    R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the clock icon shows everything you logged.",
+    R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
     R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
     R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate.",
-    R.HEALTH_HUB to "Switch between Progress and Health at the top of the You tab. Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
+    R.HEALTH_HUB to "Switch between Progress and Health at the top of the Progress tab. Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos from the photo header and compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
@@ -146,7 +147,7 @@ private data class TourPage(
 
 private val tourPages = listOf(
     TourPage(AppR.drawable.hero_auth_welcome, "Welcome", "Your fitness, decoded.",
-        "A quick tour of the tabs, the camera button and how plans stay safe for you. It takes under a minute, and you can replay it any time from About.",
+        "A quick tour of the tabs, the + Log button and how plans stay safe for you. It takes under a minute, and you can replay it any time from About.",
         listOf(
             Icons.Default.Lock to "Your data stays on this phone",
             Icons.Default.Lightbulb to "Each screen shows a short tip the first time",
@@ -155,12 +156,12 @@ private val tourPages = listOf(
     TourPage(AppR.drawable.hero_home_today, "Today", "Your day at a glance",
         "Calories left, protein, carbs and fat, today's meals, water and steps, and what's up next.",
         listOf(
-            Icons.Default.PhotoCamera to "The camera button logs a meal from a photo",
+            Icons.Default.Add to "The + in the middle of the bar logs anything: a meal photo, water, a dose",
             Icons.Default.LocalFireDepartment to "Your streak counts the days in a row you log a meal or workout",
             Icons.Default.WaterDrop to "Tap + on Water to log 250 ml in one tap",
         )),
     TourPage(AppR.drawable.hero_train_workout, "Train", "Lift with a plan",
-        "Follow a plan, log every set, and let the app track progress and PRs for you.",
+        "Follow a plan, log every set, and let the app track progress and PRs for you. Open it from Today's Up next, the + button or Jump to.",
         listOf(
             Icons.Default.PlayArrow to "Start or resume a workout from the header",
             Icons.Default.Timer to "Rest timer starts when you tick a set",
@@ -173,8 +174,8 @@ private val tourPages = listOf(
             Icons.Default.QrCodeScanner to "Scan a packet barcode",
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
-    TourPage(AppR.drawable.hero_health_wellness, "You · Health", "Recover and stay safe",
-        "Under the You tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
+    TourPage(AppR.drawable.hero_f_health_insights, "Progress · Health", "Recover and stay safe",
+        "Under the Progress tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
             Icons.Default.Vaccines to "Medicine reminders and refill alerts",
@@ -187,19 +188,19 @@ private val tourPages = listOf(
             Icons.Default.FitnessCenter to "Unsafe moves are swapped, and a dangerous reading means a rest day",
             Icons.Default.Lock to "Your health data stays on this phone; only your consent is recorded",
         )),
-    TourPage(AppR.drawable.hero_progress_transform, "You · Progress", "See the change",
-        "Under the You tab: weight trend, body measurements, progress photos and reports.",
+    TourPage(AppR.drawable.hero_f_weight, "Progress", "See the change",
+        "Under the Progress tab: weight trend, body measurements, progress photos and reports.",
         listOf(
             Icons.Default.MonitorWeight to "Smoothed weight trend & goal ETA",
             Icons.Default.PhotoLibrary to "Private before/after photo compare",
             Icons.Default.Assessment to "Export PDF or CSV reports",
         )),
     TourPage(AppR.drawable.hero_coach_ai, "Coach", "Help whenever you need it",
-        "Ask the AI coach, browse every tool from the grid icon on Home, and open the app guide from About.",
+        "Ask the AI coach, find any feature with the search icon at the top of each tab, and open the app guide from About.",
         listOf(
             Icons.Default.SmartToy to "AI is included: allow it the first time you use it",
-            Icons.Default.Apps to "Grid icon on Home lists all 40+ tools",
-            Icons.AutoMirrored.Filled.MenuBook to "You › Profile › About › How to use FitDecoded",
+            Icons.Default.Search to "The search icon jumps to any of 50+ features",
+            Icons.AutoMirrored.Filled.MenuBook to "You › About › How to use FitDecoded",
         )),
 )
 
@@ -299,7 +300,7 @@ private val guide = listOf(
         "First aid (the Care button) lists emergency steps and numbers. In an emergency call 112 first.",
     ), R.HEALTH_HUB),
     GuideSection(Icons.AutoMirrored.Filled.ShowChart, "Progress", listOf(
-        "Log weight from You › Progress or Weight. The camera button can read a digital scale display.",
+        "Log weight from the + button, Progress or Weight. The camera button can read a digital scale display.",
         "The trend line smooths out daily water swings and estimates when you'll reach your goal.",
         "Add measurements (waist, hips, etc.) and progress photos. Compare any two photos side by side.",
         "Reports exports a PDF or CSV for any date range, e.g. to share with a coach or doctor.",

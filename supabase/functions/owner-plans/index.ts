@@ -8,7 +8,7 @@
 // POST { action: "save", key?, label, period, price_inr, shown, move_existing? }   no key = new plan
 // POST { action: "delete", key }      deletes a never-used plan in Play, otherwise switches it off there; hidden in the app
 // POST { action: "restore", key }     switches a plan back on
-import { admin, cors, fail, isAdminRequest, isPlanKey, json, loadConfig } from "../_shared/util.ts";
+import { admin, cors, fail, isAdminRequest, isPlanKey, json, loadConfig, withRequestLog } from "../_shared/util.ts";
 import {
   activateBasePlan, createBasePlan, deactivateBasePlan, deleteBasePlan, getSubscriptionProduct, moneyToNumber,
   playConfigured, setBasePlanPrice,
@@ -28,7 +28,7 @@ const keyOf = (basePlanId: string) => basePlanId.replace(/-/g, "_");
 const idOf = (key: string) => key.replace(/_/g, "-");
 const periodOf = (p: CfgPlan) => p.period ?? `P${Math.max(1, Math.round(p.months ?? 1))}M`;
 
-Deno.serve(async (req) => {
+Deno.serve(withRequestLog("owner-plans", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
   if (!(await isAdminRequest(req))) return fail("Only the console owner can do this.", 403);
@@ -130,4 +130,4 @@ Deno.serve(async (req) => {
     console.error("owner-plans", e);
     return fail(e instanceof Error ? e.message : "server error", 500);
   }
-});
+}));

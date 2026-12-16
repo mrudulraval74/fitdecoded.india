@@ -49,6 +49,7 @@ class AppContainer(context: Context) {
     fun ownerSync() {
         if (!owner.configured) return
         owner.flushQueue()
+        appScope.launch { com.fitdecoded.india.owner.UsageReport.flush(appContext) }
         owner.helloSoon(
             proUntil = { billing.testExpiry.takeIf { billing.testMode } },
             plan = { com.fitdecoded.india.owner.OwnerSync.planKey(billing.activePlan.value?.basePlanId) },

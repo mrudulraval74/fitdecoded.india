@@ -5,14 +5,14 @@
 // Before calling Gemini it checks the console settings: AI on/off, per-feature switches, blocked installs,
 // the per-install daily limit (free/Pro/override), a global daily limit and the monthly AI budget.
 // Every call is logged in ai_usage with tokens and estimated cost. Prompts and images are NOT stored.
-import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil } from "../_shared/util.ts";
+import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil, withRequestLog } from "../_shared/util.ts";
 
 const MAX_PROMPT = 60_000;
 const MAX_IMAGE_B64 = 4_000_000;
 
 type Prices = Record<string, { input: number; output: number }>;
 
-Deno.serve(async (req) => {
+Deno.serve(withRequestLog("ai-proxy", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return fail("POST only", 405);
   const key = Deno.env.get("GEMINI_API_KEY");
@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
   }
   await logError(db, deviceId, feature, models[0], lastErr, started, !!image);
   return fail(lastErr, status);
-});
+}));
 
 /** Salted SHA-256 of the caller's address (first hop of x-forwarded-for). The raw address is never stored. */
 async function hashIp(req: Request): Promise<string | null> {
