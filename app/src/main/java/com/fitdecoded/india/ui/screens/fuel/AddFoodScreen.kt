@@ -41,7 +41,7 @@ fun FoodItem.fitsDiet(p: UserProfile?): Boolean = when (DietType.of(p?.dietType)
 }
 
 @Composable
-fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit) {
+fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, onLogged: () -> Unit = back) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var query by remember { mutableStateOf("") }
@@ -113,14 +113,17 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (f.id != 0L) { portionForState.value = f; return }
         actions.run(guardKey = "adopt_food") { portionForState.value = repo.adoptFood(f) }
     }
+    val basket = remember { mutableStateListOf<MealItem>() }
     fun quickLog(f: FoodItem) {
         val (type, custom) = parseMealKey(mealKey)
-        actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}_${f.name}") {
+        // Anything already in the basket goes with it, since the screen closes once the meal is logged.
+        val pending = basket.toList()
+        val what = if (pending.isEmpty()) f.name else "${pending.size + 1} items"
+        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}_${f.name}", onDone = { basket.clear(); onLogged() }) {
             val food = if (f.id != 0L) f else repo.adoptFood(f)
-            repo.addToMeal(day, type, custom, listOf(repo.itemFor(food, food.servingGrams, "1 × ${food.servingName}")))
+            repo.addToMeal(day, type, custom, pending + repo.itemFor(food, food.servingGrams, "1 × ${food.servingName}"))
         }
     }
-    val basket = remember { mutableStateListOf<MealItem>() }
     var showBasketSheet by remember { mutableStateOf(false) }
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
@@ -131,7 +134,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         val items = basket.toList() + item
         val (type, custom) = parseMealKey(mealKey)
         val what = if (items.size == 1) item.name else "${items.size} items"
-        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "log_direct", onDone = { basket.clear(); back() }) {
+        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "log_direct", onDone = { basket.clear(); onLogged() }) {
             repo.addToMeal(day, type, custom, items)
         }
     }
@@ -309,7 +312,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 }
                 // Anything not in the list: AI estimates it and saves it as the user's own food.
                 if (query.isNotBlank()) item(key = "ai_food_fallback") {
-                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = back)
+                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = onLogged)
                 }
             }
         }
@@ -350,7 +353,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Log ${basket.size} item(s) to ${mealLabel(mealKey)}", {
                 val (type, custom) = parseMealKey(mealKey)
-                actions.run(guardKey = "add_basket_sheet", onDone = { showBasketSheet = false; back() }) {
+                actions.run(guardKey = "add_basket_sheet", onDone = { showBasketSheet = false; basket.clear(); onLogged() }) {
                     repo.addToMeal(day, type, custom, basket.toList())
                 }
             }, Modifier.fillMaxWidth())
@@ -372,7 +375,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         FDDialog(r.name, { recipeServings = null }, "Log", confirmEnabled = (s.toDoubleOrNull() ?: 0.0) > 0, onConfirm = {
             val n = s.toDoubleOrNull() ?: 0.0
             val (type, custom) = parseMealKey(mealKey)
-            actions.run("Recipe logged", guardKey = "log_recipe_${r.id}", onDone = { recipeServings = null; back() }) {
+            actions.run("Recipe logged", guardKey = "log_recipe_${r.id}", onDone = { recipeServings = null; onLogged() }) {
                 repo.logRecipe(r, n, day, type, custom)
             }
         }) {

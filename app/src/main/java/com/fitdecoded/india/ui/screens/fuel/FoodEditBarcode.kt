@@ -199,7 +199,7 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String
 }
 
 @Composable
-fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit) {
+fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, onLogged: () -> Unit = back) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -297,7 +297,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             key(taggedFood.id, dietTag) {
                 PortionInline(taggedFood) { item ->
                     val (type, custom) = parseMealKey(mealKey)
-                    actions.run("Added to ${mealLabel(mealKey)}", guardKey = "add_barcode_food", onDone = back) {
+                    actions.run("Added to ${mealLabel(mealKey)}", guardKey = "add_barcode_food", onDone = onLogged) {
                         val persisted = if (taggedFood.id == 0L) {
                             val newId = repo.saveFood(taggedFood)
                             taggedFood.copy(id = newId)

@@ -136,6 +136,12 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
 private fun Graph(nav: NavHostController, modifier: Modifier) {
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     val back: () -> Unit = { nav.popBackStack() }
+    // After a meal is logged, close every food-logging screen that is open (search, snap, barcode) and land
+    // where the user started: Today when they came from the home page, the Fuel diary when they came from there.
+    val loggingRoutes = setOf(R.FOOD_ADD, R.FOOD_PHOTO, R.BARCODE)
+    val logged: () -> Unit = {
+        while (nav.currentBackStackEntry?.destination?.route in loggingRoutes && nav.previousBackStackEntry != null) nav.popBackStack()
+    }
     NavHost(nav, startDestination = R.HOME, modifier = modifier,
         enterTransition = { if (isTabSwitch()) Motion.tabIn else Motion.pushIn },
         exitTransition = { if (isTabSwitch()) Motion.tabOut else Motion.pushOut },
@@ -179,9 +185,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         val photoArgs = mealArgs + navArgument("cam") { type = NavType.BoolType; defaultValue = false }
         fun day(v: Long) = if (v == 0L) com.fitdecoded.india.util.Dates.today() else v
         fun mealSlot(raw: String?) = if (raw.isNullOrBlank() || raw == "auto") com.fitdecoded.india.ui.screens.home.defaultMeal().name else R.decodeArg(raw)
-        composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
-        gated(R.FOOD_PHOTO, photoArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, openCamera = it.arguments!!.getBoolean("cam")) }
-        gated(R.BARCODE, mealArgs) { BarcodeScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back) }
+        composable(R.FOOD_ADD, mealArgs) { AddFoodScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, onLogged = logged) }
+        gated(R.FOOD_PHOTO, photoArgs) { FoodPhotoScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, openCamera = it.arguments!!.getBoolean("cam"), onLogged = logged) }
+        gated(R.BARCODE, mealArgs) { BarcodeScreen(mealSlot(it.arguments!!.getString("meal")), day(it.arguments!!.getLong("day")), go, back, onLogged = logged) }
         composable(R.FOOD_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }, navArgument("barcode") { type = NavType.StringType; defaultValue = "" }, navArgument("category") { type = NavType.StringType; defaultValue = "" })) {
             FoodEditScreen(it.arguments!!.getLong("id"), R.decodeArg(it.arguments!!.getString("barcode").orEmpty()), back, R.decodeArg(it.arguments!!.getString("category").orEmpty()))
         }
