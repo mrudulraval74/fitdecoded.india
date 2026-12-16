@@ -82,7 +82,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
                 f !in exact && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(query, f.name)
             }
-            exact.sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+            exact.sortedWith(compareByDescending<FoodItem> { com.fitdecoded.india.domain.FoodSearchRank.score(it.name, query) }
                     .thenByDescending { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }
@@ -240,14 +240,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         allergenWarning = allergenWarning,
                         onClick = { portionFor = f },
                         onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } },
-                        onQuickAdd = {
-                            // One tap logs one serving right away; stay here so more foods can be logged.
-                            val item = repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}")
-                            val (type, custom) = parseMealKey(mealKey)
-                            actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}") {
-                                repo.addToMeal(day, type, custom, listOf(item))
-                            }
-                        },
+                        // Same as every other row: one tap logs one serving (with any basket items) and closes the
+                        // search, so the user lands back where they started and can't log it twice by mistake.
+                        onQuickAdd = { quickLog(f) },
                     )
                 }
                 if (matchingRecipes.isNotEmpty()) {
@@ -403,8 +398,8 @@ fun FoodRow(
                     if (allergenWarning) Badge("Allergen / avoided", FD.Error)
                 }
             }
-            if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove favourite" else "Add favourite", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
-            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Log 1 ${f.servingName} now", tint = FD.Accent) }
+            if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove ${f.name} from favourites" else "Add ${f.name} to favourites", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
+            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Log ${f.name}, ${f.servingName}", tint = FD.Accent) }
         }
     }
 }
