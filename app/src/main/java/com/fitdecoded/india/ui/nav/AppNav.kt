@@ -47,10 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /**
- * Four tabs with a raised + in the middle: Today · Fuel · [+ Log] · Progress · You.
+ * Five tabs and a raised + button: Today · Fuel · [+ Log] · Train · Progress · You.
  * + opens "Log anything" (Snap is its first tile). "Progress" holds Progress and Health; "You" is the
- * profile, goals and settings. Train is one tap away from Today, Log and Jump to, and keeps the bar
- * visible so moving between pages stays easy. [aliases] are other routes that show the same tab.
+ * profile, goals and settings. [aliases] are other routes that show the same tab.
  */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
     fun owns(r: String?) = r == route || r in aliases
@@ -58,12 +57,13 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(R.HOME, "Today", Icons.Default.Home),
     Tab(R.FUEL, "Fuel", Icons.Default.Restaurant),
+    Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
     Tab(R.PROGRESS, "Progress", Icons.Default.Insights, aliases = setOf(R.HEALTH_HUB)),
     Tab(R.PROFILE, "You", Icons.Default.Person),
 )
 private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
-/** Pages that show the bottom bar: the tabs, plus Train, which no longer has a tab of its own. */
-private fun showsBar(r: String?) = isTabRoot(r) || r == R.TRAIN
+/** Pages that show the bottom bar: the tab roots. */
+private fun showsBar(r: String?) = isTabRoot(r)
 
 private const val PICKED = "picked_exercise"
 
@@ -276,7 +276,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 }
 
 /**
- * Bottom bar: two tabs, a raised + button, two tabs. Every tab keeps its label (easier to learn than
+ * Bottom bar: two tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
  * icon-only), and the selected one gets a lime pill behind its icon.
  */
 @Composable
@@ -287,7 +287,7 @@ private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) ->
             Modifier.fillMaxWidth().height(68.dp)
                 .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
                 .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
@@ -306,7 +306,7 @@ private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Uni
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val pillWidth by animateDpAsState(if (sel) 52.dp else 36.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
+        val pillWidth by animateDpAsState(if (sel) 46.dp else 34.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
         Box(
             Modifier.height(30.dp).width(pillWidth).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
                 .then(if (sel) Modifier.background(FD.AccentFill) else Modifier),
@@ -328,7 +328,7 @@ private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Uni
 private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(56.dp)
+            Modifier.size(50.dp)
                 .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(AccentFillBrush)
@@ -336,7 +336,7 @@ private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
                 .semantics { contentDescription = "Log anything" },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(30.dp))
+            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(28.dp))
         }
     }
 }

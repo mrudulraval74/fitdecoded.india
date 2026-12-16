@@ -161,7 +161,7 @@ private val tourPages = listOf(
             Icons.Default.WaterDrop to "Tap + on Water to log 250 ml in one tap",
         )),
     TourPage(AppR.drawable.hero_train_workout, "Train", "Lift with a plan",
-        "Follow a plan, log every set, and let the app track progress and PRs for you. Open it from Today's Up next, the + button or Jump to.",
+        "Follow a plan, log every set, and let the app track progress and PRs for you. Open it from the Train tab, Today's Up next or the + button.",
         listOf(
             Icons.Default.PlayArrow to "Start or resume a workout from the header",
             Icons.Default.Timer to "Rest timer starts when you tick a set",
@@ -268,7 +268,7 @@ private val guide = listOf(
     GuideSection(Icons.Default.RocketLaunch, "Getting started", listOf(
         "Sign in or create an account, then finish the 4-step setup: your stats, training, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
-        "Five tabs sit at the bottom: Home, Train, Fuel, Health and Progress. Your avatar on Home opens Profile.",
+        "Five tabs sit at the bottom: Today, Fuel, Train, Progress and You, with the + Log button after Fuel. Health is inside Progress; You has your profile and settings.",
         "The grid icon on Home opens All tools: every feature grouped like the tabs, with search. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
