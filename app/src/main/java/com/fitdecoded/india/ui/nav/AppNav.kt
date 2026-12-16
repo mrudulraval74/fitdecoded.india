@@ -47,9 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /**
- * Five tabs and a raised + button: Today · Fuel · [+ Log] · Train · Progress · You.
- * + opens "Log anything" (Snap is its first tile). "Progress" holds Progress and Health; "You" is the
- * profile, goals and settings. [aliases] are other routes that show the same tab.
+ * Three tabs, a raised + button, three tabs: Today · Fuel · Train · [+ Log] · Progress · Health · You.
+ * + opens "Log anything" (Snap is its first tile). "You" is the profile, goals and settings. [aliases] are other routes that show the same tab.
  */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
     fun owns(r: String?) = r == route || r in aliases
@@ -58,7 +57,8 @@ private val tabs = listOf(
     Tab(R.HOME, "Today", Icons.Default.Home),
     Tab(R.FUEL, "Fuel", Icons.Default.Restaurant),
     Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
-    Tab(R.PROGRESS, "Progress", Icons.Default.Insights, aliases = setOf(R.HEALTH_HUB)),
+    Tab(R.PROGRESS, "Progress", Icons.Default.Insights),
+    Tab(R.HEALTH_HUB, "Health", Icons.Default.Favorite),
     Tab(R.PROFILE, "You", Icons.Default.Person),
 )
 private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
@@ -178,8 +178,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
-        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
-        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
+        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH, showSwitch = false) }
+        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go, showSwitch = false) }
         composable(R.PROFILE) { ProfileScreen(go) }
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
         screen(R.GUIDE) {
@@ -276,7 +276,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 }
 
 /**
- * Bottom bar: two tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
+ * Bottom bar: three tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
  * icon-only), and the selected one gets a lime pill behind its icon.
  */
 @Composable
@@ -290,9 +290,9 @@ private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) ->
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            tabs.take(3).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
             LogButton(onLog, Modifier.weight(1f))
-            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            tabs.drop(3).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
         }
     }
 }

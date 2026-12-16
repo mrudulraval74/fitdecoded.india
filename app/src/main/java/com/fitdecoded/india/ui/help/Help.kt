@@ -54,7 +54,7 @@ val PageTips: Map<String, String> = mapOf(
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
     R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
     R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and tap a meal's name for photo, barcode, quick add and copy.",
-    R.HEALTH_HUB to "Switch between Progress and Health at the top of the Progress tab. Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
+    R.HEALTH_HUB to "The Health tab: Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with Add photo, and see or compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
@@ -175,7 +175,7 @@ private val tourPages = listOf(
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
     TourPage(AppR.drawable.hero_f_health_insights, "Progress · Health", "Recover and stay safe",
-        "Under the Progress tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
+        "Under the Health tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
             Icons.Default.Vaccines to "Medicine reminders and refill alerts",
@@ -268,7 +268,7 @@ private val guide = listOf(
     GuideSection(Icons.Default.RocketLaunch, "Getting started", listOf(
         "Sign in or create an account, then finish the 4-step setup: your stats, training, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
-        "Five tabs sit at the bottom: Today, Fuel, Train, Progress and You, with the + Log button after Fuel. Health is inside Progress; You has your profile and settings.",
+        "Six tabs sit at the bottom, three each side of the + Log button: Today, Fuel, Train, then Progress, Health and You. You has your profile and settings.",
         "The grid icon on Home opens All tools: every feature grouped like the tabs, with search. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
