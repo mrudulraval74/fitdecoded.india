@@ -115,10 +115,10 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
             SegmentBar(listOf(false, true), createMode, { if (it) "Create account" else "Sign in" }, { createMode = it; info = null; error = null })
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(email, { email = it.trim() }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
+                OutlinedTextField(email, { email = it.trim(); error = null }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next))
                 FDPasswordField(
-                    value = password, onValueChange = { password = it }, label = "Password (8+ characters)",
+                    value = password, onValueChange = { password = it; error = null }, label = "Password (8+ characters)",
                     errorText = if (pwTooShort) "Use at least 8 characters" else null,
                     imeAction = if (createMode) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Done,
                 )
