@@ -79,8 +79,11 @@ fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Sh
     SwipeToDismissBox(
         state, modifier = modifier, enableDismissFromStartToEnd = false,
         backgroundContent = {
-            Box(Modifier.fillMaxSize().clip(shape).background(FD.Error.copy(alpha = 0.85f)).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                Icon(Icons.Default.Delete, "Delete", tint = FD.Bg)
+            // Only while a swipe is under way: drawn all the time, the red showed through rows as they faded in on scroll.
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(Modifier.fillMaxSize().clip(shape).background(FD.Error.copy(alpha = 0.85f)).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                    Icon(Icons.Default.Delete, "Delete", tint = FD.Bg)
+                }
             }
         },
     ) { content() }
@@ -106,7 +109,7 @@ fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = 
         state, modifier = modifier,
         backgroundContent = {
             val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(
+            if (state.dismissDirection != SwipeToDismissBoxValue.Settled) Box(
                 Modifier.fillMaxSize().clip(shape).background(if (toRight) FD.Accent.copy(alpha = 0.85f) else FD.Error.copy(alpha = 0.85f)).padding(horizontal = 16.dp),
                 contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
