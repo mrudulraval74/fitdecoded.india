@@ -59,7 +59,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         item {
             FDHeroBanner(
-                imageRes = AppR.drawable.hero_f_today,
+                imageRes = AppR.drawable.hero_home_today,
                 title = "Everything you logged",
                 subtitle = "Tap an entry to open it. Swipe or tap the bin to delete, with Undo.",
                 badge = if (entries == null) null else "${entries.orEmpty().size} IN ${days} DAYS",

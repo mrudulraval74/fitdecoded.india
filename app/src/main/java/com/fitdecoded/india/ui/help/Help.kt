@@ -174,7 +174,7 @@ private val tourPages = listOf(
             Icons.Default.QrCodeScanner to "Scan a packet barcode",
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
-    TourPage(AppR.drawable.hero_f_health_insights, "Progress · Health", "Recover and stay safe",
+    TourPage(AppR.drawable.hero_health_wellness, "Progress · Health", "Recover and stay safe",
         "Under the Health tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
@@ -188,7 +188,7 @@ private val tourPages = listOf(
             Icons.Default.FitnessCenter to "Unsafe moves are swapped, and a dangerous reading means a rest day",
             Icons.Default.Lock to "Your health data stays on this phone; only your consent is recorded",
         )),
-    TourPage(AppR.drawable.hero_f_weight, "Progress", "See the change",
+    TourPage(AppR.drawable.hero_progress_transform, "Progress", "See the change",
         "Under the Progress tab: weight trend, body measurements, progress photos and reports.",
         listOf(
             Icons.Default.MonitorWeight to "Smoothed weight trend & goal ETA",

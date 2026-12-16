@@ -90,7 +90,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             "Account" -> {
                 p?.let { pr ->
                     FDHeroCoverCard(
-                        imageRes = AppR.drawable.hero_f_profile,
+                        imageRes = AppR.drawable.hero_profile_identity,
                         title = pr.name,
                         subtitle = "${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}",
                         badge = "Athlete Profile",
@@ -146,7 +146,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
 
             "Settings" -> {
                 FDHeroBanner(
-                    imageRes = AppR.drawable.hero_f_settings,
+                    imageRes = AppR.drawable.hero_profile_identity,
                     title = "Preferences & security",
                     subtitle = "Language, theme, units, app lock, reminders & AI engine",
                     badge = "Preferences",
@@ -184,7 +184,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
 
             else -> {
                 FDHeroBanner(
-                    imageRes = AppR.drawable.hero_f_reminders,
+                    imageRes = AppR.drawable.hero_onboarding_setup,
                     title = "Your data, under your control",
                     subtitle = "Encrypted backups, CSV spreadsheets & local privacy guarantees",
                     badge = "Data Vault",

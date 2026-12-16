@@ -92,7 +92,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().swipeTabs(listOf("Overview", "Body & Photos", "Performance"), progressTab) { progressTab = it }.verticalScrollSafe().padding(bottom = 110.dp)) {
         FDHeroHeader(
-            imageRes = AppR.drawable.hero_f_weight,
+            imageRes = AppR.drawable.hero_progress_transform,
             title = "Progress",
             height = 250.dp,
             actions = { HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) } },
@@ -282,7 +282,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
 
         if (progressTab == "Performance") {
             FDHeroBanner(
-                imageRes = AppR.drawable.hero_f_health_insights,
+                imageRes = AppR.drawable.hero_train_workout,
                 title = "Training, nutrition & habit stats",
                 subtitle = "Volume progression, calorie consistency & recovery check-ins",
                 badge = period.label,

@@ -105,7 +105,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         FDHeroHeader(
-            imageRes = AppR.drawable.hero_f_food_diary,
+            imageRes = AppR.drawable.hero_fuel_nutrition,
             title = "Fuel",
             height = 270.dp,
             actions = {

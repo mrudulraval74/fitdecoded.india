@@ -85,7 +85,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             else -> "Pick a plan workout, Coach suggestion, or empty session."
         }
         FDHeroHeader(
-            imageRes = if (musclesTab) AppR.drawable.hero_f_exercise_library else AppR.drawable.hero_f_train_hub,
+            imageRes = if (musclesTab) AppR.drawable.hero_progress_transform else AppR.drawable.hero_train_workout,
             title = "Train",
             height = 300.dp,
             actions = {
