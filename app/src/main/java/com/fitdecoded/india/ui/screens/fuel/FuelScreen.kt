@@ -64,6 +64,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     var saveComboMeal by remember { mutableStateOf<Pair<MealType, List<MealItem>>?>(null) }
     var copyFromMealKey by remember { mutableStateOf<String?>(null) }
     var copyFullDay by remember { mutableStateOf(false) }
+    var copyDayMenu by remember { mutableStateOf(false) }
     var showQuickNl by remember { mutableStateOf(false) }
 
     // Natural-language / voice logging state
@@ -118,7 +119,6 @@ fun FuelScreen(nav: (String) -> Unit) {
                 IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
                 Text(Dates.relative(day), style = MaterialTheme.typography.titleMedium)
                 IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) { Icon(Icons.Default.ChevronRight, "Next day") }
-                Text("swipe to change day", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             }
             val rem = ringTarget?.let { (it - totals.kcal).toInt() }
             Text("%,d".format(if (rem == null) totals.kcal.toInt() else kotlin.math.abs(rem)), style = MaterialTheme.typography.displaySmall, fontSize = 42.sp)
@@ -159,33 +159,17 @@ fun FuelScreen(nav: (String) -> Unit) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Daily actions first; everything else (recipes, fasting, grocery, insights…) is one tap away in More.
-            FDChip("Copy yesterday", false) {
-                actions.run {
-                    val n = repo.copyDay(day - 1, day)
-                    actions.toast(if (n > 0) "Copied $n item(s) from the day before" else "Nothing logged the day before")
-                }
-            }
+            FDChip("Copy a day", false) { copyDayMenu = true }
             FDChip("Combos", false) { nav(R.SAVED_MEALS) }
             FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
-            FDChip("Copy date", false) { copyFullDay = true }
             FDChip("More food tools", false) { nav(R.features("FOOD")) }
         }
 
-        FDCard(padding = 18.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ProgressRing(ringTarget?.let { (totals.kcal / it).toFloat() } ?: 0f, size = 96.dp) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(totals.kcal.fmt0(), style = MaterialTheme.typography.titleLarge)
-                        Text("kcal eaten", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
-                MacroDonut(totals.protein, totals.carbs, totals.fat, size = 84.dp)
-            }
+        // The hero already shows calories left and P/C/F, so this card only adds progress against each target.
+        FDCard(padding = 16.dp) {
             if (ringTarget != null && targets != null && ringTarget != targets!!.calories) {
-                Text("Adjusted target: $ringTarget kcal (base ${targets!!.calories} kcal · cycling/activity)", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
+                Text("Adjusted target: $ringTarget kcal (base ${targets!!.calories} kcal · cycling/activity)", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(bottom = 10.dp))
             }
-            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Meter("Protein", totals.protein, targets?.proteinG?.toDouble(), "g", FD.Accent2, Modifier.weight(1f))
                 Meter("Carbs", totals.carbs, targets?.carbsG?.toDouble(), "g", FD.Carbs, Modifier.weight(1f))
@@ -384,6 +368,19 @@ fun FuelScreen(nav: (String) -> Unit) {
             onDismiss = { copyFromMealKey = null },
         )
     }
+    if (copyDayMenu) {
+        FDDialog("Copy a day", { copyDayMenu = false }, "Pick a date", onConfirm = { copyDayMenu = false; copyFullDay = true }) {
+            Text("Copy every meal from another day into the day you are viewing.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Copy the day before", {
+                copyDayMenu = false
+                actions.run {
+                    val n = repo.copyDay(day - 1, day)
+                    actions.toast(if (n > 0) "Copied $n item(s) from the day before" else "Nothing logged the day before")
+                }
+            }, Modifier.fillMaxWidth(), icon = Icons.Default.ContentCopy)
+        }
+    }
     if (copyFullDay) {
         FDDatePickerDialog(
             initialDay = day - 1,
@@ -435,17 +432,15 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 }
                 Spacer(Modifier.width(10.dp))
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clickable(onClickLabel = if (expanded) "Hide options" else "Show options") { expanded = !expanded }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (type == MealType.CUSTOM) custom else type.label, style = MaterialTheme.typography.titleMedium)
                     if (meal?.isAiEstimated == true) { Spacer(Modifier.width(6.dp)); Badge("AI estimate", FD.Warning) }
                 }
                 if (items.isNotEmpty()) Text("${items.sumOf { it.kcal }.fmt0()} kcal · P ${items.sumOf { it.protein }.fmt0()} g · C ${items.sumOf { it.carbs }.fmt0()} g · F ${items.sumOf { it.fat }.fmt0()} g",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                else Text("No foods logged · tap + or expand", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                else Text("Nothing logged yet · tap + to add", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
-            IconButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, "Photo of ${type.label}", tint = FD.TextMuted) }
-            IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.TextMuted) }
             IconButton({ nav(R.foodAdd(mealKey, day)) }) { Icon(Icons.Default.AddCircle, "Add food to ${type.label}", tint = FD.Accent) }
             IconButton({ expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "More options", tint = FD.TextFaint) }
         }
@@ -471,7 +466,9 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 }
                 }
             } }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Photo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
+                TextButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Barcode", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 if (items.isEmpty()) {
                     TextButton(onCopyYesterday) { Icon(Icons.Default.ContentCopy, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Yesterday", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
@@ -479,7 +476,7 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 } else {
                     TextButton(onSaveCombo) { Icon(Icons.Default.BookmarkAdd, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Save combo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
             }
         }

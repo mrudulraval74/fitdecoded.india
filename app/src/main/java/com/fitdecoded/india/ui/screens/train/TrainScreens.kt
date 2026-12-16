@@ -126,26 +126,11 @@ fun TrainScreen(nav: (String) -> Unit) {
         }
 
         if (section != "Muscles" && section != "Muscles & PRs") {
+                // One row of the most used extras; the AI plan builder sits in the plan section below and in All training tools.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
-                    SecondaryButton("AI builder", { nav(R.PLAN_BUILDER) }, Modifier.weight(1f), icon = Icons.Default.Psychology)
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
-                }
-
-                FDCard(onClick = { nav(R.HYROX) }, padding = 12.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Timer, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("HYROX race sim", style = MaterialTheme.typography.titleSmall)
-                            Text("8 × 1 km runs + 8 stations, with split times and station PRs", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-                    }
-                }
-
-                TextButton({ nav(R.features("TRAINING")) }, Modifier.align(Alignment.End)) {
-                    Text("All training tools", color = FD.Accent)
-                    Icon(Icons.Default.ChevronRight, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                    SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
                 }
 
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
@@ -219,7 +204,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                         }
                     }
                 }
-                SectionTitle("Recent workouts", action = "All / Import CSV", onAction = { nav(R.HISTORY) })
+                SectionTitle("Recent workouts", action = "See all", onAction = { nav(R.HISTORY) })
                 if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
                 recent.take(3).forEach { s ->
                     FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
@@ -231,6 +216,10 @@ fun TrainScreen(nav: (String) -> Unit) {
                             Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
                         }
                     }
+                }
+                TextButton({ nav(R.features("TRAINING")) }, Modifier.align(Alignment.End)) {
+                    Text("All training tools", color = FD.Accent)
+                    Icon(Icons.Default.ChevronRight, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
                 }
         } else {
             val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()

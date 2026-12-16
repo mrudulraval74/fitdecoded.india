@@ -95,7 +95,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
             imageRes = AppR.drawable.hero_f_weight,
             title = "Progress",
             height = 250.dp,
-            actions = { HeroIconButton(Icons.Default.AddAPhoto, "Add progress photo") { addingPhoto = true } },
+            actions = { HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) } },
         ) {
             val now = weights.maxByOrNull { it.timestamp }
             val first = weights.minByOrNull { it.timestamp }
@@ -120,18 +120,12 @@ fun ProgressScreen(nav: (String) -> Unit) {
         }
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
-        // Quick actions — always visible, so uploading a photo or measuring is one tap away.
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
-                QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
-                QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.Default.PhotoLibrary, "Photos", Modifier.weight(1f)) { nav(R.PHOTOS) }
-                QuickAction(Icons.Default.Compare, "Compare", Modifier.weight(1f)) { nav(if (photos.size >= 2) R.COMPARE else R.PHOTOS) }
-                QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
-            }
+        // Quick actions: one row, always visible. All photos and Before & after are in Body & Photos below.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
+            QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
+            QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
+            QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
         }
 
         SegmentBar(listOf("Overview", "Body & Photos", "Performance"), progressTab, { it }, { progressTab = it })
