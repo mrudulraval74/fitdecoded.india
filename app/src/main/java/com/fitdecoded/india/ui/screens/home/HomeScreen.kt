@@ -158,7 +158,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
         // Header: photo, greeting and streak, with Jump to, the activity log and your profile on top.
         FDHeroHeader(
-            imageRes = com.fitdecoded.india.R.drawable.hero_home_today,
+            imageRes = com.fitdecoded.india.R.drawable.hero_auth_welcome,
             title = "Today",
             height = 250.dp,
             actions = {
