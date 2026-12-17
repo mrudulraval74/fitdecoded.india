@@ -252,10 +252,19 @@ private fun ExerciseBlock(
     var restDialog by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(we.notes.isNotBlank()) }
     var plateCalc by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    // Weight unit for this exercise only (a dumbbell rack in lb, a machine in kg); defaults to the app's unit.
+    var wUnits by remember(ex.id, unitSys) { mutableStateOf(ExerciseUnits.get(ctx, ex.id) ?: unitSys ?: "metric") }
+    fun toggleUnits() {
+        val next = if (Units.isImperial(wUnits)) "metric" else "imperial"
+        wUnits = next
+        ExerciseUnits.set(ctx, ex.id, if (next == (unitSys ?: "metric")) null else next)
+        actions.toast("${ex.name}: weights in ${Units.weightUnit(next)}")
+    }
     val repMin = planTarget?.repMin ?: ex.repRangeMin
     val repMax = planTarget?.repMax ?: ex.repRangeMax
-    val hint = remember(previous, repMin, repMax, unitSys) {
-        TrainingMath.progression(previous, repMin, repMax, ex.primaryMuscle in TrainingMath.LOWER_BODY, unitSys)
+    val hint = remember(previous, repMin, repMax, wUnits) {
+        TrainingMath.progression(previous, repMin, repMax, ex.primaryMuscle in TrainingMath.LOWER_BODY, wUnits)
     }
     val bestWeight = remember(exRecords) { exRecords.firstOrNull { it.recordType == "max_weight" }?.value ?: 0.0 }
     val best1Rm = remember(exRecords) { exRecords.firstOrNull { it.recordType == "est_1rm" }?.value ?: 0.0 }
@@ -281,6 +290,10 @@ private fun ExerciseBlock(
                     if (!isFirst) DropdownMenuItem({ Text("Move up") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, -1) } }, leadingIcon = { Icon(Icons.Default.ArrowUpward, null) })
                     if (!isLast) DropdownMenuItem({ Text("Move down") }, { menu = false; actions.run { repo.moveExercise(we.sessionId, we.id, 1) } }, leadingIcon = { Icon(Icons.Default.ArrowDownward, null) })
                     DropdownMenuItem({ Text("Notes & rest (${we.restSeconds}s)") }, { menu = false; showNotes = true; restDialog = true }, leadingIcon = { Icon(Icons.Default.Timer, null) })
+                    if (ex.trackingType == "weight_reps" || ex.trackingType == "bodyweight_reps") DropdownMenuItem(
+                        { Text(if (Units.isImperial(wUnits)) "Use kg for this exercise" else "Use lb for this exercise") },
+                        { menu = false; toggleUnits() }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null) },
+                    )
                     if (ex.equipment.contains("Barbell", true) || ex.trackingType == "weight_reps") DropdownMenuItem({ Text("Plate calculator") }, { menu = false; plateCalc = true }, leadingIcon = { Icon(Icons.Default.Calculate, null) })
                     DropdownMenuItem({ Text("Remove exercise", color = FD.Error) }, { menu = false; actions.run { repo.sessionDao.deleteExercise(we) } }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = FD.Error) })
                 }
@@ -293,14 +306,15 @@ private fun ExerciseBlock(
         }
         Spacer(Modifier.height(6.dp))
         val type = ex.trackingType
-        val wHdr = Units.weightUnit(unitSys).uppercase()
+        val wHdr = Units.weightUnit(wUnits).uppercase() + " ⇄"
+        val wHdrMod = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Switch kg and lb for this exercise") { toggleUnits() }
         val dHdr = Units.distanceUnit(unitSys).uppercase()
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SET", Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Text("PREV", Modifier.weight(1.0f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             when (type) {
-                "weight_reps" -> { Text(wHdr, Modifier.weight(0.95f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
-                "bodyweight_reps" -> { Text("+$wHdr", Modifier.weight(0.95f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "weight_reps" -> { Text(wHdr, Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+                "bodyweight_reps" -> { Text("+$wHdr", Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "duration" -> Text("SECONDS", Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                 else -> { Text(dHdr, Modifier.weight(0.95f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
             }
@@ -310,7 +324,7 @@ private fun ExerciseBlock(
         if (sets.isNotEmpty()) Text("Swipe a set right to tick it, left to delete", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
         sets.forEachIndexed { i, set -> key(set.id) {
             SetRowUi(
-                i, set, previous.getOrNull(i), type, bestWeight, best1Rm, unitSys,
+                i, set, previous.getOrNull(i), type, bestWeight, best1Rm, unitSys, wUnits,
                 onCompleted = { isWarmup -> onSetCompleted(we.restSeconds, isWarmup) },
             )
         } }
@@ -327,7 +341,7 @@ private fun ExerciseBlock(
                 }
             }
         }
-        if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg, unitSys) { plateCalc = false }
+        if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg, wUnits) { plateCalc = false }
         Row {
             TextButton({ actions.run { repo.addSet(we.id) } }) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add set", color = FD.Accent) }
             if (sets.isNotEmpty()) TextButton({ actions.run { repo.sessionDao.deleteSet(sets.last()) } }) { Text("Remove last set", color = FD.TextFaint) }
@@ -336,11 +350,11 @@ private fun ExerciseBlock(
 }
 
 @Composable
-private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, unitSys: String?, onCompleted: (Boolean) -> Unit) {
+private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestWeight: Double, best1Rm: Double, unitSys: String?, wUnits: String?, onCompleted: (Boolean) -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val haptic = LocalHapticFeedback.current
-    var w by remember(set.id, unitSys) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
+    var w by remember(set.id, wUnits) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, wUnits).trimmed() } ?: "") }
     var r by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var d by remember(set.id) { mutableStateOf(set.durationSec?.let { if (type == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
     var km by remember(set.id, unitSys) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
@@ -350,7 +364,8 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
     suspend fun persistSet(completed: Boolean) {
         val fresh = repo.sessionDao.sets(set.workoutExerciseId).firstOrNull { it.id == set.id } ?: set
         val updated = fresh.copy(
-            weightKg = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) },
+            // Unchanged on screen (e.g. just after a kg/lb switch): keep the stored value, so switching back and forth doesn't drift.
+            weightKg = fresh.weightKg?.takeIf { Units.kgToDisplay(it, wUnits).trimmed() == w } ?: w.toDoubleOrNull()?.let { Units.displayToKg(it, wUnits) },
             reps = r.toIntOrNull(),
             durationSec = d.toIntOrNull()?.let { if (type == "distance_duration") it * 60 else it },
             distanceM = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 },
@@ -365,7 +380,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         persistSet(set.completed)
     }
 
-    val wVal = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) } ?: 0.0
+    val wVal = w.toDoubleOrNull()?.let { Units.displayToKg(it, wUnits) } ?: 0.0
     val rVal = r.toIntOrNull() ?: 0
     val e1rm = TrainingMath.estimated1rm(wVal, rVal) ?: 0.0
     val isLivePr = set.completed && set.setType != "warmup" && !set.isWarmup && wVal > 0 && (
@@ -373,7 +388,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         )
     val prevText = prev?.let {
         when (type) {
-            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${Units.kgToDisplay(wt, unitSys).trimmed()}${Units.weightUnit(unitSys)}" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
+            "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${Units.kgToDisplay(wt, wUnits).trimmed()}${Units.weightUnit(wUnits)}" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
             "duration" -> "${it.durationSec ?: 0}s"
             else -> "${Units.kmToDisplay((it.distanceM ?: 0.0) / 1000, unitSys).trimmed()}${Units.distanceUnit(unitSys)} ${(it.durationSec ?: 0) / 60}m"
         }
@@ -439,7 +454,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
             prevText,
             Modifier.weight(1.0f).clip(RoundedCornerShape(6.dp)).clickable(enabled = canCopyPrev) {
                 prev?.let { p ->
-                    p.weightKg?.takeIf { it > 0 }?.let { w = Units.kgToDisplay(it, unitSys).trimmed() }
+                    p.weightKg?.takeIf { it > 0 }?.let { w = Units.kgToDisplay(it, wUnits).trimmed() }
                     p.reps?.takeIf { it > 0 }?.let { r = it.toString() }
                     p.durationSec?.takeIf { it > 0 }?.let { d = (if (type == "distance_duration") it / 60 else it).toString() }
                     p.distanceM?.takeIf { it > 0 }?.let { km = Units.kmToDisplay(it / 1000.0, unitSys).trimmed() }
@@ -554,4 +569,12 @@ private fun PlateCalculatorDialog(initialKg: Double?, unitSys: String?, onDismis
             }
         }
     }, confirmButton = { TextButton(onDismiss) { Text("Done", color = FD.Accent) } })
+}
+
+/** Weight unit chosen for one exercise ("metric" or "imperial"), when it differs from the app's unit. Kept on this phone. */
+internal object ExerciseUnits {
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("fd_exercise_units", android.content.Context.MODE_PRIVATE)
+    fun get(ctx: android.content.Context, exerciseId: Long): String? = prefs(ctx).getString(exerciseId.toString(), null)
+    fun set(ctx: android.content.Context, exerciseId: Long, units: String?) =
+        prefs(ctx).edit().apply { if (units == null) remove(exerciseId.toString()) else putString(exerciseId.toString(), units) }.apply()
 }

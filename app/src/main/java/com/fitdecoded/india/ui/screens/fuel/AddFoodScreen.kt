@@ -73,16 +73,22 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         }
     }.collectAsStateWithLifecycle(emptyList())
     val expandedQueries = remember(query) { com.fitdecoded.india.domain.MealTextParser.expandSearchQueries(query) }
-    val searchMatches = remember(query, allFoodsCache, list, profile) {
-        if (query.isBlank()) list
-        else {
-            val base = allFoodsCache.ifEmpty { list }
+    // Matching thousands of foods (with typo tolerance) is too slow for the main thread: it froze the app while
+    // typing. It runs in the background, a moment after the last keystroke; the previous results stay meanwhile.
+    var searchMatches by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    LaunchedEffect(query, allFoodsCache, list) {
+        if (query.isBlank()) { searchMatches = list; return@LaunchedEffect }
+        kotlinx.coroutines.delay(150)
+        val q = query
+        val base = allFoodsCache.ifEmpty { list }
+        searchMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             // Spelling groups + one-typo match (matchesSearch), then near spellings for anything still missing.
-            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, query, expandedQueries) }
+            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, q, expandedQueries) }
+            val exactSet = exact.toHashSet()
             val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
-                f !in exact && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(query, f.name)
+                f !in exactSet && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(q, f.name)
             }
-            exact.sortedWith(compareByDescending<FoodItem> { com.fitdecoded.india.domain.FoodSearchRank.score(it.name, query) }
+            exact.sortedWith(compareByDescending<FoodItem> { com.fitdecoded.india.domain.FoodSearchRank.score(it.name, q) }
                     .thenByDescending { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }

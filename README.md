@@ -23,7 +23,7 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqon-technologies.onrender.com/) 
 | Account & sync | Supabase account (required when configured; email or Google) with PBKDF2 → AES-256-GCM encrypted cloud backup & conflict resolution. Optional Google Drive backup (nightly, hidden app folder, `drive.appdata` scope only) with one-tap restore on a new phone. |
 | Coach | Persistent multi-turn AI coach chat grounded in your logged data, with voice input, care/first-aid triage, and one-tap confirmable quick-log actions (Gemini or Ollama optional; works offline). |
 | Pro subscription | Google Play Billing (Google Pay, UPI, cards): Monthly ₹99, 3 months ₹249, 6 months ₹449 and yearly ₹799. Core logging stays free. See [Subscriptions](docs/SUBSCRIPTIONS.md). |
-| Platform | Android Home-Screen Widget with `+250 ml` quick water button, Hindi/Gujarati/English i18n, Metric/Imperial units, Dark/Light/System themes, biometric app lock. |
+| Platform | Android Home-Screen Widget with `+250 ml` quick water button, English plus Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu and Kannada (on-device translation), Metric/Imperial units, Dark/Light/System themes, biometric app lock. |
 
 ## Privacy model
 

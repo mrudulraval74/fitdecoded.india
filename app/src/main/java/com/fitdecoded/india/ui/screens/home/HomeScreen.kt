@@ -172,7 +172,12 @@ fun HomeScreen(nav: (String) -> Unit) {
             HeroEyebrow(Dates.fmtDow(today))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val first = profile?.name?.split(" ")?.firstOrNull().orEmpty()
-                Text(if (first.isBlank()) "Namaste" else "Namaste, $first", style = MaterialTheme.typography.headlineMedium,
+                // Re-checked every minute so the greeting changes while the app stays open.
+                val hour by produceState(java.time.LocalTime.now().hour) {
+                    while (true) { kotlinx.coroutines.delay(60_000); value = java.time.LocalTime.now().hour }
+                }
+                val hello = greeting(hour)
+                Text(if (first.isBlank()) hello else "$hello, $first", style = MaterialTheme.typography.headlineMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 StreakChip(activeStreak) { nav(R.CHALLENGES) }
             }
@@ -699,4 +704,11 @@ private fun RightNowCard(n: RightNow, onClick: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         PrimaryButton(n.button, onClick, Modifier.fillMaxWidth())
     }
+}
+
+/** Good morning (5:00–11:59), Good afternoon (12:00–16:59), otherwise Good evening. */
+internal fun greeting(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    else -> "Good evening"
 }

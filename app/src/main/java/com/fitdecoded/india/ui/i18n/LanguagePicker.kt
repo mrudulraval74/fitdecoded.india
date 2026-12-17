@@ -13,7 +13,7 @@ import com.fitdecoded.india.ui.components.FDCard
 import com.fitdecoded.india.ui.components.InlineLoader
 import com.fitdecoded.india.ui.theme.FD
 
-/** English / हिन्दी / ગુજરાતી. Language names are always shown in their own script. */
+/** English and seven Indian languages. Language names are always shown in their own script. */
 @Composable
 fun LanguagePicker() {
     FDCard {
@@ -23,12 +23,16 @@ fun LanguagePicker() {
             androidx.compose.material3.Text("Language · भाषा · ભાષા", style = MaterialTheme.typography.titleSmall)
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Translator.Lang.entries.forEach { l ->
-                val selected = Translator.lang == l
-                FilterChip(selected, { Translator.setLanguage(l) }, label = { androidx.compose.material3.Text(l.label) },
-                    leadingIcon = if (selected) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
-                    modifier = Modifier.weight(1f))
+        // Three per row so every name fits; the last row is padded so chips keep the same width.
+        Translator.Lang.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { l ->
+                    val selected = Translator.lang == l
+                    FilterChip(selected, { Translator.setLanguage(l) }, label = { androidx.compose.material3.Text(l.label, maxLines = 1) },
+                        leadingIcon = if (selected) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
+                        modifier = Modifier.weight(1f))
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         when (val s = Translator.status) {
