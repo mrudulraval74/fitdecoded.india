@@ -87,7 +87,8 @@ fun TrainScreen(nav: (String) -> Unit) {
         FDHeroHeader(
             imageRes = if (musclesTab) AppR.drawable.hero_progress_transform else AppR.drawable.hero_train_workout,
             title = "Train",
-            height = 300.dp,
+            // Shorter photo on Muscles & PRs so the map and records show without scrolling
+            height = if (musclesTab) 190.dp else 300.dp,
             actions = {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.History, "Workout history") { nav(R.HISTORY) }
@@ -97,7 +98,7 @@ fun TrainScreen(nav: (String) -> Unit) {
             if (musclesTab) {
                 HeroEyebrow("Strength map")
                 Text("Muscles & personal records", style = MaterialTheme.typography.headlineMedium)
-                Text("Weekly volume heatmap and lifetime strength milestones", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Text("What you trained this week and your best lifts", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             } else {
                 HeroEyebrow(heroBadge)
                 Text(heroTitle, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -226,6 +227,8 @@ fun TrainScreen(nav: (String) -> Unit) {
             if (guard.isPro) WeekSummary(plan?.daysPerWeek, recent.size, nav)
             else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY, guard,
                 title = "Muscle map & PRs", text = "See which muscles you trained this week, your weekly volume and lifetime personal records.")
+            // Personal records are always free, so this card shows for everyone.
+            RecentPrsCard(nav)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
                 SecondaryButton("All plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
@@ -605,11 +608,15 @@ private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Un
             StatTile("Hard sets", "${w.totalSets}", Modifier)
             StatTile("Volume", "%.0f".format(Units.kgToDisplay(w.totalVolume, unitSys)), Modifier, Units.weightUnit(unitSys))
         }
+        Spacer(Modifier.height(10.dp))
+        WeekTip(muscleTip(w.muscleSets))
         if (w.muscleSets.isEmpty()) {
             Spacer(Modifier.height(6.dp))
-            Text("No sets logged yet this week.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+            Text("No sets logged yet this week.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         } else {
             Spacer(Modifier.height(10.dp))
+            Text("Tap a muscle to see its sets", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            Spacer(Modifier.height(6.dp))
             MuscleHeatmap(w.muscleSets, selectedMuscle = selectedMuscle, onSelectMuscle = { m -> selectedMuscle = if (selectedMuscle == m) null else m })
             selectedMuscle?.let { m ->
                 val count = w.muscleSets.entries.firstOrNull { it.key.equals(m, ignoreCase = true) }?.value ?: 0
@@ -633,3 +640,88 @@ private fun WeekSummary(planDays: Int?, completedCount: Int, nav: (String) -> Un
 /** YouTube search for a form tutorial. A search (not a fixed video) never goes stale and works for custom exercises. */
 fun youtubeTutorialUrl(exerciseName: String): String =
     "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode("$exerciseName exercise proper form tutorial", "UTF-8")
+
+
+/** One plain-language nudge for the week, based on which big muscle groups have no sets yet. */
+internal fun muscleTip(muscleSets: Map<String, Int>): String {
+    val trained = muscleSets.filterValues { it > 0 }.keys.map { it.lowercase() }.toSet()
+    fun missing(vararg m: String) = m.none { it.lowercase() in trained }
+    return when {
+        trained.isEmpty() -> "Nothing trained yet this week. Start with a full-body workout."
+        missing("Quadriceps", "Hamstrings", "Glutes") -> "Legs not trained this week. Try a leg day."
+        missing("Back") -> "Back not trained this week. Try a pull day."
+        missing("Chest", "Shoulders", "Triceps") -> "Chest and shoulders not trained this week. Try a push day."
+        missing("Abs") -> "Core not trained this week. Add a few sets of planks or crunches."
+        else -> "Every major muscle group trained this week. Nice work."
+    }
+}
+
+@Composable
+private fun WeekTip(text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(FD.Accent.copy(alpha = if (FD.isDark) 0.14f else 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Lightbulb, null, tint = FD.Accent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = FD.Text)
+    }
+}
+
+/** Latest personal records, one per exercise, newest first. Records from the last 7 days get a "New" badge. */
+@Composable
+private fun RecentPrsCard(nav: (String) -> Unit) {
+    val c = LocalContext.current.container
+    val repo = c.repo
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val unitSys = settings?.unitSystem
+    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val names = remember { mutableStateMapOf<Long, String>() }
+    // Newest record per exercise, preferring the headline types (heaviest weight, then estimated 1RM).
+    val latest = remember(records) {
+        val rank = listOf("max_weight", "est_1rm", com.fitdecoded.india.domain.Hyrox.FASTEST, "max_reps", "longest_distance", "longest_duration", "max_volume")
+        records.groupBy { it.exerciseId }.values
+            .map { list ->
+                val newestAt = list.maxOf { it.achievedAt }
+                val pick = list.minByOrNull { r -> rank.indexOf(r.recordType).let { if (it < 0) rank.size else it } } ?: list.first()
+                pick to newestAt
+            }
+            .sortedByDescending { it.second }
+            .take(3)
+    }
+    LaunchedEffect(latest) { latest.forEach { (r, _) -> if (r.exerciseId !in names) names[r.exerciseId] = repo.exerciseDao.get(r.exerciseId)?.name ?: "" } }
+    val today = Dates.today()
+    FDCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.EmojiEvents, null, tint = FD.Accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("RECENT PRs", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f))
+            TextButton({ nav(R.RECORDS) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                Text("All records →", color = FD.Accent2)
+            }
+        }
+        if (latest.isEmpty()) {
+            Text("No records yet. Finish a workout and your best lifts show up here.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
+        }
+        latest.forEach { (r, newestAt) ->
+            val day = Dates.dayOf(newestAt)
+            val isNew = today - day < 7
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .background(FD.CardRaised).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(names[r.exerciseId].orEmpty().ifBlank { "Exercise" }, style = MaterialTheme.typography.titleSmall, color = FD.Text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("${prLabel(r.recordType)} · ${Dates.relative(day)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(prValue(r, unitSys), style = MaterialTheme.typography.titleMedium, color = FD.Accent)
+                    if (isNew) Badge("New best")
+                }
+            }
+        }
+    }
+}

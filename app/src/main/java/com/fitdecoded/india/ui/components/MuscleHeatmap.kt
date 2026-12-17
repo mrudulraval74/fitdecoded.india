@@ -2,6 +2,7 @@ package com.fitdecoded.india.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,14 +114,15 @@ fun MuscleHeatmap(
         }
     }
 
+    val colors = heatPalette(warnOnHigh)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(260.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(FD.CardRaised.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .background(colors.panel)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
         ) {
             Canvas(
                 Modifier
@@ -147,92 +149,141 @@ fun MuscleHeatmap(
             ) {
                 val panelW = size.width / 2f
                 val panelH = size.height
-                drawSilhouette(originX = 0f, panelW = panelW, panelH = panelH)
-                drawSilhouette(originX = panelW, panelW = panelW, panelH = panelH)
+                drawSilhouette(originX = 0f, panelW = panelW, panelH = panelH, colors = colors)
+                drawSilhouette(originX = panelW, panelW = panelW, panelH = panelH, colors = colors)
+                // Thin divider between the front and back figures
+                drawLine(colors.outline.copy(alpha = 0.25f), Offset(panelW, panelH * 0.06f), Offset(panelW, panelH * 0.94f), strokeWidth = 1.dp.toPx())
 
                 BODY_REGIONS.forEach { region ->
                     val originX = if (region.isFront) 0f else panelW
                     val score = normScores[region.muscle.lowercase()] ?: 0f
                     val selected = selectedMuscle?.equals(region.muscle, ignoreCase = true) == true
-                    val fill = heatColor(score, warnOnHigh)
+                    val fill = colors.forScore(score)
                     region.rects.forEach { nr ->
-                        val left = originX + nr.left * panelW
-                        val top = nr.top * panelH
-                        val w = nr.width * panelW
-                        val h = nr.height * panelH
-                        val cr = region.cornerRadius * panelW
+                        // Inset slightly so neighbouring muscles read as separate shapes
+                        val inset = 1.5.dp.toPx()
+                        val left = originX + nr.left * panelW + inset
+                        val top = nr.top * panelH + inset
+                        val w = nr.width * panelW - inset * 2
+                        val h = nr.height * panelH - inset * 2
+                        val cr = minOf(w, h) * 0.38f
+                        if (score > 0.02f) {
+                            // Soft glow behind trained muscles so they pop even at low screen brightness
+                            drawRoundRect(
+                                color = fill.copy(alpha = 0.28f),
+                                topLeft = Offset(left - 3.dp.toPx(), top - 3.dp.toPx()),
+                                size = Size(w + 6.dp.toPx(), h + 6.dp.toPx()),
+                                cornerRadius = CornerRadius(cr + 3.dp.toPx(), cr + 3.dp.toPx()),
+                            )
+                        }
                         drawRoundRect(
                             color = fill,
                             topLeft = Offset(left, top),
                             size = Size(w, h),
                             cornerRadius = CornerRadius(cr, cr),
                         )
-                        if (selected || score > 0.05f) {
-                            drawRoundRect(
-                                color = if (selected) FD.Text else fill.copy(alpha = 0.9f),
-                                topLeft = Offset(left, top),
-                                size = Size(w, h),
-                                cornerRadius = CornerRadius(cr, cr),
-                                style = Stroke(width = if (selected) 2.5.dp.toPx() else 1.dp.toPx()),
-                            )
-                        }
+                        drawRoundRect(
+                            color = if (selected) colors.selected else if (score > 0.02f) fill else colors.outline.copy(alpha = 0.55f),
+                            topLeft = Offset(left, top),
+                            size = Size(w, h),
+                            cornerRadius = CornerRadius(cr, cr),
+                            style = Stroke(width = if (selected) 2.5.dp.toPx() else 1.dp.toPx()),
+                        )
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Text("FRONT", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text("BACK", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("FRONT", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("BACK", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         if (showLegend) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                LegendSwatch("None", FD.CardRaised)
+                LegendSwatch("Not trained", colors.untrained, colors.outline)
                 Spacer(Modifier.width(12.dp))
-                LegendSwatch("Low", heatColor(0.25f, warnOnHigh))
+                LegendSwatch("Low", colors.low)
                 Spacer(Modifier.width(12.dp))
-                LegendSwatch("Mod", heatColor(0.55f, warnOnHigh))
+                LegendSwatch("Medium", colors.mid)
                 Spacer(Modifier.width(12.dp))
-                LegendSwatch("High", heatColor(0.95f, warnOnHigh))
+                LegendSwatch("High", colors.high)
             }
         }
     }
 }
 
-private fun DrawScope.drawSilhouette(originX: Float, panelW: Float, panelH: Float) {
-    val bodyTint = FD.Border.copy(alpha = 0.55f)
-    // Head
-    drawCircle(
-        color = bodyTint,
-        radius = panelW * 0.095f,
-        center = Offset(originX + panelW * 0.50f, panelH * 0.095f),
-    )
-    // Neck
-    drawRoundRect(
-        color = bodyTint,
-        topLeft = Offset(originX + panelW * 0.44f, panelH * 0.16f),
-        size = Size(panelW * 0.12f, panelH * 0.055f),
-        cornerRadius = CornerRadius(4f, 4f),
-    )
-    // Torso outline base
-    drawRoundRect(
-        color = bodyTint.copy(alpha = 0.3f),
-        topLeft = Offset(originX + panelW * 0.30f, panelH * 0.21f),
-        size = Size(panelW * 0.40f, panelH * 0.32f),
-        cornerRadius = CornerRadius(panelW * 0.06f, panelW * 0.06f),
-    )
+/** Solid, high-contrast heat colours. No transparency on fills, so they stay readable on dim screens. */
+private class HeatPalette(
+    val panel: Color,
+    val body: Color,
+    val outline: Color,
+    val untrained: Color,
+    val low: Color,
+    val mid: Color,
+    val high: Color,
+    val selected: Color,
+) {
+    fun forScore(score: Float): Color = when {
+        score <= 0.02f -> untrained
+        score < 0.35f -> low
+        score < 0.72f -> mid
+        else -> high
+    }
 }
 
-private fun heatColor(score: Float, warnOnHigh: Boolean): Color = when {
-    score <= 0.02f -> FD.CardRaised.copy(alpha = 0.9f)
-    score < 0.35f -> FD.Accent2.copy(alpha = 0.45f)
-    score < 0.72f -> if (warnOnHigh) FD.Warning.copy(alpha = 0.62f) else FD.Accent.copy(alpha = 0.62f)
-    else -> if (warnOnHigh) FD.Error.copy(alpha = 0.85f) else FD.Accent.copy(alpha = 0.92f)
+private fun heatPalette(warnOnHigh: Boolean): HeatPalette = if (FD.isDark) HeatPalette(
+    panel = Color(0xFF111A1D),
+    body = Color(0xFF263439),
+    outline = Color(0xFF8FA3A6),
+    untrained = Color(0xFF3A4C52),
+    low = Color(0xFF2FA37F),
+    mid = if (warnOnHigh) FD.Warning else Color(0xFF7DDC8A),
+    high = if (warnOnHigh) FD.Error else FD.Accent,
+    selected = Color.White,
+) else HeatPalette(
+    panel = FD.CardRaised,
+    body = Color(0xFFD5DFDA),
+    outline = Color(0xFF6E7F7A),
+    untrained = Color(0xFFBCC9C4),
+    low = Color(0xFF8CCFB6),
+    mid = if (warnOnHigh) FD.Warning else Color(0xFF3E9E5A),
+    high = if (warnOnHigh) FD.Error else FD.Accent,
+    selected = FD.Text,
+)
+
+/** Simple human outline (head, neck, torso, arms, legs) drawn behind the muscle shapes. */
+private fun DrawScope.drawSilhouette(originX: Float, panelW: Float, panelH: Float, colors: HeatPalette) {
+    fun x(f: Float) = originX + f * panelW
+    fun y(f: Float) = f * panelH
+    val stroke = Stroke(width = 1.2.dp.toPx())
+    val outline = colors.outline.copy(alpha = 0.6f)
+    fun part(l: Float, t: Float, r: Float, b: Float, round: Float = 0.45f) {
+        val w = (r - l) * panelW
+        val h = (b - t) * panelH
+        val cr = minOf(w, h) * round
+        drawRoundRect(colors.body, Offset(x(l), y(t)), Size(w, h), CornerRadius(cr, cr))
+        drawRoundRect(outline, Offset(x(l), y(t)), Size(w, h), CornerRadius(cr, cr), style = stroke)
+    }
+    // Head
+    val headR = minOf(panelW * 0.085f, panelH * 0.055f)
+    drawCircle(colors.body, headR, Offset(x(0.5f), y(0.085f)))
+    drawCircle(outline, headR, Offset(x(0.5f), y(0.085f)), style = stroke)
+    part(0.44f, 0.14f, 0.56f, 0.21f, 0.3f)      // neck
+    part(0.13f, 0.19f, 0.32f, 0.45f)            // left upper arm
+    part(0.68f, 0.19f, 0.87f, 0.45f)            // right upper arm
+    part(0.11f, 0.43f, 0.27f, 0.62f)            // left forearm + hand
+    part(0.73f, 0.43f, 0.89f, 0.62f)            // right forearm + hand
+    part(0.29f, 0.19f, 0.71f, 0.56f, 0.25f)     // torso
+    part(0.29f, 0.52f, 0.50f, 0.94f, 0.4f)      // left leg
+    part(0.50f, 0.52f, 0.71f, 0.94f, 0.4f)      // right leg
 }
 
 @Composable
-private fun LegendSwatch(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+private fun LegendSwatch(label: String, color: Color, border: Color? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            Modifier.size(12.dp).clip(RoundedCornerShape(4.dp)).background(color)
+                .then(if (border != null) Modifier.border(1.dp, border.copy(alpha = 0.7f), RoundedCornerShape(4.dp)) else Modifier),
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
     }
 }
