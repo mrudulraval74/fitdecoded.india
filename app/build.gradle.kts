@@ -27,8 +27,8 @@ android {
         applicationId = "com.fitdecoded.india"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.7.3"
+        versionCode = 21
+        versionName = "1.8.0"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("gemini.api.key", "")}\"")
         // Payments: real Google Play Billing; the owner console's "Test payments" switch turns on a dummy checkout.
         // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
@@ -121,6 +121,7 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)
+    implementation(libs.play.services.auth) // Google Drive backup (drive.appdata scope)
     implementation(libs.exifinterface)
 
     testImplementation(libs.junit)

@@ -198,11 +198,6 @@ fun LibraryRecipeScreen(index: Int, nav: (String) -> Unit, back: () -> Unit) {
                         proteinPer100 = f.proteinPer100, carbsPer100 = f.carbsPer100, fatPer100 = f.fatPer100, fibrePer100 = f.fibrePer100) })
             }
         }, Modifier.fillMaxWidth(), icon = Icons.Default.BookmarkAdd)
-        SecondaryButton("Add ingredients to grocery list", {
-            actions.run("Added ${r.items.size} ingredients to grocery list") {
-                repo.addGroceryItems(r.items.map { (f, g) -> f.name to g * servings }, category = "Recipe", source = r.recipe.name)
-            }
-        }, Modifier.fillMaxWidth(), icon = Icons.Default.ShoppingCart)
         Disclaimer("Nutrition is estimated from the food database for the amounts listed; oil, ghee and portion sizes change it.")
     }
 }

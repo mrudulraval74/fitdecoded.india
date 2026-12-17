@@ -255,6 +255,8 @@ private fun Welcome(onStart: () -> Unit) {
         val checks = remember { PolicyChecks() }
         PolicyConsentChecks(checks)
         PrimaryButton("Get started", onStart, Modifier.fillMaxWidth(), enabled = checks.ready)
+        // New phone: bring back everything from the Google Drive backup instead of setting up again.
+        com.fitdecoded.india.ui.screens.profile.DriveRestoreButton("New phone? Restore from Google Drive", enabled = checks.ready, finishOnboarding = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))

@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.backup.BackupManager
+import com.fitdecoded.india.backup.DriveBackup
 import com.fitdecoded.india.backup.Exporter
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.ReminderSetting
@@ -211,7 +212,37 @@ fun BackupScreen(back: () -> Unit) {
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
+    // Google Drive: connect once, then back up now / every night, and restore on a new phone.
+    val drive = rememberDriveAccess()
+    var driveAuto by remember { mutableStateOf(DriveBackup.isAutoOn(ctx)) }
+    var driveLast by remember { mutableLongStateOf(DriveBackup.lastBackupMs(ctx)) }
     ScreenScaffold("Backup & restore", back) {
+        SectionTitle("Google Drive")
+        FDCard {
+            Text("Back up to your Google Drive", style = MaterialTheme.typography.titleMedium)
+            Text("Saved in a hidden FITDECODED folder in your own Google Drive that only this app can open. On a new phone, sign in with the same Google account, open this page and tap Restore from Google Drive.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            if (driveLast > 0) Text("Last backup: ${Dates.fmtDay(Dates.dayOf(driveLast))}, " +
+                java.time.Instant.ofEpochMilli(driveLast).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0),
+                style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(6.dp))
+            FDSwitchRow("Back up every night", driveAuto, { on ->
+                if (!on) { driveAuto = false; DriveBackup.setAuto(ctx, false) }
+                else drive.withDrive { driveAuto = true; DriveBackup.setAuto(ctx, true); actions.toast("Nightly backup is on: on Wi-Fi while charging") }
+            }, subtitle = "On Wi-Fi while charging, photos included")
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Back up now", {
+                drive.withDrive { t ->
+                    busy = true
+                    actions.run("Backed up to Google Drive", onDone = { busy = false }, onFinally = { busy = false }) {
+                        DriveBackup.backupNow(ctx, t); driveLast = DriveBackup.lastBackupMs(ctx)
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.CloudUpload)
+            Spacer(Modifier.height(8.dp))
+            DriveRestoreButton(enabled = !busy)
+        }
+        SectionTitle("Backup file")
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
             title = "Encrypted local archive",
@@ -252,6 +283,7 @@ fun BackupScreen(back: () -> Unit) {
                 busy = true
                 actions.run {
                     backup.restore(ins)
+                    DriveBackup.applyPrefs(appContext, ins.zip)
                     val intent = Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     appContext.startActivity(intent); exitProcess(0)
                 }
@@ -281,6 +313,7 @@ fun PrivacyScreen(back: () -> Unit) {
                 "No ads, no data selling and no third-party tracking or analytics SDKs.",
                 "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
                 "Account & cloud sync is optional and encrypted on this device before upload.",
+                "Google Drive backup is optional and off until you turn it on. It is saved in a hidden folder in your own Google Drive that only FITDECODED can open.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",

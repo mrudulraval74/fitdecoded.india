@@ -52,7 +52,6 @@ object R {
     const val FASTING = "fasting"
     const val MEAL_PLAN = "meal-plan"
     const val SAVED_MEALS = "food/saved"
-    const val GROCERY = "grocery"
     const val BREATHWORK = "breathwork"
     const val BIOMARKERS = "biomarkers"
     const val CYCLE = "cycle"

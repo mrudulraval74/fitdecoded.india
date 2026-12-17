@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 /**
  * "Jump to": a search icon on every tab's header that opens any of the app's features by name or by
- * what it does ("creatine", "BP", "grocery"). Recently opened ones are listed first, so going back and
+ * what it does ("creatine", "BP", "recipes"). Recently opened ones are listed first, so going back and
  * forth between pages is two taps.
  *
  * [onPhoto] = true draws the translucent round button used on photo headers.
@@ -58,7 +58,7 @@ private fun JumpSheet(onDismiss: () -> Unit, nav: (String) -> Unit) {
     }
 
     FDBottomSheet(onDismiss = onDismiss, title = "Jump to") {
-        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Any feature, e.g. water, HbA1c, grocery")
+        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Any feature, e.g. water, HbA1c, recipes")
         if (shown.isEmpty()) {
             Text("No feature matches \"$q\". Try another word.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
         }
