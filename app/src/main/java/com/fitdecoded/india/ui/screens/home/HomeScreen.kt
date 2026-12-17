@@ -56,6 +56,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     val proGuard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     val today = remember { Dates.today() }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
+    val goal by repo.goal.collectAsStateWithLifecycle(null)
     val targets by repo.targets.collectAsStateWithLifecycle(null)
     val nutrition by repo.mealDao.observeDayTotals(today).collectAsStateWithLifecycle(DailyNutrition(0.0, 0.0, 0.0, 0.0, 0.0))
     val meals by repo.mealDao.observeDay(today).collectAsStateWithLifecycle(emptyList())
@@ -242,6 +243,28 @@ fun HomeScreen(nav: (String) -> Unit) {
             }
         }
 
+        // Right now: the one thing to do at this time of day (breakfast in the morning, the workout in the
+        // evening, the daily report at night). Everything else stays on this page below; only the top card changes.
+        if (openSession == null) {
+            val now = rightNow(
+                hour = java.time.LocalTime.now().hour,
+                loggedMeals = meals.map { MealType.of(it.mealType) }.toSet(),
+                workoutDone = todaySessions.isNotEmpty(),
+                workoutName = scheduledTodayDay?.name ?: tip?.takeIf { !it.isRestDay }?.title,
+            )
+            now?.let { n ->
+                RightNowCard(n) {
+                    when (n.kind) {
+                        RightNow.Kind.MEAL -> nav(R.foodAdd(n.meal!!.name, today))
+                        RightNow.Kind.WORKOUT -> scheduledTodayDay?.let { sd ->
+                            actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
+                        } ?: nav(R.COACH_WORKOUT)
+                        RightNow.Kind.REPORT -> nav(R.REPORTS)
+                    }
+                }
+            }
+        }
+
         // Calories left + macro rings
         CaloriesCard(nutrition, calTarget, targets, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
 
@@ -274,30 +297,24 @@ fun HomeScreen(nav: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val wGoal = targets?.waterMl ?: 3000
             val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
-            HomeTile(Icons.Default.WaterDrop, FD.Water, Units.fmtWater(water, unitSys),
+            HomeTile(Icons.Default.WaterDrop, FD.Accent, Units.fmtWater(water, unitSys),
                 "of ${Units.fmtWater(wGoal, unitSys)}", Modifier.weight(1f), onClick = { nav(R.WATER) },
                 action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
                 onLongAction = { waterPicker = true })
             HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
                 "of %,d steps".format(stepGoal), Modifier.weight(1f), onClick = { nav(R.ACTIVITY) })
-            HomeTile(Icons.Default.Bolt, when {
-                rd?.score == null -> FD.TextFaint
-                rd.score >= 80 -> FD.Accent
-                rd.score >= 60 -> FD.Accent2
-                rd.score >= 40 -> FD.Warning
-                else -> FD.Error
-            }, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f),
+            HomeTile(Icons.Default.Bolt, FD.Accent, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f),
                 onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
         }
 
         // Your shortcuts: the few tools you use most (pinned from All tools), so the other 40+ stay
         // out of the way until you need them.
         val allTools = rememberTools()
-        val pinnedTools = remember(allTools, settings?.pinnedTools) {
+        val pinnedTools = remember(allTools, settings?.pinnedTools, goal?.primaryGoal) {
             val byId = allTools.associateBy { it.id }
-            (settings?.pinnedTools ?: DEFAULT_PINNED_TOOLS).mapNotNull { byId[it] }
+            (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
         }
-        SectionTitle("Shortcuts", action = "Edit", onAction = { nav(R.features()) })
+        SectionTitle(if (settings?.pinnedTools == null && goal != null) "Your top tools" else "Shortcuts", action = "Edit", onAction = { nav(R.features()) })
         ShortcutStrip(pinnedTools, onOpen = { nav(it.route) }, modifier = Modifier.offset(y = (-8).dp)) {
             ShortcutButton(Icons.Default.Apps, "All tools") { nav(R.features()) }
         }
@@ -560,7 +577,7 @@ private fun TodayMealsCard(
 private fun SquareAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(FDRadius.Button), color = FD.Card,
         border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(60.dp).semantics { contentDescription = label }) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Text) }
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent) }
     }
 }
 
@@ -637,3 +654,49 @@ fun MiniCard(title: String, value: String, sub: String, icon: ImageVector, modif
     }
 }
 
+/** The card at the top of Today: what to do right now. */
+internal data class RightNow(val kind: Kind, val title: String, val sub: String, val button: String, val meal: MealType? = null) {
+    enum class Kind { MEAL, WORKOUT, REPORT }
+}
+
+/**
+ * Picks the "Right now" card from the time of day and what is already done: the next unlogged meal,
+ * the planned workout from late afternoon, and the daily report at night. Null when nothing is due.
+ */
+internal fun rightNow(hour: Int, loggedMeals: Set<MealType>, workoutDone: Boolean, workoutName: String?): RightNow? {
+    fun meal(m: MealType) = RightNow(RightNow.Kind.MEAL, "Log ${m.label.lowercase()}", "Snap it, scan it or search 17,000+ foods", "Log ${m.label.lowercase()}", m)
+    return when {
+        hour in 5..10 && MealType.BREAKFAST !in loggedMeals -> meal(MealType.BREAKFAST)
+        hour in 12..15 && MealType.LUNCH !in loggedMeals -> meal(MealType.LUNCH)
+        hour in 16..20 && !workoutDone && workoutName != null ->
+            RightNow(RightNow.Kind.WORKOUT, "Start $workoutName", "Your workout for today", "Start workout")
+        hour in 19..22 && MealType.DINNER !in loggedMeals -> meal(MealType.DINNER)
+        hour >= 21 || hour < 2 -> RightNow(RightNow.Kind.REPORT, "Your day in review", "Calories, protein, workout and steps for today", "Open daily report")
+        else -> null
+    }
+}
+
+@Composable
+private fun RightNowCard(n: RightNow, onClick: () -> Unit) {
+    val icon = when (n.kind) {
+        RightNow.Kind.MEAL -> Icons.Default.Restaurant
+        RightNow.Kind.WORKOUT -> Icons.Default.FitnessCenter
+        RightNow.Kind.REPORT -> Icons.Default.Insights
+    }
+    FDCard(padding = 14.dp) {
+        Text("RIGHT NOW", style = MaterialTheme.typography.labelSmall, color = FD.Accent, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(FD.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(n.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(n.sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        PrimaryButton(n.button, onClick, Modifier.fillMaxWidth())
+    }
+}

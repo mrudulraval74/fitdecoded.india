@@ -205,8 +205,8 @@ private fun Tile(t: LogTile, modifier: Modifier, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Surface(color = t.tint.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(36.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = t.tint, modifier = Modifier.size(20.dp)) }
+            Surface(color = FD.Accent.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(36.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = FD.Accent, modifier = Modifier.size(20.dp)) }
             }
             Spacer(Modifier.height(6.dp))
             Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

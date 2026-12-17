@@ -79,7 +79,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                 imageRes = AppR.drawable.hero_onboarding_setup,
                 title = "Your plan, built around you",
                 subtitle = if (aiReady) "Built by your AI coach using exercises from your catalog" else "Built offline using recovery & equipment logic",
-                badge = if (aiReady) "AI Engine" else "Smart Engine",
+                badge = "Plan builder",
                 coverHeight = 108.dp,
             ) {
                 Text("We've filled this in from your profile. Adjust preferences below, then tap Build.",

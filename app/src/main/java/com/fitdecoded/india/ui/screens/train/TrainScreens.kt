@@ -327,8 +327,8 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
                     FDHeroBanner(
                         imageRes = AppR.drawable.hero_train_workout,
                         title = if (pickMode) "Pick exercises" else "Exercise library",
-                        subtitle = "Filter by muscle group, equipment & experience level",
-                        badge = "Exercise Catalog",
+                        subtitle = "Filter by muscle, equipment and level",
+                        badge = "Exercises",
                         height = 104.dp,
                     )
                 }

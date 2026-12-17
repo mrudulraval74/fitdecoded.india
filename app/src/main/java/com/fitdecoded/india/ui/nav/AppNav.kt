@@ -47,19 +47,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /**
- * Three tabs, a raised + button, three tabs: Today · Fuel · Train · [+ Log] · Progress · Health · You.
- * + opens "Log anything" (Snap is its first tile). "You" is the profile, goals and settings. [aliases] are other routes that show the same tab.
+ * Four labelled tabs around a raised + button: Today · Food · [+ Log] · Train · You.
+ * + opens "Log anything" (Snap is its first tile). "You" holds Progress, Health and the profile behind one
+ * switch; [aliases] are the other routes that show the same tab, so old links still land on it.
  */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
     fun owns(r: String?) = r == route || r in aliases
 }
 private val tabs = listOf(
     Tab(R.HOME, "Today", Icons.Default.Home),
-    Tab(R.FUEL, "Fuel", Icons.Default.Restaurant),
+    Tab(R.FUEL, "Food", Icons.Default.Restaurant),
     Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
-    Tab(R.PROGRESS, "Progress", Icons.Default.Insights),
-    Tab(R.HEALTH_HUB, "Health", Icons.Default.Favorite),
-    Tab(R.PROFILE, "You", Icons.Default.Person),
+    Tab(R.PROGRESS, "You", Icons.Default.Person, aliases = setOf(R.HEALTH_HUB, R.PROFILE)),
 )
 private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
 /** Pages that show the bottom bar: the tab roots. */
@@ -178,8 +177,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }
-        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH, showSwitch = false) }
-        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go, showSwitch = false) }
+        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
+        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
         composable(R.PROFILE) { ProfileScreen(go) }
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
         screen(R.GUIDE) {
@@ -194,7 +193,6 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.PLAN_BUILDER) { PlanBuilderScreen(go, back) }
         gated(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(go, back) }
         gated(R.SAVED_MEALS) { com.fitdecoded.india.ui.screens.fuel.SavedMealsScreen(back) }
-        gated(R.GROCERY) { com.fitdecoded.india.ui.screens.fuel.GroceryScreen(back) }
         gated(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
         gated(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back, go) }
         gated(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
@@ -290,9 +288,9 @@ private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) ->
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.take(3).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
             LogButton(onLog, Modifier.weight(1f))
-            tabs.drop(3).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
         }
     }
 }
@@ -326,9 +324,9 @@ private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Uni
  */
 @Composable
 private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
-    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
-            Modifier.size(50.dp)
+            Modifier.size(44.dp)
                 .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(AccentFillBrush)
@@ -336,8 +334,11 @@ private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
                 .semantics { contentDescription = "Log anything" },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(28.dp))
+            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
         }
+        Spacer(Modifier.height(2.dp))
+        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
+            color = FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
 

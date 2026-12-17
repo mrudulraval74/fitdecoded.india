@@ -47,6 +47,19 @@ data class Tool(
 /** What new users see on Today until they pick their own shortcuts. */
 val DEFAULT_PINNED_TOOLS = listOf("weight", "supplements", "fasting", "reports")
 
+/**
+ * Today's shortcuts before the user pins their own: the tools that matter most for their goal come
+ * first (a fat-loss user sees steps and fasting, a muscle-gain user sees records and supplements).
+ * Every other tool stays in All tools; this only changes the order on Today.
+ */
+fun defaultPinnedFor(goal: String?): List<String> = when (com.fitdecoded.india.domain.Goal.of(goal)) {
+    com.fitdecoded.india.domain.Goal.FAT_LOSS -> listOf("weight", "activity", "fasting", "reports")
+    com.fitdecoded.india.domain.Goal.MUSCLE_GAIN, com.fitdecoded.india.domain.Goal.WEIGHT_GAIN -> listOf("records", "supplements", "weight", "measurements")
+    com.fitdecoded.india.domain.Goal.STRENGTH -> listOf("records", "plans", "recovery", "supplements")
+    com.fitdecoded.india.domain.Goal.RECOMPOSITION -> listOf("measurements", "weight", "records", "supplements")
+    com.fitdecoded.india.domain.Goal.GENERAL_FITNESS, com.fitdecoded.india.domain.Goal.MAINTENANCE -> listOf("water", "sleep", "activity", "weight")
+}
+
 /** Most shortcuts shown on Today. More than this and the row stops being quick. */
 const val MAX_PINNED_TOOLS = 8
 
@@ -76,7 +89,6 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
     add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))
     add(Tool("meal_plan", F, "7-day meal plan", "Weekly plan for your diet", Icons.Default.RestaurantMenu, R.MEAL_PLAN, "diet planner allergy"))
-    add(Tool("grocery", F, "Grocery list", "Checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY, "shopping"))
     add(Tool("recipes", F, "Recipe library", "100+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY, "cook"))
     add(Tool("my_recipes", F, "My recipes", "Your own home recipes", Icons.Default.Restaurant, R.RECIPES, "custom"))
     add(Tool("ai_recipe", F, "AI recipe creator", "Recipes made for your goals", Icons.Default.AutoAwesome, R.RECIPE_AI, "ai"))

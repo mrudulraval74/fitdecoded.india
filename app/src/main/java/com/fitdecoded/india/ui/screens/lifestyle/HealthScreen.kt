@@ -59,9 +59,9 @@ fun HealthScreen(back: () -> Unit, nav: ((String) -> Unit)? = null) {
     ScreenScaffold("Watch & health", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Watch & Health Connect",
-            subtitle = "Two-way telemetry sync across steps, heart rate, sleep & vitals",
-            badge = "Sensor Sync",
+            title = "Connect your watch",
+            subtitle = "Steps, heart rate, sleep and vitals sync on their own",
+            badge = "Watch",
             height = 104.dp,
         )
         FDCard {

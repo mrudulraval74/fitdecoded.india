@@ -254,9 +254,9 @@ fun MedicalProfileScreen(back: () -> Unit) {
     ScreenScaffold("Medical info & ICE", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Medical ID & emergency contacts",
-            subtitle = "Blood group, allergies, clinical history & offline ICE dialer",
-            badge = "Private Vault",
+            title = "Your emergency info",
+            subtitle = "Blood group, allergies and ICE contacts, saved offline",
+            badge = "Medical ID",
             height = 104.dp,
         )
         Disclaimer("Stored privately on this phone (included only in encrypted backups you create). General personal record — not clinical medical advice.")
@@ -365,9 +365,9 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Medications & dose schedule",
-            subtitle = "Timed dose alerts, adherence log & refill stock tracking",
-            badge = "${dueToday.size} Due Today",
+            title = if (dueToday.isEmpty()) "Nothing due today" else "${dueToday.size} due today",
+            subtitle = "Dose reminders, a taken log and refill alerts",
+            badge = "Medicines",
             height = 104.dp,
         )
         Disclaimer("FitDecoded never prescribes medications or dosages. Record only prescriptions & instructions from your clinician, and double-check labels before every dose.")

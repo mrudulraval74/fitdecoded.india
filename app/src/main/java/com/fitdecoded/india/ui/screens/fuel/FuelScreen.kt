@@ -106,11 +106,10 @@ fun FuelScreen(nav: (String) -> Unit) {
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "Fuel",
+            title = "Food",
             height = 270.dp,
             actions = {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-                HeroIconButton(Icons.Default.ShoppingCart, "Grocery list") { nav(R.GROCERY) }
                 HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
                 HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }
             },
@@ -150,7 +149,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
             Surface(onClick = { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
                 color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(52.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Text) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
             }
             Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day, camera = true)) }, shape = RoundedCornerShape(16.dp),
                 color = FD.AccentFill, modifier = Modifier.size(52.dp)) {
@@ -158,7 +157,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Daily actions first; everything else (recipes, fasting, grocery, insights…) is one tap away in More.
+            // Daily actions first; everything else (recipes, fasting, insights…) is one tap away in More.
             FDChip("Copy a day", false) { copyDayMenu = true }
             FDChip("Combos", false) { nav(R.SAVED_MEALS) }
             FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }

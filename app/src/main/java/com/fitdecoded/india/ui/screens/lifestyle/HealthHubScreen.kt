@@ -164,7 +164,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
 
                 FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Vaccines, null, tint = FD.Accent2)
+                        Icon(Icons.Default.Vaccines, null, tint = FD.Accent)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Today's meds & supplements", style = MaterialTheme.typography.titleSmall)

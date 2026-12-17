@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
+import kotlinx.coroutines.flow.first
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.nav.R
@@ -54,7 +55,7 @@ val PageTips: Map<String, String> = mapOf(
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
     R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
     R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and tap a meal's name for photo, barcode, quick add and copy.",
-    R.HEALTH_HUB to "The Health tab: Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
+    R.HEALTH_HUB to "You › Health: Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with Add photo, and see or compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
@@ -74,8 +75,7 @@ val PageTips: Map<String, String> = mapOf(
     R.SLEEP to "Log bedtime and wake time each morning. Watch the 14-day trend rather than a single night.",
     R.RECOVERY to "A 20-second check-in each morning keeps your readiness score honest.",
     R.FASTING to "Pick a window like 14:10 or 16:8 and tap Start. You'll get a reminder when the fast ends.",
-    R.MEAL_PLAN to "The 7-day plan follows your diet type and allergies. Send it to the grocery list with one tap.",
-    R.GROCERY to "Tick items as you shop. The list builds itself from your meal plan.",
+    R.MEAL_PLAN to "The 7-day plan follows your diet type and allergies.",
     R.RECIPE_LIBRARY to "Every recipe shows macros per serving. Open one for ingredients and steps.",
     R.SUPPLEMENTS to "Add what you take with stock count and expiry: you'll get a nudge before it runs out.",
     R.MEDICAL_PROFILE to "Fill in blood group, allergies and an emergency contact. Keep it current: it's what you'd show a first responder.",
@@ -91,19 +91,29 @@ val PageTips: Map<String, String> = mapOf(
 )
 
 /**
- * Slim tip card for the current screen, shown once per screen until the user taps "Got it".
+ * Slim tip card for the current screen, shown only the first time a person opens that screen.
  * Placed by AppNav above the tab bar.
  */
 @Composable
 fun PageTipBar(route: String?, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalContext.current.container
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
-    val scope = rememberCoroutineScope()
     val tip = route?.let { PageTips[it] }
     val s = settings
-    var ready by remember(route) { mutableStateOf(false) }
-    LaunchedEffect(route) { delay(700); ready = true }
-    val visible = ready && tip != null && s != null && s.tourSeen && route !in s.dismissedTips
+    // Each tip is shown once per person: it is marked as seen the moment it appears, so it never comes
+    // back on later visits, even if the user ignores it. It slides away on its own after a few seconds.
+    var visible by remember(route) { mutableStateOf(false) }
+    val eligible = tip != null && s != null && s.tourSeen && route !in s.dismissedTips
+    val eligibleNow by rememberUpdatedState(eligible)
+    LaunchedEffect(route) {
+        snapshotFlow { eligibleNow }.first { it }
+        delay(700)
+        if (!eligibleNow) return@LaunchedEffect
+        visible = true
+        c.settings.dismissTip(route!!)
+        delay(8000)
+        visible = false
+    }
     AnimatedVisibility(visible, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
         Surface(
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().shadow(12.dp, RoundedCornerShape(20.dp)),
@@ -118,7 +128,7 @@ fun PageTipBar(route: String?, onOpenGuide: () -> Unit, modifier: Modifier = Mod
                     Text("Tip", style = MaterialTheme.typography.labelMedium, color = FD.Accent, fontWeight = FontWeight.Bold)
                     Text(tip.orEmpty(), style = MaterialTheme.typography.bodySmall, color = FD.Text)
                     Row {
-                        TextButton({ scope.launch { c.settings.dismissTip(route!!) } }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        TextButton({ visible = false }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Text("Got it", color = FD.Accent, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.width(12.dp))
@@ -127,7 +137,7 @@ fun PageTipBar(route: String?, onOpenGuide: () -> Unit, modifier: Modifier = Mod
                         }
                     }
                 }
-                IconButton({ scope.launch { c.settings.dismissTip(route!!) } }) {
+                IconButton({ visible = false }) {
                     Icon(Icons.Default.Close, "Dismiss tip", tint = FD.TextMuted, modifier = Modifier.size(18.dp))
                 }
             }
@@ -167,7 +177,7 @@ private val tourPages = listOf(
             Icons.Default.Timer to "Rest timer starts when you tick a set",
             Icons.Default.EmojiEvents to "PRs and history are the icons on the photo",
         )),
-    TourPage(AppR.drawable.hero_fuel_nutrition, "Fuel", "Log Indian food fast",
+    TourPage(AppR.drawable.hero_fuel_nutrition, "Food", "Log Indian food fast",
         "Dal, roti, poha, packaged snacks: search, scan or snap and see calories and macros.",
         listOf(
             Icons.Default.Search to "Type or speak what you ate",
@@ -175,7 +185,7 @@ private val tourPages = listOf(
             Icons.Default.PhotoCamera to "Snap your plate for an AI estimate",
         )),
     TourPage(AppR.drawable.hero_health_wellness, "Health", "Recover and stay safe",
-        "Under the Health tab: readiness, sleep, water, medicines and a Medical ID for emergencies.",
+        "Under You › Health: readiness, sleep, water, medicines and a Medical ID for emergencies.",
         listOf(
             Icons.Default.MonitorHeart to "Daily readiness from sleep & soreness",
             Icons.Default.Vaccines to "Medicine reminders and refill alerts",
@@ -189,7 +199,7 @@ private val tourPages = listOf(
             Icons.Default.Lock to "Your health data stays on this phone; only your consent is recorded",
         )),
     TourPage(AppR.drawable.hero_progress_transform, "Progress", "See the change",
-        "Under the Progress tab: weight trend, body measurements, progress photos and reports.",
+        "Under You › Progress: weight trend, body measurements, progress photos and reports.",
         listOf(
             Icons.Default.MonitorWeight to "Smoothed weight trend & goal ETA",
             Icons.Default.PhotoLibrary to "Private before/after photo compare",
@@ -268,7 +278,7 @@ private val guide = listOf(
     GuideSection(Icons.Default.RocketLaunch, "Getting started", listOf(
         "Sign in or create an account, then finish the 4-step setup: your stats, training, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
-        "Six tabs sit at the bottom, three each side of the + Log button: Today, Fuel, Train, then Progress, Health and You. You has your profile and settings.",
+        "Four tabs sit at the bottom, two each side of the + Log button: Today, Food, Train and You. You holds Progress, Health and your profile behind one switch.",
         "The grid icon on Home opens All tools: every feature grouped like the tabs, with search. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
@@ -289,7 +299,7 @@ private val guide = listOf(
         "Tap the barcode button to scan a packet, or the camera button to photograph your plate.",
         "Photo analysis uses AI. Always check items and portions before saving.",
         "Use the day switcher in the header to log or review other days.",
-        "Saved combos log repeat meals in one tap. The 7-day meal plan and grocery list follow your diet and allergies.",
+        "Saved combos log repeat meals in one tap. The 7-day meal plan follows your diet and allergies.",
         "Nutrition insights shows micronutrients and a weekly check-in that adjusts your calorie target from real weight change.",
     ), R.FUEL),
     GuideSection(Icons.Default.MonitorHeart, "Health & wellness", listOf(
