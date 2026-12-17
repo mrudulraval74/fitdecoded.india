@@ -166,8 +166,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_fuel_nutrition,
                     title = "Add to ${mealLabel(mealKey)}",
-                    subtitle = "Search verified foods, regional Indian aliases & saved combos",
-                    badge = "Unified Search",
+                    subtitle = "Search 17,000+ foods, Indian names and your combos",
+                    badge = "Search food",
                     height = 96.dp,
                 )
                 Spacer(Modifier.height(8.dp))

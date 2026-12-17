@@ -64,8 +64,8 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
             title = "Indian fitness recipes",
-            subtitle = "Tailored to your diet preferences & allergen safety rules",
-            badge = "${userDiet.label} Safe",
+            subtitle = "Every recipe here is safe for your diet and allergies",
+            badge = "Recipes · ${userDiet.label}",
             height = 108.dp,
         )
         val dietSafe = all.filter { RecipeLibrary.fits(it.diet, userDiet) }

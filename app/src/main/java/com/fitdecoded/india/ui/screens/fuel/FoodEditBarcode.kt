@@ -254,7 +254,7 @@ fun BarcodeScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 imageRes = AppR.drawable.hero_fuel_nutrition,
                 title = "Scan packaged foods",
                 subtitle = "On-device barcode lookup & verified diet confirmation",
-                badge = "Barcode Scanner",
+                badge = "Barcode Scanner", classic = true,
                 height = 104.dp,
             )
         }

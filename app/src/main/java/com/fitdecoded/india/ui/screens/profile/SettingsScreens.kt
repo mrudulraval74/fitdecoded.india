@@ -46,8 +46,8 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Settings", back, contentModifier = Modifier.swipeTabs(listOf("Preferences", "AI & Alerts", "Privacy & Data"), tab) { tab = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
-            title = "Preferences & security",
-            subtitle = "Units, appearance, AI, alerts & encrypted data vaults",
+            title = "Make the app yours",
+            subtitle = "Units, theme, AI, reminders and backups",
             badge = "Settings",
             height = 100.dp,
         )
@@ -115,9 +115,9 @@ fun AiSettingsScreen(back: () -> Unit) {
     ScreenScaffold("AI features", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "AI by FitDecoded",
-            subtitle = "Included and set up for you: no key or setup needed",
-            badge = when { !ownerOn -> "Paused"; st.cloudAiConsent -> "On"; else -> "Off" },
+            title = when { !ownerOn -> "AI is paused"; st.cloudAiConsent -> "AI is on"; else -> "AI is off" },
+            subtitle = "Included. No key or setup needed",
+            badge = "AI",
             height = 100.dp,
         )
         FDCard {
@@ -154,9 +154,9 @@ fun RemindersScreen(back: () -> Unit) {
     ScreenScaffold("Reminders", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fasting_habits,
-            title = "Smart daily reminders",
-            subtitle = "Habit alerts that skip automatically once today's goal is logged",
-            badge = "Alerts",
+            title = "Gentle daily nudges",
+            subtitle = "Each one skips itself once you've logged",
+            badge = "Reminders",
             height = 100.dp,
         )
         if (!canNotify && Build.VERSION.SDK_INT >= 33) FDCard {
@@ -246,8 +246,8 @@ fun BackupScreen(back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
             title = "Encrypted local archive",
-            subtitle = "Export a password-protected ZIP of all records & private photos",
-            badge = "FDENC Vault",
+            subtitle = "A password-protected file of all your data and photos",
+            badge = "Backup file",
             height = 100.dp,
         )
         Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
@@ -300,9 +300,9 @@ fun PrivacyScreen(back: () -> Unit) {
     ScreenScaffold("Privacy", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
-            title = "Zero ads · Local-first privacy",
-            subtitle = "Read our policy, inspect what leaves the phone or erase local data",
-            badge = "Privacy First",
+            title = "No ads. Your data stays here",
+            subtitle = "See what leaves the phone, or erase everything",
+            badge = "Privacy",
             height = 100.dp,
         )
         SecondaryButton("Read the full privacy policy", { ctx.startActivity(android.content.Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Policy)

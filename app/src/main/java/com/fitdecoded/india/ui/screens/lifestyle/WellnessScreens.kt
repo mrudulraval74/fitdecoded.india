@@ -99,9 +99,9 @@ fun BreathworkScreen(back: () -> Unit) {
     ScreenScaffold("Breathwork & mobility", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Guided calm & recovery breathing",
-            subtitle = "Down-regulate stress after hard training or before sleep",
-            badge = "${Breathwork.PROTOCOLS.size} Protocols",
+            title = "${Breathwork.PROTOCOLS.size} guided routines",
+            subtitle = "Calm down after training or before sleep",
+            badge = "Breathing",
             height = 100.dp,
         )
         ChoiceChips(Breathwork.PROTOCOLS, selected, { it.name }, { p ->
@@ -194,9 +194,9 @@ fun BiomarkersScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Blood labs & vital trends",
-            subtitle = "Monitor BP, HbA1c, lipids, thyroid, Vitamin D & B12 longitudinally",
-            badge = "${entries.size} Results",
+            title = if (entries.isEmpty()) "No results yet" else "${entries.size} results saved",
+            subtitle = "BP, sugar, HbA1c, lipids, thyroid, Vitamin D and B12",
+            badge = "Vitals & labs",
             height = 100.dp,
         )
         Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
@@ -378,9 +378,9 @@ fun CycleScreen(back: () -> Unit) {
     ScreenScaffold("Cycle & symptoms", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Cycle & symptom insights",
-            subtitle = "Private opt-in cycle calendar stored locally on this phone",
-            badge = if (enabled) "Active" else "Opt-In",
+            title = if (enabled) "Tracking is on" else "Private cycle tracking",
+            subtitle = "Stays on this phone. Off until you turn it on",
+            badge = "Cycle",
             height = 100.dp,
         )
         if (!enabled) {

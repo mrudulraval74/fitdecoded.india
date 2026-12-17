@@ -38,9 +38,9 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "Your kitchen & recipes",
-            subtitle = "Save home-cooked dal, paneer sabzi & shakes to log per serving",
-            badge = "${recipes.size} Recipes",
+            title = if (recipes.isEmpty()) "No recipes yet" else "${recipes.size} saved recipes",
+            subtitle = "Save home-cooked dishes once, then log them per serving",
+            badge = "Your kitchen",
             height = 104.dp,
         )
         PrimaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
@@ -161,9 +161,9 @@ fun NutritionInsightsScreen(back: () -> Unit) {
     ScreenScaffold("Nutrition insights", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "Nutrition insights & TDEE",
-            subtitle = "Average macros, micronutrients & adaptive calorie check-ins",
-            badge = "$range Days",
+            title = "Your last $range days",
+            subtitle = "Average calories, protein and what we noticed",
+            badge = "Insights",
             height = 104.dp,
         )
         ChoiceChips(listOf(7, 30, 90), range, { "$it days" }, { range = it })

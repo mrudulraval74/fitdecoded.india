@@ -50,9 +50,9 @@ fun WaterScreen(back: () -> Unit) {
         val target = targets?.waterMl ?: 2500
         FDHeroCoverCard(
             imageRes = AppR.drawable.hero_fasting_habits,
-            title = "Daily hydration",
-            subtitle = "${Units.fmtWater(total, unitSys)} of ${Units.fmtWater(target, unitSys)} goal today",
-            badge = "${(total * 100 / target.coerceAtLeast(1)).coerceAtMost(999)}%",
+            title = "${Units.fmtWater(total, unitSys)} of ${Units.fmtWater(target, unitSys)}",
+            subtitle = if (total >= target) "Goal reached today" else "${Units.fmtWater((target - total).coerceAtLeast(0), unitSys)} more to go today",
+            badge = "Water · ${(total * 100 / target.coerceAtLeast(1)).coerceAtMost(999)}%",
             coverHeight = 100.dp,
         ) {
             Spacer(Modifier.height(4.dp))
@@ -120,9 +120,9 @@ fun SleepScreen(back: () -> Unit) {
     ScreenScaffold("Sleep", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Sleep & recovery quality",
-            subtitle = "Track duration, bedtime consistency & quality trends",
-            badge = "${entries.size} Nights",
+            title = entries.firstOrNull()?.let { e -> val m = ((e.sleepEnd - e.sleepStart) / 60_000).toInt(); "${m / 60}h ${m % 60}m · " + listOf("poor", "poor", "fair", "okay", "good", "great")[e.quality.coerceIn(0, 5)] } ?: "No sleep logged yet",
+            subtitle = if (entries.isEmpty()) "Log last night below" else "Last night · ${entries.size} nights logged",
+            badge = "Sleep",
             height = 100.dp,
         )
         FDCard {
@@ -201,9 +201,9 @@ fun RecoveryScreen(back: () -> Unit) {
     ScreenScaffold("Recovery check-in", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Readiness & muscle recovery",
-            subtitle = "Guide coach intensity using soreness, fatigue & energy",
-            badge = "Check-In",
+            title = "How do you feel today?",
+            subtitle = "Soreness, fatigue and energy set today's workout",
+            badge = "Recovery",
             height = 100.dp,
         )
         FDCard {
@@ -259,9 +259,9 @@ fun ActivityScreen(back: () -> Unit) {
     ScreenScaffold("Activity", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_home_today,
-            title = "Steps & daily cardio",
-            subtitle = "Sync Watch & Health Connect activity or log movement manually",
-            badge = "Movement",
+            title = entries.filter { it.epochDay == com.fitdecoded.india.util.Dates.today() }.sumOf { it.steps ?: 0 }.let { if (it > 0) "%,d steps today".format(it) else "Steps & cardio" },
+            subtitle = "From your watch, or add a walk or run below",
+            badge = "Steps",
             height = 100.dp,
         )
         FDCard {

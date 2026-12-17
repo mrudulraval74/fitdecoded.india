@@ -283,8 +283,8 @@ fun ProgressScreen(nav: (String) -> Unit) {
         if (progressTab == "Performance") {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_train_workout,
-                title = "Training, nutrition & habit stats",
-                subtitle = "Volume progression, calorie consistency & recovery check-ins",
+                title = "Your stats",
+                subtitle = "Training, food and habits for this period",
                 badge = period.label,
                 height = 104.dp,
             )
@@ -409,9 +409,9 @@ fun MeasurementsScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
-            title = "Tape & body fat %",
-            subtitle = "Track chest, waist, limbs & relative fat mass cleanly over time",
-            badge = "${list.size} Entries",
+            title = if (list.isEmpty()) "No measurements yet" else "${list.size} measurements",
+            subtitle = "Waist, chest, arms and body fat over time",
+            badge = "Measurements",
             height = 104.dp,
         )
         if (list.isEmpty()) { EmptyState(Icons.Default.Straighten, "No measurements", "Measure in the morning, relaxed, with a soft tape. Use the same spot each time."); return@ScreenScaffold }
@@ -493,9 +493,9 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Transformation photos", back, actions = { if (photos.size >= 2) IconButton({ nav(R.COMPARE) }) { Icon(Icons.Default.Compare, "Compare photos", tint = FD.Accent) } }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Private progress photos",
-            subtitle = "Saved exclusively inside FitDecoded with EXIF location removed",
-            badge = "${photos.size} Stored",
+            title = if (photos.isEmpty()) "No photos yet" else "${photos.size} photos",
+            subtitle = "Private to this app. Location is removed",
+            badge = "Progress photos",
             height = 104.dp,
         )
         Disclaimer("Photos are stored only inside FitDecoded's private storage: not in your gallery, not backed up to the cloud. They're included in your own encrypted backups if you choose.")
@@ -559,9 +559,9 @@ fun CompareScreen(back: () -> Unit) {
         if (!canCompare) {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_progress_transform,
-                title = "Side-by-side compare",
-                subtitle = "Take two photos in matching light to blend & share your transformation",
-                badge = "Before & After",
+                title = "Before & after",
+                subtitle = "Pick two photos taken in the same light",
+                badge = "Compare",
                 height = 104.dp,
             )
         }
@@ -626,9 +626,9 @@ fun ReportsScreen(back: () -> Unit) {
     )) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "Full analytics & exports",
-            subtitle = "Export print-ready PDF summaries & spreadsheet CSV datasets",
-            badge = ReportPeriod.LABELS[period]!!,
+            title = "${ReportPeriod.LABELS[period]!!} report",
+            subtitle = "Share it as a PDF or a CSV",
+            badge = "Reports",
             height = 104.dp,
         )
         ChoiceChips(ReportPeriod.PERIODS, period, { ReportPeriod.LABELS[it]!! }, { period = it; offset = 0 }, scrollable = true)

@@ -42,9 +42,9 @@ fun SavedMealsScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "1-tap meal combos",
-            subtitle = "Save recurring meal stacks for instant daily logging",
-            badge = "${meals.size} Combos",
+            title = "Your usual meals",
+            subtitle = if (meals.isEmpty()) "Log a whole meal in 1 tap" else "${meals.size} combos · log a whole meal in 1 tap",
+            badge = "Combos",
             height = 100.dp,
         )
         Disclaimer("Save any logged meal or build a multi-food combo (e.g. breakfast stack, shake) to log in one tap.")

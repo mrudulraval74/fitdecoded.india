@@ -57,9 +57,9 @@ fun AiRecipeScreen(back: () -> Unit) {
     ScreenScaffold("Create a recipe with AI", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "AI recipe creator",
-            subtitle = "Every suggested ingredient is verified against your ${diet.label} preferences",
-            badge = diet.label,
+            title = "Cook from what you have",
+            subtitle = "Every recipe fits your ${diet.label.lowercase()} diet and targets",
+            badge = "AI recipe",
             height = 104.dp,
         )
         val hintExample = when (diet) {

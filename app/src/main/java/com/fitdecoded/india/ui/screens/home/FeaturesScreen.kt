@@ -75,7 +75,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
                 imageRes = com.fitdecoded.india.R.drawable.hero_coach_ai,
                 title = "All FitDecoded tools",
                 subtitle = "Grouped like your tabs. Tap ☆ to pin a tool to Today",
-                badge = "${tools.size} FEATURES",
+                badge = "${tools.size} features",
                 height = 116.dp,
             )
         }

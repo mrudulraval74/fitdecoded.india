@@ -70,9 +70,9 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Health & first aid", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Health, triage & emergency",
-            subtitle = "First-aid guidance, SOS helplines & offline Medical ID vault",
-            badge = "Safety Vault",
+            title = "Help when it matters",
+            subtitle = "First aid, helplines and your Medical ID, even offline",
+            badge = "First aid",
             height = 104.dp,
         )
         EmergencyBar()

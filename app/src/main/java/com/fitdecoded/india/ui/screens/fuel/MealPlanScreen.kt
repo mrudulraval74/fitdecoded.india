@@ -57,9 +57,9 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = if (weekly) "Weekly meal plan" else "Today's meal plan",
-            subtitle = "Home-style Indian meals sized to ${t.calories} kcal & ${t.proteinG}g protein",
-            badge = if (weekly) "7 Days" else "1 Day",
+            title = "${t.calories} kcal · ${t.proteinG} g protein",
+            subtitle = if (weekly) "7 days of home-style Indian meals" else "Today's home-style Indian meals",
+            badge = "Meal plan",
             height = 104.dp,
         )
         health?.let { h ->

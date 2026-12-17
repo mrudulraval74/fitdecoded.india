@@ -59,9 +59,9 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Supplements & stock",
-            subtitle = "Track daily whey, creatine, vitamins, expiry dates & reminders",
-            badge = "${list.size} Active",
+            title = if (list.isEmpty()) "No supplements yet" else "${list.size} in your stack",
+            subtitle = "Doses, stock and reminders in one place",
+            badge = "Supplements",
             height = 100.dp,
         )
         Disclaimer("FitDecoded doesn't prescribe supplement doses. Record only what your clinician or the manufacturer's label directs. Supplements aren't a substitute for a balanced diet.")
@@ -248,9 +248,9 @@ fun ChallengesScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fasting_habits,
-            title = "Habits & consistency",
-            subtitle = "Build 30/60/100-day transformation streaks with automated tracking",
-            badge = "${challenges.size} Challenges",
+            title = if (challenges.isEmpty()) "Start a challenge" else "${challenges.size} challenge" + (if (challenges.size == 1) "" else "s") + " on",
+            subtitle = "30, 60 or 100 days. Most habits tick themselves",
+            badge = "Challenges",
             height = 100.dp,
         )
         com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
@@ -395,9 +395,9 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
             item {
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_coach_ai,
-                    title = "AI trainer & dietitian",
-                    subtitle = "Grounded in your real workouts, meals, labs & sleep logs",
-                    badge = "Coach Chat",
+                    title = "Ask your trainer & dietitian",
+                    subtitle = "Answers use your own workouts, meals and sleep",
+                    badge = "AI coach",
                     height = 104.dp,
                 )
             }

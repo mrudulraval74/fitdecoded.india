@@ -80,6 +80,18 @@ fun HeroCta(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, i
  * Editorial hero card: full photo, soft top-to-bottom charcoal scrim (safe in both themes), lime pill
  * badge, large display title and an optional white CTA pill.
  */
+/**
+ * How far the page hero may reach past the screen's side padding so its photo runs edge to edge.
+ * [ScreenScaffold] provides its padding; elsewhere it is 0 and the hero stays a rounded card.
+ */
+val LocalHeroBleed = staticCompositionLocalOf { 0.dp }
+
+/**
+ * Page hero, as in the redesign mockups: the feature's photo runs edge to edge and fades into the page,
+ * with a small lime label (what the page is), a big status line (what's true right now) and one short
+ * line under it. [badge] is the label, [title] the status. [classic] keeps the older rounded photo card
+ * (Snap a meal and Barcode keep their look).
+ */
 @Composable
 fun FDHeroBanner(
     @DrawableRes imageRes: Int,
@@ -92,6 +104,54 @@ fun FDHeroBanner(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     leadingOverlay: (@Composable () -> Unit)? = null,
+    classic: Boolean = false,
+) {
+    if (classic) { ClassicHeroBanner(imageRes, title, subtitle, badge, ctaLabel, onCta, height, modifier, onClick, leadingOverlay); return }
+    val bleed = LocalHeroBleed.current
+    val edge = bleed > 0.dp
+    val shape = RoundedCornerShape(if (edge) 0.dp else FDRadius.Card)
+    val bg = FD.Bg
+    Box(
+        modifier.fillMaxWidth().then(if (edge) Modifier.bleed(bleed).padding(top = 0.dp) else Modifier)
+            .clip(shape).heightIn(min = height.coerceAtLeast(184.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Image(
+            painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null,
+            modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
+        )
+        // Fade the photo into the page: from the left (where the text sits), the top (under the top bar) and the bottom.
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.92f), 0.45f to bg.copy(alpha = 0.55f), 0.8f to Color.Transparent)))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to bg.copy(alpha = 0.85f), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to bg)))
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = if (edge) bleed else 18.dp, end = if (edge) bleed else 18.dp, bottom = 14.dp, top = 72.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (leadingOverlay != null) leadingOverlay()
+            if (!badge.isNullOrBlank()) HeroEyebrow(badge)
+            Text(
+                title, color = if (FD.isDark) FDBrand.White else FD.Text, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                } else Spacer(Modifier.weight(1f))
+                if (!ctaLabel.isNullOrBlank() && onCta != null) {
+                    Spacer(Modifier.width(10.dp))
+                    HeroCta(ctaLabel, onCta)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicHeroBanner(
+    @DrawableRes imageRes: Int, title: String, subtitle: String?, badge: String?, ctaLabel: String?, onCta: (() -> Unit)?,
+    height: Dp, modifier: Modifier, onClick: (() -> Unit)?, leadingOverlay: (@Composable () -> Unit)?,
 ) {
     val shape = RoundedCornerShape(FDRadius.Card)
     val boxContent: @Composable () -> Unit = {
@@ -152,7 +212,7 @@ fun FDHeroCoverCard(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    if (!badge.isNullOrBlank()) HeroBadge(badge)
+                    if (!badge.isNullOrBlank()) HeroEyebrow(badge)
                     if (title.isNotBlank()) {
                         Text(
                             title, color = if (FD.isDark) FDBrand.White else FD.Text, style = MaterialTheme.typography.headlineSmall,

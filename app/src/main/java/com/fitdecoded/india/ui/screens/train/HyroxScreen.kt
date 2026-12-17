@@ -73,9 +73,9 @@ private fun HyroxHome(nav: (String) -> Unit, back: () -> Unit, otherWorkoutOpen:
     ScreenScaffold("HYROX", back) {
         FDHeroBanner(
             imageRes = com.fitdecoded.india.R.drawable.hero_train_workout,
-            title = "HYROX race sim",
+            title = "Race simulation",
             subtitle = "Train for HYROX with race-specific splits",
-            badge = "RUN + 8 STATIONS",
+            badge = "HYROX · run + 8 stations",
             height = 168.dp,
         )
         FDCard {
