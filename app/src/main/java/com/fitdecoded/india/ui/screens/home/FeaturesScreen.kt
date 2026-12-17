@@ -183,7 +183,7 @@ fun ShortcutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(56.dp)) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Text) }
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent) }
         }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, minLines = 2,

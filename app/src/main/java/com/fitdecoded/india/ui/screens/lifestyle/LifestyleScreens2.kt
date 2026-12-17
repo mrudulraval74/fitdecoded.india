@@ -385,7 +385,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                         putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask your coach…")
                     }
                     runCatching { voiceLauncher.launch(intent) }.onFailure { actions.toast("Voice input not available on this phone") }
-                }) { Icon(Icons.Default.Mic, "Voice question", tint = FD.Accent2) }
+                }) { Icon(Icons.Default.Mic, "Voice question", tint = FD.Accent) }
                 OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about training, food or say 'log 500ml water'…") }, colors = fieldColors(), maxLines = 4)
                 IconButton({ ask(input) }, enabled = input.isNotBlank() && !busy) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = FD.Accent) }
             }

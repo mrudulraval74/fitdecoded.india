@@ -90,7 +90,7 @@ fun WaterScreen(back: () -> Unit) {
         entries.forEach { w -> key(w.id) {
             SwipeToDelete({ actions.run { repo.lifestyleDao.deleteWater(w) }; actions.undoable("Removed ${Units.fmtWater(w.amountMl, unitSys)}") { repo.lifestyleDao.insertWater(w) } }) {
             Row(Modifier.fillMaxWidth().background(FD.Bg).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.WaterDrop, null, tint = FD.Water); Spacer(Modifier.width(8.dp))
+                Icon(Icons.Default.WaterDrop, null, tint = FD.Accent); Spacer(Modifier.width(8.dp))
                 Text(Units.fmtWater(w.amountMl, unitSys), Modifier.weight(1f)); Text(Dates.fmtTime(w.timestamp), color = FD.TextMuted)
                 IconButton({ actions.run { repo.lifestyleDao.deleteWater(w) }; actions.undoable("Removed ${Units.fmtWater(w.amountMl, unitSys)}") { repo.lifestyleDao.insertWater(w) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
             }

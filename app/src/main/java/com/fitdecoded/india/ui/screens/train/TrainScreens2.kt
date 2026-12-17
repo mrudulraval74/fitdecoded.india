@@ -221,7 +221,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                 TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }
                 if (items.isEmpty()) {
                     TextButton({ actions.run("Auto-filled ${d.name}") { repo.autoFillPlanDay(d) } }) {
-                        Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent2); Text(" Auto-fill", color = FD.Accent2)
+                        Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent); Text(" Auto-fill", color = FD.Accent2)
                     }
                 }
             }

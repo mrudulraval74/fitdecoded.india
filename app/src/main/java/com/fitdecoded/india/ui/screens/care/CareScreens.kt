@@ -79,7 +79,7 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")
         FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Vaccines, null, tint = FD.Accent2)
+                Icon(Icons.Default.Vaccines, null, tint = FD.Accent)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Medications & dose schedule", style = MaterialTheme.typography.titleSmall)

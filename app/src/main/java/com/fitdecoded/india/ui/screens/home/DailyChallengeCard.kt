@@ -63,7 +63,7 @@ fun DailyChallengeCard() {
 
     FDCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.EmojiEvents, null, tint = FD.Warning)
+            Icon(Icons.Default.EmojiEvents, null, tint = FD.Accent)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("DAILY CHALLENGE · ${ch.template.kind.label.uppercase()}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)

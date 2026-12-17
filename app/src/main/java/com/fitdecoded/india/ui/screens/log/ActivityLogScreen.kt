@@ -120,17 +120,17 @@ private fun LogRow(e: LogEntry, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
 
 @Composable
 private fun kindIcon(e: LogEntry): Pair<ImageVector, Color> = when {
-    e.kind == LogKind.WATER -> Icons.Default.WaterDrop to FD.Water
+    e.kind == LogKind.WATER -> Icons.Default.WaterDrop to FD.Accent
     e.kind == LogKind.FOOD -> Icons.Default.Restaurant to FD.Accent
-    e.kind == LogKind.TRAINING && e.key.startsWith("a") -> Icons.AutoMirrored.Filled.DirectionsWalk to FD.Accent2
+    e.kind == LogKind.TRAINING && e.key.startsWith("a") -> Icons.AutoMirrored.Filled.DirectionsWalk to FD.Accent
     e.kind == LogKind.TRAINING -> Icons.Default.FitnessCenter to FD.Accent
-    e.key.startsWith("kg") -> Icons.Default.MonitorWeight to FD.Warning
-    e.key.startsWith("bm") -> Icons.Default.Straighten to FD.Warning
-    e.key.startsWith("ph") -> Icons.Default.PhotoLibrary to FD.Warning
-    e.key.startsWith("sl") -> Icons.Default.Bedtime to FD.Accent2
-    e.key.startsWith("rc") -> Icons.Default.Spa to FD.Accent2
-    e.key.startsWith("si") -> Icons.Default.Medication to FD.Accent2
-    e.key.startsWith("mi") -> Icons.Default.Vaccines to FD.Error
-    e.key.startsWith("bk") -> Icons.Default.MonitorHeart to FD.Error
-    else -> Icons.Default.Timer to FD.Accent2
+    e.key.startsWith("kg") -> Icons.Default.MonitorWeight to FD.Accent
+    e.key.startsWith("bm") -> Icons.Default.Straighten to FD.Accent
+    e.key.startsWith("ph") -> Icons.Default.PhotoLibrary to FD.Accent
+    e.key.startsWith("sl") -> Icons.Default.Bedtime to FD.Accent
+    e.key.startsWith("rc") -> Icons.Default.Spa to FD.Accent
+    e.key.startsWith("si") -> Icons.Default.Medication to FD.Accent
+    e.key.startsWith("mi") -> Icons.Default.Vaccines to FD.Accent
+    e.key.startsWith("bk") -> Icons.Default.MonitorHeart to FD.Accent
+    else -> Icons.Default.Timer to FD.Accent
 }

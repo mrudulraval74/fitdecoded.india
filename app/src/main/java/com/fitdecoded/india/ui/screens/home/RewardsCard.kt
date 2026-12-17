@@ -70,7 +70,7 @@ fun rememberRewards(key: Any?): Rewards.Summary? {
 fun RewardsCard(s: Rewards.Summary, compact: Boolean = false, onClick: (() -> Unit)? = null) {
     FDCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.MilitaryTech, null, tint = FD.Warning)
+            Icon(Icons.Default.MilitaryTech, null, tint = FD.Accent)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("LEVEL & REWARDS", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
@@ -82,7 +82,7 @@ fun RewardsCard(s: Rewards.Summary, compact: Boolean = false, onClick: (() -> Un
                 Icon(Icons.Default.LocalFireDepartment, null, tint = if (s.streak.current > 0) FD.Warning else FD.TextFaint, modifier = Modifier.size(20.dp))
                 Text("${s.streak.current}", style = MaterialTheme.typography.titleMedium, color = if (s.streak.current > 0) FD.Warning else FD.TextFaint)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.Shield, null, tint = if (s.streak.shields > 0) FD.Accent2 else FD.TextFaint, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Shield, null, tint = if (s.streak.shields > 0) FD.Accent else FD.TextFaint, modifier = Modifier.size(18.dp))
                 Text("${s.streak.shields}", style = MaterialTheme.typography.titleMedium, color = if (s.streak.shields > 0) FD.Accent2 else FD.TextFaint)
             }
         }
@@ -167,7 +167,7 @@ fun RewardsCelebration(s: Rewards.Summary?) {
         dismissLabel = "Nice!",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.MilitaryTech, null, tint = FD.Warning, modifier = Modifier.size(36.dp))
+            Icon(Icons.Default.MilitaryTech, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("Level ${s.level} · ${s.title}", style = MaterialTheme.typography.titleMedium)
@@ -178,7 +178,7 @@ fun RewardsCelebration(s: Rewards.Summary?) {
         shown.takeLast(6).asReversed().forEach { r ->
             RewardLine(
                 when (r.kind) { Rewards.Kind.LEVEL -> Icons.Default.Star; Rewards.Kind.CHALLENGE -> Icons.Default.EmojiEvents },
-                if (r.kind == Rewards.Kind.CHALLENGE) FD.Accent else FD.Warning, r.title, r.detail,
+                FD.Accent, r.title, r.detail,
             )
         }
         if (shown.size > 6) Text("and ${shown.size - 6} more", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
