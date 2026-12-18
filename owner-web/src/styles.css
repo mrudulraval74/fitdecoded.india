@@ -303,3 +303,6 @@ h1 { font-size: 28px; }
   table.stacked td.act:not(:empty) { padding-top: 10px; }
   table.stacked td.act button { width: 100%; }
 }
+
+/* Stand-alone text links (e.g. "Forgot password?") get a 24px+ tap area (WCAG 2.5.8). */
+a.tap { display: inline-block; padding: 6px 0; min-height: 24px; }

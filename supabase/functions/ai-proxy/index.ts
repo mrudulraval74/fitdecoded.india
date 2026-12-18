@@ -55,10 +55,20 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const ipHash = await hashIp(req);
   const perIp = num(cfg["ai.free_installs_per_ip"], 20);
   if (!isPro && dev.ai_limit_override == null && ipHash && perIp > 0) {
-    const { data: rows } = await db.from("ai_usage").select("device_id").eq("ip_hash", ipHash)
-      .gte("created_at", dayStart.toISOString()).limit(5000);
-    const installs = new Set((rows ?? []).map((r) => r.device_id as string | null).filter((d): d is string => !!d));
-    if (!installs.has(deviceId) && installs.size >= perIp) {
+    // Counted in the database: a plain select stops at the API's 1000-row cap and undercounts busy networks.
+    let installs = 0, includesDevice = false;
+    const { data: ipRow, error: ipErr } = await db.rpc("ai_ip_installs", { p_ip_hash: ipHash, p_since: dayStart.toISOString(), p_device: deviceId }).maybeSingle();
+    if (!ipErr && ipRow) {
+      const r = ipRow as { installs: number; includes_device: boolean };
+      installs = Number(r.installs ?? 0); includesDevice = !!r.includes_device;
+    } else {
+      // Older database without the function: fall back to the capped select.
+      const { data: rows } = await db.from("ai_usage").select("device_id").eq("ip_hash", ipHash)
+        .gte("created_at", dayStart.toISOString()).limit(5000);
+      const set = new Set((rows ?? []).map((r) => r.device_id as string | null).filter((d): d is string => !!d));
+      installs = set.size; includesDevice = set.has(deviceId);
+    }
+    if (!includesDevice && installs >= perIp) {
       return fail("Free AI is busy on this network today. Try again tomorrow, or upgrade to Pro.", 429, { code: "ip_limit" });
     }
   }
@@ -70,8 +80,13 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const budget = num(cfg["ai.monthly_budget_inr"], 0);
   if (budget > 0) {
     const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
-    const { data: spent } = await db.from("ai_usage").select("cost_inr").gte("created_at", monthStart);
-    const total = (spent ?? []).reduce((s, r) => s + Number(r.cost_inr ?? 0), 0);
+    // Summed in the database: a plain select stops at the API's 1000-row cap, so the budget was never reached.
+    const { data: sum, error: sumErr } = await db.rpc("ai_cost_since", { p_since: monthStart });
+    let total = Number(sum ?? 0);
+    if (sumErr) {
+      const { data: spent } = await db.from("ai_usage").select("cost_inr").gte("created_at", monthStart);
+      total = (spent ?? []).reduce((s, r) => s + Number(r.cost_inr ?? 0), 0);
+    }
     if (total >= budget) return fail("AI is paused for this month. Please try again later.", 429, { code: "budget" });
   }
 
