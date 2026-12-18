@@ -190,6 +190,8 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         com.fitdecoded.india.owner.OwnerNotices()
 
+        BackupReminder(nav)
+
         // Sync conflict / update: one-tap resolution, with a confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
         val ctx = LocalContext.current

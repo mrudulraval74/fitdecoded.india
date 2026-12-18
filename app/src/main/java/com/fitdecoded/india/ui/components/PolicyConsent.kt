@@ -45,7 +45,7 @@ fun PolicyConsentChecks(checks: PolicyChecks) {
         }
         ConsentRow(checks.health, { checks.health = it },
             "I agree that FitDecoded stores my health details (conditions, medicines, vitals, food and workouts) on this phone and uses them to tailor and safety-check my workouts and meals.")
-        Text("Your health data stays on this phone. Our server only keeps a record that you agreed, and when.",
+        Text("Your health data stays on this phone. If you turn on cloud sync, it's encrypted on your phone first, so we can't read it. Our server keeps only your account, purchases and a record of what you agreed to.",
             style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(start = 48.dp))
     }
 }

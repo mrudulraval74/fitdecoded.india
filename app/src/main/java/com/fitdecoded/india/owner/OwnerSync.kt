@@ -112,8 +112,9 @@ class OwnerSync(
     private val prefs = context.getSharedPreferences("fd_owner", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
-    private val aiHttp = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS).callTimeout(100, TimeUnit.SECONDS).build()
+    // Photos on a slow mobile connection can take a while to upload, and plans take a while to write.
+    private val aiHttp = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
     private val jsonType = "application/json".toMediaType()
     private val helloLock = Mutex()
 

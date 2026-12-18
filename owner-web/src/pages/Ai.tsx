@@ -10,7 +10,31 @@ type Summary = {
   top_devices: { device_id: string; requests: number; cost_inr: number }[];
   today_total: number; month_cost_inr: number;
 };
-const FEATURES: Record<string, string> = { food_photo: "Meal photo recognition", food_text: "Typed food estimates", coach: "AI coach chat", recipes: "AI recipes", body_photo: "Body photo analysis" };
+const FEATURES: Record<string, string> = { food_photo: "Meal photo recognition", food_text: "Typed food estimates", coach: "AI coach chat", recipes: "AI recipes", body_photo: "Body photo analysis", workout_plan: "Workout plans", scale_read: "Scale photo reading", document_scan: "Report scan", summary: "Summaries" };
+
+const PRIVATE_KEYS = ["ai.hard_stop_at_budget", "ai.over_budget_economy", "ai.budget_alert_levels", "ai.alert_email", "ai.economy_model",
+  "ai.economy_features", "ai.cache_features", "ai.cache_ttl_hours", "ai.burst_per_minute", "ai.burst_per_hour", "ai.max_output_tokens"];
+
+type Alert = { id: number; level: number; period: string; message: string; emailed: boolean; read_at: string | null; created_at: string };
+
+/** 70 / 90 / 100% budget alerts. AI keeps working; these say when to look at usage and model choice. */
+function BudgetAlerts() {
+  const list = useLoad(async () => must(await supabase.from("owner_alerts").select("*").eq("kind", "ai_budget").order("created_at", { ascending: false }).limit(12)) as Alert[]);
+  const { busy, run } = useAction();
+  const unread = (list.data ?? []).filter((a) => !a.read_at);
+  if (!list.data?.length) return null;
+  return (
+    <div className="card stack" style={unread.length ? { borderColor: "var(--warning, #f5a524)" } : undefined}>
+      <h3>Budget alerts {unread.length > 0 && <span className="muted small">({unread.length} new)</span>}</h3>
+      {list.data.map((a) => (
+        <div key={a.id} className="row" style={{ justifyContent: "space-between", opacity: a.read_at ? 0.6 : 1 }}>
+          <span><b>{a.level}%</b> · {a.period} · {a.message}{a.emailed ? " (emailed)" : ""}</span>
+          {!a.read_at && <button className="ghost" disabled={busy} onClick={() => run(async () => { must(await supabase.from("owner_alerts").update({ read_at: new Date().toISOString() }).eq("id", a.id)); list.reload(); })}>Mark read</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type Report = { id: number; created_at: string; device_id: string | null; feature: string; reason: string; note: string | null; ai_text: string | null; app_version: string | null; status: string };
 const REASONS: Record<string, string> = { offensive: "Offensive", unsafe: "Unsafe advice", wrong: "Wrong / misleading", other: "Other" };
@@ -51,6 +75,7 @@ export default function Ai() {
   const sum = useLoad(async () => must(await supabase.rpc("admin_ai_summary", { p_from: daysAgo(range - 1), p_to: new Date().toISOString().slice(0, 10) })) as Summary, [range]);
   const daily = useLoad(async () => (must(await supabase.rpc("admin_dashboard", { p_from: daysAgo(range - 1), p_to: new Date().toISOString().slice(0, 10), p_include_test: true })) as { daily: { day: string; ai_requests: number; ai_cost: number }[] }).daily, [range]);
   const cfg = useLoad(loadConfig);
+  const cache = useLoad(async () => (must(await supabase.from("ai_usage").select("cached").gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()).eq("cached", true)) as unknown[]).length);
   const errors = useLoad(async () => must(await supabase.from("ai_usage").select("created_at,feature,model,error").eq("ok", false).order("created_at", { ascending: false }).limit(10)) as { created_at: string; feature: string; model: string; error: string | null }[]);
   const s = sum.data;
 
@@ -65,7 +90,9 @@ export default function Ai() {
         <Stat label="AI cost this month" value={inr(s.month_cost_inr, 2)} sub={`budget ${inr(Number(cfg.data?.["ai.monthly_budget_inr"]?.value ?? 0))}`} />
         <Stat label="Requests in range" value={s.by_feature.reduce((a, b) => a + Number(b.requests), 0)} />
         <Stat label="Cost in range" value={inr(s.by_feature.reduce((a, b) => a + Number(b.cost_inr), 0), 2)} />
+        <Stat label="Answered from cache (30 days)" value={cache.data ?? "—"} sub="cost ₹0" />
       </div>}
+      <BudgetAlerts />
       {daily.data && <BarChart title="AI requests per day" data={daily.data} series={[{ key: "ai_requests", label: "Requests", color: "var(--series-1)" }]} height={170} />}
       {(errors.data ?? []).length > 0 && (
         <div className="card"><h3>Recent AI errors</h3>
@@ -98,6 +125,17 @@ function AiSettings({ cfg, onSaved }: { cfg: Record<string, { value: unknown }>;
   const [global, setGlobal] = useState(Number(v("ai.daily_global_limit") ?? 5000));
   const [budget, setBudget] = useState(Number(v("ai.monthly_budget_inr") ?? 0));
   const [features, setFeatures] = useState<Record<string, boolean>>((v("ai.features") as Record<string, boolean>) ?? {});
+  const [hardStop, setHardStop] = useState(v("ai.hard_stop_at_budget") === true);
+  const [overEconomy, setOverEconomy] = useState(v("ai.over_budget_economy") !== false);
+  const [levels, setLevels] = useState(((v("ai.budget_alert_levels") as number[]) ?? [70, 90, 100]).join(", "));
+  const [alertEmail, setAlertEmail] = useState(String(v("ai.alert_email") ?? ""));
+  const [economyModel, setEconomyModel] = useState(String(v("ai.economy_model") ?? "gemini-3.5-flash-lite"));
+  const [economyFeatures, setEconomyFeatures] = useState(((v("ai.economy_features") as string[]) ?? []).join(", "));
+  const [cacheFeatures, setCacheFeatures] = useState(((v("ai.cache_features") as string[]) ?? []).join(", "));
+  const [cacheTtl, setCacheTtl] = useState(Number(v("ai.cache_ttl_hours") ?? 720));
+  const [perMinute, setPerMinute] = useState(Number(v("ai.burst_per_minute") ?? 6));
+  const [perHour, setPerHour] = useState(Number(v("ai.burst_per_hour") ?? 40));
+  const [caps, setCaps] = useState(JSON.stringify(v("ai.max_output_tokens") ?? { default: 2048 }, null, 1));
   const [prices, setPrices] = useState(JSON.stringify(v("ai.prices_usd_per_million") ?? {}, null, 1));
   const [fx, setFx] = useState(Number(v("fx.usd_inr") ?? 84));
   const { busy, run } = useAction();
@@ -107,11 +145,19 @@ function AiSettings({ cfg, onSaved }: { cfg: Record<string, { value: unknown }>;
   const save = () => run(async () => {
     let p: unknown;
     try { p = JSON.parse(prices); } catch { throw new Error("Prices must be valid JSON"); }
+    let c: unknown;
+    try { c = JSON.parse(caps); } catch { throw new Error("Output token caps must be valid JSON"); }
+    const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
     await saveConfig({
       "ai.enabled": enabled, "ai.model": model.trim(), "ai.fallback_models": fallbacks.split(",").map((s) => s.trim()).filter(Boolean),
       "ai.daily_limit_free": free, "ai.daily_limit_pro": pro, "ai.daily_global_limit": global, "ai.monthly_budget_inr": budget,
       "ai.features": features, "ai.prices_usd_per_million": p, "fx.usd_inr": fx,
-    });
+      "ai.hard_stop_at_budget": hardStop, "ai.over_budget_economy": overEconomy,
+      "ai.budget_alert_levels": list(levels).map(Number).filter((n) => n > 0), "ai.alert_email": alertEmail.trim(),
+      "ai.economy_model": economyModel.trim(), "ai.economy_features": list(economyFeatures),
+      "ai.cache_features": list(cacheFeatures), "ai.cache_ttl_hours": cacheTtl,
+      "ai.burst_per_minute": perMinute, "ai.burst_per_hour": perHour, "ai.max_output_tokens": c,
+    }, PRIVATE_KEYS);
     setSaved(true); onSaved();
   });
 
@@ -128,9 +174,28 @@ function AiSettings({ cfg, onSaved }: { cfg: Record<string, { value: unknown }>;
         <Field label="Daily requests per free user"><input type="number" min={0} value={free} onChange={(e) => setFree(Number(e.target.value))} /></Field>
         <Field label="Daily requests per Pro user"><input type="number" min={0} value={pro} onChange={(e) => setPro(Number(e.target.value))} /></Field>
         <Field label="Daily requests, everyone together" hint="0 = no limit"><input type="number" min={0} value={global} onChange={(e) => setGlobal(Number(e.target.value))} /></Field>
-        <Field label="Monthly AI budget (₹)" hint="AI pauses for everyone once reached. 0 = no cap"><input type="number" min={0} value={budget} onChange={(e) => setBudget(Number(e.target.value))} /></Field>
+        <Field label="Monthly AI budget (₹)" hint="Alerts at the levels below. AI keeps working unless Hard stop is on. 0 = no budget"><input type="number" min={0} value={budget} onChange={(e) => setBudget(Number(e.target.value))} /></Field>
         <Field label="USD → INR rate"><input type="number" min={1} step="0.1" value={fx} onChange={(e) => setFx(Number(e.target.value))} /></Field>
       </div>
+      <h3>Budget and fair use</h3>
+      <div className="grid2">
+        <Field label="Alert at % of budget" hint="e.g. 70, 90, 100"><input value={levels} onChange={(e) => setLevels(e.target.value)} /></Field>
+        <Field label="Alert email" hint="Needs the BREVO_API_KEY secret; alerts always show on this page"><input type="email" value={alertEmail} onChange={(e) => setAlertEmail(e.target.value)} /></Field>
+        <Field label="Requests per user per minute" hint="Short cool-down when exceeded. 0 = off"><input type="number" min={0} value={perMinute} onChange={(e) => setPerMinute(Number(e.target.value))} /></Field>
+        <Field label="Requests per user per hour" hint="15-minute break when exceeded. 0 = off"><input type="number" min={0} value={perHour} onChange={(e) => setPerHour(Number(e.target.value))} /></Field>
+      </div>
+      <label className="row"><input type="checkbox" checked={overEconomy} onChange={(e) => setOverEconomy(e.target.checked)} />Over budget: use the economical model for every feature (AI stays on)</label>
+      <label className="row"><input type="checkbox" checked={hardStop} onChange={(e) => setHardStop(e.target.checked)} /><b>Hard stop at budget</b> (emergency only: pauses AI for everyone until next month)</label>
+      <h3>Model choice and caching</h3>
+      <div className="grid2">
+        <Field label="Economical model" hint="Used for routine features. Empty = always the main model"><input value={economyModel} onChange={(e) => setEconomyModel(e.target.value)} /></Field>
+        <Field label="Routine features (economical model)" hint={Object.keys(FEATURES).join(", ")}><input value={economyFeatures} onChange={(e) => setEconomyFeatures(e.target.value)} /></Field>
+        <Field label="Cached features" hint="Only answers that are the same for everyone, e.g. food_text"><input value={cacheFeatures} onChange={(e) => setCacheFeatures(e.target.value)} /></Field>
+        <Field label="Keep cached answers (hours)"><input type="number" min={1} value={cacheTtl} onChange={(e) => setCacheTtl(Number(e.target.value))} /></Field>
+      </div>
+      <Field label="Max output tokens per feature, or 'default'" hint='{"default":2048,"workout_plan":8192}'>
+        <textarea rows={3} value={caps} onChange={(e) => setCaps(e.target.value)} />
+      </Field>
       <Field label="Prices per 1M tokens (USD), per model or 'default'" hint='{"default":{"input":0.30,"output":2.50}}'>
         <textarea rows={4} value={prices} onChange={(e) => setPrices(e.target.value)} />
       </Field>

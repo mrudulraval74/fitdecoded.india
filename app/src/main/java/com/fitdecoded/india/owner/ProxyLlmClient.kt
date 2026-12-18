@@ -28,7 +28,8 @@ class ProxyLlmClient(
             if (imageJpegBase64 != null) put("image_base64", imageJpegBase64)
         }
         val (code, text) = try { owner.postAi(body) } catch (e: java.io.IOException) {
-            throw AiException("Can't reach the AI service. Check your internet connection and try again.")
+            android.util.Log.w("FD-AI", "ai-proxy request failed ($feature)", e)
+            throw AiException(networkMessage(e))
         }
         val o = runCatching { this.json.parseToJsonElement(text) as JsonObject }.getOrNull()
         val error = o?.get("error")?.jsonPrimitive?.contentOrNull
@@ -46,4 +47,13 @@ class ProxyLlmClient(
         }
         throw AiException(error ?: "The AI service had a problem (error $code). Please try again.")
     }
+}
+
+/** Says what went wrong with the connection to the AI service, so "can't reach" isn't a dead end. */
+internal fun networkMessage(e: java.io.IOException): String = when (e) {
+    is java.net.SocketTimeoutException, is java.io.InterruptedIOException ->
+        "The AI took too long to answer. Please try again; a clearer or smaller photo is quicker."
+    is java.net.UnknownHostException -> "No internet connection. Check Wi-Fi or mobile data and try again."
+    is javax.net.ssl.SSLException -> "A secure connection to the AI service couldn't be made. If you're on public Wi-Fi, try mobile data."
+    else -> "Can't reach the AI service (${e.javaClass.simpleName}). Check your internet connection and try again."
 }

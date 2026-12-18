@@ -252,9 +252,10 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
         msg.contains("Invalid login credentials", true) -> "Wrong email or password."
         msg.contains("Email not confirmed", true) -> "Please confirm your email first. Check your inbox for the link."
         msg.contains("already registered", true) || msg.contains("already been registered", true) -> "An account with this email already exists. Try signing in."
-        msg.contains("you can only request this after", true) -> "Please wait a minute, then try again. If you already got a confirmation email, open its link."
+        msg.contains("you can only request this after", true) -> "Please wait a minute, then try again. If you already got an email from us, open its link."
         msg.contains("rate limit", true) || code == 429 -> "Too many attempts. Please wait a few minutes and try again."
-        msg.contains("Error sending", true) -> "We couldn't send the confirmation email. Please try again later."
+        msg.contains("Error sending recovery", true) -> "We couldn't send the reset email. Please try again in a few minutes."
+        msg.contains("Error sending", true) -> "We couldn't send the email. Please try again in a few minutes."
         msg.contains("Password should be", true) -> msg
         msg.contains("provider is not enabled", true) || msg.contains("Unsupported provider", true) -> "Google sign-in isn't enabled on the server yet."
         else -> msg

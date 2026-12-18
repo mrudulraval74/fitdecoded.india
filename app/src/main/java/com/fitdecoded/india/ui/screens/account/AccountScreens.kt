@@ -55,6 +55,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var resetBusy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -163,8 +164,13 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                         } finally { busy = false }
                     }
                 }, Modifier.fillMaxWidth(), enabled = canSubmit)
-                if (!createMode) TextButton({ actions.run("If an account exists, a reset link is on its way. Open it on this phone.") { auth.sendPasswordReset(email) } }, enabled = email.isNotBlank()) {
-                    Text("Forgot password?", color = FD.Accent)
+                if (!createMode) TextButton({
+                    resetBusy = true
+                    actions.run("If an account exists, a reset link is on its way. Open it on this phone.", onFinally = { resetBusy = false }) {
+                        auth.sendPasswordReset(email)
+                    }
+                }, enabled = email.isNotBlank() && !resetBusy) {
+                    Text(if (resetBusy) "Sending…" else "Forgot password?", color = FD.Accent)
                 }
             }
         }

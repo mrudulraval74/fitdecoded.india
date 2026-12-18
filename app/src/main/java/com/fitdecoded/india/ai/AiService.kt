@@ -285,7 +285,7 @@ class AiService(
             allowed.forEach { appendLine("${it.name} | ${it.primaryMuscle} | ${it.equipment} | ${it.difficulty}") }
         }
         val raw = try {
-            kotlinx.coroutines.withTimeout(20_000L) { client.generate(system, prompt, json = true) }
+            kotlinx.coroutines.withTimeout(90_000L) { client.generate(system, prompt, json = true) }
         } catch (e: Exception) {
             return pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
         }
@@ -314,7 +314,7 @@ class AiService(
         val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Profile › Settings › AI features to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
-        val deadline = System.currentTimeMillis() + 25_000L
+        val deadline = System.currentTimeMillis() + 60_000L
         for (attempt in 0..1) {
             val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1_000L)
             val raw = runCatching { kotlinx.coroutines.withTimeout(remaining) { c.generate(RecipeAi.system(diet) + " " + HealthContext.RULES, health + "\n" + RecipeAi.prompt(request, meal, allowed), json = true) } }.getOrNull()
@@ -411,7 +411,7 @@ class AiService(
             (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
             "QUESTION: $question"
         return runCatching {
-            kotlinx.coroutines.withTimeout(15_000L) { CoachAnswer(c.generate(system, prompt), providerName(), action) }
+            kotlinx.coroutines.withTimeout(45_000L) { CoachAnswer(c.generate(system, prompt), providerName(), action) }
         }.getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message ?: "timed out"}. Answer from the offline coach.)", "offline", action) }
     }
 

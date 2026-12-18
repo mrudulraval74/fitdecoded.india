@@ -8,7 +8,8 @@ export async function loadConfig(): Promise<Record<string, ConfigRow>> {
 }
 
 /** Saves several keys at once. Changes reach the app on its next sync (app start / return to foreground). */
-export async function saveConfig(values: Record<string, unknown>) {
-  const rows = Object.entries(values).map(([key, value]) => ({ key, value }));
+/** Saves settings. Keys listed in [privateKeys] stay on the server (never sent to the app). */
+export async function saveConfig(values: Record<string, unknown>, privateKeys: string[] = []) {
+  const rows = Object.entries(values).map(([key, value]) => (privateKeys.includes(key) ? { key, value, is_public: false } : { key, value }));
   must(await supabase.from("app_config").upsert(rows, { onConflict: "key" }));
 }
