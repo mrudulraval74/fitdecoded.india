@@ -16,8 +16,8 @@ import java.util.UUID
  * media store, are excluded from cloud backup, and are deleted with the app.
  * Imported images are re-encoded (downscaled, EXIF stripped incl. GPS location) before saving.
  */
-class ImageStore(private val context: Context) {
-    private val dir: File get() = File(context.filesDir, "images").apply { mkdirs() }
+class ImageStore(private val context: Context, private val storageFolder: String = "images") {
+    private val dir: File get() = File(context.filesDir, storageFolder).apply { mkdirs() }
 
     /** A temporary capture target for the system camera, shared only via a scoped FileProvider URI. */
     fun newCaptureUri(): Pair<File, Uri> {

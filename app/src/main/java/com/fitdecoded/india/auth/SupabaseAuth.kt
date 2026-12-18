@@ -57,9 +57,8 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     }
 
     /**
-     * The account whose fitness data is on this phone: the first account that signs in here. Data stays on the
-     * phone after sign-out, so a different account must not be let into it (see MainActivity). Cleared only when
-     * the app's data is erased (Reset app).
+     * The first account that used this installation keeps using its original local files for backward compatibility.
+     * Other accounts receive separate, account-scoped files. The owner marker remains until app data is erased.
      */
     fun dataOwner(): String? = secure.get(OWNER_KEY)
     fun claimData(userId: String) = secure.put(OWNER_KEY, userId)

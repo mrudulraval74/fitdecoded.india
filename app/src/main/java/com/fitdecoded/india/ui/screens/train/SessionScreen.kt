@@ -573,7 +573,11 @@ private fun PlateCalculatorDialog(initialKg: Double?, unitSys: String?, onDismis
 
 /** Weight unit chosen for one exercise ("metric" or "imperial"), when it differs from the app's unit. Kept on this phone. */
 internal object ExerciseUnits {
-    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("fd_exercise_units", android.content.Context.MODE_PRIVATE)
+    private fun prefs(ctx: android.content.Context): android.content.SharedPreferences {
+        val namespace = ctx.applicationContext.container.localStorageNamespace
+        val name = if (namespace == "legacy") "fd_exercise_units" else "fd_exercise_units_$namespace"
+        return ctx.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+    }
     fun get(ctx: android.content.Context, exerciseId: Long): String? = prefs(ctx).getString(exerciseId.toString(), null)
     fun set(ctx: android.content.Context, exerciseId: Long, units: String?) =
         prefs(ctx).edit().apply { if (units == null) remove(exerciseId.toString()) else putString(exerciseId.toString(), units) }.apply()

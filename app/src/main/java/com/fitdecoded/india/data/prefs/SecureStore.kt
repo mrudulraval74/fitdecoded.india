@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Stores sensitive strings (AI API keys) encrypted with an AES-256-GCM key held in the Android Keystore.
  * The key never leaves secure hardware where available; ciphertext lives in private SharedPreferences.
  */
-class SecureStore(context: Context) {
+class SecureStore(context: Context, private val namespacePrefix: String = "") {
     private val prefs = context.getSharedPreferences("fd_secure", Context.MODE_PRIVATE)
     private val alias = "fitdecoded_secure_key"
 
@@ -33,15 +33,16 @@ class SecureStore(context: Context) {
     }
 
     fun put(name: String, value: String?) {
-        if (value.isNullOrEmpty()) { prefs.edit().remove(name).apply(); return }
+        val scopedName = namespacePrefix + name
+        if (value.isNullOrEmpty()) { prefs.edit().remove(scopedName).apply(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)
-        prefs.edit().putString(name, packed).apply()
+        prefs.edit().putString(scopedName, packed).apply()
     }
 
     fun get(name: String): String? {
-        val packed = prefs.getString(name, null) ?: return null
+        val packed = prefs.getString(namespacePrefix + name, null) ?: return null
         return runCatching {
             val (iv, ct) = packed.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }

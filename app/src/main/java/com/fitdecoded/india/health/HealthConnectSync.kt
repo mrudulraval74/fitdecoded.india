@@ -32,6 +32,7 @@ import com.fitdecoded.india.data.db.BiomarkerEntry
 import com.fitdecoded.india.data.db.HealthMetric
 import com.fitdecoded.india.data.db.SleepEntry
 import com.fitdecoded.india.data.db.WeightEntry
+import com.fitdecoded.india.container
 import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.util.Dates
 import kotlinx.coroutines.sync.Mutex
@@ -282,10 +283,14 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
      * last written (id → day + fingerprint), so unchanged records are not rewritten every minute.
      */
     private suspend fun <T : Record> export(client: HealthConnectClient, type: KClass<T>, key: String, fromDay: Long, toDay: Long, current: List<Out>): Int {
-        val prefs = context.getSharedPreferences(LEDGER, Context.MODE_PRIVATE)
+        val namespace = context.applicationContext.container.localStorageNamespace
+        val prefs = context.getSharedPreferences(if (namespace == "legacy") LEDGER else "${LEDGER}_$namespace", Context.MODE_PRIVATE)
         val ledger = runCatching { JSONObject(prefs.getString(key, "{}")!!) }.getOrDefault(JSONObject())
-        val currentIds = current.map { it.id }.toHashSet()
-        val changed = current.filter { ledger.optString(it.id) != "${it.day}|${it.fingerprint}" }
+        val scoped = if (namespace == "legacy") current else current.map { row ->
+            Out("fd-$namespace-${row.id}", row.day, row.fingerprint, row.build)
+        }
+        val currentIds = scoped.map { it.id }.toHashSet()
+        val changed = scoped.filter { ledger.optString(it.id) != "${it.day}|${it.fingerprint}" }
         val stale = ledger.keys().asSequence().toList().filter { id ->
             id !in currentIds && (ledger.optString(id).substringBefore('|').toLongOrNull() ?: Long.MIN_VALUE) in fromDay..toDay
         }

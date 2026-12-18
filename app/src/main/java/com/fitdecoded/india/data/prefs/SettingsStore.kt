@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore("fd_settings")
+private class SettingsDataStore(name: String) {
+    private val Context.dataStore by preferencesDataStore(name)
+    fun get(context: Context) = context.dataStore
+}
 
 /**
  * AI provider selection. NONE = fully offline (rules + on-device OCR only).
@@ -96,7 +99,8 @@ object Policy {
     }
 }
 
-class SettingsStore(private val context: Context) {
+class SettingsStore(context: Context, name: String = "fd_settings") {
+    private val dataStore = SettingsDataStore(name).get(context.applicationContext)
     private object K {
         val onboarded = booleanPreferencesKey("onboarded")
         val aiProvider = stringPreferencesKey("ai_provider")
@@ -129,7 +133,7 @@ class SettingsStore(private val context: Context) {
         val program = stringPreferencesKey("transformation_program")
     }
 
-    val settings: Flow<Settings> = context.dataStore.data
+    val settings: Flow<Settings> = dataStore.data
         .catch { emit(emptyPreferences()) }
         .map { it.toSettings() }
 
@@ -170,60 +174,60 @@ class SettingsStore(private val context: Context) {
     private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     /** Saves the shortcut list shown on Today (ordered). */
-    suspend fun setPinnedTools(ids: List<String>) = context.dataStore.edit { it[K.pinnedTools] = ids.distinct().joinToString(",") }
+    suspend fun setPinnedTools(ids: List<String>) = dataStore.edit { it[K.pinnedTools] = ids.distinct().joinToString(",") }
 
     /** Remembers that a tool was opened, keeping the last [keep] distinct ones. */
-    suspend fun recordToolUse(id: String, keep: Int = 6) = context.dataStore.edit { prefs ->
+    suspend fun recordToolUse(id: String, keep: Int = 6) = dataStore.edit { prefs ->
         val now = listOf(id) + (prefs[K.recentTools]?.let { csv(it) }.orEmpty() - id)
         prefs[K.recentTools] = now.take(keep).joinToString(",")
         prefs[K.usedTools] = (prefs[K.usedTools] ?: emptySet()) + id
     }
 
     /** Notes that a tool's screen was opened from anywhere (tabs, shortcuts, links), without touching recents. */
-    suspend fun markToolUsed(id: String) = context.dataStore.edit { prefs ->
+    suspend fun markToolUsed(id: String) = dataStore.edit { prefs ->
         val now = prefs[K.usedTools] ?: emptySet()
         if (id !in now) prefs[K.usedTools] = now + id
     }
 
     /** Turns anonymous feature-usage sharing on or off. Turning it off also drops anything not yet sent. */
-    suspend fun setUsageAnalytics(on: Boolean) = context.dataStore.edit { it[K.usageAnalytics] = on }
+    suspend fun setUsageAnalytics(on: Boolean) = dataStore.edit { it[K.usageAnalytics] = on }
 
     /** The user agreed to the current privacy policy, and chose whether health data may be stored and used. */
-    suspend fun acceptPolicy(healthData: Boolean) = context.dataStore.edit {
+    suspend fun acceptPolicy(healthData: Boolean) = dataStore.edit {
         it[K.policyAccepted] = Policy.VERSION; it[K.healthDataConsent] = healthData
     }
-    suspend fun setTourSeen(v: Boolean) = context.dataStore.edit { it[K.tourSeen] = v }
-    suspend fun dismissTip(key: String) = context.dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
-    suspend fun markRewardsSeen(ids: Set<String>) = context.dataStore.edit { it[K.seenRewards] = (it[K.seenRewards] ?: emptySet()) + ids }
-    suspend fun resetTips() = context.dataStore.edit { it.remove(K.dismissedTips) }
-    suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[K.onboarded] = v }
-    suspend fun setAiProvider(p: AiProvider) = context.dataStore.edit { it[K.aiProvider] = p.name }
-    suspend fun setCloudConsent(v: Boolean) = context.dataStore.edit { it[K.cloudConsent] = v }
-    suspend fun setOllama(url: String, model: String, vision: String) = context.dataStore.edit {
+    suspend fun setTourSeen(v: Boolean) = dataStore.edit { it[K.tourSeen] = v }
+    suspend fun dismissTip(key: String) = dataStore.edit { it[K.dismissedTips] = (it[K.dismissedTips] ?: emptySet()) + key }
+    suspend fun markRewardsSeen(ids: Set<String>) = dataStore.edit { it[K.seenRewards] = (it[K.seenRewards] ?: emptySet()) + ids }
+    suspend fun resetTips() = dataStore.edit { it.remove(K.dismissedTips) }
+    suspend fun setOnboarded(v: Boolean) = dataStore.edit { it[K.onboarded] = v }
+    suspend fun setAiProvider(p: AiProvider) = dataStore.edit { it[K.aiProvider] = p.name }
+    suspend fun setCloudConsent(v: Boolean) = dataStore.edit { it[K.cloudConsent] = v }
+    suspend fun setOllama(url: String, model: String, vision: String) = dataStore.edit {
         it[K.ollamaUrl] = url.trim(); it[K.ollamaModel] = model.trim(); it[K.ollamaVision] = vision.trim()
     }
-    suspend fun setGeminiModel(m: String) = context.dataStore.edit { it[K.geminiModel] = m.trim() }
-    suspend fun setBiometric(v: Boolean) = context.dataStore.edit { it[K.biometric] = v }
-    suspend fun setHealthConnect(v: Boolean) = context.dataStore.edit { it[K.health] = v }
-    suspend fun setBarcodeConsent(v: Boolean) = context.dataStore.edit { it[K.barcode] = v }
-    suspend fun setStepGoal(v: Int) = context.dataStore.edit { it[K.stepGoal] = v.coerceIn(1000, 50000) }
-    suspend fun setThemeMode(m: com.fitdecoded.india.ui.theme.ThemeMode) = context.dataStore.edit { it[K.themeMode] = m.name }
-    suspend fun setCycleTrackingEnabled(v: Boolean) = context.dataStore.edit { it[K.cycleEnabled] = v }
-    suspend fun setCalorieCycling(enabled: Boolean, bonusKcal: Int = 250) = context.dataStore.edit {
+    suspend fun setGeminiModel(m: String) = dataStore.edit { it[K.geminiModel] = m.trim() }
+    suspend fun setBiometric(v: Boolean) = dataStore.edit { it[K.biometric] = v }
+    suspend fun setHealthConnect(v: Boolean) = dataStore.edit { it[K.health] = v }
+    suspend fun setBarcodeConsent(v: Boolean) = dataStore.edit { it[K.barcode] = v }
+    suspend fun setStepGoal(v: Int) = dataStore.edit { it[K.stepGoal] = v.coerceIn(1000, 50000) }
+    suspend fun setThemeMode(m: com.fitdecoded.india.ui.theme.ThemeMode) = dataStore.edit { it[K.themeMode] = m.name }
+    suspend fun setCycleTrackingEnabled(v: Boolean) = dataStore.edit { it[K.cycleEnabled] = v }
+    suspend fun setCalorieCycling(enabled: Boolean, bonusKcal: Int = 250) = dataStore.edit {
         it[K.calorieCycling] = enabled; it[K.calorieCyclingBonus] = bonusKcal.coerceIn(50, 800)
     }
-    suspend fun setActiveCalorieCreditPct(pct: Int) = context.dataStore.edit { it[K.activeCreditPct] = pct.coerceIn(0, 100) }
-    suspend fun setLastAdaptiveCheckInDay(day: Long) = context.dataStore.edit { it[K.lastCheckInDay] = day }
-    suspend fun setUnitSystem(system: String) = context.dataStore.edit { it[K.unitSystem] = if (system == "imperial") "imperial" else "metric" }
-    suspend fun setPlanMesocycleWeeks(planId: Long, weeks: Int) = context.dataStore.edit { prefs ->
+    suspend fun setActiveCalorieCreditPct(pct: Int) = dataStore.edit { it[K.activeCreditPct] = pct.coerceIn(0, 100) }
+    suspend fun setLastAdaptiveCheckInDay(day: Long) = dataStore.edit { it[K.lastCheckInDay] = day }
+    suspend fun setUnitSystem(system: String) = dataStore.edit { it[K.unitSystem] = if (system == "imperial") "imperial" else "metric" }
+    suspend fun setPlanMesocycleWeeks(planId: Long, weeks: Int) = dataStore.edit { prefs ->
         val map = (prefs[K.planMesoWeeks] ?: "").split(',').mapNotNull { entry ->
             val p = entry.split(':'); if (p.size == 2) p[0].toLongOrNull()?.let { id -> p[1].toIntOrNull()?.let { w -> id to w } } else null
         }.toMap().toMutableMap()
         map[planId] = weeks.coerceIn(1, 16)
         prefs[K.planMesoWeeks] = map.entries.joinToString(",") { "${it.key}:${it.value}" }
     }
-    suspend fun setProgram(p: com.fitdecoded.india.domain.Transformation.Program?) = context.dataStore.edit {
+    suspend fun setProgram(p: com.fitdecoded.india.domain.Transformation.Program?) = dataStore.edit {
         if (p == null) it.remove(K.program) else it[K.program] = com.fitdecoded.india.domain.Transformation.encode(p)
     }
-    suspend fun clear() = context.dataStore.edit { it.clear() }
+    suspend fun clear() = dataStore.edit { it.clear() }
 }

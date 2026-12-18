@@ -16,25 +16,62 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /** Manual dependency container: one instance per process, created in [FitDecodedApp]. */
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val db: AppDatabase by lazy { AppDatabase.build(appContext) }
-    val settings = SettingsStore(appContext)
+    private val databases = ConcurrentHashMap<String, AppDatabase>()
+    private val settingsStores = ConcurrentHashMap<String, SettingsStore>()
+    private val imageStores = ConcurrentHashMap<String, ImageStore>()
+    private val repositories = ConcurrentHashMap<String, FitRepository>()
+    private val aiServices = ConcurrentHashMap<String, AiService>()
+    private val backups = ConcurrentHashMap<String, BackupManager>()
+    private val cloudSyncs = ConcurrentHashMap<String, CloudSync>()
+    private val accountSecureStores = ConcurrentHashMap<String, SecureStore>()
+
     val secure = SecureStore(appContext)
-    val images = ImageStore(appContext)
-    val repo: FitRepository by lazy { FitRepository(db, images) }
+    val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }
+
+    /** The first account keeps using the original files. Every later account gets a stable, private namespace. */
+    val localStorageNamespace: String
+        get() {
+            val userId = auth.session.value?.userId ?: return "legacy"
+            if (auth.dataOwner() == userId) return "legacy"
+            val digest = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray())
+                .take(12).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            return "user_$digest"
+        }
+    private val storageId: String get() = localStorageNamespace
+    private fun accountSecureFor(id: String): SecureStore = accountSecureStores.computeIfAbsent(id) {
+        SecureStore(appContext, if (it == "legacy") "" else "$it:")
+    }
+    private fun dbNameFor(id: String) = if (id == "legacy") AppDatabase.NAME else "fitdecoded_$id.db"
+    private fun dbFor(id: String): AppDatabase = databases.computeIfAbsent(id) { AppDatabase.build(appContext, dbNameFor(it)) }
+    private fun settingsFor(id: String): SettingsStore = settingsStores.computeIfAbsent(id) {
+        SettingsStore(appContext, if (it == "legacy") "fd_settings" else "fd_settings_$it")
+    }
+    private fun imagesFor(id: String): ImageStore = imageStores.computeIfAbsent(id) {
+        ImageStore(appContext, if (it == "legacy") "images" else "$it/images")
+    }
+    private fun repoFor(id: String): FitRepository = repositories.computeIfAbsent(id) { FitRepository(dbFor(it), imagesFor(it)) }
+    private fun backupFor(id: String): BackupManager = backups.computeIfAbsent(id) {
+        BackupManager(appContext, dbFor(it), imagesFor(it), dbNameFor(it))
+    }
+    val db: AppDatabase get() = dbFor(storageId)
+    val settings: SettingsStore get() = settingsFor(storageId)
+    val images: ImageStore get() = imagesFor(storageId)
+    val repo: FitRepository get() = repoFor(storageId)
     /** Bundled offline food library (INDB + USDA + Open Food Facts India); read-only, separate from the user's data. */
     val foodLibrary: com.fitdecoded.india.data.library.FoodLibrary by lazy { com.fitdecoded.india.data.library.FoodLibrary(appContext) }
     /** Owner console link: anonymous install ID, remote settings, gym referral, income and AI usage reports. */
     val owner: com.fitdecoded.india.owner.OwnerSync by lazy {
         com.fitdecoded.india.owner.OwnerSync(appContext, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, auth, appScope)
     }
-    val ai: AiService by lazy { AiService(appContext, settings, secure, repo, owner) }
-    val backup: BackupManager by lazy { BackupManager(appContext, db, images) }
-    val auth: SupabaseAuth by lazy { SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, secure) }
+    val ai: AiService get() = aiServices.computeIfAbsent(storageId) { AiService(appContext, settingsFor(it), accountSecureFor(it), repoFor(it), owner) }
+    val backup: BackupManager get() = backupFor(storageId)
     val billing: com.fitdecoded.india.billing.Billing by lazy {
         com.fitdecoded.india.billing.Billing(appContext, appScope) { owner.state.value.takeIf { it.syncedAt > 0 } }.also { b ->
             b.reporter = object : com.fitdecoded.india.billing.Billing.Reporter {
@@ -55,7 +92,9 @@ class AppContainer(context: Context) {
             plan = { com.fitdecoded.india.owner.OwnerSync.planKey(billing.activePlan.value?.basePlanId) },
         )
     }
-    val sync: CloudSync by lazy { CloudSync(appContext, auth, backup, secure) { db } }
+    val sync: CloudSync get() = cloudSyncs.computeIfAbsent(storageId) {
+        CloudSync(appContext, auth, backupFor(it), secure, it) { dbFor(it) }
+    }
 
     /**
      * Sends consent changes (privacy policy, health data, cloud AI, barcode lookup) to the server's consent ledger,

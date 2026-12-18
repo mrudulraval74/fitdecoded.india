@@ -111,6 +111,15 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         if (cb is SupabaseAuth.Callback.Failed) FDCard(padding = 14.dp) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
+        if (createMode) FDCard(padding = 12.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Default.Info, null, tint = FD.Accent, modifier = Modifier.size(19.dp))
+                Text(
+                    "Each account has separate fitness records, photos, and settings on this phone. More accounts use more storage. Signing out keeps its data here; optional encrypted cloud sync can help restore it.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
+                )
+            }
+        }
         val pwTooShort = createMode && password.isNotEmpty() && password.length < 8
         val pwMismatch = createMode && confirm.isNotEmpty() && password != confirm
         FDCard {

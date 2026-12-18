@@ -3,6 +3,7 @@ package com.fitdecoded.india.backup
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
@@ -55,6 +56,11 @@ object DriveBackup {
     private const val WORK = "drive_backup_nightly"
     private const val SP = "drive_backup"
 
+    private fun namespace(context: Context) = context.applicationContext.container.localStorageNamespace
+    private fun fileName(context: Context): String = namespace(context).let { if (it == "legacy") FILE_NAME else "fitdecoded-backup-$it.fdbackup" }
+    private fun prefsName(context: Context): String = namespace(context).let { if (it == "legacy") SP else "${SP}_$it" }
+    private fun workName(context: Context): String = namespace(context).let { if (it == "legacy") WORK else "${WORK}_$it" }
+
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).build()
     }
@@ -80,19 +86,21 @@ object DriveBackup {
     }.getOrNull()
 
     // ── Local state: on/off and when the last backup finished ──────────────────────────────
-    fun isAutoOn(context: Context) = context.getSharedPreferences(SP, Context.MODE_PRIVATE).getBoolean("auto", false)
-    fun lastBackupMs(context: Context) = context.getSharedPreferences(SP, Context.MODE_PRIVATE).getLong("last", 0L)
-    private fun setLast(context: Context, ms: Long) = context.getSharedPreferences(SP, Context.MODE_PRIVATE).edit().putLong("last", ms).apply()
+    fun isAutoOn(context: Context) = context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE).getBoolean("auto", false)
+    fun lastBackupMs(context: Context) = context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE).getLong("last", 0L)
+    private fun setLast(context: Context, ms: Long) = context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE).edit().putLong("last", ms).apply()
 
     /** Nightly backup while charging on Wi-Fi. Turning it off cancels the job; the file on Drive stays. */
     fun setAuto(context: Context, on: Boolean) {
-        context.getSharedPreferences(SP, Context.MODE_PRIVATE).edit().putBoolean("auto", on).apply()
+        context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE).edit().putBoolean("auto", on).apply()
         val wm = WorkManager.getInstance(context)
-        if (!on) { wm.cancelUniqueWork(WORK); return }
+        val work = workName(context)
+        if (!on) { wm.cancelUniqueWork(work); return }
         val req = PeriodicWorkRequestBuilder<DriveBackupWorker>(24, TimeUnit.HOURS)
+            .setInputData(Data.Builder().putString("storage_namespace", namespace(context)).build())
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresCharging(true).build())
             .build()
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+        wm.enqueueUniquePeriodicWork(work, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     // ── Backup ───────────────────────────────────────────────────────────────────────────
@@ -102,10 +110,10 @@ object DriveBackup {
         val s = c.settings.settings.first()
         val prefs = CarriedPrefs(s.dismissedTips, s.tourSeen, s.pinnedTools)
         val bytes = withPrefs(c.backup.snapshotBytes(), json.encodeToString(CarriedPrefs.serializer(), prefs).toByteArray())
-        val existing = latest(token)
+        val existing = latest(context, token)
         val media = "application/octet-stream".toMediaType()
         val req = if (existing == null) {
-            val meta = JSONObject().put("name", FILE_NAME).put("parents", org.json.JSONArray().put("appDataFolder")).toString()
+            val meta = JSONObject().put("name", fileName(context)).put("parents", org.json.JSONArray().put("appDataFolder")).toString()
             val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
                 .addPart(meta.toRequestBody("application/json; charset=UTF-8".toMediaType()))
                 .addPart(bytes.toRequestBody(media))
@@ -120,12 +128,12 @@ object DriveBackup {
     }
 
     /** The backup file in the app folder, or null when this Google account has none yet. */
-    suspend fun latest(token: String): RemoteFile? = withContext(Dispatchers.IO) {
+    suspend fun latest(context: Context, token: String): RemoteFile? = withContext(Dispatchers.IO) {
         val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&pageSize=10" +
             "&fields=files(id,name,modifiedTime,size)"
         val body = call(Request.Builder().url(url).header("Authorization", "Bearer $token").build())
         val files = JSONObject(body).optJSONArray("files") ?: return@withContext null
-        (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { it.optString("name") == FILE_NAME }?.let {
+        (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { it.optString("name") == fileName(context) }?.let {
             RemoteFile(
                 id = it.getString("id"),
                 modifiedMs = runCatching { java.time.Instant.parse(it.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L),
@@ -194,6 +202,8 @@ object DriveBackup {
 /** Nightly Drive backup. Skips quietly when Drive access was removed; the Backup screen shows the last success. */
 class DriveBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        val expected = inputData.getString("storage_namespace") ?: "legacy"
+        if (applicationContext.container.localStorageNamespace != expected) return Result.success()
         if (!com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED || !DriveBackup.isAutoOn(applicationContext)) return Result.success()
         val token = DriveBackup.silentToken(applicationContext) ?: return Result.success()
         return runCatching { DriveBackup.backupNow(applicationContext, token) }

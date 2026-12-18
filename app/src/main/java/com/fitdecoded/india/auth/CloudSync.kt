@@ -5,6 +5,7 @@ import androidx.room.InvalidationTracker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.BackoffPolicy
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -51,17 +52,22 @@ class CloudSync(
     private val auth: SupabaseAuth,
     private val backup: BackupManager,
     private val secure: SecureStore,
+    private val storageNamespace: String = "legacy",
     private val database: () -> AppDatabase,
 ) {
     enum class State { OFF, IDLE, SYNCING, UPDATE_AVAILABLE, CONFLICT, ERROR }
     data class Status(val state: State, val lastSyncAt: Long = 0, val message: String? = null)
 
-    private val prefs = context.getSharedPreferences("fd_sync", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(if (storageNamespace == "legacy") "fd_sync" else "fd_sync_$storageNamespace", Context.MODE_PRIVATE)
+    private val passphraseKey = if (storageNamespace == "legacy") PASSPHRASE else "${PASSPHRASE}_$storageNamespace"
+    private val workName = if (storageNamespace == "legacy") WORK else "${WORK}_$storageNamespace"
+    private val periodicWorkName = if (storageNamespace == "legacy") PERIODIC else "${PERIODIC}_$storageNamespace"
+    private val dbName = if (storageNamespace == "legacy") AppDatabase.NAME else "fitdecoded_$storageNamespace.db"
     private val lock = Mutex()
     private val _status = MutableStateFlow(Status(if (enabled) State.IDLE else State.OFF, prefs.getLong(LAST_AT, 0)))
     val status: StateFlow<Status> = _status
 
-    val enabled: Boolean get() = prefs.getBoolean(ENABLED, false) && secure.get(PASSPHRASE) != null && auth.session.value != null
+    val enabled: Boolean get() = prefs.getBoolean(ENABLED, false) && secure.get(passphraseKey) != null && auth.session.value != null
     private var dirty: Boolean
         get() = prefs.getBoolean(DIRTY, false)
         set(v) { prefs.edit().putBoolean(DIRTY, v).apply(); _pending.value = v }
@@ -90,19 +96,21 @@ class CloudSync(
 
     fun schedule(delaySeconds: Long = LIVE_DELAY_S) {
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInputData(Data.Builder().putString("storage_namespace", storageNamespace).build())
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, req)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, req)
     }
 
     /** Background safety net: every 15 minutes (Android's minimum) when online. */
     fun schedulePeriodic() {
         val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+            .setInputData(Data.Builder().putString("storage_namespace", storageNamespace).build())
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(periodicWorkName, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     /** App came to the foreground: make sure the background job exists (the [live] loop does the checking). */
@@ -122,7 +130,7 @@ class CloudSync(
     /** Turns sync on with [passphrase] (stored Keystore-encrypted on this device) and runs a first sync. */
     suspend fun enable(passphrase: String): Status {
         if (passphrase.length < 8) throw AuthException("Sync passphrase must be at least 8 characters")
-        secure.put(PASSPHRASE, passphrase)
+        secure.put(passphraseKey, passphrase)
         prefs.edit().putBoolean(ENABLED, true).apply()
         schedulePeriodic()
         return syncNow()
@@ -131,9 +139,9 @@ class CloudSync(
     fun disable() {
         prefs.edit().putBoolean(ENABLED, false).remove(STAMP).apply()
         clearBase()
-        secure.put(PASSPHRASE, null)
-        WorkManager.getInstance(context).cancelUniqueWork(WORK)
-        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+        secure.put(passphraseKey, null)
+        WorkManager.getInstance(context).cancelUniqueWork(workName)
+        WorkManager.getInstance(context).cancelUniqueWork(periodicWorkName)
         _status.value = Status(State.OFF)
     }
 
@@ -191,10 +199,10 @@ class CloudSync(
      * returns true. The caller must restart the app afterwards.
      */
     suspend fun applyCloud(passphrase: String? = null): Boolean = lock.withLock {
-        val pass = passphrase ?: secure.get(PASSPHRASE) ?: throw AuthException("Enter your sync passphrase")
+        val pass = passphrase ?: secure.get(passphraseKey) ?: throw AuthException("Enter your sync passphrase")
         val bytes = auth.downloadBackup() ?: throw AuthException("No cloud data found for this account")
         val inspected = try { backup.inspectBytes(bytes, pass) } catch (e: Exception) { throw AuthException(e.message ?: "Couldn't read cloud data") }
-        if (passphrase != null) { secure.put(PASSPHRASE, passphrase); prefs.edit().putBoolean(ENABLED, true).apply(); schedulePeriodic() }
+        if (passphrase != null) { secure.put(passphraseKey, passphrase); prefs.edit().putBoolean(ENABLED, true).apply(); schedulePeriodic() }
         val stamp = auth.cloudInfo()?.updatedAt
         suppressDirty = true
         try {
@@ -203,12 +211,12 @@ class CloudSync(
             suppressDirty = false
         }
         // The restored database is now what this phone and the cloud agree on: the base for future merges.
-        saveBase(context.getDatabasePath(AppDatabase.NAME).readBytes())
+        saveBase(context.getDatabasePath(dbName).readBytes())
         prefs.edit().putString(STAMP, stamp).putBoolean(DIRTY, false).putLong(LAST_AT, System.currentTimeMillis()).apply()
         true
     }
 
-    private val baseFile get() = File(File(context.filesDir, "sync"), "base.db")
+    private val baseFile get() = File(File(context.filesDir, if (storageNamespace == "legacy") "sync" else "sync_$storageNamespace"), "base.db")
 
     /** Remembers [dbBytes] as the last state both this phone and the cloud had. */
     private fun saveBase(dbBytes: ByteArray) {
@@ -230,7 +238,7 @@ class CloudSync(
     private suspend fun mergeFromCloud(stampAtStart: String): Status {
         var stamp = stampAtStart
         repeat(MAX_MERGE_ROUNDS) {
-            val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
+            val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
             val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
             val inspected = try { backup.inspectBytes(raw, pass) } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
             val result = try {
@@ -312,7 +320,7 @@ class CloudSync(
 
     /** Uploads this phone's data. Skipped (unless [force]) when it's byte-for-byte what was last synced. */
     private suspend fun upload(clearDirtyAfter: Boolean = false, force: Boolean = false) {
-        val pass = secure.get(PASSPHRASE) ?: throw AuthException("Sync passphrase missing")
+        val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
         val prevStamp = cloudStamp
         dirty = false // changes made during the upload re-mark it dirty
         val zip = try { backup.snapshotBytes() } catch (e: Exception) { dirty = true; throw e }
@@ -343,7 +351,7 @@ class CloudSync(
     private fun lastAt() = prefs.getLong(LAST_AT, 0)
 
     /** Forgets sync state for this device (on sign-out / account deletion). Local data is kept. */
-    fun reset() { prefs.edit().clear().apply(); baseFile.delete(); secure.put(PASSPHRASE, null); WorkManager.getInstance(context).cancelUniqueWork(WORK); WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); _status.value = Status(State.OFF) }
+    fun reset() { prefs.edit().clear().apply(); baseFile.delete(); secure.put(passphraseKey, null); WorkManager.getInstance(context).cancelUniqueWork(workName); WorkManager.getInstance(context).cancelUniqueWork(periodicWorkName); _status.value = Status(State.OFF) }
 
     companion object {
         private const val WORK = "fd_cloud_sync"
@@ -367,6 +375,8 @@ class CloudSync(
 
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        val expected = inputData.getString("storage_namespace") ?: "legacy"
+        if (applicationContext.container.localStorageNamespace != expected) return Result.success()
         val s = applicationContext.container.sync.syncNow()
         // Retries with exponential backoff; the 15-minute periodic sync keeps trying after that.
         return if (s.state == CloudSync.State.ERROR && runAttemptCount < 6) Result.retry() else Result.success()

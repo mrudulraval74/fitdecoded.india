@@ -94,6 +94,10 @@ internal object BackupReminderPrefs {
     const val SNOOZE_MS = 7L * 24 * 60 * 60 * 1000
     const val STALE_MS = 7L * 24 * 60 * 60 * 1000
 
-    fun snoozedUntil(ctx: Context) = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).getLong(KEY, 0L)
-    fun snooze(ctx: Context, until: Long) = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).edit().putLong(KEY, until).apply()
+    private fun prefs(ctx: Context): android.content.SharedPreferences {
+        val namespace = ctx.applicationContext.container.localStorageNamespace
+        return ctx.getSharedPreferences(if (namespace == "legacy") SP else "${SP}_$namespace", Context.MODE_PRIVATE)
+    }
+    fun snoozedUntil(ctx: Context) = prefs(ctx).getLong(KEY, 0L)
+    fun snooze(ctx: Context, until: Long) = prefs(ctx).edit().putLong(KEY, until).apply()
 }

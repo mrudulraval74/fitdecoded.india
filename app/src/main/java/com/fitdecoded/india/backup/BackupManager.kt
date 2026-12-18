@@ -43,7 +43,8 @@ class BackupException(message: String) : Exception(message)
  * Backup format: a ZIP with manifest.json, the Room database file and private images.
  * Optional encryption: "FDENC1" + salt(16) + iv(12) + AES-256-GCM(zip), key = PBKDF2-HMAC-SHA256(password, 210k iterations).
  */
-class BackupManager(private val context: Context, private val db: AppDatabase, private val images: ImageStore) {
+class BackupManager(private val context: Context, private val db: AppDatabase, private val images: ImageStore, private val databaseName: String = AppDatabase.NAME) {
+    private val safetyFolder = if (databaseName == AppDatabase.NAME) "safety_legacy" else "safety_${databaseName.removePrefix("fitdecoded_").removeSuffix(".db") }"
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val magic = "FDENC1".toByteArray()
 
@@ -61,7 +62,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
 
     /** Internal safety copy taken automatically before a restore. */
     suspend fun createSafetyBackup(): File = withContext(Dispatchers.IO) {
-        val dir = File(context.filesDir, "safety").apply { mkdirs() }
+        val dir = File(context.filesDir, safetyFolder).apply { mkdirs() }
         dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(2)?.forEach { it.delete() } // keep last 3
         File(dir, "before_restore_${System.currentTimeMillis()}.fdbackup").apply { writeBytes(buildZip().first) }
     }
@@ -69,7 +70,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     private fun buildZip(): Pair<ByteArray, BackupManifest> {
         // Flush WAL into the main db file so a single-file copy is consistent.
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
-        val dbFile = context.getDatabasePath(AppDatabase.NAME)
+        val dbFile = context.getDatabasePath(databaseName)
         val dbBytes = dbFile.readBytes()
         val imgFiles = images.rootDir.walkTopDown().filter { it.isFile }.toList()
         val manifest = BackupManifest(
@@ -131,7 +132,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     suspend fun restore(inspected: Inspected) = withContext(Dispatchers.IO) {
         createSafetyBackup()
         val staging = File(context.cacheDir, "restore_staging").apply { deleteRecursively(); mkdirs() }
-        val stagedDb = File(staging, AppDatabase.NAME)
+        val stagedDb = File(staging, databaseName)
         val stagedImages = File(staging, "images").apply { mkdirs() }
         ZipInputStream(ByteArrayInputStream(inspected.zip)).use { zin ->
             generateSequence { zin.nextEntry }.forEach { e ->
@@ -156,7 +157,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
             }
         }
         db.close()
-        val dbFile = context.getDatabasePath(AppDatabase.NAME)
+        val dbFile = context.getDatabasePath(databaseName)
         listOf(dbFile, File(dbFile.path + "-wal"), File(dbFile.path + "-shm")).forEach { it.delete() }
         stagedDb.copyTo(dbFile, overwrite = true)
         images.deleteAll()

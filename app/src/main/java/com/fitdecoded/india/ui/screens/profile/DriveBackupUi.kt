@@ -75,7 +75,7 @@ fun DriveRestoreButton(label: String = "Restore from Google Drive", enabled: Boo
         drive.withDrive { t ->
             busy = true
             actions.run(onDone = { busy = false }, onFinally = { busy = false }) {
-                val f = DriveBackup.latest(t) ?: throw BackupException("There is no backup on this Google account yet.")
+                val f = DriveBackup.latest(ctx, t) ?: throw BackupException("There is no backup on this Google account yet.")
                 pending = backup.inspectBytes(DriveBackup.download(t, f.id), null)
             }
         }
