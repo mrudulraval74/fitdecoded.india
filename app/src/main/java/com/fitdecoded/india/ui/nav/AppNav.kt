@@ -64,6 +64,24 @@ private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
 /** Pages that show the bottom bar: the tab roots. */
 private fun showsBar(r: String?) = isTabRoot(r)
 
+/**
+ * Opens a bottom-bar tab, keeping each tab's own page and scroll for when you come back to it.
+ *
+ * Today is the graph's start page, and it must never ask to restore saved state. Leaving a page for
+ * Today saves that page's state under Today's id too (Navigation does this for the page named in
+ * popUpTo), so "restore Today" put the page you just left straight back. That is why tapping Today
+ * sometimes did nothing: most often after opening Food from the Today page (a day in the week strip,
+ * the calories card or Today's meals) rather than from the tab bar.
+ */
+private fun NavHostController.switchTab(route: String) {
+    val start = graph.findStartDestination()
+    navigate(route) {
+        popUpTo(start.id) { saveState = true }
+        launchSingleTop = true
+        restoreState = route != start.route
+    }
+}
+
 private const val PICKED = "picked_exercise"
 
 @Composable
@@ -81,7 +99,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         val target = pendingRoute ?: return@LaunchedEffect
         if (target.isNotBlank() && target != route) {
             if (isTabRoot(target)) {
-                nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+                nav.switchTab(target)
             } else {
                 nav.navigate(target) { launchSingleTop = true }
             }
@@ -102,9 +120,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) GlassTabBar(route, onLog = { showLog = true }) { t ->
-                    nav.navigate(t) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
-                }
+                if (showBar) GlassTabBar(route, onLog = { showLog = true }) { t -> nav.switchTab(t) }
             }) { pad ->
                 Box(Modifier.fillMaxSize()) {
                     Graph(nav, Modifier.padding(pad))
