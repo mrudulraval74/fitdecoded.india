@@ -22,6 +22,8 @@ private val ISSUE_TYPES = listOf(
     "performance" to "Slow or stuck",
     "other" to "Other",
 )
+private const val MIN_TITLE_LENGTH = 3
+private const val MIN_DESCRIPTION_LENGTH = 5
 
 @Composable
 fun IssueReportDialog(page: String, owner: OwnerSync, onDismiss: () -> Unit, onSent: () -> Unit) {
@@ -35,7 +37,7 @@ fun IssueReportDialog(page: String, owner: OwnerSync, onDismiss: () -> Unit, onS
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val selectedType = ISSUE_TYPES.first { it.first == category }.second
-    val canSend = !busy && title.trim().length >= 5 && description.trim().length >= 15
+    val canSend = !busy && title.trim().length >= MIN_TITLE_LENGTH && description.trim().length >= MIN_DESCRIPTION_LENGTH
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -75,8 +77,14 @@ fun IssueReportDialog(page: String, owner: OwnerSync, onDismiss: () -> Unit, onS
                                 }
                             }
                         }
-                        OutlinedTextField(title, { title = it.take(160); error = null }, Modifier.fillMaxWidth(), label = { Text("Short title") }, singleLine = true)
-                        OutlinedTextField(description, { description = it.take(5000); error = null }, Modifier.fillMaxWidth(), label = { Text("What happened?") }, minLines = 3, maxLines = 6)
+                        OutlinedTextField(
+                            title, { title = it.take(160); error = null }, Modifier.fillMaxWidth(),
+                            label = { Text("Short title") }, supportingText = { Text("At least $MIN_TITLE_LENGTH characters") }, singleLine = true,
+                        )
+                        OutlinedTextField(
+                            description, { description = it.take(5000); error = null }, Modifier.fillMaxWidth(),
+                            label = { Text("What happened?") }, supportingText = { Text("At least $MIN_DESCRIPTION_LENGTH characters") }, minLines = 3, maxLines = 6,
+                        )
                         OutlinedTextField(steps, { steps = it.take(3000) }, Modifier.fillMaxWidth(), label = { Text("Steps to reproduce (optional)") }, minLines = 2, maxLines = 5)
                         OutlinedTextField(expected, { expected = it.take(2000) }, Modifier.fillMaxWidth(), label = { Text("What did you expect? (optional)") }, minLines = 2, maxLines = 4)
                         error?.let { Text(it, color = FD.Error, style = MaterialTheme.typography.bodySmall) }
@@ -97,7 +105,7 @@ fun IssueReportDialog(page: String, owner: OwnerSync, onDismiss: () -> Unit, onS
                                     busy = false
                                 }
                             }
-                        }) { Text(if (busy) "Sending…" else "Send report", color = FD.Accent) }
+                        }) { Text(if (busy) "Sending…" else "Send report", color = if (canSend) FD.Accent else FD.TextFaint) }
                     }
                 }
             }

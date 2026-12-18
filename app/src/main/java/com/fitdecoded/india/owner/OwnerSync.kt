@@ -339,6 +339,10 @@ class OwnerSync(
             val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
             throw IllegalStateException(message ?: "Couldn't send the report (error $status). Try again later.")
         }
+        val stored = runCatching {
+            json.parseToJsonElement(text).jsonObject["stored"]?.jsonPrimitive?.booleanOrNull
+        }.getOrNull()
+        if (stored != true) throw IllegalStateException("The server didn't confirm that your report was saved. Please try again.")
     }
 
     /** Raw call to an edge function. Returns HTTP status and body. */

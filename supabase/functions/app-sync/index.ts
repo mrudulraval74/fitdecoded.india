@@ -273,8 +273,8 @@ async function issueReport(db: ReturnType<typeof admin>, req: Request, deviceId:
   const title = clip(b.title, 160)?.trim() ?? "";
   const description = clip(b.description, 5000)?.trim() ?? "";
   if (!category) return fail("Choose an issue type.");
-  if (title.length < 5) return fail("Add a short title (at least 5 characters).");
-  if (description.length < 15) return fail("Describe what happened (at least 15 characters).");
+  if (title.length < 3) return fail("Add a short title (at least 3 characters).");
+  if (description.length < 5) return fail("Describe what happened (at least 5 characters).");
 
   const since = new Date(Date.now() - 86_400_000).toISOString();
   const { count } = await db.from("issue_reports").select("id", { count: "exact", head: true }).eq("device_id", deviceId).gte("created_at", since);
@@ -301,7 +301,7 @@ async function issueReport(db: ReturnType<typeof admin>, req: Request, deviceId:
     locale: clip(b.locale, 32),
   });
   if (error) throw error;
-  return json({ ok: true });
+  return json({ ok: true, stored: true });
 }
 
 /** The raw address is never stored; the salted hash is used only for short-lived issue report rate limits. */
