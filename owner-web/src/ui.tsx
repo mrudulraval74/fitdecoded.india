@@ -33,7 +33,7 @@ const HEROES: [RegExp, string, string][] = [
   [/^(income|plans|refunds)/, "hero_progress_transform", "Money"],
   [/^expenses/, "hero_fasting_habits", "Money"],
   [/^(ai|usage)/, "hero_coach_ai", "App"],
-  [/^(logs|crashes)/, "hero_health_wellness", "App health"],
+  [/^(logs|crashes|issues)/, "hero_health_wellness", "App health"],
   [/^settings/, "hero_onboarding_setup", "App"],
 ];
 export function heroFor(page: string): { img: string; label: string } {

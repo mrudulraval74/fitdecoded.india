@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -172,7 +173,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_fuel_nutrition,
                     title = "Add to ${mealLabel(mealKey)}",
-                    subtitle = "Search 17,000+ foods, Indian names and your combos",
+                    subtitle = "Search 1 lakh+ foods offline: Indian staples, everyday ingredients & global brands",
                     badge = "Search food",
                     height = 96.dp,
                 )
@@ -202,9 +203,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             } else if (tab == 4 && query.isBlank()) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
-                        SecondaryButton("Browse 100+ library recipes", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.Default.MenuBook)
+                        SecondaryButton("Browse 100+ library recipes", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
                     }
-                    if (recipes.isEmpty()) item { EmptyState(Icons.Default.MenuBook, "No recipes yet", "Create a recipe to log home-cooked meals per serving.", action = "Create recipe") { nav(R.recipeEdit()) } }
+                    if (recipes.isEmpty()) item { EmptyState(Icons.AutoMirrored.Filled.MenuBook, "No recipes yet", "Create a recipe to log home-cooked meals per serving.", action = "Create recipe") { nav(R.recipeEdit()) } }
                     items(recipes, key = { it.id }) { r -> FDCard(onClick = { recipeServings = r }, padding = 12.dp) { Text(r.name, style = MaterialTheme.typography.titleSmall); Text("${r.servings.trimmed()} servings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
                 }
             } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {

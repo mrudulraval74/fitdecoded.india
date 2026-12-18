@@ -6,6 +6,7 @@
 //   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
 //   cancel    -> { order_id } marks a (test) subscription cancelled
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
+//   issue_report -> { category, page, title, description, ... } stores an issue report from any app page
 //   consent   -> { consents: [{ type, granted, policy_version, at }] } appends to the consent ledger (no health data)
 //   ai_report -> { feature, reason, note?, ai_text? } a user flagged an AI answer (Play AI-generated content policy)
 //   usage     -> { items: [{ day, tool, opens, logs }] } feature-usage counts, only from installs that opted in
@@ -34,6 +35,7 @@ Deno.serve(withRequestLog("app-sync", async (req) => {
       case "purchase": return await purchase(db, deviceId, body);
       case "cancel": return await cancel(db, deviceId, body);
       case "crash": return await crash(db, deviceId, body);
+      case "issue_report": return await issueReport(db, req, deviceId, body);
       case "refund_request": return await refundRequest(db, deviceId, body);
       case "consent": return await consent(db, req, deviceId, body);
       case "ai_report": return await aiReport(db, deviceId, body);
@@ -261,6 +263,54 @@ async function crash(db: ReturnType<typeof admin>, deviceId: string, b: Record<s
   });
   if (error) throw error;
   return json({ ok: true, stored: true });
+}
+
+const ISSUE_CATEGORIES = new Set(["bug", "data", "ui", "performance", "other"]);
+
+/** Public app feedback, protected by strict validation and a per-install daily limit. */
+async function issueReport(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
+  const category = typeof b.category === "string" && ISSUE_CATEGORIES.has(b.category) ? b.category : null;
+  const title = clip(b.title, 160)?.trim() ?? "";
+  const description = clip(b.description, 5000)?.trim() ?? "";
+  if (!category) return fail("Choose an issue type.");
+  if (title.length < 5) return fail("Add a short title (at least 5 characters).");
+  if (description.length < 15) return fail("Describe what happened (at least 15 characters).");
+
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await db.from("issue_reports").select("id", { count: "exact", head: true }).eq("device_id", deviceId).gte("created_at", since);
+  if ((count ?? 0) >= 10) return fail("You've sent the maximum of 10 issue reports today. Try again tomorrow.", 429);
+  const ipHash = await hashIssueIp(req);
+  if (ipHash) {
+    const { data: allowed, error } = await db.rpc("claim_issue_report", { p_ip_hash: ipHash });
+    if (error) throw error;
+    if (allowed !== true) return fail("Issue reports are temporarily limited from this network. Try again tomorrow.", 429);
+  }
+
+  const { error } = await db.from("issue_reports").insert({
+    device_id: deviceId,
+    category,
+    page: clip(b.page, 160)?.trim() || "unknown",
+    title,
+    description,
+    expected_behavior: clip(b.expected_behavior, 2000)?.trim() || null,
+    reproduction_steps: clip(b.reproduction_steps, 3000)?.trim() || null,
+    app_version: clip(b.app_version, 32),
+    version_code: typeof b.version_code === "number" ? Math.trunc(b.version_code) : null,
+    device_model: clip(b.device_model, 80),
+    android_sdk: typeof b.android_sdk === "number" ? Math.max(1, Math.min(100, Math.trunc(b.android_sdk))) : null,
+    locale: clip(b.locale, 32),
+  });
+  if (error) throw error;
+  return json({ ok: true });
+}
+
+/** The raw address is never stored; the salted hash is used only for short-lived issue report rate limits. */
+async function hashIssueIp(req: Request): Promise<string | null> {
+  const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
+  if (!ip) return null;
+  const salt = Deno.env.get("ISSUE_IP_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "fitdecoded";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}:${ip}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
 /** "Request a refund" from the app: queued for the owner, who refunds or declines it in the console. */

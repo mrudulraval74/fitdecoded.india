@@ -34,6 +34,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitdecoded.india.ui.components.LocalSnackbar
+import com.fitdecoded.india.ui.components.LocalIssueReporter
 import com.fitdecoded.india.ui.screens.fuel.*
 import com.fitdecoded.india.ui.screens.home.HomeScreen
 import com.fitdecoded.india.ui.screens.lifestyle.*
@@ -109,6 +110,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val settingsState by appCtx.container.settings.settings.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
     var showLog by remember { mutableStateOf(false) }
+    var showIssueReport by remember { mutableStateOf(false) }
     // Remember which features this person has opened (for "New to you" and Discover), and count it for
     // the anonymous usage report when they have allowed that.
     LaunchedEffect(route) {
@@ -116,7 +118,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         appCtx.container.settings.markToolUsed(id)
         com.fitdecoded.india.owner.UsageReport.open(appCtx, id)
     }
-    CompositionLocalProvider(LocalSnackbar provides snackbar) {
+    CompositionLocalProvider(LocalSnackbar provides snackbar, LocalIssueReporter provides { showIssueReport = true }) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
@@ -130,6 +132,15 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
             }
         // Lives as long as the app screen, so a one-tap log's "Undo" still works after the sheet closes.
         val appActions = com.fitdecoded.india.ui.components.rememberActions()
+        if (showIssueReport) com.fitdecoded.india.ui.components.IssueReportDialog(
+            page = route ?: "unknown",
+            owner = appCtx.container.owner,
+            onDismiss = { showIssueReport = false },
+            onSent = {
+                showIssueReport = false
+                scope.launch { snackbar.showSnackbar("Thanks — your issue report was sent.") }
+            },
+        )
         if (showLog) {
             com.fitdecoded.india.ui.screens.log.LogSheet(
                 actions = appActions,

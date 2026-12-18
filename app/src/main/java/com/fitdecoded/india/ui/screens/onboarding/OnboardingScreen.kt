@@ -248,7 +248,7 @@ private fun Welcome(onStart: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroStat("Desi", "Food library", Modifier.weight(1f))
+            HeroStat("1 lakh+", "Food database", Modifier.weight(1f))
             HeroStat("AI", "Photo logging", Modifier.weight(1f))
             HeroStat("Coach", "Daily plan", Modifier.weight(1f))
         }

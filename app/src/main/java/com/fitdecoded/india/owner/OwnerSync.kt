@@ -306,6 +306,33 @@ class OwnerSync(
         return runCatching { post("app-sync", body).first in 200..299 }.getOrDefault(false)
     }
 
+    /** Sends a user-submitted issue with the current page and technical context, never health records or photos. */
+    suspend fun sendIssue(
+        category: String,
+        page: String,
+        title: String,
+        description: String,
+        expected: String,
+        steps: String,
+    ) {
+        if (!configured) throw IllegalStateException("Issue reports need an internet connection to the FitDecoded server.")
+        val body = buildJsonObject {
+            put("action", "issue_report"); put("device_id", deviceId)
+            put("category", category); put("page", page.take(160))
+            put("title", title.trim().take(160)); put("description", description.trim().take(5000))
+            put("expected_behavior", expected.trim().take(2000)); put("reproduction_steps", steps.trim().take(3000))
+            put("app_version", BuildConfig.VERSION_NAME); put("version_code", BuildConfig.VERSION_CODE)
+            put("android_sdk", Build.VERSION.SDK_INT); put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
+            put("locale", java.util.Locale.getDefault().toLanguageTag())
+        }
+        val (status, text) = try { post("app-sync", body) }
+        catch (_: java.io.IOException) { throw IllegalStateException("No internet connection. Your report is still here; try sending it again.") }
+        if (status !in 200..299) {
+            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            throw IllegalStateException(message ?: "Couldn't send the report (error $status). Try again later.")
+        }
+    }
+
     /** Raw call to an edge function. Returns HTTP status and body. */
     internal suspend fun post(function: String, body: JsonElement, withUser: Boolean = false, client: OkHttpClient = http): Pair<Int, String> = withContext(Dispatchers.IO) {
         val token = if (withUser && auth.session.value != null) runCatching { auth.accessToken() }.getOrNull() else null

@@ -116,9 +116,10 @@ class AiService(
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
         val foods = repo.foodDao.allFoods()
-        // Most-used foods first so the list stays useful if it is ever cut short.
+        // A compact shortlist keeps the photo prompt small. The complete local food list is still used below
+        // to match the model's detections to exact nutrition values after the response comes back.
         val names = foods.sortedWith(compareByDescending<com.fitdecoded.india.data.db.FoodItem> { it.lastUsedAt ?: 0L }.thenBy { it.name })
-            .map { it.name }.distinct().take(700)
+            .asSequence().map { it.name.take(80) }.distinct().take(120).toList()
         val raw = c.generate(FOOD_PHOTO_SYSTEM,
             "Identify each food in this meal photo and estimate its portion and nutrition. The user eats: $dietNote.\n\nFOOD DATABASE:\n" + names.joinToString("\n"),
             toBase64(bmp, quality = 88), json = true)

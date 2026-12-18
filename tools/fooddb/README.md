@@ -1,7 +1,7 @@
 # Food library build
 
-`app/src/main/assets/foodlib.db` is the offline food library searched in **Add food** (109,167 foods as of 2026-12-18).
-It's a read-only SQLite file with an FTS4 search index, kept apart from the user's database. A food is copied into
+`app/src/main/assets/foodlib.db.gzip` is the compressed offline food library searched in **Add food** (109,167 foods as of 2026-12-18).
+It's a gzip-compressed, read-only SQLite file with an FTS4 search index. The app expands it to its private database folder on first search; all rows remain available offline. A food is copied into
 the user's foods only when they pick it.
 
 | Source | Foods | Licence | Notes |
@@ -29,7 +29,9 @@ python -I tools/fooddb/fetch_off_india.py off_india.jsonl products.csv.gz
 
 # 3. Build (needs pandas + openpyxl). Also writes foodlib.version; a new version makes installed apps re-copy the library.
 python -I tools/fooddb/build_food_db.py --indb INDB.xlsx --usda-sr <sr dir> --usda-fnd <foundation dir> \
-    --off off_india.jsonl --out app/src/main/assets/foodlib.db
+    --off off_india.jsonl --out tools/fooddb/foodlib.db
+# 4. Compress the finished file into the Android assets and remove the temporary raw copy.
+python -I tools/fooddb/compress_food_db.py tools/fooddb/foodlib.db app/src/main/assets/foodlib.db.gzip --remove-source
 ```
 
 ## Growing the library without a full rebuild
@@ -37,9 +39,10 @@ python -I tools/fooddb/build_food_db.py --indb INDB.xlsx --usda-sr <sr dir> --us
 ```sh
 curl -L -o fndds.zip https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip && unzip fndds.zip
 python -I tools/fooddb/fetch_off_world.py off_world.jsonl 130000         # streams the OFF export, keeps the top 130k
-python -I tools/fooddb/add_extra_foods.py --db app/src/main/assets/foodlib.db \
+python -I tools/fooddb/add_extra_foods.py --db tools/fooddb/foodlib.db \
     --fndds FoodData_Central_survey_food_csv_2024-10-31 --off-world off_world.jsonl --max-off 87000
-python -I tools/fooddb/fix_diet_tags.py app/src/main/assets/foodlib.db   # re-tags veg / non-veg, bumps the version
+python -I tools/fooddb/fix_diet_tags.py tools/fooddb/foodlib.db   # re-tags veg / non-veg, bumps the version
+python -I tools/fooddb/compress_food_db.py tools/fooddb/foodlib.db app/src/main/assets/foodlib.db.gzip --remove-source
 ```
 
 ## Veg / non-veg tags
@@ -52,7 +55,7 @@ words in the name, so "chicken flavour" noodles labelled vegetarian stay veg. Eg
 ## Licence obligations
 
 - **Open Food Facts (ODbL):** the app must credit Open Food Facts (it does, under the library results). The
-  derived database (`foodlib.db`) must be made available under ODbL to anyone who asks. Shipping the file in the
+  derived database (`foodlib.db.gzip`) must be made available under ODbL to anyone who asks. Shipping the file in the
   APK and noting that it's ODbL is the usual way to meet this.
 - **INDB:** cite Anuvaad Solutions / the INDB paper (Current Developments in Nutrition, 2024). No formal licence
   file was found; confirm reuse terms with Anuvaad before a commercial release.

@@ -7,6 +7,7 @@ import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.domain.MealTextParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.zip.GZIPInputStream
 import java.io.File
 
 /**
@@ -69,7 +70,7 @@ class FoodLibrary(private val context: Context) {
     private fun copyAsset(target: File) {
         target.parentFile?.mkdirs()
         val tmp = File(target.path + ".tmp")
-        context.assets.open(DB_FILE).use { input -> tmp.outputStream().use { input.copyTo(it, 64 * 1024) } }
+        GZIPInputStream(context.assets.open(ASSET_DB_FILE)).use { input -> tmp.outputStream().use { input.copyTo(it, 64 * 1024) } }
         File(target.path + "-journal").delete()
         if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
     }
@@ -136,6 +137,7 @@ class FoodLibrary(private val context: Context) {
 
     companion object {
         const val DB_FILE = "foodlib.db"
+        const val ASSET_DB_FILE = "foodlib.db.gzip"
         const val VERSION_ASSET = "foodlib.version"
         const val ATTRIBUTION = "Food library: INDB 2024.11 (Anuvaad Solutions), USDA FoodData Central, and " +
             "Open Food Facts contributors (ODbL 1.0, openfoodfacts.org)."

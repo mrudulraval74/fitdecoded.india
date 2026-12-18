@@ -1,6 +1,7 @@
 package com.fitdecoded.india.ui.i18n
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,20 +55,23 @@ object Translator {
     private var client: com.google.mlkit.nl.translate.Translator? = null
     private var ready = false
     private var saveJob: Job? = null
-    private lateinit var app: Context
+    private lateinit var languagePrefs: SharedPreferences
+    private lateinit var appFilesDir: File
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val latin = Regex("[A-Za-z]")
 
     fun init(context: Context) {
-        app = context.applicationContext
-        val l = Lang.of(app.getSharedPreferences("fd_lang", Context.MODE_PRIVATE).getString("lang", "en"))
+        val application = context.applicationContext
+        languagePrefs = application.getSharedPreferences("fd_lang", Context.MODE_PRIVATE)
+        appFilesDir = application.filesDir
+        val l = Lang.of(languagePrefs.getString("lang", "en"))
         scope.launch { worker() }
         apply(l)
     }
 
     fun setLanguage(l: Lang) {
         if (l == lang) { if (status is Status.Failed) apply(l); return }
-        app.getSharedPreferences("fd_lang", Context.MODE_PRIVATE).edit().putString("lang", l.code).apply()
+        languagePrefs.edit().putString("lang", l.code).apply()
         apply(l)
     }
 
@@ -149,7 +153,7 @@ object Translator {
     /** Native digit ranges: Devanagari, Gujarati, Bengali, Tamil, Telugu, Kannada. */
     private const val NATIVE_DIGITS = "०-९૦-૯০-৯௦-௯౦-౯೦-೯"
 
-    private fun file(l: Lang) = File(app.filesDir, "i18n_${l.code}.json")
+    private fun file(l: Lang) = File(appFilesDir, "i18n_${l.code}.json")
 
     private fun loadCache(l: Lang) {
         runCatching {

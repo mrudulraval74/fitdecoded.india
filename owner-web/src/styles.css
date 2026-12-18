@@ -375,8 +375,6 @@ th { background: rgba(255, 255, 255, .03); }
 .card table th { background: transparent; }
 tr.click:hover td { background: var(--accent-soft); }
 
-/* Brand mark: the app icon */
-.brand-mark { background: url("/brand/logo.png") center / cover no-repeat; color: transparent; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); border-radius: 10px; font-size: 0; }
 .brand b { font-size: 17px; }
 
 /* Navigation: lime pill for the active page, as in the app's bottom bar */

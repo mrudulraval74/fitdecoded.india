@@ -17,14 +17,11 @@ object Dates {
     fun dateTime(millis: Long): LocalDateTime = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
     fun age(dobEpochDay: Long, onDay: Long = today()): Int = Period.between(date(dobEpochDay), date(onDay)).years
 
-    private val dayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
-    private val shortFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    private val dowFmt = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
-    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-    fun fmtDay(epochDay: Long): String = date(epochDay).format(dayFmt)
-    fun fmtShort(epochDay: Long): String = date(epochDay).format(shortFmt)
-    fun fmtDow(epochDay: Long): String = date(epochDay).format(dowFmt)
-    fun fmtTime(millis: Long): String = dateTime(millis).format(timeFmt)
+    // Resolve the system locale when formatting so a locale change takes effect immediately.
+    fun fmtDay(epochDay: Long): String = date(epochDay).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    fun fmtShort(epochDay: Long): String = date(epochDay).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+    fun fmtDow(epochDay: Long): String = date(epochDay).format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+    fun fmtTime(millis: Long): String = dateTime(millis).format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
     fun relative(epochDay: Long): String = when (today() - epochDay) {
         0L -> "Today"; 1L -> "Yesterday"; else -> fmtDow(epochDay)
     }

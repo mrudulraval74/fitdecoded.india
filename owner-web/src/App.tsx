@@ -1,26 +1,29 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { configured, friendlyError, supabase } from "./supabase";
 import { Icon, type IconName } from "./ui";
-import Dashboard from "./pages/Dashboard";
-import Installs from "./pages/Installs";
-import Gyms from "./pages/Gyms";
-import Commissions from "./pages/Commissions";
-import Income from "./pages/Income";
-import Expenses from "./pages/Expenses";
-import Refunds from "./pages/Refunds";
-import Plans from "./pages/Plans";
-import Ai from "./pages/Ai";
-import Settings from "./pages/Settings";
-import Crashes from "./pages/Crashes";
-import Usage from "./pages/Usage";
-import Logs from "./pages/Logs";
-import Payouts from "./pages/Payouts";
-import GymDetail from "./pages/GymDetail";
-import GymPortal, { type Portal } from "./pages/GymPortal";
+import type { Portal } from "./pages/GymPortal";
 import { GymFilterProvider, GymFilterSelect } from "./gymFilter";
 
-const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName; group: string }[] = [
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Installs = lazy(() => import("./pages/Installs"));
+const Gyms = lazy(() => import("./pages/Gyms"));
+const Commissions = lazy(() => import("./pages/Commissions"));
+const Income = lazy(() => import("./pages/Income"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const Refunds = lazy(() => import("./pages/Refunds"));
+const Plans = lazy(() => import("./pages/Plans"));
+const Ai = lazy(() => import("./pages/Ai"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Crashes = lazy(() => import("./pages/Crashes"));
+const Issues = lazy(() => import("./pages/Issues"));
+const Usage = lazy(() => import("./pages/Usage"));
+const Logs = lazy(() => import("./pages/Logs"));
+const Payouts = lazy(() => import("./pages/Payouts"));
+const GymDetail = lazy(() => import("./pages/GymDetail"));
+const GymPortal = lazy(() => import("./pages/GymPortal"));
+
+const PAGES: { id: string; label: string; el: ComponentType; icon: IconName; group: string }[] = [
   { id: "dashboard", label: "Dashboard", el: Dashboard, icon: "dashboard", group: "Overview" },
   { id: "installs", label: "Users & installs", el: Installs, icon: "users", group: "Overview" },
   { id: "gyms", label: "Gyms & referrals", el: Gyms, icon: "gym", group: "Partners" },
@@ -34,6 +37,7 @@ const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName;
   { id: "usage", label: "Feature usage", el: Usage, icon: "activity", group: "App" },
   { id: "logs", label: "Server logs", el: Logs, icon: "receipt", group: "App" },
   { id: "crashes", label: "Crash reports", el: Crashes, icon: "bug", group: "App" },
+  { id: "issues", label: "Issue reports", el: Issues, icon: "bug", group: "App" },
   { id: "settings", label: "App settings", el: Settings, icon: "settings", group: "App" },
 ];
 
@@ -110,7 +114,7 @@ export default function App() {
           </button>
         </div>
       </nav>
-      <main>{gymId ? <GymDetail id={gymId} /> : <Current />}</main>
+      <main><Suspense fallback={<Centered><p className="muted">Loading page…</p></Centered>}>{gymId ? <GymDetail id={gymId} /> : <Current />}</Suspense></main>
     </div>
     </GymFilterProvider>
   );
