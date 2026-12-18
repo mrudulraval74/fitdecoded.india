@@ -167,6 +167,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 HeroIconButton(Icons.Default.History, "Activity log") { nav(R.ACTIVITY_LOG) }
                 Spacer(Modifier.width(8.dp))
                 ProfileAvatar(profile?.name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
+                com.fitdecoded.india.ui.components.IssueReportAction()
             },
         ) {
             HeroEyebrow(Dates.fmtDow(today))

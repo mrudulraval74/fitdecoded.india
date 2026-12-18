@@ -95,7 +95,10 @@ fun ProgressScreen(nav: (String) -> Unit) {
             imageRes = AppR.drawable.hero_progress_transform,
             title = "Progress",
             height = 250.dp,
-            actions = { HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) } },
+            actions = {
+                HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) }
+                com.fitdecoded.india.ui.components.IssueReportAction()
+            },
         ) {
             val now = weights.maxByOrNull { it.timestamp }
             val first = weights.minByOrNull { it.timestamp }

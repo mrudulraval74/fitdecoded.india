@@ -112,6 +112,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
                 HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }
+                com.fitdecoded.india.ui.components.IssueReportAction()
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

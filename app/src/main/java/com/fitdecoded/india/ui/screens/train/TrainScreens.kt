@@ -93,6 +93,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.History, "Workout history") { nav(R.HISTORY) }
                 HeroIconButton(Icons.Default.EmojiEvents, "Personal records") { nav(R.RECORDS) }
+                com.fitdecoded.india.ui.components.IssueReportAction()
             },
         ) {
             if (musclesTab) {

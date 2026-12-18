@@ -81,6 +81,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
             actions = {
                 HeroIconButton(Icons.Default.LocalHospital, "First aid & emergency") { nav(R.CARE) }
                 HeroIconButton(Icons.Default.Badge, "Medical ID") { nav(R.MEDICAL_PROFILE) }
+                com.fitdecoded.india.ui.components.IssueReportAction()
             },
         ) {
             val rdNow = readiness?.takeIf { readinessGuard.isPro }
