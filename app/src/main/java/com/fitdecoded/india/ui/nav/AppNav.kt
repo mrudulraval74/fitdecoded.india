@@ -34,7 +34,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitdecoded.india.ui.components.LocalSnackbar
-import com.fitdecoded.india.ui.components.LocalIssueReporter
 import com.fitdecoded.india.ui.screens.fuel.*
 import com.fitdecoded.india.ui.screens.home.HomeScreen
 import com.fitdecoded.india.ui.screens.lifestyle.*
@@ -118,7 +117,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         appCtx.container.settings.markToolUsed(id)
         com.fitdecoded.india.owner.UsageReport.open(appCtx, id)
     }
-    CompositionLocalProvider(LocalSnackbar provides snackbar, LocalIssueReporter provides { showIssueReport = true }) {
+    CompositionLocalProvider(LocalSnackbar provides snackbar) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
@@ -128,12 +127,19 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
                     Graph(nav, Modifier.padding(pad))
                     com.fitdecoded.india.ui.help.PageTipBar(route, { nav.navigate(R.GUIDE) { launchSingleTop = true } },
                         Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding()))
+                    SmallFloatingActionButton(
+                        onClick = { showIssueReport = true },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = pad.calculateBottomPadding() + 14.dp),
+                        containerColor = FD.Panel,
+                        contentColor = FD.Accent,
+                        content = { Icon(Icons.Default.BugReport, contentDescription = "Report an issue") },
+                    )
                 }
             }
         // Lives as long as the app screen, so a one-tap log's "Undo" still works after the sheet closes.
         val appActions = com.fitdecoded.india.ui.components.rememberActions()
         if (showIssueReport) com.fitdecoded.india.ui.components.IssueReportDialog(
-            page = route ?: "unknown",
+            page = issueReportPageName(route),
             owner = appCtx.container.owner,
             onDismiss = { showIssueReport = false },
             onSent = {
@@ -176,6 +182,19 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
             com.fitdecoded.india.ui.help.AppTour(onDone = { scope.launch { appCtx.container.settings.setTourSeen(true) } })
         }
       }
+    }
+}
+
+private fun issueReportPageName(route: String?): String {
+    val path = route.orEmpty().substringBefore('?').trim('/')
+    return when (path) {
+        "food/add" -> "Add food"
+        "food/photo" -> "Meal photo"
+        "food/barcode" -> "Barcode scanner"
+        else -> path.substringAfterLast('/').ifBlank { "Today" }
+            .replace('_', ' ').replace('-', ' ')
+            .split(' ').filter(String::isNotBlank)
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
     }
 }
 

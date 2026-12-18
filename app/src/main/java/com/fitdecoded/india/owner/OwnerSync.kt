@@ -114,8 +114,16 @@ class OwnerSync(
     private val jsonType = "application/json".toMediaType()
     private val helloLock = Mutex()
 
-    /** Random, anonymous ID for this install. Reinstalling the app makes a new one. */
-    val deviceId: String = prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE, it).apply() }
+    /** Random, anonymous UUID for this install. Reinstalling the app makes a new one. */
+    val deviceId: String = loadDeviceId()
+
+    /** Older builds saved short non-UUID install IDs; replace those before sending requests to UUID-backed tables. */
+    private fun loadDeviceId(): String {
+        val existing = prefs.getString(KEY_DEVICE, null)
+        val valid = existing?.let { runCatching { UUID.fromString(it).toString() == it.lowercase(java.util.Locale.ROOT) }.getOrDefault(false) } == true
+        if (valid) return existing!!
+        return UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE, it).apply() }
+    }
 
     private val _state = MutableStateFlow(loadCached())
     val state: StateFlow<RemoteState> = _state

@@ -120,6 +120,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                 )
             }
         }
+        if (createMode) Text("Confirm your email, then set up your profile.", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
         val pwTooShort = createMode && password.isNotEmpty() && password.length < 8
         val pwMismatch = createMode && confirm.isNotEmpty() && password != confirm
         FDCard {

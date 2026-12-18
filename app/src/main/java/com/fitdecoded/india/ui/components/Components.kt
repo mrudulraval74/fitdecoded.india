@@ -414,9 +414,6 @@ fun dietKind(isVegetarian: Boolean, isVegan: Boolean, containsEgg: Boolean): Die
 private val VegGreen = Color(0xFF14A44D)
 private val NonVegRed = Color(0xFFD7263D)
 
-/** App-wide action supplied by AppNav so every standard page can open issue reporting. */
-val LocalIssueReporter = compositionLocalOf<(() -> Unit)?> { null }
-
 /**
  * The Indian veg / non-veg mark: a green (veg, vegan) or red (egg, non-veg) dot in a square outline, on a white
  * tile so it reads on the dark theme, with a short label beside it.
@@ -436,15 +433,11 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    val reportIssue = LocalIssueReporter.current
     TopAppBar(
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         actions = {
             actions()
-            if (reportIssue != null) IconButton(onClick = reportIssue) {
-                Icon(Icons.Default.BugReport, contentDescription = "Report an issue")
-            }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Clear, scrolledContainerColor = FD.Clear, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
     )
