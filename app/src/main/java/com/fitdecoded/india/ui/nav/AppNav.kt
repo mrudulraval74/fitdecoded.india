@@ -110,6 +110,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var showLog by remember { mutableStateOf(false) }
     var showIssueReport by remember { mutableStateOf(false) }
+    var issueToolbarVisible by remember(route) { mutableStateOf(false) }
     // Remember which features this person has opened (for "New to you" and Discover), and count it for
     // the anonymous usage report when they have allowed that.
     LaunchedEffect(route) {
@@ -117,7 +118,11 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         appCtx.container.settings.markToolUsed(id)
         com.fitdecoded.india.owner.UsageReport.open(appCtx, id)
     }
-    CompositionLocalProvider(LocalSnackbar provides snackbar) {
+    CompositionLocalProvider(
+        LocalSnackbar provides snackbar,
+        com.fitdecoded.india.ui.components.LocalIssueReporter provides { showIssueReport = true },
+        com.fitdecoded.india.ui.components.LocalIssueReporterToolbarSeen provides { issueToolbarVisible = true },
+    ) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
@@ -127,13 +132,12 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
                     Graph(nav, Modifier.padding(pad))
                     com.fitdecoded.india.ui.help.PageTipBar(route, { nav.navigate(R.GUIDE) { launchSingleTop = true } },
                         Modifier.align(Alignment.BottomCenter).padding(bottom = pad.calculateBottomPadding()))
-                    SmallFloatingActionButton(
+                    if (!issueToolbarVisible) IconButton(
                         onClick = { showIssueReport = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = pad.calculateBottomPadding() + 14.dp),
-                        containerColor = FD.Panel,
-                        contentColor = FD.Accent,
-                        content = { Icon(Icons.Default.BugReport, contentDescription = "Report an issue") },
-                    )
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 8.dp),
+                    ) {
+                        Icon(Icons.Default.BugReport, contentDescription = "Report an issue", tint = FD.Accent)
+                    }
                 }
             }
         // Lives as long as the app screen, so a one-tap log's "Undo" still works after the sheet closes.

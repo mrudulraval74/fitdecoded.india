@@ -433,11 +433,17 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    val reportIssue = LocalIssueReporter.current
+    val markIssueToolbarSeen = LocalIssueReporterToolbarSeen.current
+    SideEffect { markIssueToolbarSeen?.invoke() }
     TopAppBar(
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         actions = {
             actions()
+            if (reportIssue != null) IconButton(onClick = reportIssue) {
+                Icon(Icons.Default.BugReport, contentDescription = "Report an issue")
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Clear, scrolledContainerColor = FD.Clear, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
     )
@@ -532,3 +538,6 @@ fun <T> SegmentBar(
         }
     }
 }
+/** App-wide report action and toolbar presence supplied by AppNav. */
+val LocalIssueReporter = compositionLocalOf<(() -> Unit)?> { null }
+val LocalIssueReporterToolbarSeen = compositionLocalOf<(() -> Unit)?> { null }
