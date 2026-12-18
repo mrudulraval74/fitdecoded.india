@@ -117,7 +117,7 @@ object ProPlans {
     enum class Feature(val title: String, val blurb: String) {
         AI_COACH("AI coach chat", "Ask anything about your training and food, grounded in your own logs"),
         SNAP_MEAL("Snap a meal & barcode scan", "Log food from a photo, barcode or nutrition label"),
-        PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads and next-workout coaching"),
+        PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
         MEAL_PLAN("Meal plans", "7-day Indian meal plans with allergy filters"),
         RECIPES("Recipe library & AI recipes", "Full recipe library, AI recipe creator and saved meal combos"),
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
@@ -148,6 +148,7 @@ object ProPlans {
         R.FOOD_PHOTO to Feature.SNAP_MEAL,
         R.BARCODE to Feature.SNAP_MEAL,
         R.PLAN_BUILDER to Feature.PLANS,
+        R.TRANSFORMATION to Feature.PLANS,
         R.COACH_WORKOUT to Feature.PLANS,
         R.MEAL_PLAN to Feature.MEAL_PLAN,
         R.RECIPE_LIBRARY to Feature.RECIPES,

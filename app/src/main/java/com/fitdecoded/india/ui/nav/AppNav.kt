@@ -207,6 +207,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.RECIPE_AI) { com.fitdecoded.india.ui.screens.fuel.AiRecipeScreen(back) }
         gated(R.LIBRARY_RECIPE, listOf(navArgument("i") { type = NavType.IntType })) { LibraryRecipeScreen(it.arguments!!.getInt("i"), go, back) }
         gated(R.PLAN_BUILDER) { PlanBuilderScreen(go, back) }
+        gated(R.TRANSFORMATION) { com.fitdecoded.india.ui.screens.train.TransformationScreen(go, back) }
         gated(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(go, back) }
         gated(R.SAVED_MEALS) { com.fitdecoded.india.ui.screens.fuel.SavedMealsScreen(back) }
         gated(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }

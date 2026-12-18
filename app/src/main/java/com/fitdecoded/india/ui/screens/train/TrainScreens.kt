@@ -134,6 +134,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                     SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
                 }
 
+                FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.RocketLaunch, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Transformation program", style = MaterialTheme.typography.titleSmall)
+                            Text("30, 60, 90 or 100 days: workout plan, meal plan, phases and reminders", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
+                }
+
                 SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }

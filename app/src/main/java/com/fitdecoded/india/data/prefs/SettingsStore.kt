@@ -66,7 +66,11 @@ data class Settings(
     val usedTools: Set<String> = emptySet(),
     /** Opted in to sharing anonymous feature-usage counts with the developer. Off unless the user turns it on. */
     val usageAnalytics: Boolean = false,
+    /** The running transformation program, encoded by [com.fitdecoded.india.domain.Transformation.encode]; null if none. */
+    val program: String? = null,
 ) {
+    val transformation: com.fitdecoded.india.domain.Transformation.Program? get() = com.fitdecoded.india.domain.Transformation.decode(program)
+
     val policyCurrent: Boolean get() = policyAccepted == Policy.VERSION && healthDataConsent
 
     fun mesocycleWeeksFor(planId: Long): Int? = planMesoWeeks.split(',')
@@ -122,6 +126,7 @@ class SettingsStore(private val context: Context) {
         val healthDataConsent = booleanPreferencesKey("health_data_consent")
         val usedTools = androidx.datastore.preferences.core.stringSetPreferencesKey("used_tools")
         val usageAnalytics = booleanPreferencesKey("usage_analytics")
+        val program = stringPreferencesKey("transformation_program")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -159,6 +164,7 @@ class SettingsStore(private val context: Context) {
         healthDataConsent = this[K.healthDataConsent] ?: false,
         usedTools = this[K.usedTools] ?: emptySet(),
         usageAnalytics = this[K.usageAnalytics] ?: false,
+        program = this[K.program],
     )
 
     private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -215,6 +221,9 @@ class SettingsStore(private val context: Context) {
         }.toMap().toMutableMap()
         map[planId] = weeks.coerceIn(1, 16)
         prefs[K.planMesoWeeks] = map.entries.joinToString(",") { "${it.key}:${it.value}" }
+    }
+    suspend fun setProgram(p: com.fitdecoded.india.domain.Transformation.Program?) = context.dataStore.edit {
+        if (p == null) it.remove(K.program) else it[K.program] = com.fitdecoded.india.domain.Transformation.encode(p)
     }
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }
