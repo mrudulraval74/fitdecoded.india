@@ -186,7 +186,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_onboarding_setup,
                     title = "You stay in control",
-                    subtitle = "Google Drive backup, encrypted files and CSV export",
+                    subtitle = if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive backup, encrypted files and CSV export" else "Encrypted backup files and CSV export",
                     badge = "Your data",
                     height = 96.dp,
                 )

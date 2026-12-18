@@ -217,6 +217,7 @@ fun BackupScreen(back: () -> Unit) {
     var driveAuto by remember { mutableStateOf(DriveBackup.isAutoOn(ctx)) }
     var driveLast by remember { mutableLongStateOf(DriveBackup.lastBackupMs(ctx)) }
     ScreenScaffold("Backup & restore", back) {
+        if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) {
         SectionTitle("Google Drive")
         FDCard {
             Text("Back up to your Google Drive", style = MaterialTheme.typography.titleMedium)
@@ -241,6 +242,7 @@ fun BackupScreen(back: () -> Unit) {
             }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.CloudUpload)
             Spacer(Modifier.height(8.dp))
             DriveRestoreButton(enabled = !busy)
+        }
         }
         SectionTitle("Backup file")
         FDHeroBanner(
@@ -313,7 +315,6 @@ fun PrivacyScreen(back: () -> Unit) {
                 "No ads, no data selling and no third-party tracking or analytics SDKs.",
                 "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
                 "Account & cloud sync is optional and encrypted on this device before upload.",
-                "Google Drive backup is optional and off until you turn it on. It is saved in a hidden folder in your own Google Drive that only FITDECODED can open.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",

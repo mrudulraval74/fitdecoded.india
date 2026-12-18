@@ -34,6 +34,8 @@ android {
         // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
         // Accounts/cloud sync are off unless explicitly enabled (needs Supabase email set up first).
         buildConfigField("boolean", "ACCOUNTS_ENABLED", localProps.getProperty("accounts.enabled", "true"))
+        // Google Drive backup: off until each signing key's SHA-1 is registered as an Android OAuth client.
+        buildConfigField("boolean", "DRIVE_BACKUP_ENABLED", localProps.getProperty("drive.backup.enabled", "false"))
         buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("supabase.url", "")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localProps.getProperty("supabase.key", "")}\"")
         // OAuth "Web application" client ID from Google Cloud; empty hides "Continue with Google".

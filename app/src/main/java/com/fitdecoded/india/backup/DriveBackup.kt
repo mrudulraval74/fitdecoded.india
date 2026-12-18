@@ -194,7 +194,7 @@ object DriveBackup {
 /** Nightly Drive backup. Skips quietly when Drive access was removed; the Backup screen shows the last success. */
 class DriveBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        if (!DriveBackup.isAutoOn(applicationContext)) return Result.success()
+        if (!com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED || !DriveBackup.isAutoOn(applicationContext)) return Result.success()
         val token = DriveBackup.silentToken(applicationContext) ?: return Result.success()
         return runCatching { DriveBackup.backupNow(applicationContext, token) }
             .fold({ Result.success() }, { if (runAttemptCount < 3) Result.retry() else Result.success() })
