@@ -123,8 +123,8 @@ class BarcodeService(private val context: Context) {
             "\\b(mock|vegan|veg|plant[- ]based|soya?|vegetarian)[- ](meat|chicken|mutton|keema|kheema|chaap|nuggets?)\\b", RegexOption.IGNORE_CASE)
         private val MEAT = Regex("\\b(chickens?|murgh?|mutton|lamb|goat|beef|pork|ham|bacon|fish|prawns?|shrimps?|crab|lobster|keema|" +
             "meat|turkey|duck|salami|sausages?|pepperoni|anchov\\w*|tuna|salmon|sardines?|mackerel|squid|seafood|gelatine?|lard|" +
-            "steaks?|jerky|liver)\\b", RegexOption.IGNORE_CASE)
-        private val EGG = Regex("\\b(eggs?|omelett?e|anda|egg-?white|yolk|mayonnaise|meringue)\\b", RegexOption.IGNORE_CASE)
+            "steaks?|jerky|liver|poultry|shellfish|meatballs?|hot ?dogs?|chorizo|prosciutto)\\b", RegexOption.IGNORE_CASE)
+        private val EGG = Regex("\\b(eggs?|omelett?e|quiche|frittata|anda|egg-?white|yolk|mayonnaise|meringue)\\b", RegexOption.IGNORE_CASE)
         private val NOT_EGG = Regex("\\b(eggplant|eggless|egg-?free|without egg|no egg)\\b", RegexOption.IGNORE_CASE)
 
         /**
