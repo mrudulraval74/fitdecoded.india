@@ -501,3 +501,10 @@ select option { background: var(--surface); color: var(--text); }
               url("/heroes/hero_auth_welcome.webp") right center / cover no-repeat, var(--bg);
 }
 @media (max-width: 860px) { .centered-photo { justify-items: center; padding-left: 20px; } }
+
+/* login tagline */
+.login-tag { display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.login-tag p { margin: 0; font-family: "Space Grotesk", var(--font, sans-serif); font-weight: 700; font-size: 22px; line-height: 1.25; letter-spacing: -.01em; color: #fff; }
+.login-tag p em { font-style: normal; color: #B8F36B; }
+.login-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.login-pills span { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: #B8F36B; background: rgba(184, 243, 107, .1); border: 1px solid rgba(184, 243, 107, .25); }

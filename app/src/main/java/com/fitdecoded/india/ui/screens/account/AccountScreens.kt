@@ -82,7 +82,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         FDBrandHero(
             AppR.drawable.hero_auth_welcome,
             Modifier.bleed(24.dp),
-            height = 400.dp,
+            height = 480.dp,
             leading = {
                 if (onBack != null) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }
@@ -92,6 +92,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         ) {
             HeroPill(if (createMode) "Create your account" else "Welcome back")
             BrandHeadline()
+            BrandTagline()
         }
         if (offerRestore) {
             RestoreCard(onSkip = onDone)

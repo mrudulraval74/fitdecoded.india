@@ -127,9 +127,10 @@ class MainActivity : FragmentActivity() {
                                         when (cloudCheck) {
                                             null -> InlineLoader(modifier = Modifier.align(Alignment.Center))
                                             true -> Column(Modifier.fillMaxSize().verticalScrollSafe().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                                FDBrandHero(R.drawable.hero_auth_welcome, Modifier.bleed(24.dp), height = 360.dp) {
+                                                FDBrandHero(R.drawable.hero_auth_welcome, Modifier.bleed(24.dp), height = 440.dp) {
                                                     HeroPill("Welcome back")
                                                     BrandHeadline()
+                                                    com.fitdecoded.india.ui.components.BrandTagline()
                                                 }
                                                 com.fitdecoded.india.ui.screens.account.RestoreCard(onSkip = { cloudCheck = false })
                                             }

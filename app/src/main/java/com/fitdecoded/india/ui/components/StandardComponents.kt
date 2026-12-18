@@ -720,6 +720,25 @@ fun BrandHeadline(modifier: Modifier = Modifier) {
     )
 }
 
+/** One line on what the app does, with feature chips: shown under [BrandHeadline] on sign-in screens. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BrandTagline(modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Food, workouts and an AI coach in one app, so you always know what to eat and how to train.",
+            style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Nutrition", "Workouts", "AI coach", "Progress").forEach { label ->
+                Surface(shape = RoundedCornerShape(999.dp), color = FD.Accent.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, FD.Accent.copy(alpha = 0.30f))) {
+                    Text(label, color = FD.Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+        }
+    }
+}
+
 /** Glassy stat tile for hero feature strips. */
 @Composable
 fun HeroStat(value: String, caption: String, modifier: Modifier = Modifier) {

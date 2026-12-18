@@ -140,10 +140,14 @@ function Login() {
     setBusy(false);
   };
   const title = mode === "in" ? "Welcome back" : "Reset your password";
-  const hint = mode === "reset" ? "We'll email you a link to set a new password." : "Sign in with your FitDecoded owner account.";
+  const hint = mode === "reset" ? "We'll email you a link to set a new password." : "Run the app from here: members, gyms, plans, payments and AI.";
   return (
     <Centered>
       <div className="login-brand wordmark"><b>Fit<em>Decoded</em></b><span>Owner console</span></div>
+      <div className="login-tag">
+        <p>Eat right. Train smart. <em>Decode your fitness.</em></p>
+        <div className="login-pills"><span>Nutrition</span><span>Workouts</span><span>AI coach</span><span>Progress</span></div>
+      </div>
       <div><h2>{title}</h2><p className="muted" style={{ margin: "4px 0 0" }}>{hint}</p></div>
       <form onSubmit={submit} className="stack">
         <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" />
