@@ -17,8 +17,9 @@ object Seeder {
      * 6 = regional Indian dishes (Gujarati farsan, sweets, state specialities).
      * 7 = gym supplements (creatine, mass gainer...) and Gujarati / Indian lunch & dinner foods (FoodSeedMeals).
      * 8 = all of the above merged; installs that ran any one of those builds get the rest.
+     * 9 = more non-veg, egg and regional dishes (FoodSeedAdded); dairy picked from the library no longer tagged egg.
      */
-    const val FOOD_SEED_VERSION = 8
+    const val FOOD_SEED_VERSION = 9
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
@@ -39,7 +40,7 @@ object Seeder {
         }
         val existingFoods = foodDao.allFoods()
         val have = existingFoods.map { it.name.lowercase() }.toHashSet()
-        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods + FoodSeedSupplements.foods).filter { it.name.lowercase() !in have }.map {
+        foodDao.insertFoods((FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods + FoodSeedSupplements.foods + FoodSeedAdded.foods).filter { it.name.lowercase() !in have }.map {
             com.fitdecoded.india.domain.Micronutrients.applySeedMicros(FoodItem(
                 name = it.name, categoryId = catIds[it.category],
                 kcalPer100 = it.kcal, proteinPer100 = it.protein, carbsPer100 = it.carbs, fatPer100 = it.fat, fibrePer100 = it.fibre,
@@ -53,6 +54,15 @@ object Seeder {
                 val enriched = com.fitdecoded.india.domain.Micronutrients.applySeedMicros(f)
                 if (enriched !== f) foodDao.updateFood(enriched)
             }
+        }
+        // Library builds before seed v9 tagged every USDA "Dairy and Egg Products" food (milk, paneer, cheese, ghee)
+        // as egg / non-veg. Fix the copies already in the user's foods; real egg foods keep their tag.
+        if (foodSeedVersion in 1..8) {
+            val eggWord = Regex("\\b(eggs?|egg-?white|yolk|omelet+e?|mayonnaise|meringue|eggnog)\\b", RegexOption.IGNORE_CASE)
+            existingFoods.filter {
+                !it.isCustom && it.containsEgg && !it.isVegetarian && !eggWord.containsMatchIn(it.name) &&
+                    (it.source == "USDA FDC SR Legacy" || it.source == "USDA FDC Foundation")
+            }.forEach { old -> foodDao.get(old.id)?.let { foodDao.updateFood(it.copy(isVegetarian = true, containsEgg = false)) } }
         }
         // Move built-in whey, plant protein and protein bar (under "Protein & pulses" before v8) into Supplements,
         // unless the user re-filed them.

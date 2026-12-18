@@ -29,13 +29,32 @@ COLS = ["name", "brand", "category", "source", "barcode", "kcal", "protein", "ca
         "folate", "phosphorus", "serving_name", "serving_g", "veg", "vegan", "egg", "rank"]
 
 # ---------- diet classification (from names/categories; sources rarely state it) ----------
-NONVEG = re.compile(r"\b(chicken|murg[h]?|mutton|lamb|goat|beef|pork|ham|bacon|fish|machh?(?:er|li)|prawns?|shrimps?|jhinga|crab|lobster|"
+NONVEG = re.compile(r"\b(chickens?|steaks?|murg[h]?|mutton|lamb|goat|beef|pork|ham|bacon|fish|machh?(?:er|li)|prawns?|shrimps?|jhinga|crabs?|lobsters?|codfish|hens?|"
                     r"k[h]?eema|meat|turkey|duck|salami|sausages?|pepperoni|anchov\w*|tuna|salmon|sardines?|mackerel|squid|octopus|"
                     r"oysters?|clams?|mussels?|gelatin[e]?|lard|veal|venison|bison|rabbit|liver|gizzards?|seafood|surimi|"
                     r"frankfurter|bologna|pastrami|jerky|bone broth|caviar|roe|pomfret|rohu|hilsa|bangda|surmai|catfish|cod|"
                     r"tilapia|trout|halibut|haddock|pollock|herring|snail|frog|quail|pheasant|goose|emu|ostrich|elk|moose|"
-                    r"boar|kidney(?! beans?)|tripe|nihari|paya|haleem|tandoori chicken|biryani,? (?:chicken|mutton))\b", re.I)
-EGG = re.compile(r"\b(eggs?|omelet+e?|anda|ande|egg-?white|yolk|mayonnaise|meringue)\b", re.I)
+                    r"boar|poultry|shellfish|meatballs?|meatloaf|hot ?dogs?|scallops?|chorizo|prosciutto|kidney(?! beans?)|tripe|nihari|paya|haleem|tandoori chicken|biryani,? (?:chicken|mutton))\b", re.I)
+# Words that look like meat but aren't: plant-based "meat" (OFF files tofu and soya chunks under "Meat alternatives"),
+# cauliflower steak, steak fries / steak sauce, goat milk and goat cheese.
+MEAT_ALT = re.compile(r"\b(meat|chicken|mutton|keema)[- ](?:alternatives?|analogues?|substitutes?|free)\b|\b(?:mock|vegan|veg|plant[- ]based|soya?|"
+                      r"vegetarian)[- ](?:meat|chicken|mutton|keema|kheema|chaap|nuggets?)\b|\b(?:cauliflower|mushroom|paneer|tofu|soya?|jackfruit)[- ]steaks?\b|"
+                      r"\b(?:milk|cheese),? goat\b|\bgoat(?:'s)? (?:milk|cheese)\b|\bsteak[- ](?:fries|cut|sauce|seasoning)\b|\bsauce,? steak\b",
+                      re.I)
+# Whole names that are never meat although a meat word appears in them.
+NOT_MEAT = re.compile(r"\bmeatless\b|v[ée]g[ée]ta(?:l|le|les|li|ux)\b|\bseitan\b|\bplant[- ]based\b|\bsubstitutes?\b|"
+                      r"\banalog\w*|soy and or wheat proteins|\bsoy steak|\bsteak de soja|\bsalsicce vegetali|(?<!non-)(?<!non )\bvegetarian\b|\bvegan\b|\bmeat[- ]free\b|\bpoultry seasoning\b|"
+                      r"\bseasoning, poultry\b|\bscallop squash\b|\bsquash\b.*\bscallop\b|"
+                      r"\b(?:rolls?|buns?|relish)\b.*\b(?:hot ?dogs?|hamburgers?)\b|\b(?:hot ?dogs?|hamburgers?)\b.*\b(?:rolls?|buns?|relish)\b", re.I)
+
+
+def meat_in(text: str, name: str | None = None) -> bool:
+    """A meat word in [text], unless [name] (default: the text) says it isn't meat ("meatless", "végétal").
+    Pass the product name for Open Food Facts: their categories say "Plant-based foods" for rice dishes too."""
+    return not NOT_MEAT.search(name if name is not None else text) and bool(NONVEG.search(MEAT_ALT.sub(" ", text)))
+
+
+EGG = re.compile(r"\b(eggs?|omelet+e?|quiche|frittata|anda|ande|egg-?white|yolk|mayonnaise|meringue)\b", re.I)
 NOT_EGG = re.compile(r"\b(eggplant|eggless|egg-?free|without egg|no egg)\b", re.I)
 DAIRY_ETC = re.compile(r"\b(milk|butter(?!nut)|ghee|cheese|paneer|curd|dahi|yog(?:h)?urt|cream|whey|casein|honey|khoya|mawa|"
                        r"lassi|raita|kheer|malai|kulfi|shrikhand|rabri|basundi|chhena|rasgulla|rasmalai|sandesh|custard|"
@@ -43,18 +62,21 @@ DAIRY_ETC = re.compile(r"\b(milk|butter(?!nut)|ghee|cheese|paneer|curd|dahi|yog(
                        r"lactose|ricotta|kefir|gulab jamun|barfi|burfi|peda|penda|halwa|ladoo|laddu)\b", re.I)
 
 
-def diet(text: str, plant_only: bool | None = None, tags: str = "") -> tuple[int, int, int]:
-    """(veg, vegan, egg) using the app's convention: egg foods are not vegetarian; containsEgg marks them."""
-    tags = tags or ""
-    has_meat = bool(NONVEG.search(text)) or "en:non-vegetarian" in tags
-    has_egg = bool(EGG.search(text)) and not NOT_EGG.search(text)
+def diet(text: str, plant_only: bool | None = None, tags: str = "", name: str | None = None) -> tuple[int, int, int]:
+    """(veg, vegan, egg) using the app's convention: egg foods are not vegetarian; containsEgg marks them.
+    Open Food Facts label / ingredient tags win over words in the name ("Chicken flavour noodles" are often veg)."""
+    tagset = {x.strip() for x in (tags or "").split(",")}
+    vegan_label = "en:vegan" in tagset and "en:non-vegan" not in tagset
+    veg_label = vegan_label or "en:vegetarian" in tagset
+    has_meat = "en:non-vegetarian" in tagset or (not veg_label and meat_in(text, name))
+    has_egg = not vegan_label and bool(EGG.search(text)) and not NOT_EGG.search(text)
     if has_meat:
         return 0, 0, int(has_egg)
     if has_egg:
         return 0, 0, 1
-    if "en:vegan" in tags and "en:non-vegan" not in tags:
+    if vegan_label:
         return 1, 1, 0
-    vegan = int(plant_only is True and not DAIRY_ETC.search(text) and "en:non-vegan" not in tags)
+    vegan = int(plant_only is True and not DAIRY_ETC.search(text) and "en:non-vegan" not in tagset)
     return 1, vegan, 0
 
 
@@ -219,11 +241,7 @@ def load_usda(sr_dir: str, fnd_dir: str) -> list[dict]:
                 desc = " ".join(x for x in (amt, "" if unit in ("undetermined", "") else unit, r["modifier"], r["portion_description"]) if x)
                 if 1 <= gw <= 2000:
                     serving_name, grams = nice_serving(desc, gw), round(gw, 1)
-            text = f"{name} {cat}"
-            if cat in USDA_MEAT_CATS:
-                v, vg, e = 0, 0, int(bool(EGG.search(name)))
-            else:
-                v, vg, e = diet(text, plant_only=cat in USDA_PLANT_CATS)
+            v, vg, e = usda_diet(name, cat)
             seen.add(name.lower())
             out.append(dict(name=name, brand=None, category=cat or "Generic foods (USDA)", source=label, barcode=None,
                             kcal=kcal, protein=p, carbs=c, fat=f, fibre=g("fibre"), sugar=g("sugar"), satfat=g("satfat"),
@@ -232,6 +250,14 @@ def load_usda(sr_dir: str, fnd_dir: str) -> list[dict]:
                             zinc=g("zinc"), magnesium=g("magnesium"), folate=g("folate"), phosphorus=g("phosphorus"),
                             serving_name=serving_name, serving_g=grams, veg=v, vegan=vg, egg=e, rank=2))
     return out
+
+
+def usda_diet(name: str, cat: str) -> tuple[int, int, int]:
+    """By name, with the category deciding only meat and plant-only: the "Egg" in "Dairy and Egg Products"
+    must not mark milk, paneer or cheese as egg / non-veg."""
+    if cat in USDA_MEAT_CATS:
+        return 0, 0, int(bool(EGG.search(name)))
+    return diet(name, plant_only=cat in USDA_PLANT_CATS)
 
 
 # ---------- Open Food Facts ----------
@@ -274,7 +300,7 @@ def load_off(path: str) -> list[dict]:
             cats = (p.get("categories_en") or "").split(",")
             category = cats[-1].strip() if cats and cats[-1].strip() else (p.get("food_groups_en") or "Packaged foods").split(",")[-1].strip()
             v, vg, e = diet(f"{name} {p.get('categories_en', '')} {p.get('generic_name', '')}", plant_only=None,
-                            tags=f"{p.get('ingredients_analysis_tags', '')},{p.get('labels_tags', '')}")
+                            tags=f"{p.get('ingredients_analysis_tags', '')},{p.get('labels_tags', '')}", name=name)
             codes.add(code)
             keys.add(key)
             out.append(dict(
