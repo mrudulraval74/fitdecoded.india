@@ -35,8 +35,9 @@ fun rememberDriveAccess(): DriveAccess {
     var token by remember { mutableStateOf<String?>(null) }
     var afterAuth by remember { mutableStateOf<((String) -> Unit)?>(null) }
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        val t = runCatching { Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(res.data).accessToken }.getOrNull()
-        if (t != null) { token = t; afterAuth?.invoke(t) } else actions.toast("Google Drive wasn't connected")
+        val r = runCatching { Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(res.data).accessToken }
+        val t = r.getOrNull()
+        if (t != null) { token = t; afterAuth?.invoke(t) } else actions.toast(driveFailure(r.exceptionOrNull(), cancelled = res.resultCode != android.app.Activity.RESULT_OK))
         afterAuth = null
     }
     return remember {
@@ -52,7 +53,7 @@ fun rememberDriveAccess(): DriveAccess {
                         t != null -> { token = t; then(t) }
                         else -> actions.toast("Google Drive wasn't connected")
                     }
-                }.onFailure { actions.toast("Couldn't reach Google. Check your connection and try again.") }
+                }.onFailure { e -> actions.toast(driveFailure(e, cancelled = false)) }
             }
         }
     }
@@ -94,5 +95,21 @@ fun DriveRestoreButton(label: String = "Restore from Google Drive", enabled: Boo
                     restartApp(ctx)
                 }
             }, { pending = null }, destructive = true)
+    }
+}
+
+/**
+ * Says why Google Drive didn't connect. Status 10 (DEVELOPER_ERROR) means this build's signing SHA-1 isn't
+ * registered as an Android OAuth client in Google Cloud; the code is shown so the cause can be found.
+ */
+internal fun driveFailure(e: Throwable?, cancelled: Boolean): String {
+    val code = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
+    return when {
+        code == 10 -> "Google Drive isn't set up for this version of the app yet (error 10). Please try again later."
+        code == 7 -> "Couldn't reach Google. Check your connection and try again."
+        code == 16 || (e == null && cancelled) -> "Google Drive wasn't connected"
+        code != null -> "Google Drive wasn't connected (error $code)"
+        e != null -> "Couldn't reach Google. Check your connection and try again."
+        else -> "Google Drive wasn't connected"
     }
 }
