@@ -159,7 +159,7 @@ private val tourPages = listOf(
     TourPage(AppR.drawable.hero_auth_welcome, "Welcome", "Your fitness, decoded.",
         "A quick tour of the tabs, the + Log button and how plans stay safe for you. It takes under a minute, and you can replay it any time from About.",
         listOf(
-            Icons.Default.Lock to "Your data stays on this phone",
+            Icons.Default.Lock to "Your health data stays on this phone",
             Icons.Default.Lightbulb to "Each screen shows a short tip the first time",
             Icons.AutoMirrored.Filled.MenuBook to "Full how-to guide under Profile › About",
         )),

@@ -131,7 +131,7 @@ fun AiSettingsScreen(back: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Allow AI features", style = MaterialTheme.typography.titleSmall)
-                    Text("When you tap Analyse or Ask: meal/scale/report photos (location stripped) and a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) are sent through FitDecoded's server to Google's Gemini AI and processed under Google's terms. Nothing is stored on our server and nothing is sent in the background.",
+                    Text("When you tap Analyse or Ask: meal/scale/report photos (location stripped) and a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) are sent through FitDecoded's server to Google's Gemini AI and processed under Google's terms. Your photos and health data aren't stored on our server (only if you report an AI answer is its text kept for review), and nothing is sent in the background.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 Switch(st.cloudAiConsent, { v -> actions.run(if (v) "AI allowed" else "AI turned off") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
