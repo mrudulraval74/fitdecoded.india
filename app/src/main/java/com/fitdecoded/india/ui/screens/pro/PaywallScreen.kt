@@ -31,7 +31,6 @@ import com.fitdecoded.india.billing.ProPlans
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
-import kotlinx.coroutines.launch
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -133,7 +132,9 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             }
             SecondaryButton("Cancel test subscription", { billing.cancelTestPurchase() }, Modifier.fillMaxWidth(), color = FD.Error)
         } else if (pro) {
-            SecondaryButton("Manage or cancel in Google Play", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth())
+            SecondaryButton("Cancel subscription", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth(), color = FD.Error)
+            Text("Opens your subscription in Google Play. After you cancel, Pro stays on until the end of the period you've paid for, then it doesn't renew.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         } else {
             SectionTitle("Choose a plan")
             plans.forEach { plan ->
@@ -178,8 +179,6 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             )
         }
 
-        if (!billing.testMode) RefundSection(pro)
-
         if (BuildConfig.DEBUG) {
             var dbg by remember { mutableStateOf(billing.debugOverride) }
             FDCard(padding = 12.dp) {
@@ -198,56 +197,6 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             onPay = { testCheckout = null; billing.completeTestPurchase(o.plan) },
             onDecline = { testCheckout = null; billing.failTestPurchase() },
             onDismiss = { testCheckout = null })
-    }
-}
-
-/** "Request a refund": the request goes to the owner console; the answer shows here after the next sync. */
-@Composable
-private fun RefundSection(pro: Boolean) {
-    val ctx = LocalContext.current
-    val owner = ctx.container.owner
-    val remote by owner.state.collectAsStateWithLifecycle()
-    val req = remote.refundRequest
-    val snackbar = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
-    if (!pro && req == null) return
-
-    val fmt = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
-    when (req?.status) {
-        "pending" -> FDBanner("Refund requested", "Sent on ${fmt.format(java.util.Date(req.createdAt))}. We usually reply within 2 working days. The answer shows here, and Google emails you if the money is refunded.")
-        "refunded" -> FDBanner("Refund approved", "Google Play is sending the money back to the way you paid. It usually arrives within 3 to 5 working days.")
-        "declined" -> FDBanner("Refund request declined", req.note ?: "This payment isn't eligible for a refund. Reply from Help if you think that's wrong.", FDBannerTone.WARNING)
-    }
-    if (pro && req?.status != "pending") {
-        TextButton({ asking = true }, Modifier.fillMaxWidth()) { Text("Request a refund", color = FD.TextMuted) }
-    }
-
-    if (asking) {
-        var reason by remember { mutableStateOf("") }
-        var sending by remember { mutableStateOf(false) }
-        FDDialog(
-            title = "Request a refund",
-            onDismiss = { if (!sending) asking = false },
-            confirmLabel = if (sending) "Sending…" else "Send request",
-            confirmEnabled = !sending,
-            onConfirm = {
-                sending = true
-                scope.launch {
-                    runCatching { owner.requestRefund(reason.trim()) }
-                        .onSuccess { asking = false; snackbar.showSnackbar("Refund request sent") }
-                        .onFailure { snackbar.showSnackbar(it.message ?: "Couldn't send the request") }
-                    sending = false
-                }
-            },
-        ) {
-            Text("Tell us what went wrong. If the refund is approved, Google Play returns the money to the way you paid and Pro ends.",
-                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            TextInput(reason, { reason = it.take(1000) }, "Reason (optional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 3)
-            Text("Paid less than 48 hours ago? You can also get a refund straight from Google Play.",
-                style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-            TextButton({ openUrl(ctx, "https://support.google.com/googleplay/workflow/9813244") }) { Text("Ask Google Play instead", color = FD.Accent) }
-        }
     }
 }
 

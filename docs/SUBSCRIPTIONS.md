@@ -66,7 +66,7 @@ Renewals then appear as new income rows (with the gym's commission) without the 
 
 ## Refunds
 
-- **In the app:** Pro › *Request a refund* (real Google Play subscriptions only). The user can add a reason; the request goes to the owner console. The app shows *Refund requested*, *Refund approved* or *Refund request declined* (with your note) after its next sync. It also links to Google Play's own refund form, which users can use within 48 hours of paying.
+- **In the app:** there is no refund option. Pro › *Cancel subscription* opens the subscription in Google Play, where the user cancels; Pro stays on until the paid period ends. Users who want their money back can still use Google Play's own refund form, and older app versions may still send requests to *Refund requests*.
 - **In the owner console:** *Refund requests* lists what users asked for: **Refund** or **Decline** (with an optional message). *Income › Refund* refunds any payment directly.
 - **Refund** on a real Google Play payment calls Google's Orders API: the full amount goes back to the user's payment method and comes out of your next Google payout. Tick *End Pro on their phone now* to revoke the subscription at once; untick it to let them keep Pro until the paid period ends (it won't renew). The payment is marked refunded and any unpaid gym commission is cancelled. Commission you already paid to a gym is not taken back.
 - Test, manual and license-tester payments only change your records.

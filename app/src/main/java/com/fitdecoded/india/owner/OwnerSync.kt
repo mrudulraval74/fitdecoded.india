@@ -48,15 +48,11 @@ class OwnerSync(
 ) {
     data class Gym(val name: String, val code: String)
 
-    /** The latest refund request from this phone (last 60 days): status is pending, refunded or declined. */
-    data class RefundRequest(val status: String, val note: String?, val createdAt: Long)
-
     data class RemoteState(
         val config: JsonObject = JsonObject(emptyMap()),
         val grantedProUntil: Long? = null,
         val gym: Gym? = null,
         val blocked: Boolean = false,
-        val refundRequest: RefundRequest? = null,
         /** Last moment a gym code can still be entered (server rule: N days after first install); null = no limit or already linked. */
         val referralOpenUntil: Long? = null,
         val syncedAt: Long = 0,
@@ -139,11 +135,6 @@ class OwnerSync(
             grantedProUntil = if (granted) until else null,
             gym = gym,
             blocked = (o["blocked"] as? JsonPrimitive)?.booleanOrNull == true,
-            refundRequest = (o["refund_request"] as? JsonObject)?.let { r ->
-                val st = (r["status"] as? JsonPrimitive)?.contentOrNull ?: return@let null
-                RefundRequest(st, (r["note"] as? JsonPrimitive)?.contentOrNull,
-                    (r["created_at"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L)
-            },
             referralOpenUntil = (o["referral_open_until"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
             syncedAt = syncedAt,
         )
@@ -288,20 +279,6 @@ class OwnerSync(
                 }
             }
         }
-    }
-
-    /** Asks the owner for a refund of this phone's latest payment. Throws with a message for the user. */
-    suspend fun requestRefund(reason: String) {
-        if (!configured) throw IllegalStateException("Refund requests need an internet connection to the FitDecoded server.")
-        val (status, text) = try {
-            post("app-sync", buildJsonObject { put("action", "refund_request"); put("device_id", deviceId); put("reason", reason.take(1000)) })
-        } catch (e: java.io.IOException) { throw IllegalStateException("No internet connection. Try again.") }
-        if (status !in 200..299) {
-            val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-            throw IllegalStateException(o?.get("error")?.jsonPrimitive?.contentOrNull ?: "Couldn't send the request (error $status).")
-        }
-        _state.value = _state.value.copy(refundRequest = RefundRequest("pending", null, System.currentTimeMillis()))
-        prefs.edit().putLong(KEY_SYNCED, 0).apply() // pick up the owner's answer on the next sync
     }
 
     /**
