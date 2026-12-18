@@ -401,6 +401,7 @@ fun FoodRow(
                 Text("${f.servingName}: ${(f.kcalPer100 * f.servingGrams / 100).fmt0()} kcal · P ${(f.proteinPer100 * f.servingGrams / 100).fmt1()} g", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     Badge(tier, if (tier == "Estimated") FD.Warning else FD.Accent)
+                    DietMark(dietKind(f.isVegetarian, f.isVegan, f.containsEgg))
                     if (allergenWarning) Badge("Allergen / avoided", FD.Error)
                 }
             }
@@ -446,6 +447,8 @@ fun PortionDialog(
             }
             NutritionDetails(f, g)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                DietMark(dietKind(f.isVegetarian, f.isVegan, f.containsEgg))
+                Spacer(Modifier.width(8.dp))
                 Text("${com.fitdecoded.india.domain.MealTextParser.nutritionTier(f.source)}: ${f.source}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.weight(1f))
                 if (onEdit != null) {
                     TextButton(onEdit) { Text("Edit", color = FD.Accent) }

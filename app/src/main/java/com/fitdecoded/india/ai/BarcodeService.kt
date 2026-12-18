@@ -95,11 +95,14 @@ class BarcodeService(private val context: Context) {
         val serving = (p["serving_quantity"] as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull?.takeIf { it in 1.0..2000.0 }
         fun mg(k: String, max: Double) = d(k)?.times(1000.0)?.takeIf { it <= max }
         fun mcg(k: String, max: Double) = d(k)?.times(1_000_000.0)?.takeIf { it <= max }
+        fun tags(k: String) = (p[k] as? kotlinx.serialization.json.JsonArray)?.joinToString(",") { (it as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() }.orEmpty()
+        val diet = offDiet("$name ${s("categories").orEmpty()}", "${tags("ingredients_analysis_tags")},${tags("labels_tags")}")
         return FoodItem(name = name.take(80), categoryId = null, kcalPer100 = kcal.coerceIn(0.0, 950.0),
             proteinPer100 = (protein ?: 0.0).coerceIn(0.0, 100.0), carbsPer100 = (carbs ?: 0.0).coerceIn(0.0, 100.0),
             fatPer100 = (fat ?: 0.0).coerceIn(0.0, 100.0), fibrePer100 = (d("fiber_100g") ?: 0.0).coerceIn(0.0, 100.0),
             servingName = serving?.let { "1 serving (${it.toInt()} g)" } ?: "100 g", servingGrams = serving ?: 100.0,
             barcode = code, source = "Open Food Facts (community data, verify with label)", isCustom = true,
+            isVegetarian = diet.first, isVegan = diet.second, containsEgg = diet.third,
             sodiumMg = (d("sodium_100g")?.times(1000.0) ?: d("salt_100g")?.times(400.0))?.coerceIn(0.0, 15_000.0),
             sugarG = d("sugars_100g")?.coerceIn(0.0, 100.0),
             satFatG = d("saturated-fat_100g")?.coerceIn(0.0, 100.0),
@@ -111,8 +114,31 @@ class BarcodeService(private val context: Context) {
             phosphorusMg = mg("phosphorus_100g", 5_000.0))
     }
 
-    private companion object {
-        const val USER_AGENT = "FitDecoded-Android/1.0"
-        const val OFF_FIELDS = "product_name,product_name_en,brands,nutriments,serving_quantity,serving_size"
+    companion object {
+        private const val USER_AGENT = "FitDecoded-Android/1.0"
+        private const val OFF_FIELDS = "product_name,product_name_en,brands,nutriments,serving_quantity,serving_size," +
+            "categories,ingredients_analysis_tags,labels_tags"
+
+        private val MEAT_ALT = Regex("\\b(meat|chicken|mutton|keema)[- ](alternatives?|analogues?|substitutes?|free)\\b|" +
+            "\\b(mock|vegan|veg|plant[- ]based|soya?|vegetarian)[- ](meat|chicken|mutton|keema|kheema|chaap|nuggets?)\\b", RegexOption.IGNORE_CASE)
+        private val MEAT = Regex("\\b(chickens?|murgh?|mutton|lamb|goat|beef|pork|ham|bacon|fish|prawns?|shrimps?|crab|lobster|keema|" +
+            "meat|turkey|duck|salami|sausages?|pepperoni|anchov\\w*|tuna|salmon|sardines?|mackerel|squid|seafood|gelatine?|lard|" +
+            "steaks?|jerky|liver)\\b", RegexOption.IGNORE_CASE)
+        private val EGG = Regex("\\b(eggs?|omelett?e|anda|egg-?white|yolk|mayonnaise|meringue)\\b", RegexOption.IGNORE_CASE)
+        private val NOT_EGG = Regex("\\b(eggplant|eggless|egg-?free|without egg|no egg)\\b", RegexOption.IGNORE_CASE)
+
+        /**
+         * (vegetarian, vegan, egg) for an Open Food Facts product from its label tags, else its name and
+         * categories, using the same rules as the bundled library (tools/fooddb/build_food_db.py).
+         */
+        fun offDiet(text: String, tags: String): Triple<Boolean, Boolean, Boolean> {
+            val meat = MEAT.containsMatchIn(MEAT_ALT.replace(text, " ")) || "en:non-vegetarian" in tags
+            val egg = EGG.containsMatchIn(text) && !NOT_EGG.containsMatchIn(text)
+            return when {
+                meat || egg -> Triple(false, false, egg)
+                "en:vegan" in tags && "en:non-vegan" !in tags -> Triple(true, true, false)
+                else -> Triple(true, false, false)
+            }
+        }
     }
 }

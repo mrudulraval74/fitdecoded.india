@@ -400,6 +400,35 @@ fun Badge(text: String, color: Color = FD.Accent) {
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
+/** Diet of a food, as the small FSSAI-style mark shows it. Egg counts as non-veg (the app's convention). */
+enum class DietKind(val label: String) { VEGAN("Vegan"), VEG("Veg"), EGG("Egg"), NON_VEG("Non-veg") }
+
+fun dietKind(isVegetarian: Boolean, isVegan: Boolean, containsEgg: Boolean): DietKind = when {
+    containsEgg && !isVegetarian -> DietKind.EGG
+    !isVegetarian -> DietKind.NON_VEG
+    isVegan -> DietKind.VEGAN
+    else -> DietKind.VEG
+}
+
+private val VegGreen = Color(0xFF14A44D)
+private val NonVegRed = Color(0xFFD7263D)
+
+/**
+ * The Indian veg / non-veg mark: a green (veg, vegan) or red (egg, non-veg) dot in a square outline, on a white
+ * tile so it reads on the dark theme, with a short label beside it.
+ */
+@Composable
+fun DietMark(kind: DietKind, showLabel: Boolean = true) {
+    val c = if (kind == DietKind.VEG || kind == DietKind.VEGAN) VegGreen else NonVegRed
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier.size(13.dp).clip(RoundedCornerShape(2.dp)).background(Color.White).border(1.5.dp, c, RoundedCornerShape(2.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(6.dp).clip(CircleShape).background(c)) }
+        if (showLabel) Text(kind.label, style = MaterialTheme.typography.labelSmall, color = c)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
