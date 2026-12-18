@@ -52,10 +52,10 @@ object R {
     const val FASTING = "fasting"
     const val MEAL_PLAN = "meal-plan"
     const val SAVED_MEALS = "food/saved"
-    const val GROCERY = "grocery"
     const val BREATHWORK = "breathwork"
     const val BIOMARKERS = "biomarkers"
     const val CYCLE = "cycle"
     const val AUTH = "auth"; const val ACCOUNT = "account"
+    const val ACTIVITY_LOG = "activity-log"
     const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"; const val GUIDE = "guide"
 }

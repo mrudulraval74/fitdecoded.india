@@ -87,9 +87,9 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Workout plans", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
-            title = "Training plans & splits",
-            subtitle = "Use science-backed templates, AI mesocycles or custom schedules",
-            badge = "${plans.size} Saved",
+            title = if (plans.isEmpty()) "Pick a plan" else "${plans.size} saved plan" + (if (plans.size == 1) "" else "s"),
+            subtitle = "Start from a template, or build one with AI",
+            badge = "Plans",
             height = 104.dp,
         )
         PrimaryButton("Build my plan with AI", { nav(R.PLAN_BUILDER) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
@@ -221,7 +221,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                 TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }
                 if (items.isEmpty()) {
                     TextButton({ actions.run("Auto-filled ${d.name}") { repo.autoFillPlanDay(d) } }) {
-                        Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent2); Text(" Auto-fill", color = FD.Accent2)
+                        Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent); Text(" Auto-fill", color = FD.Accent2)
                     }
                 }
             }
@@ -273,9 +273,9 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
-            title = "Workout history",
-            subtitle = "Review past sets, share milestone cards & import Strong/Hevy CSVs",
-            badge = "${sessions.size} Sessions",
+            title = if (sessions.isEmpty()) "No workouts yet" else "${sessions.size} workouts logged",
+            subtitle = "Past sets, share cards and Strong/Hevy import",
+            badge = "History",
             height = 104.dp,
         )
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here, or import a Strong/Hevy CSV above.")
@@ -502,9 +502,9 @@ fun RecordsScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Personal records", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Personal records",
-            subtitle = "Lifetime heavies, volume milestones & Epley estimated 1RM",
-            badge = "PR Wall",
+            title = "Your personal bests",
+            subtitle = "Heaviest lifts, volume and estimated 1RM",
+            badge = "Records",
             height = 108.dp,
         )
         if (records.isEmpty()) EmptyState(Icons.Default.EmojiEvents, "No records yet", "Records are calculated automatically from completed sets.")
@@ -557,7 +557,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
             imageRes = AppR.drawable.hero_coach_ai,
             title = r.title,
             subtitle = r.focus.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Tailored to recovery & training history",
-            badge = if (r.isRestDay) "Recovery Pick" else "Coach Pick",
+            badge = if (r.isRestDay) "Recovery pick" else "Coach pick",
             coverHeight = 112.dp,
         ) {
             Text("Why", style = MaterialTheme.typography.labelMedium, color = FD.Accent)

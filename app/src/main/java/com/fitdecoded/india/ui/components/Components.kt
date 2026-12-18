@@ -415,10 +415,12 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, contentModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
-        )
+        CompositionLocalProvider(LocalHeroBleed provides 16.dp) {
+            Column(
+                Modifier.padding(pad).fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+            )
+        }
     }
 }
 

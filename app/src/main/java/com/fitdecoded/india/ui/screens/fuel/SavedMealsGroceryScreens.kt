@@ -42,9 +42,9 @@ fun SavedMealsScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "1-tap meal combos",
-            subtitle = "Save recurring meal stacks for instant daily logging",
-            badge = "${meals.size} Combos",
+            title = "Your usual meals",
+            subtitle = if (meals.isEmpty()) "Log a whole meal in 1 tap" else "${meals.size} combos · log a whole meal in 1 tap",
+            badge = "Combos",
             height = 100.dp,
         )
         Disclaimer("Save any logged meal or build a multi-food combo (e.g. breakfast stack, shake) to log in one tap.")
@@ -142,76 +142,4 @@ fun SavedMealsScreen(back: () -> Unit) {
         ConfirmDialog("Delete combo?", "\"${sm.name}\" will be removed. Already logged meals stay intact.", "Delete",
             { actions.run("Deleted") { repo.savedMealDao.deleteMeal(sm) } }, { deleting = null }, destructive = true)
     }
-}
-
-@Composable
-fun GroceryScreen(back: () -> Unit) {
-    val repo = LocalContext.current.container.repo
-    val actions = rememberActions()
-    val items by repo.groceryDao.observeAll().collectAsStateWithLifecycle(emptyList())
-    val profile by repo.profileDao.observe().collectAsStateWithLifecycle(null)
-    var adding by remember { mutableStateOf(false) }
-    var confirmClearAll by remember { mutableStateOf(false) }
-
-    ScreenScaffold("Grocery list", back, actions = {
-        if (items.any { it.checked }) IconButton({ actions.run("Cleared checked") { repo.groceryDao.clearChecked() } }) {
-            Icon(Icons.Default.CleaningServices, "Clear checked", tint = FD.Accent)
-        }
-        if (items.isNotEmpty()) IconButton({ confirmClearAll = true }) {
-            Icon(Icons.Default.DeleteSweep, "Clear all", tint = FD.TextMuted)
-        }
-    }, fab = {
-        FDFab("Add item", Icons.Default.Add, { adding = true }, Modifier.semantics(mergeDescendants = true) { contentDescription = "Add item" })
-    }) {
-        FDHeroBanner(
-            imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "Smart grocery checklist",
-            subtitle = "Auto-built from weekly meal plans & Indian fitness recipes",
-            badge = "${items.count { !it.checked }} Left",
-            height = 100.dp,
-        )
-        if (items.isEmpty()) {
-            EmptyState(Icons.Default.ShoppingCart, "Your grocery list is empty", "Generate items from Meal Plan or Recipe Library, or tap Add item below.")
-        }
-        val remaining = items.count { !it.checked }
-        if (items.isNotEmpty()) {
-            Text("$remaining item${if (remaining == 1) "" else "s"} left to buy", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-        }
-        items.forEach { g ->
-            FDCard(onClick = { actions.run { repo.groceryDao.update(g.copy(checked = !g.checked)) } }, padding = 10.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(g.checked, { v -> actions.run { repo.groceryDao.update(g.copy(checked = v)) } },
-                        colors = CheckboxDefaults.colors(checkedColor = FD.Accent))
-                    Column(Modifier.weight(1f)) {
-                        Text(g.name, style = MaterialTheme.typography.bodyMedium,
-                            color = if (g.checked) FD.TextFaint else FD.Text,
-                            textDecoration = if (g.checked) TextDecoration.LineThrough else TextDecoration.None)
-                        Text("${g.grams.trimmed()} g · ${g.category}", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-                    }
-                    IconButton({ actions.run { repo.groceryDao.delete(g) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
-                }
-            }
-        }
-    }
-
-    if (adding) {
-        var name by remember { mutableStateOf("") }
-        var grams by remember { mutableStateOf("250") }
-        AlertDialog({ adding = false }, containerColor = FD.Panel, title = { Text("Add grocery item") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val sampleItem = if (profile?.dietType == "vegan") "Tofu" else "Paneer"
-                TextInput(name, { name = it }, "Item name, e.g. $sampleItem")
-                NumberField(grams, { grams = it }, "Amount", suffix = "g")
-            }
-        }, confirmButton = {
-            val g = grams.toDoubleOrNull() ?: 0.0
-            TextButton({
-                if (name.isNotBlank() && g > 0) actions.run("Added", onDone = { adding = false }) {
-                    repo.addGroceryItems(listOf(name.trim() to g), category = "Manual", source = "manual")
-                }
-            }, enabled = name.isNotBlank() && g > 0) { Text("Add", color = FD.Accent) }
-        }, dismissButton = { TextButton({ adding = false }) { Text("Cancel") } })
-    }
-    if (confirmClearAll) ConfirmDialog("Clear grocery list?", "All items will be removed from your grocery list.", "Clear all",
-        { actions.run("Cleared all") { repo.groceryDao.clearAll() } }, { confirmClearAll = false }, destructive = true)
 }

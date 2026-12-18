@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.backup.BackupManager
+import com.fitdecoded.india.backup.DriveBackup
 import com.fitdecoded.india.backup.Exporter
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.ReminderSetting
@@ -45,8 +46,8 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Settings", back, contentModifier = Modifier.swipeTabs(listOf("Preferences", "AI & Alerts", "Privacy & Data"), tab) { tab = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
-            title = "Preferences & security",
-            subtitle = "Units, appearance, AI, alerts & encrypted data vaults",
+            title = "Make the app yours",
+            subtitle = "Units, theme, AI, reminders and backups",
             badge = "Settings",
             height = 100.dp,
         )
@@ -114,9 +115,9 @@ fun AiSettingsScreen(back: () -> Unit) {
     ScreenScaffold("AI features", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "AI by FitDecoded",
-            subtitle = "Included and set up for you: no key or setup needed",
-            badge = when { !ownerOn -> "Paused"; st.cloudAiConsent -> "On"; else -> "Off" },
+            title = when { !ownerOn -> "AI is paused"; st.cloudAiConsent -> "AI is on"; else -> "AI is off" },
+            subtitle = "Included. No key or setup needed",
+            badge = "AI",
             height = 100.dp,
         )
         FDCard {
@@ -153,9 +154,9 @@ fun RemindersScreen(back: () -> Unit) {
     ScreenScaffold("Reminders", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fasting_habits,
-            title = "Smart daily reminders",
-            subtitle = "Habit alerts that skip automatically once today's goal is logged",
-            badge = "Alerts",
+            title = "Gentle daily nudges",
+            subtitle = "Each one skips itself once you've logged",
+            badge = "Reminders",
             height = 100.dp,
         )
         if (!canNotify && Build.VERSION.SDK_INT >= 33) FDCard {
@@ -211,12 +212,42 @@ fun BackupScreen(back: () -> Unit) {
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
+    // Google Drive: connect once, then back up now / every night, and restore on a new phone.
+    val drive = rememberDriveAccess()
+    var driveAuto by remember { mutableStateOf(DriveBackup.isAutoOn(ctx)) }
+    var driveLast by remember { mutableLongStateOf(DriveBackup.lastBackupMs(ctx)) }
     ScreenScaffold("Backup & restore", back) {
+        SectionTitle("Google Drive")
+        FDCard {
+            Text("Back up to your Google Drive", style = MaterialTheme.typography.titleMedium)
+            Text("Saved in a hidden FITDECODED folder in your own Google Drive that only this app can open. On a new phone, sign in with the same Google account, open this page and tap Restore from Google Drive.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            if (driveLast > 0) Text("Last backup: ${Dates.fmtDay(Dates.dayOf(driveLast))}, " +
+                java.time.Instant.ofEpochMilli(driveLast).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0),
+                style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(6.dp))
+            FDSwitchRow("Back up every night", driveAuto, { on ->
+                if (!on) { driveAuto = false; DriveBackup.setAuto(ctx, false) }
+                else drive.withDrive { driveAuto = true; DriveBackup.setAuto(ctx, true); actions.toast("Nightly backup is on: on Wi-Fi while charging") }
+            }, subtitle = "On Wi-Fi while charging, photos included")
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Back up now", {
+                drive.withDrive { t ->
+                    busy = true
+                    actions.run("Backed up to Google Drive", onDone = { busy = false }, onFinally = { busy = false }) {
+                        DriveBackup.backupNow(ctx, t); driveLast = DriveBackup.lastBackupMs(ctx)
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.CloudUpload)
+            Spacer(Modifier.height(8.dp))
+            DriveRestoreButton(enabled = !busy)
+        }
+        SectionTitle("Backup file")
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
             title = "Encrypted local archive",
-            subtitle = "Export a password-protected ZIP of all records & private photos",
-            badge = "FDENC Vault",
+            subtitle = "A password-protected file of all your data and photos",
+            badge = "Backup file",
             height = 100.dp,
         )
         Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
@@ -252,6 +283,7 @@ fun BackupScreen(back: () -> Unit) {
                 busy = true
                 actions.run {
                     backup.restore(ins)
+                    DriveBackup.applyPrefs(appContext, ins.zip)
                     val intent = Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     appContext.startActivity(intent); exitProcess(0)
                 }
@@ -263,13 +295,14 @@ fun BackupScreen(back: () -> Unit) {
 fun PrivacyScreen(back: () -> Unit) {
     val ctx = LocalContext.current
     val actions = rememberActions()
+    val prefs by ctx.container.settings.settings.collectAsStateWithLifecycle(null)
     var step by remember { mutableIntStateOf(0) }
     ScreenScaffold("Privacy", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
-            title = "Zero ads · Local-first privacy",
-            subtitle = "Read our policy, inspect what leaves the phone or erase local data",
-            badge = "Privacy First",
+            title = "No ads. Your data stays here",
+            subtitle = "See what leaves the phone, or erase everything",
+            badge = "Privacy",
             height = 100.dp,
         )
         SecondaryButton("Read the full privacy policy", { ctx.startActivity(android.content.Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Policy)
@@ -277,16 +310,32 @@ fun PrivacyScreen(back: () -> Unit) {
             Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             listOf(
-                "No ads, no analytics, no data selling or third-party tracking SDKs.",
+                "No ads, no data selling and no third-party tracking or analytics SDKs.",
                 "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
                 "Account & cloud sync is optional and encrypted on this device before upload.",
+                "Google Drive backup is optional and off until you turn it on. It is saved in a hidden folder in your own Google Drive that only FITDECODED can open.",
                 "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
                 "Weight-scale and barcode reading run on-device.",
                 "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
                 "Health safety checks on workouts and meal plans run on this phone. Your conditions, medicines and vitals are never sent to our server.",
-                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups): yes/no, policy version and time.",
+                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups, usage analytics): yes/no, policy version and time.",
                 "API keys are encrypted with the Android Keystore.",
             ).forEach { Row(Modifier.padding(vertical = 3.dp)) { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
+        }
+        SectionTitle("Help improve FitDecoded")
+        FDCard {
+            FDSwitchRow(
+                title = "Share usage analytics",
+                checked = prefs?.usageAnalytics == true,
+                onCheckedChange = { on ->
+                    actions.run(if (on) "Thanks! Only feature names and counts are shared" else "Usage sharing is off") {
+                        settings.setUsageAnalytics(on)
+                        if (!on) com.fitdecoded.india.owner.UsageReport.clear(ctx)
+                    }
+                },
+                subtitle = "Off by default. Sends which features you open and how often you log with one tap, e.g. \"water: 3 opens, 2 logs\", with your anonymous install ID. Never amounts, foods, weights, doses or any other health data. Turning it off deletes anything not yet sent.",
+                icon = Icons.Default.Insights,
+            )
         }
         SectionTitle("Danger zone")
         FDCard {

@@ -13,6 +13,8 @@ import Plans from "./pages/Plans";
 import Ai from "./pages/Ai";
 import Settings from "./pages/Settings";
 import Crashes from "./pages/Crashes";
+import Usage from "./pages/Usage";
+import Logs from "./pages/Logs";
 import Payouts from "./pages/Payouts";
 import GymDetail from "./pages/GymDetail";
 import GymPortal, { type Portal } from "./pages/GymPortal";
@@ -29,6 +31,8 @@ const PAGES: { id: string; label: string; el: () => JSX.Element; icon: IconName;
   { id: "refunds", label: "Refund requests", el: Refunds, icon: "receipt", group: "Money" },
   { id: "expenses", label: "Expenses", el: Expenses, icon: "expenses", group: "Money" },
   { id: "ai", label: "AI usage & config", el: Ai, icon: "ai", group: "App" },
+  { id: "usage", label: "Feature usage", el: Usage, icon: "activity", group: "App" },
+  { id: "logs", label: "Server logs", el: Logs, icon: "receipt", group: "App" },
   { id: "crashes", label: "Crash reports", el: Crashes, icon: "bug", group: "App" },
   { id: "settings", label: "App settings", el: Settings, icon: "settings", group: "App" },
 ];

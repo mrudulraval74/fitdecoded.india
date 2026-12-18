@@ -31,13 +31,13 @@ import com.fitdecoded.india.ui.theme.FD
 enum class YouSection(val label: String) { PROGRESS("Progress"), HEALTH("Health") }
 
 /**
- * The "You" tab: everything about your body in one place. Progress (weight, measurements, photos,
+ * The Progress and Health tabs (and, with [showSwitch], one page holding both): everything about your body in one place. Progress (weight, measurements, photos,
  * reports) and Health (readiness, sleep, meds, labs) sit behind one switch, with Profile and Settings
  * one tap away in the header instead of hidden behind the Home avatar.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) {
+fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS, showSwitch: Boolean = true) {
     val repo = LocalContext.current.container.repo
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var section by rememberSaveable(initial) { mutableStateOf(initial) }
@@ -59,10 +59,10 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
                         Text("Profile, goals & account", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                 }
-                IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.TextMuted) }
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav)
                 IconButton({ nav(R.SETTINGS) }) { Icon(Icons.Default.Settings, "Settings", tint = FD.TextMuted) }
             }
-            Box(Modifier.padding(end = 8.dp)) {
+            if (showSwitch) Box(Modifier.padding(end = 8.dp)) {
                 SegmentBar(YouSection.entries, section, { it.label }, { section = it })
             }
         }

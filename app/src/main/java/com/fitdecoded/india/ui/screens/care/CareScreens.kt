@@ -70,16 +70,16 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Health & first aid", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
-            title = "Health, triage & emergency",
-            subtitle = "First-aid guidance, SOS helplines & offline Medical ID vault",
-            badge = "Safety Vault",
+            title = "Help when it matters",
+            subtitle = "First aid, helplines and your Medical ID, even offline",
+            badge = "First aid",
             height = 104.dp,
         )
         EmergencyBar()
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")
         FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Vaccines, null, tint = FD.Accent2)
+                Icon(Icons.Default.Vaccines, null, tint = FD.Accent)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Medications & dose schedule", style = MaterialTheme.typography.titleSmall)

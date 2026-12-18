@@ -294,4 +294,13 @@ class AuditFixesTest {
         assertEquals(10_000L + 15_000L, com.fitdecoded.india.notify.Alerts.extendRestEndMs(1_000L, 10_000L, 15))
         assertEquals(10_000L - 5_000L, com.fitdecoded.india.notify.Alerts.extendRestEndMs(1_000L, 10_000L, -5))
     }
+
+    @Test fun anotherAccountCannotOpenThisPhonesData() {
+        // Signed in, set up, but the data on the phone belongs to a different account: blocked (stage 5), not the app (3).
+        assertEquals(5, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = true, otherAccountsData = true))
+        assertEquals(3, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = true, onboarded = true, otherAccountsData = false))
+        // Signed out still shows sign-in first; the app lock still comes before everything.
+        assertEquals(4, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = false, unlocked = false, authConfigured = true, signedIn = false, onboarded = true, otherAccountsData = true))
+        assertEquals(1, resolveLaunchStage(splashDone = true, hasSettings = true, biometricLocked = true, unlocked = false, authConfigured = true, signedIn = true, onboarded = true, otherAccountsData = true))
+    }
 }

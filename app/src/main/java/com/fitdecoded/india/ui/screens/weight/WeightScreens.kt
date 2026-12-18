@@ -50,9 +50,9 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Weight trend & scale log",
-            subtitle = "Track smoothed EWMA progress, milestones & scale photo logs",
-            badge = "${entries.size} Logs",
+            title = entries.firstOrNull()?.let { Units.fmtWeight(it.weightKg, unitSys) } ?: "No weigh-ins yet",
+            subtitle = profile?.let { "Goal ${Units.fmtWeight(it.targetWeightKg, unitSys)}" } ?: "Log a weigh-in to see your trend",
+            badge = "Weight",
             height = 104.dp,
         )
         ChoiceChips(listOf(7, 30, 90, 365, 0), period, { if (it == 0) "All" else if (it == 365) "1 year" else "$it days" }, { period = it })
@@ -173,15 +173,15 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
         if (photo == null) {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_onboarding_setup,
-                title = "Weigh-in & scale scanner",
-                subtitle = "Snap a 7-segment LED/LCD scale photo or enter manually",
-                badge = "On-Device OCR",
+                title = "Log a weigh-in",
+                subtitle = "Type it, or snap your scale and we read it",
+                badge = "Weigh-in",
                 height = 100.dp,
             )
         }
         FDCard {
             Text("Read from scale photo", style = MaterialTheme.typography.titleMedium)
-            Text("On-device text recognition reads the display. Nothing is uploaded unless you've enabled a cloud AI fallback.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Text("On-device text recognition reads the display. Nothing is uploaded unless you've turned on Allow AI features in Settings.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             Spacer(Modifier.height(10.dp))
             ImageSourceButtons(picker)
             photo?.let {

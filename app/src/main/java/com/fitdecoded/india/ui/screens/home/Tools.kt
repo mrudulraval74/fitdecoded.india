@@ -47,8 +47,31 @@ data class Tool(
 /** What new users see on Today until they pick their own shortcuts. */
 val DEFAULT_PINNED_TOOLS = listOf("weight", "supplements", "fasting", "reports")
 
+/**
+ * Today's shortcuts before the user pins their own: the tools that matter most for their goal come
+ * first (a fat-loss user sees steps and fasting, a muscle-gain user sees records and supplements).
+ * Every other tool stays in All tools; this only changes the order on Today.
+ */
+fun defaultPinnedFor(goal: String?): List<String> = when (com.fitdecoded.india.domain.Goal.of(goal)) {
+    com.fitdecoded.india.domain.Goal.FAT_LOSS -> listOf("weight", "activity", "fasting", "reports")
+    com.fitdecoded.india.domain.Goal.MUSCLE_GAIN, com.fitdecoded.india.domain.Goal.WEIGHT_GAIN -> listOf("records", "supplements", "weight", "measurements")
+    com.fitdecoded.india.domain.Goal.STRENGTH -> listOf("records", "plans", "recovery", "supplements")
+    com.fitdecoded.india.domain.Goal.RECOMPOSITION -> listOf("measurements", "weight", "records", "supplements")
+    com.fitdecoded.india.domain.Goal.GENERAL_FITNESS, com.fitdecoded.india.domain.Goal.MAINTENANCE -> listOf("water", "sleep", "activity", "weight")
+}
+
 /** Most shortcuts shown on Today. More than this and the row stops being quick. */
 const val MAX_PINNED_TOOLS = 8
+
+/**
+ * The tool whose page a navigation route pattern (as declared in the nav graph, e.g.
+ * "food/add?meal={meal}&day={day}") shows, or null for tab roots and detail pages.
+ */
+fun toolIdForRoute(route: String?): String? = route?.let { routeToTool[it.substringBefore('?')] }
+
+private val routeToTool: Map<String, String> by lazy {
+    buildTools(0L, "breakfast", accounts = true).associate { it.route.substringBefore('?') to it.id }
+}
 
 /** Every tool in the app, in the order shown inside each group (most used first). */
 @Composable
@@ -66,7 +89,6 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
     add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))
     add(Tool("meal_plan", F, "7-day meal plan", "Weekly plan for your diet", Icons.Default.RestaurantMenu, R.MEAL_PLAN, "diet planner allergy"))
-    add(Tool("grocery", F, "Grocery list", "Checklist from planned meals", Icons.Default.ShoppingCart, R.GROCERY, "shopping"))
     add(Tool("recipes", F, "Recipe library", "100+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY, "cook"))
     add(Tool("my_recipes", F, "My recipes", "Your own home recipes", Icons.Default.Restaurant, R.RECIPES, "custom"))
     add(Tool("ai_recipe", F, "AI recipe creator", "Recipes made for your goals", Icons.Default.AutoAwesome, R.RECIPE_AI, "ai"))
@@ -74,6 +96,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("targets", F, "Calorie & macro targets", "Protein, carbs, fat & cycling", Icons.Default.Tune, R.TARGETS, "goal calories cycling"))
 
     val T = ToolGroup.TRAINING
+    add(Tool("train", T, "Train", "Your plan, today's workout & muscle map", Icons.Default.FitnessCenter, R.TRAIN, "gym workout start session"))
     add(Tool("coach_workout", T, "Coach pick", "A ready workout for today", Icons.Default.AutoAwesome, R.COACH_WORKOUT, "next workout suggestion"))
     add(Tool("exercises", T, "Exercise library", "Find by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises(), "exercise"))
     add(Tool("plans", T, "Workout plans", "Templates & your own splits", Icons.Default.CalendarMonth, R.PLANS, "routine split program"))
@@ -109,6 +132,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("coach_chat", C, "AI coach", "Ask about food, training or recovery", Icons.AutoMirrored.Filled.Chat, R.coachChat(), "chat ask ai"))
     add(Tool("challenges", C, "Challenges & habits", "30, 60 and 100-day streaks", Icons.Default.CheckCircle, R.CHALLENGES, "streak habit"))
     add(Tool("care", C, "Health & first aid", "Symptom guides & emergency numbers", Icons.Default.LocalHospital, R.CARE, "doctor triage"))
+    add(Tool("activity_log", C, "Activity log", "Everything you logged, newest first", Icons.Default.History, R.ACTIVITY_LOG, "history timeline diary undo delete"))
     add(Tool("guide", C, "How to use the app", "Guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE, "help tutorial"))
 
     val A = ToolGroup.APP

@@ -62,6 +62,10 @@ data class Settings(
     val policyAccepted: String? = null,
     /** Agreed that health data (conditions, medicines, vitals) is stored on this phone and used for suggestions. */
     val healthDataConsent: Boolean = false,
+    /** Every tool id this person has ever opened, so All tools and Today can point out the ones they haven't tried. */
+    val usedTools: Set<String> = emptySet(),
+    /** Opted in to sharing anonymous feature-usage counts with the developer. Off unless the user turns it on. */
+    val usageAnalytics: Boolean = false,
     /** The running transformation program, encoded by [com.fitdecoded.india.domain.Transformation.encode]; null if none. */
     val program: String? = null,
 ) {
@@ -78,7 +82,7 @@ data class Settings(
 
 /** The privacy policy version in assets/privacy_policy.md. Bump it when the policy changes so users agree again. */
 object Policy {
-    const val VERSION = "2026-12-15"
+    const val VERSION = "2026-12-16"
 
     /** Consent state reported to the server's consent ledger (only once the user has accepted a policy). */
     fun consents(s: Settings): Map<String, Boolean>? = s.policyAccepted?.let {
@@ -87,6 +91,7 @@ object Policy {
             "health_data" to s.healthDataConsent,
             "ai_cloud" to s.cloudAiConsent,
             "barcode_lookup" to s.barcodeLookupConsent,
+            "usage_analytics" to s.usageAnalytics,
         )
     }
 }
@@ -119,6 +124,8 @@ class SettingsStore(private val context: Context) {
         val seenRewards = androidx.datastore.preferences.core.stringSetPreferencesKey("seen_rewards")
         val policyAccepted = stringPreferencesKey("policy_accepted_version")
         val healthDataConsent = booleanPreferencesKey("health_data_consent")
+        val usedTools = androidx.datastore.preferences.core.stringSetPreferencesKey("used_tools")
+        val usageAnalytics = booleanPreferencesKey("usage_analytics")
         val program = stringPreferencesKey("transformation_program")
     }
 
@@ -155,6 +162,8 @@ class SettingsStore(private val context: Context) {
         seenRewards = this[K.seenRewards],
         policyAccepted = this[K.policyAccepted],
         healthDataConsent = this[K.healthDataConsent] ?: false,
+        usedTools = this[K.usedTools] ?: emptySet(),
+        usageAnalytics = this[K.usageAnalytics] ?: false,
         program = this[K.program],
     )
 
@@ -167,7 +176,17 @@ class SettingsStore(private val context: Context) {
     suspend fun recordToolUse(id: String, keep: Int = 6) = context.dataStore.edit { prefs ->
         val now = listOf(id) + (prefs[K.recentTools]?.let { csv(it) }.orEmpty() - id)
         prefs[K.recentTools] = now.take(keep).joinToString(",")
+        prefs[K.usedTools] = (prefs[K.usedTools] ?: emptySet()) + id
     }
+
+    /** Notes that a tool's screen was opened from anywhere (tabs, shortcuts, links), without touching recents. */
+    suspend fun markToolUsed(id: String) = context.dataStore.edit { prefs ->
+        val now = prefs[K.usedTools] ?: emptySet()
+        if (id !in now) prefs[K.usedTools] = now + id
+    }
+
+    /** Turns anonymous feature-usage sharing on or off. Turning it off also drops anything not yet sent. */
+    suspend fun setUsageAnalytics(on: Boolean) = context.dataStore.edit { it[K.usageAnalytics] = on }
 
     /** The user agreed to the current privacy policy, and chose whether health data may be stored and used. */
     suspend fun acceptPolicy(healthData: Boolean) = context.dataStore.edit {

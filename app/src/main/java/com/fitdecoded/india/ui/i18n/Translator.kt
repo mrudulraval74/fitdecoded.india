@@ -23,7 +23,7 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /**
- * App language: English, Hindi or Gujarati. Every piece of text the app shows passes through [lookup]
+ * App language: English, Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu or Kannada. Every piece of text the app shows passes through [lookup]
  * (via the app's own Text composable), so the whole app, including exercise, recipe and first-aid
  * content, appears in the chosen language. Key labels come from a hand-written glossary; everything
  * else is translated on the device with Google ML Kit (the language model downloads once, about 30 MB,
@@ -33,7 +33,12 @@ object Translator {
     enum class Lang(val code: String, val label: String, val englishName: String, internal val mlkit: String?) {
         EN("en", "English", "English", null),
         HI("hi", "हिन्दी", "Hindi", TranslateLanguage.HINDI),
-        GU("gu", "ગુજરાતી", "Gujarati", TranslateLanguage.GUJARATI);
+        GU("gu", "ગુજરાતી", "Gujarati", TranslateLanguage.GUJARATI),
+        MR("mr", "मराठी", "Marathi", TranslateLanguage.MARATHI),
+        BN("bn", "বাংলা", "Bengali", TranslateLanguage.BENGALI),
+        TA("ta", "தமிழ்", "Tamil", TranslateLanguage.TAMIL),
+        TE("te", "తెలుగు", "Telugu", TranslateLanguage.TELUGU),
+        KN("kn", "ಕನ್ನಡ", "Kannada", TranslateLanguage.KANNADA);
         companion object { fun of(code: String?) = entries.firstOrNull { it.code == code } ?: EN }
     }
 
@@ -134,12 +139,15 @@ object Translator {
             c.translate(text).addOnSuccessListener { cont.resume(it) }.addOnFailureListener { cont.resume(null) }
         } ?: return null
         val src = Regex("\\d+(?:[.,]\\d+)?").findAll(text).map { it.value }.toList()
-        val dst = Regex("[\\d०-९૦-૯]+(?:[.,][\\d०-९૦-૯]+)?").findAll(raw).toList()
+        val dst = Regex("[\\d$NATIVE_DIGITS]+(?:[.,][\\d$NATIVE_DIGITS]+)?").findAll(raw).toList()
         if (src.isEmpty() || src.size != dst.size) return raw
         val sb = StringBuilder(raw)
         dst.indices.reversed().forEach { i -> sb.replace(dst[i].range.first, dst[i].range.last + 1, src[i]) }
         return sb.toString()
     }
+
+    /** Native digit ranges: Devanagari, Gujarati, Bengali, Tamil, Telugu, Kannada. */
+    private const val NATIVE_DIGITS = "०-९૦-૯০-৯௦-௯౦-౯೦-೯"
 
     private fun file(l: Lang) = File(app.filesDir, "i18n_${l.code}.json")
 
@@ -164,10 +172,15 @@ object Translator {
     }
 
     private fun glossary(l: Lang, text: String): String? = when (l) {
-        Lang.HI -> HI[text.trim().lowercase()]
-        Lang.GU -> GU[text.trim().lowercase()]
         Lang.EN -> null
-    }
+        Lang.HI -> HI
+        Lang.GU -> GU
+        Lang.MR -> MR
+        Lang.BN -> BN
+        Lang.TA -> TA
+        Lang.TE -> TE
+        Lang.KN -> KN
+    }?.get(text.trim().lowercase())
 
     // Hand-written translations for the most visible labels, so navigation reads naturally.
     private val HI = mapOf(
@@ -184,6 +197,16 @@ object Translator {
         "all" to "सभी", "challenges & habits" to "चुनौतियाँ और आदतें", "reports" to "रिपोर्ट", "recipes" to "रेसिपी", "meal plan" to "भोजन योजना",
         "avoid" to "इनसे बचें", "see a doctor if" to "डॉक्टर को दिखाएँ अगर", "what to do" to "क्या करें", "do this now" to "अभी यह करें",
         "emergency" to "आपातकाल", "ambulance" to "एम्बुलेंस", "undo" to "वापस लें", "start" to "शुरू", "finish" to "पूरा",
+        "today" to "आज", "you" to "आप", "log" to "लॉग", "log anything" to "कुछ भी लॉग करें", "activity log" to "गतिविधि लॉग",
+        "jump to" to "यहाँ जाएँ", "jump to a feature" to "किसी फ़ीचर पर जाएँ", "all features" to "सभी फ़ीचर", "new to you" to "आपके लिए नया",
+        "one tap" to "एक टैप", "open to log" to "लॉग करने के लिए खोलें", "everything you logged" to "आपने जो कुछ लॉग किया",
+        "nothing logged here yet" to "यहाँ अभी कुछ लॉग नहीं हुआ", "show older" to "पुराना दिखाएँ", "show older entries" to "पुरानी एंट्री दिखाएँ",
+        "food" to "भोजन", "training" to "ट्रेनिंग", "start fast" to "उपवास शुरू करें", "end fast" to "उपवास खत्म करें",
+        "fast started" to "उपवास शुरू हुआ", "fast ended" to "उपवास खत्म हुआ", "logged" to "लॉग हो गया", "supplements" to "सप्लीमेंट",
+        "medicines" to "दवाइयाँ", "measurements" to "माप", "progress photo" to "प्रगति फ़ोटो", "scale photo" to "तराज़ू की फ़ोटो",
+        "steps & cardio" to "कदम और कार्डियो", "vitals & labs" to "वाइटल्स और लैब", "saved combo" to "सेव किया कॉम्बो", "search food" to "खाना खोजें",
+        "snap a meal" to "भोजन की फ़ोटो लें", "barcode" to "बारकोड", "breathing" to "श्वास", "cycle" to "मासिक चक्र",
+        "share usage analytics" to "उपयोग की जानकारी साझा करें",
     )
     private val GU = mapOf(
         "home" to "હોમ", "train" to "ટ્રેનિંગ", "fuel" to "આહાર", "progress" to "પ્રગતિ", "profile" to "પ્રોફાઇલ", "settings" to "સેટિંગ્સ",
@@ -199,5 +222,57 @@ object Translator {
         "all" to "બધા", "challenges & habits" to "પડકારો અને ટેવો", "reports" to "રિપોર્ટ", "recipes" to "રેસીપી", "meal plan" to "ભોજન યોજના",
         "avoid" to "આનાથી બચો", "see a doctor if" to "ડૉક્ટરને બતાવો જો", "what to do" to "શું કરવું", "do this now" to "હમણાં આ કરો",
         "emergency" to "કટોકટી", "ambulance" to "એમ્બ્યુલન્સ", "undo" to "પાછું લો", "start" to "શરૂ", "finish" to "પૂર્ણ",
+        "today" to "આજે", "you" to "તમે", "log" to "લૉગ", "log anything" to "કંઈપણ લૉગ કરો", "activity log" to "પ્રવૃત્તિ લૉગ",
+        "jump to" to "અહીં જાઓ", "jump to a feature" to "કોઈ ફીચર પર જાઓ", "all features" to "બધા ફીચર", "new to you" to "તમારા માટે નવું",
+        "one tap" to "એક ટેપ", "open to log" to "લૉગ કરવા ખોલો", "everything you logged" to "તમે લૉગ કરેલું બધું",
+        "nothing logged here yet" to "અહીં હજી કંઈ લૉગ થયું નથી", "show older" to "જૂનું બતાવો", "show older entries" to "જૂની એન્ટ્રી બતાવો",
+        "food" to "ખોરાક", "training" to "ટ્રેનિંગ", "start fast" to "ઉપવાસ શરૂ કરો", "end fast" to "ઉપવાસ પૂરો કરો",
+        "fast started" to "ઉપવાસ શરૂ થયો", "fast ended" to "ઉપવાસ પૂરો થયો", "logged" to "લૉગ થયું", "supplements" to "સપ્લીમેન્ટ",
+        "medicines" to "દવાઓ", "measurements" to "માપ", "progress photo" to "પ્રગતિ ફોટો", "scale photo" to "વજનકાંટાનો ફોટો",
+        "steps & cardio" to "પગલાં અને કાર્ડિયો", "vitals & labs" to "વાઇટલ્સ અને લેબ", "saved combo" to "સેવ કરેલ કોમ્બો", "search food" to "ખોરાક શોધો",
+        "snap a meal" to "ભોજનનો ફોટો લો", "barcode" to "બારકોડ", "breathing" to "શ્વાસ", "cycle" to "માસિક ચક્ર",
+        "share usage analytics" to "ઉપયોગની માહિતી શેર કરો",
+    )
+
+    // Shorter glossaries for the newer languages: the bottom bar and the most common buttons; ML Kit does the rest.
+    private val MR = mapOf(
+        "today" to "आज", "food" to "आहार", "fuel" to "आहार", "train" to "ट्रेनिंग", "you" to "तुम्ही", "log" to "लॉग", "home" to "होम",
+        "progress" to "प्रगती", "health" to "आरोग्य", "profile" to "प्रोफाइल", "settings" to "सेटिंग्ज", "save" to "सेव्ह करा",
+        "cancel" to "रद्द करा", "done" to "झाले", "back" to "मागे", "search" to "शोधा", "delete" to "हटवा", "add" to "जोडा",
+        "language" to "भाषा", "water" to "पाणी", "sleep" to "झोप", "weight" to "वजन", "workout" to "वर्कआउट", "calories" to "कॅलरी",
+        "protein" to "प्रोटीन", "breakfast" to "नाश्ता", "lunch" to "दुपारचे जेवण", "dinner" to "रात्रीचे जेवण", "fasting" to "उपवास",
+        "log anything" to "काहीही लॉग करा",
+    )
+    private val BN = mapOf(
+        "today" to "আজ", "food" to "খাবার", "fuel" to "খাবার", "train" to "ট্রেনিং", "you" to "আপনি", "log" to "লগ", "home" to "হোম",
+        "progress" to "অগ্রগতি", "health" to "স্বাস্থ্য", "profile" to "প্রোফাইল", "settings" to "সেটিংস", "save" to "সেভ করুন",
+        "cancel" to "বাতিল করুন", "done" to "হয়ে গেছে", "back" to "ফিরে যান", "search" to "খুঁজুন", "delete" to "মুছুন", "add" to "যোগ করুন",
+        "language" to "ভাষা", "water" to "জল", "sleep" to "ঘুম", "weight" to "ওজন", "workout" to "ওয়ার্কআউট", "calories" to "ক্যালোরি",
+        "protein" to "প্রোটিন", "breakfast" to "সকালের খাবার", "lunch" to "দুপুরের খাবার", "dinner" to "রাতের খাবার", "fasting" to "উপবাস",
+        "log anything" to "যেকোনো কিছু লগ করুন",
+    )
+    private val TA = mapOf(
+        "today" to "இன்று", "food" to "உணவு", "fuel" to "உணவு", "train" to "பயிற்சி", "you" to "நீங்கள்", "log" to "பதிவு", "home" to "முகப்பு",
+        "progress" to "முன்னேற்றம்", "health" to "ஆரோக்கியம்", "profile" to "சுயவிவரம்", "settings" to "அமைப்புகள்", "save" to "சேமி",
+        "cancel" to "ரத்துசெய்", "done" to "முடிந்தது", "back" to "பின்", "search" to "தேடு", "delete" to "நீக்கு", "add" to "சேர்",
+        "language" to "மொழி", "water" to "தண்ணீர்", "sleep" to "தூக்கம்", "weight" to "எடை", "workout" to "உடற்பயிற்சி", "calories" to "கலோரிகள்",
+        "protein" to "புரதம்", "breakfast" to "காலை உணவு", "lunch" to "மதிய உணவு", "dinner" to "இரவு உணவு", "fasting" to "விரதம்",
+        "log anything" to "எதையும் பதிவு செய்",
+    )
+    private val TE = mapOf(
+        "today" to "ఈరోజు", "food" to "ఆహారం", "fuel" to "ఆహారం", "train" to "ట్రైనింగ్", "you" to "మీరు", "log" to "లాగ్", "home" to "హోమ్",
+        "progress" to "పురోగతి", "health" to "ఆరోగ్యం", "profile" to "ప్రొఫైల్", "settings" to "సెట్టింగ్‌లు", "save" to "సేవ్ చేయండి",
+        "cancel" to "రద్దు చేయండి", "done" to "పూర్తయింది", "back" to "వెనుకకు", "search" to "వెతకండి", "delete" to "తొలగించండి", "add" to "జోడించండి",
+        "language" to "భాష", "water" to "నీరు", "sleep" to "నిద్ర", "weight" to "బరువు", "workout" to "వ్యాయామం", "calories" to "కేలరీలు",
+        "protein" to "ప్రోటీన్", "breakfast" to "అల్పాహారం", "lunch" to "మధ్యాహ్న భోజనం", "dinner" to "రాత్రి భోజనం", "fasting" to "ఉపవాసం",
+        "log anything" to "ఏదైనా లాగ్ చేయండి",
+    )
+    private val KN = mapOf(
+        "today" to "ಇಂದು", "food" to "ಆಹಾರ", "fuel" to "ಆಹಾರ", "train" to "ತರಬೇತಿ", "you" to "ನೀವು", "log" to "ಲಾಗ್", "home" to "ಮುಖಪುಟ",
+        "progress" to "ಪ್ರಗತಿ", "health" to "ಆರೋಗ್ಯ", "profile" to "ಪ್ರೊಫೈಲ್", "settings" to "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", "save" to "ಉಳಿಸಿ",
+        "cancel" to "ರದ್ದುಮಾಡಿ", "done" to "ಮುಗಿದಿದೆ", "back" to "ಹಿಂದೆ", "search" to "ಹುಡುಕಿ", "delete" to "ಅಳಿಸಿ", "add" to "ಸೇರಿಸಿ",
+        "language" to "ಭಾಷೆ", "water" to "ನೀರು", "sleep" to "ನಿದ್ರೆ", "weight" to "ತೂಕ", "workout" to "ವ್ಯಾಯಾಮ", "calories" to "ಕ್ಯಾಲೊರಿಗಳು",
+        "protein" to "ಪ್ರೋಟೀನ್", "breakfast" to "ಉಪಾಹಾರ", "lunch" to "ಮಧ್ಯಾಹ್ನದ ಊಟ", "dinner" to "ರಾತ್ರಿಯ ಊಟ", "fasting" to "ಉಪವಾಸ",
+        "log anything" to "ಏನನ್ನಾದರೂ ಲಾಗ್ ಮಾಡಿ",
     )
 }

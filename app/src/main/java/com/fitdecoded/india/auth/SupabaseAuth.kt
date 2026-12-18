@@ -50,7 +50,21 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     val session: StateFlow<Session?> = _session
 
     private fun load(): Session? = secure.get(KEY)?.let { runCatching { json.decodeFromString(Session.serializer(), it) }.getOrNull() }
-    private fun save(s: Session?) { secure.put(KEY, s?.let { json.encodeToString(Session.serializer(), it) }); _session.value = s }
+    private fun save(s: Session?) {
+        secure.put(KEY, s?.let { json.encodeToString(Session.serializer(), it) })
+        if (s != null && dataOwner() == null) claimData(s.userId)
+        _session.value = s
+    }
+
+    /**
+     * The account whose fitness data is on this phone: the first account that signs in here. Data stays on the
+     * phone after sign-out, so a different account must not be let into it (see MainActivity). Cleared only when
+     * the app's data is erased (Reset app).
+     */
+    fun dataOwner(): String? = secure.get(OWNER_KEY)
+    fun claimData(userId: String) = secure.put(OWNER_KEY, userId)
+
+    init { _session.value?.let { if (dataOwner() == null) claimData(it.userId) } }
 
     sealed interface SignUpResult { data object SignedIn : SignUpResult; data object ConfirmEmail : SignUpResult }
 
@@ -261,6 +275,7 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     companion object {
         private const val KEY = "supabase_session"
+        private const val OWNER_KEY = "local_data_owner"
         /** Must be listed under Supabase › Authentication › URL Configuration › Redirect URLs. */
         const val REDIRECT = "fitdecoded://auth-callback"
         private const val BUCKET = "backups"

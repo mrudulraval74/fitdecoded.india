@@ -58,7 +58,12 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     val event by billing.events.collectAsStateWithLifecycle()
     val activePlan by billing.activePlan.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbar.current
-    LaunchedEffect(Unit) { billing.refresh() }
+    // Test payments and the plan list come from the owner console. Read its state here so the page redraws the
+    // moment the settings arrive, and ask for them now if this install has never received them.
+    val ownerState by ctx.container.owner.state.collectAsStateWithLifecycle()
+    val neverSynced = ctx.container.owner.configured && ownerState.syncedAt == 0L
+    fun reload() { ctx.container.ownerSync(); billing.refresh() }
+    LaunchedEffect(Unit) { reload() }
     LaunchedEffect(event) {
         when (val e = event) {
             Billing.Event.Purchased -> snackbar.showSnackbar("Welcome to FITDECODED Pro!")
@@ -161,7 +166,9 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                 Modifier.fillMaxWidth(), enabled = chosen != null,
             )
             if (offers.isEmpty()) {
-                TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Couldn't load plans? Tap to retry", color = FD.Accent) }
+                if (neverSynced) Text("Couldn't reach the FitDecoded server to load plans. Check your internet, then tap retry.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.Warning, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                TextButton({ reload() }, Modifier.fillMaxWidth()) { Text("Couldn't load plans? Tap to retry", color = FD.Accent) }
             }
             TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Restore purchase", color = FD.TextMuted) }
             if (!billing.testMode) Text(

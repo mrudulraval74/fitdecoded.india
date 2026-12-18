@@ -23,6 +23,8 @@ import com.fitdecoded.india.ui.components.AppBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -67,6 +69,14 @@ class MainActivity : FragmentActivity() {
                 var splashDone by rememberSaveable { mutableStateOf(false) }
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 var cloudCheck by remember(session?.userId, settings?.onboarded) { mutableStateOf<Boolean?>(null) }
+                // Whose data is on this phone. A different account that hasn't set anything up yet simply takes over;
+                // one with data waiting must not see it (stage 5).
+                var dataOwner by remember(session?.userId) { mutableStateOf(c.auth.dataOwner()) }
+                val otherAccountsData = session != null && dataOwner != null && dataOwner != session?.userId
+                LaunchedEffect(otherAccountsData, settings?.onboarded) {
+                    val uid = session?.userId
+                    if (otherAccountsData && settings?.onboarded == false && uid != null) { c.auth.claimData(uid); dataOwner = uid }
+                }
                 LaunchedEffect(settings != null) {
                     val s = settings ?: return@LaunchedEffect
                     if (!s.onboarded) delay(600)
@@ -100,6 +110,7 @@ class MainActivity : FragmentActivity() {
                         authConfigured = c.auth.configured,
                         signedIn = session != null,
                         onboarded = s?.onboarded == true,
+                        otherAccountsData = otherAccountsData && s?.onboarded == true,
                     )
                     AnimatedContent(stage, label = "stage", transitionSpec = {
                         (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
@@ -141,6 +152,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             }
+                            5 -> OtherAccountDataScreen(session?.email)
                             else -> AppNav(pendingRoute = routeToOpen, onRouteConsumed = { pendingRoute.value = null })
                         }
                     }
@@ -250,10 +262,36 @@ internal fun resolveLaunchStage(
     authConfigured: Boolean,
     signedIn: Boolean,
     onboarded: Boolean,
+    otherAccountsData: Boolean = false,
 ): Int = when {
     !splashDone || !hasSettings -> 0
     biometricLocked && !unlocked -> 1
     authConfigured && !signedIn -> 4
+    otherAccountsData -> 5
     !onboarded -> 2
     else -> 3
+}
+
+/**
+ * Shown when an account signs in on a phone that holds another account's data (data stays on the phone after
+ * sign-out). That data must not be opened from a different account: erase it, or sign out so its owner can sign in.
+ */
+@androidx.compose.runtime.Composable
+private fun OtherAccountDataScreen(email: String?) {
+    val c = LocalContext.current.container
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var erasing by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+        Icon(Icons.Default.Lock, null, tint = FD.Accent, modifier = Modifier.size(48.dp))
+        Text("This phone has another account's data", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "The fitness data on this phone belongs to a different FitDecoded account" + (email?.let { ", not $it" } ?: "") +
+                ". To keep it private, it can't be opened from this account.\n\nIf it's yours, sign out and sign in with the account you used before. " +
+                "Otherwise, erase this phone's data to start fresh.",
+            style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted,
+        )
+        PrimaryButton("Sign out", { scope.launch { c.auth.signOut() } }, Modifier.fillMaxWidth())
+        SecondaryButton("Erase this phone's data", { erasing = true }, Modifier.fillMaxWidth(), color = FD.Error)
+    }
+    if (erasing) com.fitdecoded.india.ui.screens.profile.ResetAppDialog { erasing = false }
 }

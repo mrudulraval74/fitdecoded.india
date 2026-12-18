@@ -23,7 +23,7 @@ import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.trimmed
 
-/** A ready-made 1-day or 7-day Indian meal plan filtered by diet & allergies; supports 1-tap logging & grocery export. */
+/** A ready-made 1-day or 7-day Indian meal plan filtered by diet & allergies; supports 1-tap logging. */
 @Composable
 fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
@@ -43,7 +43,6 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     val logged by remember { repo.mealDao.observeDay(today) }.collectAsStateWithLifecycle(emptyList())
 
     ScreenScaffold("Meal plan", back, actions = {
-        IconButton({ nav(R.GROCERY) }) { Icon(Icons.Default.ShoppingCart, "Grocery list", tint = FD.Accent) }
         IconButton({ seed++ }) { Icon(Icons.Default.Shuffle, "Shuffle meal plan", tint = FD.Accent) }
     }) {
         val t = targets
@@ -58,9 +57,9 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = if (weekly) "Weekly meal plan" else "Today's meal plan",
-            subtitle = "Home-style Indian meals sized to ${t.calories} kcal & ${t.proteinG}g protein",
-            badge = if (weekly) "7 Days" else "1 Day",
+            title = "${t.calories} kcal · ${t.proteinG} g protein",
+            subtitle = if (weekly) "7 days of home-style Indian meals" else "Today's home-style Indian meals",
+            badge = "Meal plan",
             height = 104.dp,
         )
         health?.let { h ->
@@ -90,13 +89,6 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
             if (protein < t.proteinG * 0.85) Text(proteinTip, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
             Text("Home-style Indian meals filtered by your diet, avoided foods and health conditions, sized to your target.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(if (weekly) "Add 7-day groceries to list" else "Add today's groceries to list", {
-                val gList = MealPlanner.groceryList(if (weekly) weekPlans else listOf(plan))
-                actions.run("Added ${gList.size} ingredients to grocery list", onDone = { nav(R.GROCERY) }) {
-                    repo.addGroceryItems(gList.map { it.name to it.grams }, category = "Meal plan", source = "meal_plan")
-                }
-            }, Modifier.fillMaxWidth(), icon = Icons.Default.ShoppingCart)
         }
         plan.forEach { m ->
             val done = !weekly && logged.any { it.mealType == m.type.name }

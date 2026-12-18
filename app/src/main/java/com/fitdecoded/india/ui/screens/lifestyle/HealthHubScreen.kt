@@ -164,7 +164,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
 
                 FDCard(onClick = { nav(R.MEDICATIONS) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Vaccines, null, tint = FD.Accent2)
+                        Icon(Icons.Default.Vaccines, null, tint = FD.Accent)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Today's meds & supplements", style = MaterialTheme.typography.titleSmall)
@@ -172,7 +172,10 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                             val next = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
                             Text(
                                 when {
-                                    dueDoses.isEmpty() -> "${meds.count { it.isActive }} med(s), ${sups.count { it.isActive }} supplement(s) · tap to add dose reminders"
+                                    dueDoses.isEmpty() -> run {
+                                        val m = meds.count { it.isActive }; val sp = sups.count { it.isActive }
+                                        if (m + sp == 0) "No medicines or supplements yet · tap to add" else "$m ${if (m == 1) "medicine" else "medicines"}, $sp ${if (sp == 1) "supplement" else "supplements"} · tap to add dose reminders"
+                                    }
                                     next == null -> "All ${dueDoses.size} scheduled doses logged today ✔"
                                     else -> "$taken / ${dueDoses.size} taken · next ${formatScheduleTime(next.schedule.hour, next.schedule.minute)} (${next.title})"
                                 },

@@ -41,9 +41,14 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
     val tools = rememberTools()
     val byId = remember(tools) { tools.associateBy { it.id } }
     val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
-    val pinnedIds = prefs?.pinnedTools ?: DEFAULT_PINNED_TOOLS
+    val goal by c.repo.goal.collectAsStateWithLifecycle(null)
+    val pinnedIds = prefs?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)
     val pinned = pinnedIds.mapNotNull { byId[it] }
     val recent = prefs?.recentTools.orEmpty().mapNotNull { byId[it] }.filter { it.id !in pinnedIds }.take(3)
+    // "New" badges only once someone has found their way around a little, so a new user isn't shown 50 of them.
+    val used = prefs?.usedTools.orEmpty()
+    val showNew = used.size >= 3
+    val notTried = tools.filter { it.group != ToolGroup.APP && it.id !in used }
 
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf(ToolGroup.of(initialGroup)) }
@@ -61,7 +66,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
             else -> { now.add(t.id); actions.run("Pinned ${t.title} to Today") { settings.setPinnedTools(now) } }
         }
     }
-    val row: @Composable (Tool) -> Unit = { t -> ToolRow(t, t.id in pinnedIds, { open(t) }, { togglePin(t) }) }
+    val row: @Composable (Tool) -> Unit = { t -> ToolRow(t, t.id in pinnedIds, { open(t) }, { togglePin(t) }, isNew = showNew && t.id !in used) }
 
     val q = query.trim()
     LazyScreenScaffold("All tools", back, bottomPadding = 24.dp) {
@@ -70,7 +75,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
                 imageRes = com.fitdecoded.india.R.drawable.hero_coach_ai,
                 title = "All FitDecoded tools",
                 subtitle = "Grouped like your tabs. Tap ☆ to pin a tool to Today",
-                badge = "${tools.size} TOOLS",
+                badge = "${tools.size} features",
                 height = 116.dp,
             )
         }
@@ -103,6 +108,10 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
                 item { SectionTitle("Recently opened") }
                 items(recent, key = { "r_" + it.id }) { row(it) }
             }
+            if (showNew && notTried.isNotEmpty()) {
+                item { SectionTitle("New to you · ${notTried.size} not tried yet") }
+                items(notTried.take(4), key = { "n_" + it.id }) { row(it) }
+            }
         }
 
         (group?.let { listOf(it) } ?: ToolGroup.entries).forEach { g ->
@@ -132,7 +141,7 @@ private const val PREVIEW = 4
 
 /** One tool as a compact row: icon, name, what it does, and a star to pin it to Today. */
 @Composable
-private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: () -> Unit) {
+private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: () -> Unit, isNew: Boolean = false) {
     FDCard(onClick = onOpen, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(color = FD.Accent.copy(alpha = 0.14f), shape = CircleShape, modifier = Modifier.size(40.dp)) {
@@ -140,7 +149,10 @@ private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (isNew) { Spacer(Modifier.width(6.dp)); Badge("New", FD.Accent2) }
+                }
                 Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onTogglePin) {
@@ -171,7 +183,7 @@ fun ShortcutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(56.dp)) {
-            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Text) }
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent) }
         }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, minLines = 2,

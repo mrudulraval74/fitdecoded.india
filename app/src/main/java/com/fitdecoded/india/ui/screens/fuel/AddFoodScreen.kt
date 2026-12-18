@@ -41,7 +41,7 @@ fun FoodItem.fitsDiet(p: UserProfile?): Boolean = when (DietType.of(p?.dietType)
 }
 
 @Composable
-fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit) {
+fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, onLogged: () -> Unit = back) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var query by remember { mutableStateOf("") }
@@ -73,16 +73,22 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         }
     }.collectAsStateWithLifecycle(emptyList())
     val expandedQueries = remember(query) { com.fitdecoded.india.domain.MealTextParser.expandSearchQueries(query) }
-    val searchMatches = remember(query, allFoodsCache, list, profile) {
-        if (query.isBlank()) list
-        else {
-            val base = allFoodsCache.ifEmpty { list }
+    // Matching thousands of foods (with typo tolerance) is too slow for the main thread: it froze the app while
+    // typing. It runs in the background, a moment after the last keystroke; the previous results stay meanwhile.
+    var searchMatches by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    LaunchedEffect(query, allFoodsCache, list) {
+        if (query.isBlank()) { searchMatches = list; return@LaunchedEffect }
+        kotlinx.coroutines.delay(150)
+        val q = query
+        val base = allFoodsCache.ifEmpty { list }
+        searchMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             // Spelling groups + one-typo match (matchesSearch), then near spellings for anything still missing.
-            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, query, expandedQueries) }
+            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, q, expandedQueries) }
+            val exactSet = exact.toHashSet()
             val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
-                f !in exact && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(query, f.name)
+                f !in exactSet && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(q, f.name)
             }
-            exact.sortedWith(compareByDescending<FoodItem> { it.name.equals(query.trim(), true) }
+            exact.sortedWith(compareByDescending<FoodItem> { com.fitdecoded.india.domain.FoodSearchRank.score(it.name, q) }
                     .thenByDescending { f -> expandedQueries.any { v -> f.name.contains(v, ignoreCase = true) } }
                     .thenByDescending { it.isFavourite }
                     .thenByDescending { it.lastUsedAt ?: 0L }
@@ -113,14 +119,17 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         if (f.id != 0L) { portionForState.value = f; return }
         actions.run(guardKey = "adopt_food") { portionForState.value = repo.adoptFood(f) }
     }
+    val basket = remember { mutableStateListOf<MealItem>() }
     fun quickLog(f: FoodItem) {
         val (type, custom) = parseMealKey(mealKey)
-        actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}_${f.name}") {
+        // Anything already in the basket goes with it, since the screen closes once the meal is logged.
+        val pending = basket.toList()
+        val what = if (pending.isEmpty()) f.name else "${pending.size + 1} items"
+        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}_${f.name}", onDone = { basket.clear(); onLogged() }) {
             val food = if (f.id != 0L) f else repo.adoptFood(f)
-            repo.addToMeal(day, type, custom, listOf(repo.itemFor(food, food.servingGrams, "1 × ${food.servingName}")))
+            repo.addToMeal(day, type, custom, pending + repo.itemFor(food, food.servingGrams, "1 × ${food.servingName}"))
         }
     }
-    val basket = remember { mutableStateListOf<MealItem>() }
     var showBasketSheet by remember { mutableStateOf(false) }
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
@@ -131,7 +140,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         val items = basket.toList() + item
         val (type, custom) = parseMealKey(mealKey)
         val what = if (items.size == 1) item.name else "${items.size} items"
-        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "log_direct", onDone = { basket.clear(); back() }) {
+        actions.run("Logged $what to ${mealLabel(mealKey)}", guardKey = "log_direct", onDone = { basket.clear(); onLogged() }) {
             repo.addToMeal(day, type, custom, items)
         }
     }
@@ -163,8 +172,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_fuel_nutrition,
                     title = "Add to ${mealLabel(mealKey)}",
-                    subtitle = "Search verified foods, regional Indian aliases & saved combos",
-                    badge = "Unified Search",
+                    subtitle = "Search 17,000+ foods, Indian names and your combos",
+                    badge = "Search food",
                     height = 96.dp,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -237,14 +246,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         allergenWarning = allergenWarning,
                         onClick = { portionFor = f },
                         onFav = { actions.run { repo.foodDao.setFavourite(f.id, !f.isFavourite) } },
-                        onQuickAdd = {
-                            // One tap logs one serving right away; stay here so more foods can be logged.
-                            val item = repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}")
-                            val (type, custom) = parseMealKey(mealKey)
-                            actions.run("Logged ${f.name} to ${mealLabel(mealKey)}", guardKey = "quick_log_${f.id}") {
-                                repo.addToMeal(day, type, custom, listOf(item))
-                            }
-                        },
+                        // Same as every other row: one tap logs one serving (with any basket items) and closes the
+                        // search, so the user lands back where they started and can't log it twice by mistake.
+                        onQuickAdd = { quickLog(f) },
                     )
                 }
                 if (matchingRecipes.isNotEmpty()) {
@@ -309,7 +313,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                 }
                 // Anything not in the list: AI estimates it and saves it as the user's own food.
                 if (query.isNotBlank()) item(key = "ai_food_fallback") {
-                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = back)
+                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = onLogged)
                 }
             }
         }
@@ -350,7 +354,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Log ${basket.size} item(s) to ${mealLabel(mealKey)}", {
                 val (type, custom) = parseMealKey(mealKey)
-                actions.run(guardKey = "add_basket_sheet", onDone = { showBasketSheet = false; back() }) {
+                actions.run(guardKey = "add_basket_sheet", onDone = { showBasketSheet = false; basket.clear(); onLogged() }) {
                     repo.addToMeal(day, type, custom, basket.toList())
                 }
             }, Modifier.fillMaxWidth())
@@ -372,7 +376,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         FDDialog(r.name, { recipeServings = null }, "Log", confirmEnabled = (s.toDoubleOrNull() ?: 0.0) > 0, onConfirm = {
             val n = s.toDoubleOrNull() ?: 0.0
             val (type, custom) = parseMealKey(mealKey)
-            actions.run("Recipe logged", guardKey = "log_recipe_${r.id}", onDone = { recipeServings = null; back() }) {
+            actions.run("Recipe logged", guardKey = "log_recipe_${r.id}", onDone = { recipeServings = null; onLogged() }) {
                 repo.logRecipe(r, n, day, type, custom)
             }
         }) {
@@ -400,8 +404,8 @@ fun FoodRow(
                     if (allergenWarning) Badge("Allergen / avoided", FD.Error)
                 }
             }
-            if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove favourite" else "Add favourite", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
-            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Log 1 ${f.servingName} now", tint = FD.Accent) }
+            if (onFav != null) IconButton(onFav) { Icon(if (f.isFavourite) Icons.Default.Star else Icons.Default.StarBorder, if (f.isFavourite) "Remove ${f.name} from favourites" else "Add ${f.name} to favourites", tint = if (f.isFavourite) FD.Accent else FD.TextFaint) }
+            if (onQuickAdd != null) IconButton(onQuickAdd) { Icon(Icons.Default.AddCircle, "Log ${f.name}, ${f.servingName}", tint = FD.Accent) }
         }
     }
 }

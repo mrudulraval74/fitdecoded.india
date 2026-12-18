@@ -263,7 +263,7 @@ private fun TransformationRoadmap(p: Transformation.Program, units: String?, nav
     FDSettingRow(Icons.Default.FitnessCenter, "Workout plan", st.planDays.filter { it.weekdays.isNotEmpty() }.joinToString { d ->
         d.weekdays.sorted().joinToString("/") { java.time.DayOfWeek.of(it).name.take(3).lowercase().replaceFirstChar(Char::uppercase) } + " " + d.name
     }.ifEmpty { "Open your plan" }, onClick = { nav(R.plan(p.planId)) })
-    FDSettingRow(Icons.Default.RestaurantMenu, "Meal plan & grocery list", "Sized to your calories and protein", onClick = { nav(R.MEAL_PLAN) })
+    FDSettingRow(Icons.Default.RestaurantMenu, "Meal plan", "Sized to your calories and protein", onClick = { nav(R.MEAL_PLAN) })
     FDSettingRow(Icons.Default.Insights, "Weekly check-in", "Adjust calories from your weight trend", onClick = { nav(R.NUTRITION_INSIGHTS) })
     FDSettingRow(Icons.Default.PhotoCamera, "Progress photos", "Before, halfway and after", onClick = { nav(R.PHOTOS) })
     FDSettingRow(Icons.Default.EmojiEvents, "Habit challenge", "Log food and hit your water every day", onClick = { nav(R.CHALLENGES) })

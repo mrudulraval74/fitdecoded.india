@@ -81,6 +81,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             }
             Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            com.fitdecoded.india.ui.screens.log.JumpButton(nav)
             IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.Accent) }
         }
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
@@ -146,9 +147,9 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             "Settings" -> {
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_profile_identity,
-                    title = "Preferences & security",
-                    subtitle = "Language, theme, units, app lock, reminders & AI engine",
-                    badge = "Preferences",
+                    title = "Make the app yours",
+                    subtitle = "Language, theme, units, app lock and AI",
+                    badge = "Settings",
                     height = 96.dp,
                 )
                 com.fitdecoded.india.ui.i18n.LanguagePicker()
@@ -184,9 +185,9 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             else -> {
                 FDHeroBanner(
                     imageRes = AppR.drawable.hero_onboarding_setup,
-                    title = "Your data, under your control",
-                    subtitle = "Encrypted backups, CSV spreadsheets & local privacy guarantees",
-                    badge = "Data Vault",
+                    title = "You stay in control",
+                    subtitle = "Google Drive backup, encrypted files and CSV export",
+                    badge = "Your data",
                     height = 96.dp,
                 )
                 FDSettingRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
@@ -257,9 +258,9 @@ fun GoalsScreen(back: () -> Unit) {
     ScreenScaffold("Fitness goals", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Fitness goal mix",
-            subtitle = "Blend strength, recomposition, endurance or longevity priorities",
-            badge = "Goals",
+            title = saved.joinToString(" + ") { it.label }.ifEmpty { "Pick your goal" },
+            subtitle = "Changing it updates your calories and macros",
+            badge = "Goal",
             height = 100.dp,
         )
         Text("Your goals (pick one or more)", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
@@ -290,9 +291,9 @@ fun TargetsScreen(back: () -> Unit) {
     ScreenScaffold("Nutrition targets", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "Calories, macros & cycling",
-            subtitle = "Adaptive maintenance, protein targets & active calorie credit",
-            badge = if (cur.isCustom) "Custom Targets" else "Calculated",
+            title = "${cur.calories} kcal a day",
+            subtitle = "${cur.proteinG} g protein · " + (if (cur.isCustom) "your own numbers" else "set from your goal"),
+            badge = "Targets",
             height = 100.dp,
         )
         FDCard {

@@ -71,6 +71,13 @@ private fun HyroxHome(nav: (String) -> Unit, back: () -> Unit, otherWorkoutOpen:
     val best = Hyrox.bestRace(races)
 
     ScreenScaffold("HYROX", back) {
+        FDHeroBanner(
+            imageRes = com.fitdecoded.india.R.drawable.hero_train_workout,
+            title = "Race simulation",
+            subtitle = "Train for HYROX with race-specific splits",
+            badge = "HYROX · run + 8 stations",
+            height = 168.dp,
+        )
         FDCard {
             HeroEyebrow("Race simulation")
             Text("8 × 1 km runs + 8 stations", style = MaterialTheme.typography.titleLarge)

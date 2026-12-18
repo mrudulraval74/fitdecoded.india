@@ -95,7 +95,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
             imageRes = AppR.drawable.hero_progress_transform,
             title = "Progress",
             height = 250.dp,
-            actions = { HeroIconButton(Icons.Default.AddAPhoto, "Add progress photo") { addingPhoto = true } },
+            actions = { HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) } },
         ) {
             val now = weights.maxByOrNull { it.timestamp }
             val first = weights.minByOrNull { it.timestamp }
@@ -120,18 +120,12 @@ fun ProgressScreen(nav: (String) -> Unit) {
         }
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
-        // Quick actions — always visible, so uploading a photo or measuring is one tap away.
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
-                QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
-                QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.Default.PhotoLibrary, "Photos", Modifier.weight(1f)) { nav(R.PHOTOS) }
-                QuickAction(Icons.Default.Compare, "Compare", Modifier.weight(1f)) { nav(if (photos.size >= 2) R.COMPARE else R.PHOTOS) }
-                QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
-            }
+        // Quick actions: one row, always visible. All photos and Before & after are in Body & Photos below.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
+            QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
+            QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
+            QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
         }
 
         SegmentBar(listOf("Overview", "Body & Photos", "Performance"), progressTab, { it }, { progressTab = it })
@@ -289,8 +283,8 @@ fun ProgressScreen(nav: (String) -> Unit) {
         if (progressTab == "Performance") {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_train_workout,
-                title = "Training, nutrition & habit stats",
-                subtitle = "Volume progression, calorie consistency & recovery check-ins",
+                title = "Your stats",
+                subtitle = "Training, food and habits for this period",
                 badge = period.label,
                 height = 104.dp,
             )
@@ -415,9 +409,9 @@ fun MeasurementsScreen(back: () -> Unit) {
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
-            title = "Tape & body fat %",
-            subtitle = "Track chest, waist, limbs & relative fat mass cleanly over time",
-            badge = "${list.size} Entries",
+            title = if (list.isEmpty()) "No measurements yet" else "${list.size} measurements",
+            subtitle = "Waist, chest, arms and body fat over time",
+            badge = "Measurements",
             height = 104.dp,
         )
         if (list.isEmpty()) { EmptyState(Icons.Default.Straighten, "No measurements", "Measure in the morning, relaxed, with a soft tape. Use the same spot each time."); return@ScreenScaffold }
@@ -499,9 +493,9 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Transformation photos", back, actions = { if (photos.size >= 2) IconButton({ nav(R.COMPARE) }) { Icon(Icons.Default.Compare, "Compare photos", tint = FD.Accent) } }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Private progress photos",
-            subtitle = "Saved exclusively inside FitDecoded with EXIF location removed",
-            badge = "${photos.size} Stored",
+            title = if (photos.isEmpty()) "No photos yet" else "${photos.size} photos",
+            subtitle = "Private to this app. Location is removed",
+            badge = "Progress photos",
             height = 104.dp,
         )
         Disclaimer("Photos are stored only inside FitDecoded's private storage: not in your gallery, not backed up to the cloud. They're included in your own encrypted backups if you choose.")
@@ -565,9 +559,9 @@ fun CompareScreen(back: () -> Unit) {
         if (!canCompare) {
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_progress_transform,
-                title = "Side-by-side compare",
-                subtitle = "Take two photos in matching light to blend & share your transformation",
-                badge = "Before & After",
+                title = "Before & after",
+                subtitle = "Pick two photos taken in the same light",
+                badge = "Compare",
                 height = 104.dp,
             )
         }
@@ -632,9 +626,9 @@ fun ReportsScreen(back: () -> Unit) {
     )) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
-            title = "Full analytics & exports",
-            subtitle = "Export print-ready PDF summaries & spreadsheet CSV datasets",
-            badge = ReportPeriod.LABELS[period]!!,
+            title = "${ReportPeriod.LABELS[period]!!} report",
+            subtitle = "Share it as a PDF or a CSV",
+            badge = "Reports",
             height = 104.dp,
         )
         ChoiceChips(ReportPeriod.PERIODS, period, { ReportPeriod.LABELS[it]!! }, { period = it; offset = 0 }, scrollable = true)
