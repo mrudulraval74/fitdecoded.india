@@ -508,3 +508,6 @@ select option { background: var(--surface); color: var(--text); }
 .login-tag p em { font-style: normal; color: #B8F36B; }
 .login-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .login-pills span { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: #B8F36B; background: rgba(184, 243, 107, .1); border: 1px solid rgba(184, 243, 107, .25); }
+
+/* Stand-alone text links (e.g. "Forgot password?") get a 24px+ tap area (WCAG 2.5.8). */
+a.tap { display: inline-block; padding: 6px 0; min-height: 24px; }

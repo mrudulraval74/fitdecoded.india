@@ -130,8 +130,9 @@ General answers:
 | Device or other IDs › **Device or other IDs** | Yes | No | No | App functionality, fraud prevention | Random install ID (not the advertising ID or IMEI): settings, Pro status, AI limits, gym link |
 | Financial info › **Purchase history** | Yes | No | Yes | App functionality, account management | Order ID, plan, price and date of Pro purchases (never card or UPI details) |
 | App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety) | An AI answer the user chooses to report, with their optional note |
+| App activity › **App interactions** | Yes | No | Yes | Analytics | Only with *Settings › Privacy & Data › Share usage analytics* on: per feature and day, page opens and one-tap log counts (no health values) |
 | App activity › **Other actions** | Yes | No | No | App functionality, legal compliance | Consent records: which consents were given or withdrawn, policy version and time |
-| Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No analytics, crash SDKs or ads |
+| Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No third-party analytics, crash SDKs or ads |
 
 Notes for the form:
 - **Shared = No.** Google (Gemini) and Supabase act as **service providers** processing on our behalf. Under Play's definitions, sending data to them is not "sharing".
@@ -168,8 +169,9 @@ Play Console › App content › **Health apps** › Health Connect. Declare eac
 | WRITE_EXERCISE | Workouts logged in FitDecoded appear in the user's other health apps. |
 | WRITE_HYDRATION | Water logged in FitDecoded appears in the user's other health apps. |
 | WRITE_NUTRITION | Meals logged in FitDecoded appear in the user's other health apps. |
+| WRITE_SLEEP | Sleep logged in FitDecoded appears in the user's other health apps. |
 
-- Background read: **not requested**. Sync runs while the app is open.
+- **Background read: requested** (`READ_HEALTH_DATA_IN_BACKGROUND`, only on phones where Health Connect supports it). Declare it with: *"Steps, workouts, sleep and heart data from the user's watch are synced about every 15 minutes while the app is closed (WorkManager, `HealthSyncWorker`), so the Today screen and the readiness score are current when the user opens the app and the home-screen widget shows today's numbers."* The user can switch it off in Health Connect; sync then runs only while the app is open. The manifest declares this permission, so leaving it out of the declaration gets the release rejected.
 - The privacy-policy rationale screen (`PrivacyPolicyActivity`) is linked from Health Connect's permission sheet, as required.
 - Limited use: Health Connect data is used only to provide the features above. It isn't used for ads, isn't sold, and isn't used to train AI models.
 
@@ -183,7 +185,7 @@ Delete your FitDecoded account
 In the app: open FitDecoded › Profile › Sync settings › Delete account.
 This permanently deletes your account (email and account ID) and your
 encrypted cloud backup. Data stored only on your phone is removed when
-you uninstall the app or use Settings › Privacy › Delete all my data.
+you uninstall the app or use Profile › Settings › Privacy & Data › Reset app.
 
 Can't access the app? Email <support email> from the address you signed
 up with, with the subject "Delete my FitDecoded account". We delete the

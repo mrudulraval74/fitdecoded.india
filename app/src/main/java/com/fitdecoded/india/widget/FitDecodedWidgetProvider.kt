@@ -3,6 +3,7 @@ package com.fitdecoded.india.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -34,26 +35,6 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
                 updateWidgets(context.applicationContext, appWidgetManager, appWidgetIds)
             } finally {
                 pending.finish()
-            }
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_WATER_250) {
-            val pending = goAsync()
-            val appCtx = context.applicationContext
-            appCtx.container.appScope.launch(Dispatchers.IO) {
-                try {
-                    val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
-                    val ml = if (Units.isImperial(unitSys)) 237 else 250
-                    runCatching { appCtx.container.repo.addWater(ml, Dates.today()) }
-                    val mgr = AppWidgetManager.getInstance(appCtx)
-                    val ids = mgr.getAppWidgetIds(ComponentName(appCtx, FitDecodedWidgetProvider::class.java))
-                    if (ids.isNotEmpty()) updateWidgets(appCtx, mgr, ids)
-                } finally {
-                    pending.finish()
-                }
             }
         }
     }
@@ -109,7 +90,7 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
             )
             val waterIntent = PendingIntent.getBroadcast(
                 context, 1,
-                Intent(context, FitDecodedWidgetProvider::class.java).setAction(ACTION_WATER_250),
+                Intent(context, WidgetWaterReceiver::class.java).setAction(ACTION_WATER_250),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val snapIntent = PendingIntent.getActivity(
@@ -187,6 +168,28 @@ class FitDecodedWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_train_btn, trainIntent)
                 }
                 mgr.updateAppWidget(id, rv)
+            }
+        }
+    }
+}
+
+/**
+ * The widget's +250 ml button. Kept apart from the widget provider, which the launcher needs exported, so this
+ * receiver can stay private to the app: no other app can send it a broadcast and add water to the user's log.
+ */
+class WidgetWaterReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != FitDecodedWidgetProvider.ACTION_WATER_250) return
+        val pending = goAsync()
+        val appCtx = context.applicationContext
+        appCtx.container.appScope.launch(Dispatchers.IO) {
+            try {
+                val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
+                val ml = if (Units.isImperial(unitSys)) 237 else 250
+                runCatching { appCtx.container.repo.addWater(ml, Dates.today()) }
+                FitDecodedWidgetProvider.refreshAll(appCtx)
+            } finally {
+                pending.finish()
             }
         }
     }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { configured, supabase } from "./supabase";
+import { configured, friendlyError, supabase } from "./supabase";
 import { Icon, type IconName } from "./ui";
 import Dashboard from "./pages/Dashboard";
 import Installs from "./pages/Installs";
@@ -132,10 +132,10 @@ function Login() {
     e.preventDefault(); setBusy(true); setMsg(null);
     if (mode === "in") {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setMsg({ text: error.message.includes("Email not confirmed") ? "Confirm your email first: open the link we sent you." : error.message });
+      if (error) setMsg({ text: error.message.includes("Email not confirmed") ? "Confirm your email first: open the link we sent you." : friendlyError(error.message) });
     } else {
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: back });
-      setMsg(error ? { text: error.message } : { text: "If that email has an account, a reset link is on its way.", ok: true });
+      setMsg(error ? { text: friendlyError(error.message) } : { text: "If that email has an account, a reset link is on its way.", ok: true });
     }
     setBusy(false);
   };
@@ -156,7 +156,7 @@ function Login() {
         {msg && <div className={"alert " + (msg.ok ? "info" : "error")}>{msg.text}</div>}
       </form>
       <div className="row small" style={{ justifyContent: "space-between" }}>
-        {mode === "in" ? <a href="#" onClick={(e) => { e.preventDefault(); setMode("reset"); setMsg(null); }}>Forgot password?</a> : <a href="#" onClick={(e) => { e.preventDefault(); setMode("in"); setMsg(null); }}>← Back to sign in</a>}
+        {mode === "in" ? <a href="#" className="tap" onClick={(e) => { e.preventDefault(); setMode("reset"); setMsg(null); }}>Forgot password?</a> : <a href="#" className="tap" onClick={(e) => { e.preventDefault(); setMode("in"); setMsg(null); }}>← Back to sign in</a>}
       </div>
     </Centered>
   );
@@ -170,7 +170,7 @@ function SetPassword({ onDone }: { onDone: () => void }) {
     e.preventDefault(); setBusy(true);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (error) setMsg(error.message); else onDone();
+    if (error) setMsg(friendlyError(error.message)); else onDone();
   };
   return (
     <Centered>

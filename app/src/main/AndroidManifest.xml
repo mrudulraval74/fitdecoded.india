@@ -86,6 +86,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- The widget's +250 ml button: private, so other apps can't add water to the log. -->
+        <receiver android:name=".widget.WidgetWaterReceiver" android:exported="false" />
+
         <!-- Home-screen Today summary & +250ml water widget -->
         <receiver
             android:name=".widget.FitDecodedWidgetProvider"
@@ -93,7 +96,6 @@
             android:label="FitDecoded Today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.fitdecoded.india.widget.ACTION_WATER_250" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

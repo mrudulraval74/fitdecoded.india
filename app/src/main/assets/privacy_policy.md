@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 16 December 2026
+**Effective date:** 18 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
 
@@ -40,7 +40,8 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
 If you connect Health Connect, FitDecoded:
 
 - **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep, blood pressure, blood glucose and weight. It uses them to show your activity, readiness, vitals and progress inside the app.
-- **writes** only the data types you allow: weight, exercise sessions, hydration and nutrition you log in FitDecoded, so your other health apps stay up to date.
+- **writes** only the data types you allow: weight, exercise sessions, hydration, nutrition and sleep you log in FitDecoded, so your other health apps stay up to date.
+- reads and writes when you open the app or log something and, if you allow **"Access data in the background"** in Health Connect, about every 15 minutes while the app is closed, so Today and your readiness score are already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.
 
 Data obtained through Health Connect is used **only to provide these features to you**. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties. It only leaves your phone if you turn on encrypted sync (section 2) or choose an AI analysis (section 3). You can change or revoke access at any time in Health Connect.
 
@@ -69,7 +70,7 @@ To run the service, the app sends our server (Supabase) a small status message w
 
 No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.
 
-**Optional usage analytics (off unless you turn it on).** In *Settings › Privacy* you can choose **Share usage analytics**. If you do, the app also sends, with the install ID and app version, how many times a day each feature's page was opened and how many times something was logged with one tap (for example "water: 3 opens, 2 logs"). Only the feature name, the date and those two counts are sent; never amounts, foods, weights, doses or any other health data. We use them to see which features people find and which stay hidden. Counts are kept for 12 months. Turning the switch off stops sharing and deletes any counts not yet sent from your phone.
+**Optional usage analytics (off unless you turn it on).** In *Settings › Privacy & Data* you can choose **Share usage analytics**. If you do, the app also sends, with the install ID and app version, how many times a day each feature's page was opened and how many times something was logged with one tap (for example "water: 3 opens, 2 logs"). Only the feature name, the date and those two counts are sent; never amounts, foods, weights, doses or any other health data. We use them to see which features people find and which stay hidden. Counts are kept for 12 months. Turning the switch off stops sharing and deletes any counts not yet sent from your phone.
 
 ## 5c. Consent records
 
@@ -102,7 +103,7 @@ FitDecoded is intended for adults (18+) and isn't directed at children.
 
 ## 9. Your choices and retention
 
-Your data stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data in *Settings › Privacy*, or uninstall the app. Cloud data is deleted when you delete your account.
+Your data stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data with *Settings › Privacy & Data › Reset app*, or uninstall the app. Cloud data is deleted when you delete your account.
 
 ## 10. Changes and contact
 

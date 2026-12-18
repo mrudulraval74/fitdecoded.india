@@ -1,4 +1,5 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
+import { friendlyError } from "./supabase";
 
 export const inr = (n: number | string | null | undefined, digits = 0) => {
   const v = Number(n ?? 0);
@@ -17,7 +18,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [loading, setLoading] = useState(true);
   const reload = useCallback(() => {
     setLoading(true);
-    fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(String(e.message ?? e))).finally(() => setLoading(false));
+    fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(friendlyError(String(e.message ?? e)))).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(reload, [reload]);

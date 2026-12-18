@@ -82,7 +82,7 @@ data class Settings(
 
 /** The privacy policy version in assets/privacy_policy.md. Bump it when the policy changes so users agree again. */
 object Policy {
-    const val VERSION = "2026-12-16"
+    const val VERSION = "2026-12-18"
 
     /** Consent state reported to the server's consent ledger (only once the user has accepted a policy). */
     fun consents(s: Settings): Map<String, Boolean>? = s.policyAccepted?.let {
