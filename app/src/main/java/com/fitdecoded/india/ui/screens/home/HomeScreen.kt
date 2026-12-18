@@ -314,6 +314,16 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
             }
         }
+        val program = settings?.transformation
+        if (program == null) {
+            NextRow(Icons.Default.RocketLaunch, "Start a transformation", "30–100 days: workout plan, meal plan and reminders in one") { nav(R.TRANSFORMATION) }
+        } else if (today <= program.endEpochDay) {
+            val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
+            val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
+            NextRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) }
+        } else {
+            NextRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) }
+        }
         if (dueDoses.isNotEmpty()) {
             val takenCount = dueDoses.count { it.takenAtMs != null }
             val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }

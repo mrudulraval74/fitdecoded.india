@@ -77,6 +77,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("coach_workout", T, "Coach pick", "A ready workout for today", Icons.Default.AutoAwesome, R.COACH_WORKOUT, "next workout suggestion"))
     add(Tool("exercises", T, "Exercise library", "Find by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises(), "exercise"))
     add(Tool("plans", T, "Workout plans", "Templates & your own splits", Icons.Default.CalendarMonth, R.PLANS, "routine split program"))
+    add(Tool("transformation", T, "Transformation program", "30–100 days: workouts, meals & reminders", Icons.Default.RocketLaunch, R.TRANSFORMATION, "100 day 90 day challenge program body transformation"))
     add(Tool("plan_builder", T, "AI plan builder", "4, 6 or 8-week programs", Icons.Default.Psychology, R.PLAN_BUILDER, "mesocycle deload"))
     add(Tool("history", T, "Workout history", "Past workouts, edit & import", Icons.Default.History, R.HISTORY, "strong hevy csv import"))
     add(Tool("records", T, "Personal records", "Best lifts & estimated 1RM", Icons.Default.EmojiEvents, R.RECORDS, "pr 1rm"))

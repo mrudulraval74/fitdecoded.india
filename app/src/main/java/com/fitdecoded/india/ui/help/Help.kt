@@ -61,6 +61,7 @@ val PageTips: Map<String, String> = mapOf(
     R.BARCODE to "Hold the barcode steady inside the frame. If a product isn't found, you can type its label values once and it's saved for next time.",
     R.SESSION to "Tap a set's checkbox when done: the rest timer starts on its own. Use the menu (⋮) on an exercise to swap it or change rest time.",
     R.EXERCISES to "Filter by muscle, equipment or level. Open an exercise for form cues and your history on it.",
+    R.TRANSFORMATION to "Pick 30, 60, 90 or 100 days and your goal. The app builds your workout plan with set training days, sizes your meal plan to your targets, starts a habit challenge and reminds you on training days. The roadmap shows today's session, your phase and whether your weight is on track.",
     R.PLAN_BUILDER to "Answer a few questions and the builder makes a 4, 6 or 8-week plan with deload weeks built in. You can edit any day afterwards.",
     R.PLANS to "Pick a template or make your own split. The active plan decides what Train suggests each day.",
     R.HISTORY to "Every finished workout lives here. Open one to see sets and PRs, or import a Strong / Hevy CSV.",

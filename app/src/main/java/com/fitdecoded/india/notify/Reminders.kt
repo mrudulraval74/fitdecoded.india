@@ -21,6 +21,7 @@ import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.R
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.ReminderSetting
+import com.fitdecoded.india.data.repo.programPlanDays
 import com.fitdecoded.india.util.Dates
 import java.time.Duration
 import java.time.LocalDateTime
@@ -94,7 +95,14 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     if (had >= target) null else "You've had $had of $target ml today. Time for a glass of water."
                 }
             }
-            "workout" -> if (repo.sessionDao.completedInRange(today, today).isNotEmpty()) null else "Ready to train? Your next workout is waiting in TRAIN."
+            "workout" -> if (repo.sessionDao.completedInRange(today, today).isNotEmpty()) null else {
+                // During a transformation program, remind only on its training days and name the session.
+                val program = applicationContext.container.settings.current().transformation?.takeIf { today in it.startEpochDay..it.endEpochDay }
+                val planDays = program?.let { repo.programPlanDays(it.planId) }.orEmpty()
+                if (program != null && planDays.isNotEmpty()) com.fitdecoded.india.domain.Transformation.workoutReminder(
+                    com.fitdecoded.india.domain.Transformation.day(program, today, planDays), program.lengthDays)
+                else "Ready to train? Your next workout is waiting in TRAIN."
+            }
             "meals" -> {
                 val loggedKcal = repo.mealDao.dailyTotals(today, today).firstOrNull()?.kcal ?: 0.0
                 val calTarget = repo.profileDao.targets()?.calories ?: 1500

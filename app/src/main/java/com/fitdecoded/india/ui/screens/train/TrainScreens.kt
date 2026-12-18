@@ -131,6 +131,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
                 }
 
+                FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.RocketLaunch, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Transformation program", style = MaterialTheme.typography.titleSmall)
+                            Text("30, 60, 90 or 100 days: workout plan, meal plan, phases and reminders", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }
+                }
+
                 FDCard(onClick = { nav(R.HYROX) }, padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Timer, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
