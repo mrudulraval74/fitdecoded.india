@@ -1,6 +1,6 @@
 # Food library build
 
-`app/src/main/assets/foodlib.db` is the offline food library searched in **Add food** (72,167 foods as of 2026-12-18).
+`app/src/main/assets/foodlib.db` is the offline food library searched in **Add food** (109,167 foods as of 2026-12-18).
 It's a read-only SQLite file with an FTS4 search index, kept apart from the user's database. A food is copied into
 the user's foods only when they pick it.
 
@@ -10,7 +10,7 @@ the user's foods only when they pick it.
 | [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets) SR Legacy + Foundation | 6,717 | Public domain | Generic foods. Fast food, restaurant, baby foods and US brands dropped. |
 | [Open Food Facts](https://world.openfoodfacts.org) products sold in India | 9,509 | **ODbL 1.0** | 26,645 Indian products exist, but most have no nutrition values or no name. |
 | [USDA FNDDS](https://fdc.nal.usda.gov/download-datasets) survey foods | 5,066 | Public domain | Everyday mixed dishes as eaten (curries, sandwiches, pasta). Baby foods dropped. Added with `add_extra_foods.py`. |
-| Open Food Facts, most-scanned products in English-speaking, Gulf and nearby Asian markets | 50,000 | **ODbL 1.0** | Picked by `fetch_off_world.py` (needs English name, energy and all three macros). Added with `add_extra_foods.py`. |
+| Open Food Facts, most-scanned products in English-speaking, Gulf and nearby Asian markets | 87,000 | **ODbL 1.0** | Picked by `fetch_off_world.py` (needs English name, energy and all three macros). Added with `add_extra_foods.py`. |
 
 Hand-written dishes (about 1,800, including fafda, gathiya, patra, khichu, ghughra) live in the seed lists, e.g.
 `app/.../data/seed/FoodSeedMore.kt` and `FoodSeedRegional.kt`, not in this library. They're labelled as recipe estimates.
@@ -36,9 +36,9 @@ python -I tools/fooddb/build_food_db.py --indb INDB.xlsx --usda-sr <sr dir> --us
 
 ```sh
 curl -L -o fndds.zip https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip && unzip fndds.zip
-python -I tools/fooddb/fetch_off_world.py off_world.jsonl 70000          # streams the OFF export, keeps the top 70k
+python -I tools/fooddb/fetch_off_world.py off_world.jsonl 130000         # streams the OFF export, keeps the top 130k
 python -I tools/fooddb/add_extra_foods.py --db app/src/main/assets/foodlib.db \
-    --fndds FoodData_Central_survey_food_csv_2024-10-31 --off-world off_world.jsonl --max-off 50000
+    --fndds FoodData_Central_survey_food_csv_2024-10-31 --off-world off_world.jsonl --max-off 87000
 python -I tools/fooddb/fix_diet_tags.py app/src/main/assets/foodlib.db   # re-tags veg / non-veg, bumps the version
 ```
 
