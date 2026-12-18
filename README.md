@@ -1,6 +1,6 @@
 # FITDECODED
 
-**UNDERSTAND YOUR BODY. TRAIN SMARTER.**
+**EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS.**
 
 FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. When cloud accounts are configured (`supabase.url` / `supabase.key`), sign-in (email or Google) is required to unlock the app and enable end-to-end encrypted cloud sync. There are no ads and no third-party analytics; anonymous feature-usage counts are shared only if the user turns that on. The app reports an anonymous install ID, app version, phone model and purchase records to the owner's own server (see the [privacy policy](docs/PRIVACY_POLICY.md)); no health data leaves the phone unless you turn on encrypted sync or use AI. Core logging is free; FITDECODED Pro (from ₹99/month through Google Play) unlocks the AI, scanning, planning and sync features.
 

@@ -705,14 +705,13 @@ fun HeroPill(text: String) {
     }
 }
 
-/** "Train smarter. / Eat desi. / Feel decoded." with the lime accent word. */
+/** "Eat right. / Train smart. / Decode your fitness." with the last line in lime (same as the owner console). */
 @Composable
 fun BrandHeadline(modifier: Modifier = Modifier) {
     androidx.compose.material3.Text(
         androidx.compose.ui.text.buildAnnotatedString {
-            append("Train smarter.\nEat ")
-            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent)) { append("desi") }
-            append(".\nFeel decoded.")
+            append("Eat right.\nTrain smart.\n")
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent)) { append("Decode your fitness.") }
         },
         modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, lineHeight = 42.sp, letterSpacing = (-1.2).sp),

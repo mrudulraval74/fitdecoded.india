@@ -43,7 +43,7 @@ Track workouts, Indian meals, weight & progress photos. Private, offline-first.
 
 **Full description** (4000 characters max)
 ```
-UNDERSTAND YOUR BODY. TRAIN SMARTER.
+EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS.
 
 FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone — use it completely offline, or sign in optionally for encrypted cloud sync. There are no ads and no tracking.
 
