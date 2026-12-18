@@ -24,10 +24,36 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload };
 }
 
+/** The app's own hero photos, one per area of the console (copies; the app's files are untouched). */
+const HEROES: [RegExp, string, string][] = [
+  [/^dashboard$/, "hero_home_today", "Overview"],
+  [/^installs/, "hero_profile_identity", "People"],
+  [/^(gyms|gym\/|payouts|commissions)/, "hero_train_workout", "Partners"],
+  [/^(income|plans|refunds)/, "hero_progress_transform", "Money"],
+  [/^expenses/, "hero_fasting_habits", "Money"],
+  [/^(ai|usage)/, "hero_coach_ai", "App"],
+  [/^(logs|crashes)/, "hero_health_wellness", "App health"],
+  [/^settings/, "hero_onboarding_setup", "App"],
+];
+export function heroFor(page: string): { img: string; label: string } {
+  const hit = HEROES.find(([re]) => re.test(page));
+  return { img: `/heroes/${hit?.[1] ?? "hero_home_today"}.webp`, label: hit?.[2] ?? "FitDecoded" };
+}
+
 export function Page({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const page = location.hash.replace("#/", "") || "dashboard";
+  const hero = heroFor(page);
+  // The dashboard puts its photo behind the profit headline instead.
+  const photo = page !== "dashboard";
   return (
     <div className="page">
-      <div className="page-head"><div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div><div className="row">{actions}</div></div>
+      <div className={"page-head" + (photo ? " page-hero" : "")} style={photo ? { backgroundImage: `url(${hero.img})` } : undefined}>
+        <div>
+          {photo && <div className="eyebrow">{hero.label}</div>}
+          <h1>{title}</h1>{sub && <div className="sub">{sub}</div>}
+        </div>
+        <div className="row">{actions}</div>
+      </div>
       {children}
     </div>
   );

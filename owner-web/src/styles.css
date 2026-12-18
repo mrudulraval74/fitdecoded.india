@@ -442,3 +442,62 @@ select option { background: var(--surface); color: var(--text); }
 
 /* Thin, quiet scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* ---------- wordmark (no icon tile): white "Fit", lime "Decoded" ---------- */
+.wordmark b { display: block; font-family: "Space Grotesk", "Inter", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; color: var(--text); }
+.wordmark b em { font-style: normal; color: var(--accent); }
+.wordmark span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .16em; color: var(--faint); margin-top: 4px; font-weight: 600; }
+.brand { padding: 4px 10px 20px; }
+
+/* ---------- page heroes: the app's photos edge to edge, lime label, headline over a dark fade ---------- */
+.page-hero {
+  position: relative; overflow: hidden; min-height: 168px; align-items: flex-end;
+  padding: 26px 28px; border-radius: 24px; border: 1px solid var(--glass-edge);
+  background-size: cover; background-position: center right; box-shadow: var(--shadow-lg);
+}
+.page-hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(12, 18, 20, .96) 0%, rgba(12, 18, 20, .82) 38%, rgba(12, 18, 20, .25) 75%, rgba(12, 18, 20, .1) 100%),
+              linear-gradient(0deg, rgba(12, 18, 20, .55), transparent 55%);
+}
+.page-hero > * { position: relative; z-index: 1; }
+.page-hero h1 { color: #fff; font-size: 34px; }
+.page-hero .sub { color: rgba(255, 255, 255, .78); }
+.eyebrow { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; color: #b8f36b; margin-bottom: 6px; }
+.page-hero .row { gap: 10px; }
+.page-hero select, .page-hero input { background: rgba(12, 18, 20, .55); border-color: rgba(255, 255, 255, .18); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.page-hero .segmented { background: rgba(12, 18, 20, .55); border-color: rgba(255, 255, 255, .14); }
+.page-hero .segmented button:not(.on), .page-hero label { color: rgba(255, 255, 255, .85); }
+.page-hero button.ghost { background: rgba(12, 18, 20, .55); color: #fff; border-color: rgba(255, 255, 255, .18); }
+
+/* Dashboard headline on the gym photo */
+.hero.hero-photo { background-size: cover; background-position: center right; border-color: rgba(184, 243, 107, .25); min-height: 220px; color: #fff; }
+.hero.hero-photo::before {
+  width: auto; height: auto; inset: 0; right: 0; top: 0; border-radius: 0;
+  background: linear-gradient(90deg, rgba(12, 18, 20, .95) 0%, rgba(12, 18, 20, .78) 45%, rgba(12, 18, 20, .35) 100%);
+}
+.hero.hero-photo::after { width: 420px; height: 420px; left: -140px; top: -200px; right: auto; bottom: auto; background: radial-gradient(circle, rgba(184, 243, 107, .22), transparent 70%); }
+.hero.hero-photo .hero-label, .hero.hero-photo .hero-value { color: #b8f36b; }
+.hero.hero-photo .hero-sub { color: rgba(255, 255, 255, .8); }
+.hero.hero-photo .hero-kpi { background: rgba(12, 18, 20, .5); border-color: rgba(255, 255, 255, .14); color: #fff; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.hero.hero-photo .hero-kpi span { color: rgba(255, 255, 255, .75); opacity: 1; }
+.hero.hero-photo .hero-kpi b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 24px; }
+
+/* Login on the app's welcome photo */
+.centered-photo {
+  background: linear-gradient(90deg, rgba(12, 18, 20, .55), rgba(12, 18, 20, .9) 60%), url("/heroes/hero_auth_welcome.webp") left center / cover no-repeat, var(--bg);
+}
+.centered-photo .card.narrow { background: rgba(16, 23, 25, .66); border-color: rgba(255, 255, 255, .1); }
+.login-brand.wordmark b { font-size: 26px; }
+
+@media (max-width: 860px) {
+  .page-hero { min-height: 140px; padding: 20px; border-radius: 18px; }
+  .page-hero h1 { font-size: 26px; }
+  .centered-photo { background: linear-gradient(rgba(12, 18, 20, .7), rgba(12, 18, 20, .92)), url("/heroes/hero_auth_welcome.webp") center / cover no-repeat; }
+}
+.centered-photo {
+  justify-items: start; padding-left: max(24px, 8vw);
+  background: linear-gradient(90deg, rgba(12, 18, 20, .97) 0%, rgba(12, 18, 20, .85) 38%, rgba(12, 18, 20, .2) 72%, rgba(12, 18, 20, .05) 100%),
+              url("/heroes/hero_auth_welcome.webp") right center / cover no-repeat, var(--bg);
+}
+@media (max-width: 860px) { .centered-photo { justify-items: center; padding-left: 20px; } }

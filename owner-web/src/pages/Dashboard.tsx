@@ -31,7 +31,7 @@ export default function Dashboard() {
       {filter !== "all" && <div className="alert info">Showing <b>{label}</b> only. Expenses are shared costs, so they're left out of this view. Change it under “Showing” in the sidebar.</div>}
       <Status error={error} loading={loading && !d} />
       {d && <>
-        <div className="hero">
+        <div className="hero hero-photo" style={{ backgroundImage: "url(/heroes/hero_home_today.webp)" }}>
           <div>
             <div className="hero-label">Profit · {range === 365 ? "12 months" : `${range} days`}</div>
             <div className="hero-value">{inr(profit)}</div>

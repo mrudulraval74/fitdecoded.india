@@ -20,7 +20,7 @@ export default function GymPortal({ data, email }: { data: Portal; email: string
   return (
     <div className="shell">
       <nav className="side">
-        <div className="brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><span>Gym partner portal</span></div></div>
+        <div className="brand"><div className="wordmark"><b>Fit<em>Decoded</em></b><span>Gym partner portal</span></div></div>
         <a className="active" href="#"><span style={{ fontSize: 16 }}>🏋</span>{data.gym.name}</a>
         <div className="side-foot">
           <div className="avatar">{email[0]?.toUpperCase()}</div>

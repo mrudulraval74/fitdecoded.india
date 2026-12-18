@@ -92,7 +92,7 @@ export default function App() {
     <div className="shell">
       <nav className={"side" + (menuOpen ? " open" : "")}>
         <div className="brand">
-          <div className="brand-mark">F</div><div><b>FitDecoded</b><span>Owner console</span></div>
+          <div className="wordmark"><b>Fit<em>Decoded</em></b><span>Owner console</span></div>
           <button className="ghost small menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>{menuOpen ? "Close" : "Menu"}</button>
         </div>
         <GymFilterSelect />
@@ -117,7 +117,7 @@ export default function App() {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="centered"><div className="card narrow">{children}</div></div>;
+  return <div className="centered centered-photo"><div className="card narrow">{children}</div></div>;
 }
 
 function Login() {
@@ -143,7 +143,7 @@ function Login() {
   const hint = mode === "reset" ? "We'll email you a link to set a new password." : "Sign in with your FitDecoded owner account.";
   return (
     <Centered>
-      <div className="login-brand"><div className="brand-mark">F</div><div><b>FitDecoded</b><div className="small muted">Owner console</div></div></div>
+      <div className="login-brand wordmark"><b>Fit<em>Decoded</em></b><span>Owner console</span></div>
       <div><h2>{title}</h2><p className="muted" style={{ margin: "4px 0 0" }}>{hint}</p></div>
       <form onSubmit={submit} className="stack">
         <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" />
