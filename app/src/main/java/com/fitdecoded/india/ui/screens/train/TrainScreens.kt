@@ -134,7 +134,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
                     SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
                 }
-                SecondaryButton("Yoga & mobility", { nav(R.YOGA) }, Modifier.fillMaxWidth(), icon = Icons.Default.SelfImprovement)
+                SecondaryButton("Yoga & mobility", { nav(R.yoga()) }, Modifier.fillMaxWidth(), icon = Icons.Default.SelfImprovement)
 
                 FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

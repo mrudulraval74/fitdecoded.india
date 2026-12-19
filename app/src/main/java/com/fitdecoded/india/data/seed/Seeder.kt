@@ -18,8 +18,9 @@ object Seeder {
      * 7 = gym supplements (creatine, mass gainer...) and Gujarati / Indian lunch & dinner foods (FoodSeedMeals).
      * 8 = all of the above merged; installs that ran any one of those builds get the rest.
      * 9 = more non-veg, egg and regional dishes (FoodSeedAdded); dairy picked from the library no longer tagged egg.
+     * 10 = targeted post-workout yoga and stretching cooldown movements.
      */
-    const val FOOD_SEED_VERSION = 9
+    const val FOOD_SEED_VERSION = 10
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {
