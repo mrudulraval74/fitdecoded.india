@@ -184,16 +184,14 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
                     Text(Dates.fmtDay(p.purchaseEpochDay), style = MaterialTheme.typography.bodyMedium)
                     Text("${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
-                IconButton({ actions.run("Purchase removed") { repo.supplementDao.deletePurchase(p) } }) {
-                    Icon(Icons.Default.Close, "Delete purchase", tint = FD.TextFaint)
-                }
+                ConfirmDeleteButton("this purchase", { actions.run("Purchase removed") { repo.supplementDao.deletePurchase(p) } }, icon = Icons.Default.Close)
             }
         }
         SectionTitle("Recent intake")
         intake.take(20).forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.trimmed()} ${sup.servingUnit}")
-                IconButton({ actions.run { repo.supplementDao.deleteIntake(i) }; actions.undoable("Dose removed") { repo.supplementDao.insertIntake(i) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+                ConfirmDeleteButton("this dose", { actions.run { repo.supplementDao.deleteIntake(i) }; actions.undoable("Dose removed") { repo.supplementDao.insertIntake(i) } }, icon = Icons.Default.Close)
             }
         }
     }

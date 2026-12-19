@@ -165,7 +165,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             }
         }
     }) { pad ->
-        Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
+        // Swipe sideways to move between Recent, Favourites, Categories... (only while not searching).
+        val tabOrder = listOf(0, TAB_SUPPLEMENTS, 1, 2, 3, 4, 5)
+        Column(Modifier.padding(pad).padding(horizontal = 16.dp).then(if (query.isBlank()) Modifier.swipeTabs(tabOrder, tab) { tab = it; category = null } else Modifier)) {
             val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, recipes, combos (e.g. tofu, taak, batata)" else "Search foods, recipes, combos (e.g. paneer, suji, roti)"
             FDSearchField(query, { query = it }, foodPlaceholder)
             if (query.isBlank()) {
@@ -178,7 +180,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     height = 96.dp,
                 )
                 Spacer(Modifier.height(8.dp))
-                ChoiceChips(listOf(0, TAB_SUPPLEMENTS, 1, 2, 3, 4, 5), tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos", "Supplements")[it] }, { tab = it; category = null }, scrollable = true)
+                ChoiceChips(tabOrder, tab, { listOf("Recent", "Favourites", "Categories", "All", "Recipes", "Combos", "Supplements")[it] }, { tab = it; category = null }, scrollable = true)
                 if (tab == 2) { Spacer(Modifier.height(8.dp)); ChoiceChips(categories.map { it.id }, category, { id -> categories.first { it.id == id }.name }, { category = it }, scrollable = true) }
             }
             Spacer(Modifier.height(8.dp))

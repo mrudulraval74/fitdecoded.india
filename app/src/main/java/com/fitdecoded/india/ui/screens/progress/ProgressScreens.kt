@@ -493,7 +493,8 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
             images.clearCaptures()
         }
     }
-    ScreenScaffold("Transformation photos", back, actions = { if (photos.size >= 2) IconButton({ nav(R.COMPARE) }) { Icon(Icons.Default.Compare, "Compare photos", tint = FD.Accent) } }) {
+    // "Before & after comparison" below opens the compare screen; no second icon in the top bar.
+    ScreenScaffold("Transformation photos", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
             title = if (photos.isEmpty()) "No photos yet" else "${photos.size} photos",

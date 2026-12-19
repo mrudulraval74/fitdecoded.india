@@ -86,7 +86,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
                     }
                     items(rows, key = { it.key }) { e ->
                         val row: @Composable () -> Unit = { LogRow(e, onOpen = { e.route?.let(nav) }, onDelete = if (e.remove != null) ({ delete(e) }) else null) }
-                        if (e.remove != null) SwipeToDelete({ delete(e) }, shape = RoundedCornerShape(20.dp), content = row) else row()
+                        if (e.remove != null) SwipeToDelete({ delete(e) }, shape = RoundedCornerShape(20.dp), what = e.title, content = row) else row()
                     }
                 }
             }
@@ -113,7 +113,7 @@ private fun LogRow(e: LogEntry, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
                 Text("${Dates.fmtTime(e.time)} · ${e.detail}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (onDelete != null) IconButton(onDelete) { Icon(Icons.Default.DeleteOutline, "Delete ${e.title}", tint = FD.TextFaint) }
+            if (onDelete != null) ConfirmDeleteButton(e.title, onDelete)
         }
     }
 }

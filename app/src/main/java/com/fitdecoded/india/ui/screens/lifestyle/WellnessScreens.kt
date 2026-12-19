@@ -290,9 +290,7 @@ fun BiomarkersScreen(back: () -> Unit) {
                             color = if (inRange || status.isBlank()) FD.TextMuted else FD.Warning,
                         )
                     }
-                    IconButton({ actions.run("Removed") { repo.habitDao.deleteBiomarker(b) } }) {
-                        Icon(Icons.Default.DeleteOutline, "Remove", tint = FD.TextFaint)
-                    }
+                    ConfirmDeleteButton("this reading", { actions.run("Removed") { repo.habitDao.deleteBiomarker(b) } })
                 }
             }
         }
@@ -477,9 +475,7 @@ fun CycleScreen(back: () -> Unit) {
                             if (l.symptoms.isNotBlank()) Text(l.symptoms, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                             if (l.notes.isNotBlank()) Text(l.notes, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                         }
-                        IconButton({ actions.run("Removed") { repo.habitDao.deleteCycleLog(l) } }) {
-                            Icon(Icons.Default.DeleteOutline, "Remove", tint = FD.TextFaint)
-                        }
+                        ConfirmDeleteButton("this cycle entry", { actions.run("Removed") { repo.habitDao.deleteCycleLog(l) } })
                     }
                 }
             }

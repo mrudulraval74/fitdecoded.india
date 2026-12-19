@@ -59,7 +59,7 @@ fun RecipeLibraryScreen(nav: (String) -> Unit, back: () -> Unit) {
     var highProtein by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
-    ScreenScaffold("Recipe library", back) {
+    ScreenScaffold("Recipe library", back, contentModifier = Modifier.swipeTabs(listOf<String?>(null) + RecipeLibrary.MEALS, meal) { meal = it }) {
         if (all == null) { InlineLoader("Loading recipes"); return@ScreenScaffold }
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,

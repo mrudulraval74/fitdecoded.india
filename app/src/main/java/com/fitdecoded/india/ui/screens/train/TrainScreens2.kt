@@ -209,7 +209,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
         var name by remember(d.id) { mutableStateOf(d.name) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(name, { name = it; actions.run { val cur = repo.planDao.day(d.id) ?: d; repo.planDao.updateDay(cur.copy(name = it)) } }, Modifier.weight(1f), singleLine = true, colors = fieldColors())
-            IconButton({ actions.run { repo.planDao.deleteDay(d) } }) { Icon(Icons.Default.Close, "Remove day", tint = FD.TextFaint) }
+            ConfirmDeleteButton("day \"${d.name}\" and its exercises", { actions.run { repo.planDao.deleteDay(d) } }, icon = Icons.Default.Close, description = "Remove day")
         }
         Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val sel = d.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -241,7 +241,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     }
                     if (i > 0) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i - 1)); repo.planDao.updateDayExercise(items[i - 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowUpward, "Move up", tint = FD.TextFaint) }
                     IconButton({ editing = pe }) { Icon(Icons.Default.Tune, "Edit sets and reps", tint = FD.TextFaint) }
-                    IconButton({ actions.run { repo.planDao.deleteDayExercise(pe) } }) { Icon(Icons.Default.Close, "Remove", tint = FD.TextFaint) }
+                    ConfirmDeleteButton("this exercise from the day", { actions.run { repo.planDao.deleteDayExercise(pe) } }, icon = Icons.Default.Close, description = "Remove")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

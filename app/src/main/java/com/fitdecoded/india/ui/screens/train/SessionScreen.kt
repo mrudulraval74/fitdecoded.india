@@ -249,6 +249,8 @@ private fun ExerciseBlock(
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     var menu by remember { mutableStateOf(false) }
+    // "exercise" or "last" (set) while the delete confirmation is open.
+    var confirmRemove by remember { mutableStateOf<String?>(null) }
     var restDialog by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(we.notes.isNotBlank()) }
     var plateCalc by remember { mutableStateOf(false) }
@@ -295,7 +297,7 @@ private fun ExerciseBlock(
                         { menu = false; toggleUnits() }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null) },
                     )
                     if (ex.equipment.contains("Barbell", true) || ex.trackingType == "weight_reps") DropdownMenuItem({ Text("Plate calculator") }, { menu = false; plateCalc = true }, leadingIcon = { Icon(Icons.Default.Calculate, null) })
-                    DropdownMenuItem({ Text("Remove exercise", color = FD.Error) }, { menu = false; actions.run { repo.sessionDao.deleteExercise(we) } }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = FD.Error) })
+                    DropdownMenuItem({ Text("Remove exercise", color = FD.Error) }, { menu = false; confirmRemove = "exercise" }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = FD.Error) })
                 }
             }
         }
@@ -344,7 +346,11 @@ private fun ExerciseBlock(
         if (plateCalc) PlateCalculatorDialog(sets.lastOrNull { it.weightKg != null }?.weightKg, wUnits) { plateCalc = false }
         Row {
             TextButton({ actions.run { repo.addSet(we.id) } }) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add set", color = FD.Accent) }
-            if (sets.isNotEmpty()) TextButton({ actions.run { repo.sessionDao.deleteSet(sets.last()) } }) { Text("Remove last set", color = FD.TextFaint) }
+            if (sets.isNotEmpty()) TextButton({ confirmRemove = "last" }) { Text("Remove last set", color = FD.TextFaint) }
+        }
+        when (confirmRemove) {
+            "exercise" -> DeleteConfirm("${ex.name} from this workout", { actions.run { repo.sessionDao.deleteExercise(we) } }) { confirmRemove = null }
+            "last" -> sets.lastOrNull()?.let { last -> DeleteConfirm("set ${sets.size}", { actions.run { repo.sessionDao.deleteSet(last) } }) { confirmRemove = null } }
         }
     }
 }
@@ -360,6 +366,8 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
     var km by remember(set.id, unitSys) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
     var rpeMenu by remember { mutableStateOf(false) }
     var setMenu by remember { mutableStateOf(false) }
+    var confirmDeleteSet by remember { mutableStateOf(false) }
+    if (confirmDeleteSet) DeleteConfirm("set ${i + 1}", { actions.run { repo.sessionDao.deleteSet(set) } }) { confirmDeleteSet = false }
 
     suspend fun persistSet(completed: Boolean) {
         val fresh = repo.sessionDao.sets(set.workoutExerciseId).firstOrNull { it.id == set.id } ?: set
@@ -415,7 +423,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
             onCompleted(isWarmupSet)
         }
     }
-    // Swipe right to tick the set done (or undo it), left to delete it with Undo.
+    // Swipe right to tick the set done (or undo it), left to delete it (asks first, then Undo).
     SwipeBothWays(
         onRight = { toggleDone() },
         onLeft = {
@@ -423,6 +431,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
             actions.undoable("Set ${i + 1} deleted") { repo.sessionDao.insertSets(listOf(set)) }
         },
         rightDone = set.completed,
+        leftWhat = "set ${i + 1}",
     ) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(FD.Card).background(bg).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(34.dp)) {
@@ -445,7 +454,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                 }
                 DropdownMenuItem({ Text("Delete set", color = FD.Error) }, {
                     setMenu = false
-                    actions.run { repo.sessionDao.deleteSet(set) }
+                    confirmDeleteSet = true
                 })
             }
         }

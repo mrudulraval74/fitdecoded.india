@@ -142,7 +142,6 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros & active kcal", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
                 }
                 NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
-                NavRow(Icons.Default.Apps, "All tools", "Every feature, grouped and searchable") { nav(R.features()) }
                 NavRow(Icons.Default.Widgets, "Home screen widget", "Calories left, protein, water and streak, with +Water, Snap and Train") {
                     if (!com.fitdecoded.india.widget.WidgetPin.request(ctx))
                         actions.toast("Long-press your home screen, tap Widgets, then find FitDecoded")

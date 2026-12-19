@@ -278,10 +278,11 @@ private fun PlanRow(plan: ProPlans.Plan, price: String, perMonth: String?, savin
 fun ProStatusCard(onOpen: () -> Unit) {
     val billing = LocalContext.current.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
+    val activePlan by billing.activePlan.collectAsStateWithLifecycle()
     FDSettingRow(
         Icons.Default.WorkspacePremium,
         when {
-            pro && billing.trialUntil != null && billing.activePlan.value == null -> "FITDECODED Pro · free trial"
+            pro && billing.trialUntil != null && activePlan == null -> "FITDECODED Pro · free trial"
             pro -> "FITDECODED Pro · active"
             billing.trialAvailable -> "Try Pro free for ${ProPlans.TRIAL_DAYS} days"
             else -> "Go Pro · from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}/month"

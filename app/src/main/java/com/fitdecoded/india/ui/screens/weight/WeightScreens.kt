@@ -55,8 +55,10 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = "Weight",
             height = 104.dp,
         )
-        ChoiceChips(listOf(7, 30, 90, 365, 0), period, { if (it == 0) "All" else if (it == 365) "1 year" else "$it days" }, { period = it })
-        FDCard {
+        val periods = listOf(7, 30, 90, 365, 0)
+        ChoiceChips(periods, period, { if (it == 0) "All" else if (it == 365) "1 year" else "$it days" }, { period = it })
+        // Swipe the chart sideways for a shorter / longer period.
+        FDCard(Modifier.swipeTabs(periods, period) { period = it }) {
             LineChart(inPeriod.map { ChartPoint(it.epochDay + Dates.dateTime(it.timestamp).hour / 24.0, Units.kgToDisplay(it.weightKg, unitSys), Dates.fmtShort(it.epochDay)) },
                 target = profile?.targetWeightKg?.let { Units.kgToDisplay(it, unitSys) }, unit = wUnit, description = "Weight trend")
         }
@@ -89,11 +91,8 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         SectionTitle("History")
         if (entries.isEmpty()) EmptyState(Icons.Default.MonitorWeight, "No weight entries", "Add your weight manually or photograph your scale.")
         entries.forEach { e -> key(e.id) {
-            // Entries with a scale photo still ask first: the photo can't be brought back by Undo.
-            SwipeToDelete({
-                if (e.photoPath != null) deleting = e
-                else { actions.run { repo.deleteWeight(e) }; actions.undoable("Deleted ${Units.fmtWeight(e.weightKg, unitSys)}") { repo.weightDao.insert(e) } }
-            }) {
+            // Swiping opens the same "Delete entry?" dialog as the delete button.
+            SwipeToDelete({ deleting = e }, confirm = false) {
             FDCard(onClick = { editing = e }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

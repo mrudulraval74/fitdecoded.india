@@ -75,7 +75,8 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         val plan = weekPlans[dayIdx.coerceIn(0, 6)]
         val kcal = plan.sumOf { it.kcal }; val protein = plan.sumOf { it.protein }
-        FDCard {
+        // Swipe the day's plan sideways for the previous / next day of the 7-day plan.
+        FDCard(if (weekly) Modifier.swipeSideways({ if (dayIdx > 0) dayIdx-- }, { if (dayIdx < 6) dayIdx++ }) else Modifier) {
             Text(if (weekly) "DAY ${dayIdx + 1} PLAN" else "TODAY'S PLAN", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             Spacer(Modifier.height(6.dp))
             KpiRow(2) {

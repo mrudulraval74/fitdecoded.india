@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
@@ -66,16 +67,44 @@ fun <T> Modifier.swipeTabs(tabs: List<T>, current: T, onSelect: (T) -> Unit): Mo
     )
 }
 
-/** Swipe a row left to delete it. The row snaps back; the data change removes it (and Undo brings it back). */
+/**
+ * Asks "Delete [what]?" before running a delete. Every swipe-to-delete and one-tap delete button goes through this,
+ * so an accidental swipe or tap never removes anything on its own.
+ */
+@Composable
+fun DeleteConfirm(what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog("Delete $what?", "This removes it from your log.", "Delete", onConfirm, onDismiss, destructive = true)
+}
+
+/** A delete icon button that asks first. */
+@Composable
+fun ConfirmDeleteButton(
+    what: String,
+    onDelete: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.material.icons.Icons.Default.DeleteOutline,
+    tint: androidx.compose.ui.graphics.Color = FD.TextFaint,
+    description: String = "Delete $what",
+) {
+    var asking by remember { mutableStateOf(false) }
+    androidx.compose.material3.IconButton({ asking = true }) { Icon(icon, description, tint = tint) }
+    if (asking) DeleteConfirm(what, onDelete) { asking = false }
+}
+
+/**
+ * Swipe a row left to delete it. The row snaps back and asks "Delete [what]?" first; the data change then removes it.
+ * Pass confirm = false only when [onDelete] opens the screen's own confirmation dialog.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), content: @Composable () -> Unit) {
+fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), what: String = "this entry", confirm: Boolean = true, content: @Composable () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val delete by rememberUpdatedState(onDelete)
+    var asking by remember { mutableStateOf(false) }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        if (v == SwipeToDismissBoxValue.EndToStart) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); delete() }
+        if (v == SwipeToDismissBoxValue.EndToStart) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (confirm) asking = true else delete() }
         false
     }, positionalThreshold = { it * 0.4f })
+    if (asking) DeleteConfirm(what, onDelete) { asking = false }
     SwipeToDismissBox(
         state, modifier = modifier, enableDismissFromStartToEnd = false,
         backgroundContent = {
@@ -92,18 +121,20 @@ fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Sh
 /** Swipe right for [onRight] (e.g. tick a set done) and left for [onLeft] (e.g. delete it). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = false, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = false, modifier: Modifier = Modifier, leftWhat: String = "this set", content: @Composable () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val right by rememberUpdatedState(onRight)
-    val left by rememberUpdatedState(onLeft)
+    var asking by remember { mutableStateOf(false) }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         when (v) {
             SwipeToDismissBoxValue.StartToEnd -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); right() }
-            SwipeToDismissBoxValue.EndToStart -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); left() }
+            // Left is a delete, so it asks first.
+            SwipeToDismissBoxValue.EndToStart -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); asking = true }
             else -> {}
         }
         false
     }, positionalThreshold = { it * 0.35f })
+    if (asking) DeleteConfirm(leftWhat, onLeft) { asking = false }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     SwipeToDismissBox(
         state, modifier = modifier,

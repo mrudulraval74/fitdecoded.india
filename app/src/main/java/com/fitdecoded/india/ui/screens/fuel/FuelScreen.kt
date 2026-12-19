@@ -58,6 +58,7 @@ fun FuelScreen(nav: (String) -> Unit) {
     val dayHealth by remember(day) { repo.healthDao.observeRange(day, day) }.collectAsStateWithLifecycle(emptyList())
 
     var editItem by remember { mutableStateOf<MealItem?>(null) }
+    var removingItem by remember { mutableStateOf<MealItem?>(null) }
     var deleteMeal by remember { mutableStateOf<Meal?>(null) }
     var customMealName by remember { mutableStateOf<String?>(null) }
     var quickAddKey by remember { mutableStateOf<String?>(null) }
@@ -314,7 +315,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 }
             }, enabled = canSave) { Text("Save", color = FD.Accent) }
         }, dismissButton = {
-            TextButton({ actions.run("Removed", onDone = { editItem = null }) { repo.deleteMealItem(item) } }) { Text("Remove", color = FD.Error) }
+            TextButton({ removingItem = item }) { Text("Remove", color = FD.Error) }
         })
     }
     quickAddKey?.let { key ->
@@ -394,6 +395,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             onDismiss = { copyFullDay = false },
         )
     }
+    removingItem?.let { item -> DeleteConfirm(item.name, { actions.run("Removed", onDone = { editItem = null }) { repo.deleteMealItem(item) } }) { removingItem = null } }
     deleteMeal?.let { m -> ConfirmDialog("Delete meal?", "All items in this meal will be deleted.", "Delete", { actions.run("Meal deleted") { repo.deleteMeal(m) } }, { deleteMeal = null }, destructive = true) }
     customMealName?.let { n ->
         var name by remember { mutableStateOf(n) }
@@ -450,12 +452,12 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
             if (items.isNotEmpty()) Text("Swipe a food left to delete it", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp))
             items.forEach { i -> key(i.id) {
                 HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
-                // Swipe left to delete; Undo puts the same food back in this meal.
+                // Swipe left, confirm, and it's deleted; Undo puts the same food back in this meal.
                 SwipeToDelete({
                     itemActions.run { repo.deleteMealItem(i) }
                     val (t, c) = parseMealKey(mealKey)
                     itemActions.undoable("Deleted ${i.name}") { repo.addToMeal(day, t, c, listOf(i)) }
-                }) {
+                }, what = i.name) {
                 Row(Modifier.fillMaxWidth().background(FD.Card).heightIn(min = 44.dp).clickable { onEdit(i) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.name, style = MaterialTheme.typography.bodyMedium)

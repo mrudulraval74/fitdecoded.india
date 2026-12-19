@@ -130,12 +130,15 @@ fun TrainScreen(nav: (String) -> Unit) {
 
         if (section != "Muscles" && section != "Muscles & PRs") {
                 // One row of the most used extras; the AI plan builder sits in the plan section below and in All training tools.
+                // Coach pick only shows here when the hero button above isn't already Coach pick.
+                val heroIsCoachPick = open == null && nextUp == null
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                    if (!heroIsCoachPick) SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
                     SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
+                    if (heroIsCoachPick) SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
                 }
-                SecondaryButton("Yoga & mobility", { nav(R.yoga()) }, Modifier.fillMaxWidth(), icon = Icons.Default.SelfImprovement)
+                if (!heroIsCoachPick) SecondaryButton("Yoga & mobility", { nav(R.yoga()) }, Modifier.fillMaxWidth(), icon = Icons.Default.SelfImprovement)
 
                 FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +151,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                     }
                 }
 
-                SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "AI builder" else "Manage", onAction = { nav(if (plan == null) R.PLAN_BUILDER else R.PLANS) })
+                SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "Ready-made plans" else "Manage", onAction = { nav(R.PLANS) })
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
                 } else if (trainingDays.isEmpty()) {
@@ -176,12 +179,14 @@ fun TrainScreen(nav: (String) -> Unit) {
                         val liveDayEx by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
                         val exCount = liveDayEx.size
                         val scheduledToday = isScheduledToday(d.weekdays, todayDow)
+                        val isHeroDay = open == null && d.id == nextUp?.id
                         FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(d.name, style = MaterialTheme.typography.titleSmall)
                                         if (scheduledToday) Badge("TODAY", FD.Accent)
+                                        else if (isHeroDay) Badge("UP NEXT", FD.Accent2)
                                     }
                                     val sub = listOfNotNull(
                                         weekdayLabel(d.weekdays).takeIf { it.isNotBlank() },
@@ -189,7 +194,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                                     ).joinToString(" · ")
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
-                                PrimaryButton("Start", { start(d.name, d.id) })
+                                if (!isHeroDay) SecondaryButton("Start", { start(d.name, d.id) })
                             }
                         }
                     }
@@ -243,10 +248,6 @@ fun TrainScreen(nav: (String) -> Unit) {
                 title = "Muscle map & PRs", text = "See which muscles you trained this week, your weekly volume and lifetime personal records.")
             // Personal records are always free, so this card shows for everyone.
             RecentPrsCard(nav)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Personal records", { nav(R.RECORDS) }, Modifier.weight(1f), icon = Icons.Default.EmojiEvents)
-                SecondaryButton("All plans", { nav(R.PLANS) }, Modifier.weight(1f), icon = Icons.Default.CalendarMonth)
-            }
         }
     }
     }

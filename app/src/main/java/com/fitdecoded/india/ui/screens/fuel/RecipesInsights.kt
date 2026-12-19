@@ -158,7 +158,7 @@ fun NutritionInsightsScreen(back: () -> Unit) {
         days = repo.mealDao.dailyTotals(t - range + 1, t)
         itemsInRange = repo.mealDao.itemsInRange(t - range + 1, t)
     }
-    ScreenScaffold("Nutrition insights", back) {
+    ScreenScaffold("Nutrition insights", back, contentModifier = Modifier.swipeTabs(listOf(7, 30, 90), range) { range = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "Your last $range days",

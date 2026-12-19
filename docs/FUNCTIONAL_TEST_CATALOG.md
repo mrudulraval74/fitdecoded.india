@@ -1,0 +1,477 @@
+# FitDecoded — Functional Test Catalog
+
+Build under test: `1.10.3` (code 36), release-signed, on the test phone (adb `924ba8ad`).
+Run date: 2026-12-19.
+
+**How each scenario is checked**
+
+- **Unit**: an automated JVM test in `app/src/test` (named in the Result column). Rerun with `gradle :app:testDebugUnitTest --rerun`.
+- **Device**: the screen is opened on the phone from a cold start with `am start --es route <route>`, then checked for a crash in logcat, for the right screen content (uiautomator dump), and with a screenshot.
+- **Manual**: needs a person or real hardware (camera, payment, notification timing, Health Connect, second phone, live AI). Listed so a tester can work through them; not run in this pass.
+
+Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
+
+---
+
+## A. Launch, sign-in & onboarding
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| A-01 | Cold start shows splash then the right stage | Splash → login / onboarding / Home depending on state | Unit | PASS (`AuditFixesTest.launchStageAlwaysRequiresLoginWhenAuthConfigured`) |
+| A-02 | Several accounts on one phone use normal launch stages | No stage skipped or repeated | Unit | PASS (`AuditFixesTest.multipleAccountsUseNormalLaunchStages`) |
+| A-03 | Signed-in, onboarded user goes straight to Home | Home opens, no login screen | Device | PASS (`home`) |
+| A-04 | Create account with valid email + password | Account created, no confirmation mail needed | Manual | PENDING |
+| A-05 | Create account with a malformed email | Inline validation error, nothing sent | Manual | PENDING |
+| A-06 | Create account with a short password | Validation error | Manual | PENDING |
+| A-07 | Sign in with wrong password | Clear error, stays on sign-in | Manual | PENDING |
+| A-08 | Sign in offline | "Can't reach server" style message, no crash | Manual | PENDING |
+| A-09 | Google sign-in | Account picker, signs in | Manual | PENDING |
+| A-10 | Forgot password request | Reset request accepted (mail needs SMTP) | Manual | PENDING |
+| A-11 | Auth callback deep link `fitdecoded://auth-callback` | Session picked up | Manual | PENDING |
+| A-12 | Restore card shown when the account has a cloud backup | "Welcome back" + restore / skip | Manual | PENDING |
+| A-13 | Onboarding: profile form keeps values on rotate/back | Values kept | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
+| A-14 | Onboarding: metric ↔ imperial switch converts entries | Height/weight converted | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
+| A-15 | Onboarding: starter plan follows gym/home and days per week | Matching plan | Unit | PASS (`AuditFixesTest.onboardingStarterPlanMatchesLocationAndDays`) |
+| A-16 | Onboarding: required field missing | Snackbar validation message | Manual | PENDING |
+| A-17 | Privacy policy consent shown before use | Must accept to continue | Manual | PENDING |
+| A-18 | Biometric app lock on start | Lock screen; unlock opens app | Manual | PENDING |
+| A-19 | Biometric cancelled | Stays locked, no crash | Manual | PENDING |
+| A-20 | App lock off | No lock screen | Device | PASS (`home`) |
+| A-21 | Privacy policy screen opens | Policy text in app theme | Device | PASS (`settings/privacy`) |
+
+## B. Home, navigation & features hub
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| B-01 | Today tab renders | Calories, macros, water, steps cards | Device | PASS (`home`) |
+| B-02 | Greeting follows time of day | Morning/afternoon/evening | Unit | PASS (`GreetingTest.greetingFollowsTimeOfDay`) |
+| B-03 | Morning nudges for breakfast until logged | Breakfast prompt | Unit | PASS (`EasierUiTest.morningAsksForBreakfastUntilItIsLogged`) |
+| B-04 | Evening offers workout then dinner | Correct order | Unit | PASS (`EasierUiTest.eveningOffersTheWorkoutThenDinner`) |
+| B-05 | Night shows the daily report | Report card | Unit | PASS (`EasierUiTest.nightShowsTheDailyReport`) |
+| B-06 | Shortcut grid follows the goal and links real tools | Every shortcut opens | Unit | PASS (`EasierUiTest.shortcutsFollowTheGoalAndAreRealTools`) |
+| B-07 | Bottom bar: Today · Food · + · Train · You | 5 items, each switches tab | Device | PASS (`train`) |
+| B-08 | Food tab root | Food diary for today | Device | PASS (`fuel`) |
+| B-09 | Train tab root | Plan, today's workout, muscle map | Device | PASS (`train`) |
+| B-10 | You tab root | Profile summary & links | Device | PASS (`profile`) |
+| B-11 | Health hub | Health tools | Device | PASS (`health_hub`) |
+| B-12 | Progress screen | Body charts | Device | PASS (`progress`) |
+| B-13 | "+" quick log sheet | Sheet with log actions | Manual | PENDING |
+| B-14 | All features hub | All tool groups listed | Device | PASS (`features?group=`) |
+| B-15 | Features hub opened on a group | Food group selected | Device | PASS (`features?group=FOOD`) |
+| B-16 | Features search | Matches first, blank shows all | Unit | PASS (`CoachFeaturesTest.searchPutsMatchesFirstAndBlankShowsAll`) |
+| B-17 | Back from a sub-screen returns to the tab | Correct back stack | Manual | PENDING |
+| B-18 | Tab re-select pops to tab root | Root shown | Manual | PENDING |
+| B-19 | Encoded route arguments (spaces, symbols) | Route round-trips | Unit | PASS (`AuditFixesTest.brandPaletteWcagContrastAndEncodedRoutesWork`) |
+| B-20 | Text/background colours meet WCAG contrast | ≥ 4.5:1 | Unit | PASS (`AuditFixesTest.brandPaletteWcagContrastAndEncodedRoutesWork`) |
+| B-21 | Daily challenge rotates with no repeats in a cycle | New challenge daily | Unit | PASS (`CoachFeaturesTest.dailyChallengeRotatesWithoutRepeatsInACycle`) |
+| B-22 | Challenge exercises exist in library | All found | Unit | PASS (`CoachFeaturesTest.challengeExercisesExistInTheLibrary`) |
+| B-23 | Gym quote deck shows each once before repeating | No early repeats | Unit | PASS (`GymQuotesTest.deckShowsEveryQuoteOnceBeforeAnyRepeat`) |
+| B-24 | New quote deck never starts with the last quote | No back-to-back repeat | Unit | PASS (`GymQuotesTest.newDeckNeverStartsWithTheLastQuote`) |
+| B-25 | Activity log lists everything newest first | Timeline | Device | PASS (`activity-log`) |
+| B-26 | Activity log groups meals and totals per day | Correct totals | Unit | PASS (`DailyLogTest.groupsMealsAndTotalsPerDayNewestFirst`) |
+| B-27 | Activity log skips empty meals, keeps activity-only days | Correct days | Unit | PASS (`DailyLogTest.skipsEmptyMealsAndKeepsActivityOnlyDays`) |
+| B-28 | Activity log: delete entry + undo | Entry removed then restored | Manual | PENDING |
+| B-29 | How-to guide | Guide, tour, tips | Device | PASS (`guide`) |
+| B-30 | About screen | Version 1.10.2 shown | Device | PASS (`about`) |
+| B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PENDING |
+| B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PENDING |
+
+## C. Food logging
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| C-01 | Add food screen opens for a meal | Search + recent foods | Device | PASS (`food/add?meal=BREAKFAST&day=0`) |
+| C-02 | Search "roti" puts plain roti first | Plain roti top | Unit | PASS (`FoodSearchRankTest.plainRotiFirst`) |
+| C-03 | Search "dal" puts plain dal tadka first | Dal tadka top | Unit | PASS (`FoodSearchRankTest.plainDalTadkaFirst`) |
+| C-04 | Prefix match beats inside match | Ranking | Unit | PASS (`FoodSearchRankTest.prefixBeatsInside`) |
+| C-05 | Alternative names match | Alias found | Unit | PASS (`FoodSearchRankTest.alternativeNameCounts`) |
+| C-06 | Case and spaces ignored | Same results | Unit | PASS (`FoodSearchRankTest.caseAndSpacesIgnored`) |
+| C-07 | Empty query is neutral | No crash, default list | Unit | PASS (`FoodSearchRankTest.emptyQueryIsNeutral`) |
+| C-08 | Gujarati farsan found | e.g. dhokla, khandvi | Unit | PASS (`RegionalFoodSearchTest.gujaratiFarsanIsFound`) |
+| C-09 | Spelling variants & typos found | Fuzzy match | Unit | PASS (`RegionalFoodSearchTest.spellingVariantsAndTyposAreFound`) |
+| C-10 | Fuzzy search doesn't match unrelated foods | No junk | Unit | PASS (`RegionalFoodSearchTest.fuzzyDoesNotMatchUnrelatedFoods`) |
+| C-11 | What Gujarati users type is found | Found | Unit | PASS (`IndianMealFoodsTest.findsWhatGujaratiUsersType`) |
+| C-12 | User-reported spellings found | Found | Unit | PASS (`IndianMealFoodsTest.findsUserReportedSpellings`) |
+| C-13 | Search not too loose | No false hits | Unit | PASS (`IndianMealFoodsTest.searchIsNotTooLoose`) |
+| C-14 | Seed foods unique and plausible | No duplicates, sane macros | Unit | PASS (`NewFeaturesTest.seedFoodsAreUniqueAndPlausible`) |
+| C-15 | Non-veg flags consistent | Veg/non-veg correct | Unit | PASS (`IndianMealFoodsTest.nonVegFlagsAreConsistent`) |
+| C-16 | Veg / non-veg / egg diet marks | Correct mark | Unit | PASS (`DietMarkTest`) |
+| C-17 | Supplements can be logged as food | Whey, creatine etc. | Unit | PASS (`SupplementFoodsTest.commonGymSupplementsCanBeLogged`) |
+| C-18 | Supplements meal opens supplements tab | Tab selected | Unit | PASS (`SupplementFoodsTest.supplementsMealOpensSupplementsTab`) |
+| C-19 | Seed version bump gives existing installs new foods | New foods appear | Unit | PASS (`SupplementFoodsTest.seedVersionBumpedSoExistingInstallsGetSupplements`) |
+| C-20 | Portion scaling (grams/servings) | Macros scale | Unit | PASS (`TrainingMathTest.portionScaling`) |
+| C-21 | Household units (katori, roti) and regional aliases | Converted | Unit | PASS (`MarketGapV4Test.regionalAliasesHouseholdUnitsAndMicronutrientLabelsWork`) |
+| C-22 | Natural-language meal text "2 roti and dal" | Parsed into items | Unit | PASS (`MarketGapV4Test.naturalLanguageParserMatchesIndianAndWeightedItems`) |
+| C-23 | Log a food to breakfast | Diary + Home totals update | Manual | PENDING |
+| C-24 | Edit a logged food quantity | Totals update | Manual | PENDING |
+| C-25 | Delete a logged food | Removed, totals update | Manual | PENDING |
+| C-26 | Log to a past day | Shown on that day only | Manual | PENDING |
+| C-27 | Create custom food | Food edit screen saves | Device | PASS (`food/edit?id=0&barcode=&category=`) |
+| C-28 | Custom food with impossible values | Clamped or rejected | Unit | PASS (`AiFoodGuessTest.clampsImpossibleValuesSoTheFoodCanBeSaved`) |
+| C-29 | Barcode scan of packaged food | Product found / add new | Manual | PENDING |
+| C-30 | Barcode not found → create food with barcode | Prefilled barcode | Manual | PENDING |
+| C-31 | FSSAI label OCR (kJ + salt) | Parsed per 100 g | Unit | PASS (`MarketGapV4Test.parsesFssaiNutritionLabelWithKjAndSalt`) |
+| C-32 | Per-serving label (kJ only, salt g) | Parsed | Unit | PASS (`MarketGapV4Test.parsesPerServingLabelWithKjOnlyAndSaltGrams`) |
+| C-33 | Snap a meal: camera opens | Camera starts | Manual | PENDING |
+| C-34 | Snap a meal: AI estimate with fenced JSON | Parsed | Unit | PASS (`ParsersAndSafetyTest.foodJsonAcceptsMarkdownFences`) |
+| C-35 | AI food answer with garbage | Friendly error | Unit | PASS (`ParsersAndSafetyTest.foodJsonGarbageThrowsFriendlyError`) |
+| C-36 | AI food answer uses database values for matches | DB macros win | Unit | PASS (`ParsersAndSafetyTest.foodJsonUsesDatabaseValuesForMatchedItems`) |
+| C-37 | AI food answer missing calories | Derived from macros | Unit | PASS (`ParsersAndSafetyTest.foodJsonDerivesMissingCaloriesAndReadsVariantKeys`) |
+| C-38 | AI food fallback rejects non-food | Rejected | Unit | PASS (`AiFoodGuessTest.rejectsNonFoodAndGarbage`) |
+| C-39 | AI fallback unknown diet never treated as veg | Safe default | Unit | PASS (`AiFoodGuessTest.unknownDietIsNeverTreatedAsVeg`) |
+| C-40 | Saved combos screen | List of saved meals | Device | PASS (`food/saved`) |
+| C-41 | Save a meal as combo and log it in one tap | Items logged | Manual | PENDING |
+| C-42 | Copy yesterday's meal | Items copied | Manual | PENDING |
+| C-43 | Nutrition insights screen | Micros, weekly check-in | Device | PASS (`nutrition/insights`) |
+| C-44 | Missing micronutrient stays empty, never 0 | Null shown as "—" | Unit | PASS (`MarketGapV4Test.micronutrientMissingRemainsNullAndNeverZero`) |
+| C-45 | Micronutrient backfill for staples | Filled | Unit | PASS (`MarketGapV4Test.micronutrientBackfillPopulatesStaples`) |
+| C-46 | New Indian dishes unique and tagged | Tagged | Unit | PASS (`DietMarkTest.newDishesAreUniqueAndTagged`) |
+| C-47 | Online products tagged from name/labels | Tagged | Unit | PASS (`DietMarkTest.onlineProductsGetTaggedFromNameAndLabels`) |
+| C-48 | Meal foods seeded in known categories | Categories valid | Unit | PASS (`IndianMealFoodsTest.mealFoodsAreSeededInKnownCategories`) |
+
+## D. Recipes, meal plan & grocery
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| D-01 | Recipe library opens | 100+ recipes | Device | PASS (`recipe-library`) |
+| D-02 | Recipe detail | Ingredients, macros, steps | Device | PASS (`recipe-library/0`) |
+| D-03 | Recipes unique and complete | Valid data | Unit | PASS (`RecipeLibraryTest.recipesAreUniqueAndComplete`) |
+| D-04 | Every recipe ingredient is in the food database | All found | Unit | PASS (`RecipeLibraryTest.everyIngredientIsInTheFoodDatabase`) |
+| D-05 | Diet filter never shows forbidden food | Veg sees veg only | Unit | PASS (`RecipeLibraryTest.dietFilterNeverShowsForbiddenFood`) |
+| D-06 | Recipe names match their diet | Consistent | Unit | PASS (`RecipeLibraryTest.recipeNamesMatchTheirDiet`) |
+| D-07 | Every diet has plenty of recipes | ≥ threshold | Unit | PASS (`RecipeLibraryTest.everyDietHasPlentyOfRecipes`) |
+| D-08 | My recipes list | Own recipes | Device | PASS (`recipes`) |
+| D-09 | Create recipe | Editor saves | Device | PASS (`recipe/edit?id=0`) |
+| D-10 | Recipe per-serving macros | Total ÷ servings | Unit | PASS (`TrainingMathTest.recipePerServing`) |
+| D-11 | Recipe with 0 servings rejected | Error | Unit | PASS (`TrainingMathTest.recipeRejectsZeroServings`) |
+| D-12 | Log a recipe as a meal | Diary updated | Manual | PENDING |
+| D-13 | AI recipe creator screen | Form opens | Device | PASS (`recipe-ai`) |
+| D-14 | AI recipe: only allowed foods for diet | Filtered | Unit | PASS (`RecipeAiTest.allowedFoodsFollowTheDiet`) |
+| D-15 | AI recipe: outside-list foods dropped | Dropped | Unit | PASS (`RecipeAiTest.foodsOutsideTheAllowedListAreDropped`) |
+| D-16 | AI recipe: unusable answers rejected | Error | Unit | PASS (`RecipeAiTest.unusableAnswersAreRejected`) |
+| D-17 | AI recipe: good answer parsed | Recipe built | Unit | PASS (`RecipeAiTest.parsesAGoodRecipe`) |
+| D-18 | 7-day meal plan screen | Week shown | Device | PASS (`meal-plan`) |
+| D-19 | Meal plan hits calorie target for each diet | Within tolerance | Unit | PASS (`NewFeaturesTest.planHitsCalorieTargetForEachDiet`) |
+| D-20 | Every template food exists | Found | Unit | PASS (`NewFeaturesTest.everyTemplateFoodExists`) |
+| D-21 | Allergy filter excludes dairy and gluten | Excluded | Unit | PASS (`MarketGapV4Test.allergyFilteringExcludesDairyAndGluten`) |
+| D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MarketGapV4Test.weeklyPlanAggregatesGroceryList`) |
+| D-23 | Meal planner applies health swaps | Swaps applied | Unit | PASS (`HealthScreeningTest.mealPlannerAppliesSwapsAndHealthFilter`) |
+| D-24 | Log a meal-plan day | Diary filled | Manual | PENDING |
+
+## E. Training & workout session
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| E-01 | Session screen with no workout | "No workout in progress" | Device | PASS (`session`) |
+| E-02 | Start workout from plan day | Session with exercises | Manual | PENDING |
+| E-03 | Log sets (weight × reps) | Saved, volume updates | Manual | PENDING |
+| E-04 | Blank sets rejected | Not saved | Unit | PASS (`TrainingMathTest.recordedSetDataRejectsBlankSets`) |
+| E-05 | Volume = Σ weight × reps | Correct | Unit | PASS (`TrainingMathTest.volumeIsSumOfWeightTimesReps`) |
+| E-06 | Volume excludes warm-ups, bodyweight, cardio | Excluded | Unit | PASS (`TrainingMathTest.volumeExcludesWarmupsBodyweightAndCardio`) |
+| E-07 | Set type cycling (warm-up/drop/failure) and RPE 1RM | Correct | Unit | PASS (`MarketGapV4Test.rpeAdjusted1RmAndSetTypeCycling`) |
+| E-08 | Rest timer alert | Notification after rest | Manual | PENDING |
+| E-09 | Swap exercise mid-session | Picker, swap | Manual | PENDING |
+| E-10 | Add exercise from picker | Exercise added | Device | PASS (`exercises?pick=false`) |
+| E-11 | Finish workout | Saved to history, PRs shown | Manual | PENDING |
+| E-12 | Discard workout | Nothing saved | Manual | PENDING |
+| E-13 | Plate calculator for common loads | Plates per side | Unit | PASS (`NewFeaturesTest.platesForCommonLoads`) |
+| E-14 | Plates round down when not loadable | Rounds down | Unit | PASS (`NewFeaturesTest.platesRoundDownWhenNotLoadable`) |
+| E-15 | Progression adds weight when all sets hit top | +2.5 kg | Unit | PASS (`TrainingMathTest.progressionAddsWeightWhenAllSetsHitTop`) |
+| E-16 | Lower body bigger jump | +5 kg | Unit | PASS (`TrainingMathTest.progressionLowerBodyUsesBiggerJump`) |
+| E-17 | Holds weight when reps below range | Same weight | Unit | PASS (`TrainingMathTest.progressionHoldsWeightWhenRepsBelowRange`) |
+| E-18 | Aims for more reps in range | +reps | Unit | PASS (`TrainingMathTest.progressionAimsForMoreRepsInRange`) |
+| E-19 | No progression without history | No suggestion | Unit | PASS (`TrainingMathTest.noProgressionWithoutHistory`) |
+| E-20 | Imperial lb increments | lb steps | Unit | PASS (`TrainingMathTest.progressionSupportsImperialLbIncrements`) |
+| E-21 | Exercise library opens | Searchable list | Device | PASS (`exercises?pick=false`) |
+| E-22 | Exercise detail | Muscles, demo, how-to | Device | PASS (`exercise/1`) |
+| E-23 | Exercise names unique | Unique | Unit | PASS (`ExerciseLibraryTest.namesAreUnique`) |
+| E-24 | Every exercise well formed | Valid fields | Unit | PASS (`ExerciseLibraryTest.everyExerciseIsWellFormed`) |
+| E-25 | Library is large, has cardio and demo photos | Yes | Unit | PASS (`ExerciseLibraryTest.openLibraryIsLargeWithCardioAndDemoPhotos`) |
+| E-26 | YouTube link is an encoded search | Valid URL | Unit | PASS (`ExerciseLibraryTest.youtubeLinkIsAnEncodedSearch`) |
+| E-27 | Create custom exercise | Saved, appears first | Device | PASS (`exercise/edit?id=0`) |
+| E-28 | Picker prefers curated resistance over stretches | Ordered | Unit | PASS (`PlanBuilderTest.curatedResistanceExercisesBeatStretchesInPicker`) |
+| E-29 | Workout history | Past sessions | Device | PASS (`history`) |
+| E-30 | Session detail / missing id | Detail or friendly empty state | Device | PASS (`history/1?prs=0`) |
+| E-31 | Import Strong / Hevy CSV | Workouts imported | Unit | PASS (`MarketGapV4Test.importsStrongAndHevyCsvWorkouts`) |
+| E-32 | Edit a past workout | Saved | Manual | PENDING |
+| E-33 | Personal records screen | Best lifts, e1RM | Device | PASS (`records`) |
+| E-34 | Epley 1RM | Correct | Unit | PASS (`TrainingMathTest.epley1rm`) |
+| E-35 | PRs from history | Correct | Unit | PASS (`TrainingMathTest.personalRecordsFromHistory`) |
+| E-36 | Best set picked for e1RM | Correct | Unit | PASS (`TrainingMathTest.estimatedOneRepMaxPicksBestSet`) |
+| E-37 | Max-volume session identified | Correct | Unit | PASS (`TrainingMathTest.maxVolumeSessionIdentified`) |
+| E-38 | Coach pick workout | Ready workout | Device | PASS (`coach/workout`) |
+| E-39 | Empty week suggests full body | Full body | Unit | PASS (`MuscleTipTest.emptyWeekSuggestsFullBody`) |
+| E-40 | Chest only → legs first | Legs | Unit | PASS (`MuscleTipTest.chestOnlySuggestsLegsFirst`) |
+| E-41 | Recently trained split not suggested again | Different split | Unit | PASS (`WorkoutRecommenderSplitTest.recentlyTrainedSplitIsNotSuggestedAgain`) |
+| E-42 | Legs trained yesterday not suggested | Not legs | Unit | PASS (`WorkoutRecommenderSplitTest.legsTrainedYesterdayAreNotSuggested`) |
+| E-43 | Workout auto-name from muscles | "Chest & Triceps" etc. | Unit | PASS (`WorkoutNamingTest`) |
+| E-44 | Muscle heatmap: primary full, secondary half | Correct | Unit | PASS (`ExerciseMusclesTest.primaryFullSecondaryHalf`) |
+| E-45 | Muscle heatmap: cardio has no regions | None lit | Unit | PASS (`ExerciseMusclesTest.cardioHasNoRegions`) |
+| E-46 | Yoga / stretch session | Timed poses | Device | PASS (`yoga?sessionId=0&prs=0`) |
+| E-47 | Every listed stretch is in the library and timed | Yes | Unit | PASS (`ExerciseLibraryTest.everyListedStretchIsInTheLibraryAndTimed`) |
+| E-48 | HYROX race sim | Runs + 8 stations | Device | PASS (`hyrox`) |
+| E-49 | HYROX 16 segments alternate run/station | Correct | Unit | PASS (`HyroxTest.sixteenSegmentsRunThenStation`) |
+| E-50 | HYROX split = time since last lap | Correct | Unit | PASS (`HyroxTest.splitIsTimeSinceLastLap`) |
+| E-51 | HYROX partial race never counts as best | Not a PR | Unit | PASS (`HyroxTest.partialRaceNeverCountsAsBest`) |
+| E-52 | Share card for a workout | Image with PR headline | Unit | PASS (`AuditFixesTest.shareCardDimensionsAndPrHeadlinesMatchFormat`) |
+| E-53 | XP grows with sets up to a cap | Capped | Unit | PASS (`RewardsTest.workoutXpGrowsWithSetsUpToACap`) |
+
+## F. Plans, AI plan builder & transformation
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| F-01 | Workout plans list | Templates & own | Device | PASS (`plans`) |
+| F-02 | Plan detail / missing id | Days & exercises or empty state | Device | PASS (`plan/1`) |
+| F-03 | Template weekdays spread across week | Spread | Unit | PASS (`PlanBuilderTest.defaultTemplateWeekdaysDistributeAcrossWeek`) |
+| F-04 | Next non-empty plan day skips rest days | Correct | Unit | PASS (`PlanBuilderTest.nextNonEmptyPlanDaySkipsRestAndEmptyDays`) |
+| F-05 | Plan editor adds warm-up | Warm-up day block | Manual | PENDING |
+| F-06 | AI plan builder screen | Form opens | Device | PASS (`plan-builder`) |
+| F-07 | Builds requested days for every schedule | N days | Unit | PASS (`PlanBuilderTest.buildsTheRequestedNumberOfDaysForEverySchedule`) |
+| F-08 | Session length controls exercise count | Correct | Unit | PASS (`PlanBuilderTest.sessionLengthControlsExerciseCount`) |
+| F-09 | Beginners get no advanced exercises | None | Unit | PASS (`PlanBuilderTest.beginnersGetNoAdvancedExercises`) |
+| F-10 | Home bodyweight only | Bodyweight only | Unit | PASS (`PlanBuilderTest.homeBodyweightUsesOnlyBodyweightMoves`) |
+| F-11 | Knee limitation removes squats/lunges | Removed | Unit | PASS (`PlanBuilderTest.kneeLimitationRemovesSquatsAndLunges`) |
+| F-12 | Strength goal low reps on compounds | 3–6 reps | Unit | PASS (`PlanBuilderTest.strengthGoalUsesLowRepsOnCompounds`) |
+| F-13 | Focus muscle gets extra work | Extra sets | Unit | PASS (`PlanBuilderTest.focusMuscleGetsExtraWork`) |
+| F-14 | Every day gets warm-up and matching yoga cooldown | Yes | Unit | PASS (`PlanBuilderTest.everyDayGetsAWarmupAndMatchingYogaCooldown`) |
+| F-15 | Stretches match muscles worked | Yes | Unit | PASS (`PlanBuilderTest.stretchesMatchTheMusclesWorked`) |
+| F-16 | AI plan validation keeps only library exercises | Clamped | Unit | PASS (`PlanBuilderTest.validateKeepsOnlyLibraryExercisesAndClampsNumbers`) |
+| F-17 | AI plan with too few days rejected | Rejected | Unit | PASS (`PlanBuilderTest.validateRejectsPlansWithTooFewDays`) |
+| F-18 | Mesocycle phases cover every day, deload last week | Correct | Unit | PASS (`TransformationTest.phasesCoverEveryDayWithoutGaps`) |
+| F-19 | Activate a built plan | Train tab shows it | Manual | PENDING |
+| F-20 | Transformation program screen | 30–100 days setup | Device | PASS (`transformation`) |
+| F-21 | Transformation: today's session or rest | Correct | Unit | PASS (`TransformationTest.dayFindsTodaysSessionOrRest`) |
+| F-22 | Transformation: expected weight follows safe rate | Stops at target | Unit | PASS (`TransformationTest.expectedWeightFollowsSafeRateAndStopsAtTarget`) |
+| F-23 | Transformation: weekly check-in milestones | Correct | Unit | PASS (`TransformationTest.weeklyCheckInMilestones`) |
+| F-24 | Deload reminder says go lighter | Shown | Unit | PASS (`TransformationTest.deloadReminderSaysGoLighter`) |
+| F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
+
+## G. Body, weight & progress
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| G-01 | Weight history | Trend chart | Device | PASS (`weight`) |
+| G-02 | Add weight | Form opens | Device | PASS (`weight/add?ocr=false`) |
+| G-03 | Weight saved updates Home and trend | Updated | Manual | PENDING |
+| G-04 | Scale photo reading (OCR) | Value prefilled | Manual | PENDING |
+| G-05 | Scale picks largest decimal reading | Correct | Unit | PASS (`ParsersAndSafetyTest.scalePicksLargestDecimalReading`) |
+| G-06 | Scale fixes OCR confusions (O→0, l→1) | Fixed | Unit | PASS (`ParsersAndSafetyTest.scaleFixesCommonOcrConfusions`) |
+| G-07 | Scale rejects implausible values | Rejected | Unit | PASS (`ParsersAndSafetyTest.scaleRejectsImplausibleValues`) |
+| G-08 | Scale supports lbs, 2 decimals | Parsed | Unit | PASS (`ParsersAndSafetyTest.scaleSupportsTwoDecimalsSpacedDotsImpliedAndLbs`) |
+| G-09 | Scale ignores printed capacity label | Ignored | Unit | PASS (`ParsersAndSafetyTest.scaleIgnoresPrintedCapacityLabel`) |
+| G-10 | Scale prefers reading near last weigh-in | Closer chosen | Unit | PASS (`ParsersAndSafetyTest.scaleChoicePrefersReadingNearLastWeighIn`) |
+| G-11 | 7-segment digits, sideways/upside-down photos | Decoded | Unit | PASS (`ParsersAndSafetyTest.sevenSegmentReaderHandlesSidewaysAndUpsideDownPhotos`) |
+| G-12 | Trend smooths daily noise | Smoothed | Unit | PASS (`NewFeaturesTest.trendSmoothsDailyNoise`) |
+| G-13 | Weekly rate & goal ETA | Correct | Unit | PASS (`NewFeaturesTest.weeklyRateAndEta`) |
+| G-14 | Weekly rate needs a week of data | Hidden until then | Unit | PASS (`NewFeaturesTest.weeklyRateNeedsAWeek`) |
+| G-15 | BMI = kg / m² | Correct | Unit | PASS (`BodyCalculatorTest.bmiIsWeightOverHeightSquared`) |
+| G-16 | BMI uses Asian cut-offs | 23 / 25 | Unit | PASS (`BodyCalculatorTest.bmiCategoriesUseAsianCutoffs`) |
+| G-17 | BMI rejects invalid input | Rejected | Unit | PASS (`BodyCalculatorTest.bmiRejectsInvalidInput`) |
+| G-18 | Body measurements | Waist etc. | Device | PASS (`measurements`) |
+| G-19 | Relative fat mass estimate | Correct | Unit | PASS (`NewFeaturesTest.relativeFatMass`) |
+| G-20 | Progress photos | Timeline | Device | PASS (`photos`) |
+| G-21 | Before & after compare | Two-photo view | Device | PASS (`photos/compare`) |
+| G-22 | Add a progress photo (camera/gallery) | Saved privately | Manual | PENDING |
+| G-23 | Reports screen | PDF & CSV options | Device | PASS (`reports`) |
+| G-24 | Report period: daily stepping back | Correct dates | Unit | PASS (`ReportPeriodTest.dailySteppingBack`) |
+| G-25 | Weekly starts Monday, never past today | Correct | Unit | PASS (`ReportPeriodTest.weeklyStartsMondayAndNeverPassesToday`) |
+| G-26 | Monthly/yearly calendar boundaries | Correct | Unit | PASS (`ReportPeriodTest.monthlyAndYearlyUseCalendarBoundaries`) |
+| G-27 | Export PDF report and share | PDF opens | Manual | PENDING |
+| G-28 | Export CSV | File shared | Manual | PENDING |
+| G-29 | Fitness goals | Goal list | Device | PASS (`profile/goals`) |
+| G-30 | Goal mix: fat loss + muscle = recomposition | Correct | Unit | PASS (`GoalMixTest.fatLossWithMuscleOrStrengthIsRecomposition`) |
+| G-31 | Contradictory goals explained | Message | Unit | PASS (`GoalMixTest.contradictoryGoalsAreExplained`) |
+
+## H. Health & wellness
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| H-01 | Water screen | Today's water, quick add | Device | PASS (`water`) |
+| H-02 | Add 250 ml | Total +250 | Manual | PENDING |
+| H-03 | Water target bounded | Within limits | Unit | PASS (`BodyCalculatorTest.waterTargetIsBounded`) |
+| H-04 | Units round-trip (water, distance, weight, length) | Lossless | Unit | PASS (`AuditFixesTest.unitsRoundTripWaterDistanceWeightLength`) |
+| H-05 | Sleep screen | Hours, quality, trend | Device | PASS (`sleep`) |
+| H-06 | Log sleep twice same day upserts | One entry per day | Manual | PENDING |
+| H-07 | Recovery & readiness | Score | Device | PASS (`recovery`) |
+| H-08 | Readiness reflects sleep, HRV, ACWR | Correct | Unit | PASS (`MarketGapV4Test.readinessReflectsSleepHrvAndAcwr`) |
+| H-09 | Steps & cardio | Daily steps | Device | PASS (`activity`) |
+| H-10 | Health Connect steps not double counted | Correct | Unit | PASS (`ParsersAndSafetyTest.healthConnectStepsAreNotDoubleCounted`) |
+| H-11 | Manual steps sum without Health Connect | Summed | Unit | PASS (`ParsersAndSafetyTest.manualStepsSumWhenNoHealthConnect`) |
+| H-12 | Supplements list | Stock & reminders | Device | PASS (`supplements`) |
+| H-13 | Supplement detail / missing id | Detail or empty state | Device | PASS (`supplement/1`) |
+| H-14 | Supplement falls back to Other category | Correct | Unit | PASS (`DocumentScanTest.supplementFallsBackToOtherCategory`) |
+| H-15 | Supplement stock decreases when taken | Stock −1 | Manual | PENDING |
+| H-16 | Fasting timer | 12–20 h presets | Device | PASS (`fasting`) |
+| H-17 | Start/stop fast, streak | Saved, streak | Manual | PENDING |
+| H-18 | Fasting end alert | Notification | Manual | PENDING |
+| H-19 | Vitals & blood tests | BP, sugar, HbA1c | Device | PASS (`biomarkers`) |
+| H-20 | BP classification and unit conversion | Correct | Unit | PASS (`MarketGapV4Test.biomarkersClassifyBloodPressureAndUnitsConvertRoundTrip`) |
+| H-21 | Lab report keeps known tests and BP pairs | Correct | Unit | PASS (`DocumentScanTest.reportKeepsKnownTestsAndBloodPressurePairs`) |
+| H-22 | Lab report ignores future/missing dates | Ignored | Unit | PASS (`DocumentScanTest.reportIgnoresFutureOrMissingDates`) |
+| H-23 | Breathing & stretching | Guided timers | Device | PASS (`breathwork`) |
+| H-24 | Cycle tracker | Optional log | Device | PASS (`cycle`) |
+| H-25 | Cycle tracker detects period starts and phases | Correct | Unit | PASS (`MarketGapV4Test.cycleTrackerDetectsPeriodStartsAndPhases`) |
+| H-26 | Watch & Health Connect screen | Permissions & sync | Device | PASS (`health`) |
+| H-27 | Grant Health Connect permissions and sync | Data imported | Manual | PENDING |
+| H-28 | Health Connect meal type case-insensitive | Mapped | Unit | PASS (`AuditFixesTest.healthConnectMealTypeIsCaseInsensitive`) |
+| H-29 | Health Connect meal timestamp respects day | Correct day | Unit | PASS (`AuditFixesTest.healthConnectMealTimestampRespectsEpochDay`) |
+| H-30 | Challenges & habits | 30/60/100-day | Device | PASS (`challenges`) |
+| H-31 | Streak counts from today or yesterday | Correct | Unit | PASS (`RewardsTest.streakCountsFromTodayOrYesterday`) |
+| H-32 | 7 active days earn a streak shield | Shield | Unit | PASS (`RewardsTest.sevenActiveDaysEarnAShieldThatCoversOneMissedDay`) |
+| H-33 | Shields cap at two | Max 2 | Unit | PASS (`RewardsTest.shieldsCapAtTwo`) |
+| H-34 | Without shield a miss ends the streak | Reset | Unit | PASS (`RewardsTest.withoutAShieldAMissedDayEndsTheStreak`) |
+| H-35 | Long streak alone earns no XP | 0 XP | Unit | PASS (`RewardsTest.aLongStreakAloneEarnsNoXpOrRewards`) |
+| H-36 | Levels need steadily more XP | Increasing | Unit | PASS (`RewardsTest.levelsNeedSteadilyMoreXp`) |
+| H-37 | Badges for streaks | Awarded | Unit | PASS (`CoachFeaturesTest.streaksAndBadges`) |
+
+## I. Medical, safety & care
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| I-01 | Medical ID | Blood group, allergies, contacts | Device | PASS (`medical/profile`) |
+| I-02 | Medicines list | Doses & refills | Device | PASS (`medical/medications`) |
+| I-03 | Add medicine | Editor | Device | PASS (`medical/medication/0`) |
+| I-04 | Medicine needs a name | Validation | Unit | PASS (`DocumentScanTest.medicationNeedsAName`) |
+| I-05 | Medicine reminder next trigger and schedule order | Correct | Unit | PASS (`AuditFixesTest.medRemindersNextTriggerAndDailyScheduleSortCorrectly`) |
+| I-06 | Medicine reminder fires and reschedules after reboot | Notification | Manual | PENDING |
+| I-07 | Health & first aid | Guides, emergency numbers | Device | PASS (`care`) |
+| I-08 | Care topic | Guide content | Device | PASS (`care/sleep`) |
+| I-09 | Care guides complete and unique | Valid | Unit | PASS (`CoachFeaturesTest.careGuidesAreCompleteAndUnique`) |
+| I-10 | Health questions find the right guide | Matched | Unit | PASS (`CoachFeaturesTest.healthQuestionsFindTheRightGuide`) |
+| I-11 | Crisis BP stops training today | Stop advice | Unit | PASS (`HealthScreeningTest.crisisBloodPressureStopsTrainingToday`) |
+| I-12 | Stage 2 BP: moderate effort, less salt | Correct | Unit | PASS (`HealthScreeningTest.stageTwoBloodPressureKeepsEffortModerateAndCutsSalt`) |
+| I-13 | Diabetes labs swap rice, drop sweets | Swaps | Unit | PASS (`HealthScreeningTest.diabetesFromLabsSwapsRiceAndDropsSweets`) |
+| I-14 | Very high/low sugar stops training | Stop | Unit | PASS (`HealthScreeningTest.veryHighOrLowSugarStopsTraining`) |
+| I-15 | Heart condition needs doctor, no high impact | Correct | Unit | PASS (`HealthScreeningTest.heartConditionNeedsDoctorAndRemovesHighImpact`) |
+| I-16 | Kidney disease skips protein powders | Removed | Unit | PASS (`HealthScreeningTest.kidneyDiseaseSkipsProteinPowders`) |
+| I-17 | Pregnancy avoids jumping and crunches | Removed | Unit | PASS (`HealthScreeningTest.pregnancyAvoidsJumpingAndCrunchesButKeepsRawNuts`) |
+| I-18 | Low SpO₂ or racing heart stops training | Stop | Unit | PASS (`HealthScreeningTest.lowOxygenOrRacingHeartStopsTraining`) |
+| I-19 | Low haemoglobin adds iron advice | Advice | Unit | PASS (`HealthScreeningTest.lowHemoglobinAddsIronAdviceAndVeryLowStops`) |
+| I-20 | Medicines add plain cautions | Cautions | Unit | PASS (`HealthScreeningTest.medicinesAddPlainCautions`) |
+| I-21 | Nothing entered means no rules | No changes | Unit | PASS (`HealthScreeningTest.nothingEnteredMeansNoRules`) |
+
+## J. Targets, calculations & AI coach
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| J-01 | Calorie & macro targets screen | Editable targets | Device | PASS (`profile/targets`) |
+| J-02 | Mifflin-St Jeor male / female | Correct BMR | Unit | PASS (`BodyCalculatorTest.mifflinStJeorMale`) |
+| J-03 | Unknown gender uses midpoint | Midpoint | Unit | PASS (`BodyCalculatorTest.unknownGenderUsesMidpoint`) |
+| J-04 | Activity factor applied | TDEE | Unit | PASS (`BodyCalculatorTest.maintenanceAppliesActivityFactor`) |
+| J-05 | Fat loss moderate deficit | ~−20% | Unit | PASS (`BodyCalculatorTest.fatLossIsModerateDeficit`) |
+| J-06 | Muscle gain lean surplus | Small surplus | Unit | PASS (`BodyCalculatorTest.muscleGainIsLeanSurplus`) |
+| J-07 | Macros add up to calories | Sum matches | Unit | PASS (`BodyCalculatorTest.macrosAddUpToCalories`) |
+| J-08 | Calorie floor prevents unsafe intake | Floor | Unit | PASS (`BodyCalculatorTest.calorieFloorPreventsUnsafeIntake`) |
+| J-09 | Calorie cycling & active-burn credit | Correct | Unit | PASS (`MarketGapV4Test.calorieCyclingAndActiveBurnCreditMath`) |
+| J-10 | Adaptive TDEE from energy balance | Correct | Unit | PASS (`NewFeaturesTest.adaptiveTdeeFromEnergyBalance`) |
+| J-11 | Adaptive TDEE needs enough logging | Hidden | Unit | PASS (`NewFeaturesTest.adaptiveTdeeNeedsEnoughLogging`) |
+| J-12 | Adaptive coach bounded deficit nudge | Bounded | Unit | PASS (`MarketGapV4Test.adaptiveCoachProposesBoundedDeficitNudge`) |
+| J-13 | Adaptive coach waits after recent check-in | Waits | Unit | PASS (`MarketGapV4Test.adaptiveCoachWaitsWhenCheckedInRecently`) |
+| J-14 | AI coach chat screen | Chat opens | Device | PASS (`coach/chat?q=`) |
+| J-15 | AI coach answers a question (live Gemini) | Reply | Manual | PENDING |
+| J-16 | AI features settings (consent on/off) | Toggle | Device | PASS (`settings/ai`) |
+| J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual | PENDING |
+| J-18 | Ollama URL only on private network | Public http blocked | Unit | PASS (`ParsersAndSafetyTest.ollamaPlainHttpOnlyOnPrivateNetwork`) |
+| J-19 | AI timeout shows friendly error | Error, no hang | Manual | PENDING |
+
+## K. Pro, plans & payments
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| K-01 | Paywall screen | Plans & prices | Device | PASS (`pro`) |
+| K-02 | Four plans starting at ₹79 | Correct | Unit | PASS (`ProPlansTest.fourPlansStartingAt79`) |
+| K-03 | Longer plans cheaper per month | Correct | Unit | PASS (`ProPlansTest.longerPlansAreCheaperPerMonth`) |
+| K-04 | Savings vs monthly | Correct % | Unit | PASS (`ProPlansTest.savingsVersusMonthly`) |
+| K-05 | Price formatting | ₹ format | Unit | PASS (`ProPlansTest.formatsPrices`) |
+| K-06 | Trial labels | Correct | Unit | PASS (`ProPlansTest.trialLabels`) |
+| K-07 | Core logging and safety stay free | Unlocked | Unit | PASS (`ProPlansTest.coreLoggingAndSafetyStayFree`) |
+| K-08 | Premium screens locked | Locked | Unit | PASS (`ProPlansTest.premiumScreensAreLocked`) |
+| K-09 | Owner-added plans shown | Shown | Unit | PASS (`ProPlansTest.plansTheOwnerAdds`) |
+| K-10 | Owner config defaults / reads console settings | Correct | Unit | PASS (`OwnerRemoteStateTest`) |
+| K-11 | Granted Pro expires | Expires | Unit | PASS (`OwnerRemoteStateTest.grantExpires`) |
+| K-12 | In-app 3-day trial starts | Pro unlocked for 3 days | Manual | PENDING |
+| K-13 | Test purchase via Play Billing | Pro unlocked | Manual | PENDING |
+| K-14 | Cancelled purchase | Stays free, no crash | Manual | PENDING |
+| K-15 | Restore purchase on reinstall | Pro restored | Manual | PENDING |
+
+## L. Account, sync, backup & data
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| L-01 | Account & sync screen | Status shown | Device | PASS (`account`) |
+| L-02 | Sync: new entries on both phones are all kept | No loss | Unit | PASS (`SyncMergeTest.newEntriesOnBothDevicesWithSameIdsAreAllKept`) |
+| L-03 | Sync: edits on different fields combined | Merged | Unit | PASS (`SyncMergeTest.editsOnDifferentFieldsAreCombined`) |
+| L-04 | Sync: same field edited on both keeps this phone | Local wins | Unit | PASS (`SyncMergeTest.sameFieldEditedOnBothKeepsThisPhone`) |
+| L-05 | Sync: deletions applied both ways | Deleted | Unit | PASS (`SyncMergeTest.deletionsOnEitherSideAreApplied`) |
+| L-06 | Sync: deleted here, edited there keeps edit | Kept | Unit | PASS (`SyncMergeTest.deletedHereButEditedThereKeepsTheEditWithItsChildren`) |
+| L-07 | Sync: merging again is harmless | Idempotent | Unit | PASS (`SyncMergeTest.mergingAgainIsHarmless`) |
+| L-08 | Sync: two phones end with same data, no duplicates | Converge | Unit | PASS (`SyncMergeTest.twoPhonesEndUpWithTheSameDataWithoutDuplicates`) |
+| L-09 | Sync: parents ordered before children | Ordered | Unit | PASS (`SyncMergeTest.diffOrdersParentsBeforeChildren`) |
+| L-10 | Sync on two real phones | Same data both | Manual | PENDING |
+| L-11 | Sync while offline then online | Catches up | Manual | PENDING |
+| L-12 | Backup & restore screen | Options shown | Device | PASS (`settings/backup`) |
+| L-13 | Backup encryption round-trip | Restored equal | Unit | PASS (`ParsersAndSafetyTest.backupEncryptionRoundTrip`) |
+| L-14 | Wrong backup password rejected | Error | Unit | PASS (`ParsersAndSafetyTest.backupWrongPasswordRejected`) |
+| L-15 | Tampered backup detected | Error | Unit | PASS (`ParsersAndSafetyTest.backupTamperingDetected`) |
+| L-16 | Export and restore backup file on device | Data back | Manual | PENDING |
+| L-17 | Backup reminder shows when data is unprotected | Shown | Unit | PASS (`BackupReminderTest.showsWhenDataIsUnprotected`) |
+| L-18 | Backup reminder hidden when cloud sync on | Hidden | Unit | PASS (`BackupReminderTest.hiddenWhenCloudSyncOn`) |
+| L-19 | Backup reminder "Not now" hides for a week | Hidden 7 days | Unit | PASS (`BackupReminderTest.notNowHidesItForAWeek`) |
+| L-20 | Drive backup hidden (feature flag off) | No Drive option | Device | PASS (`settings/backup`) |
+| L-21 | Drive backup carries settings | Correct | Unit | PASS (`EasierUiTest.driveBackupCarriesSettingsAndKeepsTheBackupEntries`) |
+| L-22 | Sync reconcile & plan auto-fill slots | Correct | Unit | PASS (`AuditFixesTest.syncReconcileAndPlanAutoFillSlotsWorkCleanly`) |
+| L-23 | Privacy: delete all data | Confirm, data erased | Manual | PENDING |
+| L-24 | Delete account | Server account removed | Manual | PENDING |
+| L-25 | Sign out | Back to login, local data handled | Manual | PENDING |
+
+## M. Profile, settings, reminders & widget
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| M-01 | Edit profile | Height, age, diet, units | Device | PASS (`profile/edit`) |
+| M-02 | Settings | Language, theme, units, lock | Device | PASS (`settings`) |
+| M-03 | Switch theme dark/light | Whole app follows | Manual | PENDING |
+| M-04 | Switch language (Hindi, Gujarati) | Text translated | Manual | PENDING |
+| M-05 | Switch units kg ↔ lb | All screens convert | Manual | PENDING |
+| M-06 | Reminders screen | Workout, water, meal, dose | Device | PASS (`settings/reminders`) |
+| M-07 | Reminders map to deep-link routes | Correct screen | Unit | PASS (`AuditFixesTest.remindersMapToDeepLinkRoutes`) |
+| M-08 | Reminder notification opens the right screen | Opens screen | Manual | PENDING |
+| M-09 | Settings mesocycle lookup and med reminder masks | Correct | Unit | PASS (`AuditFixesTest.settingsMesocycleLookupAndMedReminderMasksWork`) |
+| M-10 | Home-screen widget shows today | Calories, water | Manual | PENDING |
+| M-11 | Widget +250 ml water | Water updated | Manual | PENDING |
+| M-12 | Widget Snap button opens camera | Camera | Manual | PENDING |
+| M-13 | App shortcuts (long press icon) | Open screens | Manual | PENDING |
+| M-14 | Active streak counts consecutive days | Correct | Unit | PASS (`AuditFixesTest.activeStreakCountsConsecutiveDaysFromTodayOrYesterday`) |
+
+## N. Robustness
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| N-01 | Every screen opens from cold start without a crash | No `FATAL EXCEPTION` | Device | PASS (69/69 screens, 0 crashes) |
+| N-02 | Screens with a non-existent id show an empty state | No crash | Device | PASS (69/69 screens, 0 crashes) |
+| N-03 | Rotate / resize mid-form | Values kept | Manual | PENDING |
+| N-04 | Process death and restore | Back where you were | Manual | PENDING |
+| N-05 | Airplane mode on every network feature | Friendly errors | Manual | PENDING |
+| N-06 | Large text (font scale 1.3) | No clipped text | Manual | PENDING |
+| N-07 | Keyboard doesn't hide form buttons (IME padding) | Buttons visible | Manual | PENDING |
+| N-08 | Release build (R8) runs | No missing classes | Device | PASS (69/69 screens, 0 crashes) |
+| N-09 | Android lint, release variant | No errors | Build | PASS (after fix, see O-01) |
+
+## O. Changes made in this pass (1.10.3)
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| O-01 | Pro card on You tab after buying during a trial | Switches from "free trial" to "active" right away (lint `StateFlowValueCalledInComposition` fixed) | Build (lint) | PASS |
+| O-02 | Swipe a food left | "Delete <food>?" popup; Cancel keeps it | Device | PASS (swiped Adai, cancelled, still logged) |
+| O-03 | Swipe a food left → Delete | Food removed, Undo snackbar | Manual | PENDING |
+| O-04 | Swipe water / sleep / recovery / activity / activity-log rows | Popup before delete | Manual | PENDING |
+| O-05 | Swipe a weight entry | Same "Delete entry?" dialog as the delete button (asked once) | Manual | PENDING |
+| O-06 | Swipe a workout set left | "Delete set N?" popup; swipe right still ticks done with no popup | Manual | PENDING |
+| O-07 | Set menu "Delete set", "Remove exercise", "Remove last set" | Popup before delete | Manual | PENDING |
+| O-08 | One-tap delete icons (doses, purchases, reminders, vitals, cycle, plan days/exercises, food "Remove") | Popup before delete | Manual | PENDING |
+| O-09 | Swipe sideways: meal plan days, add-food tabs, weight chart periods, insights range, recipe meal filter, first-aid groups | Moves to previous / next | Manual | PENDING |
+| O-10 | Train: next plan day | "UP NEXT" badge, no second Start (hero has Start workout) | Device | PASS |
+| O-11 | Train with no plan | One Coach pick button; header link "Ready-made plans" (empty state keeps "Build my plan") | Manual | PENDING |
+| O-12 | Train › Muscles & PRs | No repeated Personal records / All plans buttons | Manual | PENDING |
+| O-13 | You › Account | "All tools" only as header icon (no duplicate card) | Manual | PENDING |
+| O-14 | Progress photos | One compare button (top-bar duplicate removed) | Manual | PENDING |

@@ -67,7 +67,7 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
     val userProfile by repo.profile.collectAsStateWithLifecycle(null)
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<CareGuide.Group?>(null) }
-    ScreenScaffold("Health & first aid", back) {
+    ScreenScaffold("Health & first aid", back, contentModifier = Modifier.swipeTabs(listOf<CareGuide.Group?>(null) + CareGuide.Group.entries, group) { group = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = "Help when it matters",
