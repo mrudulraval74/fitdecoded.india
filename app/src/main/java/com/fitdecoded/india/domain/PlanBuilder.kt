@@ -183,7 +183,7 @@ object PlanBuilder {
             val have = day.items.map { it.exercise.id }.toSet()
             val startsWithMobility = day.items.firstOrNull()?.let { Stretches.isYogaOrStretch(it.exercise) } == true
             val warm = if (startsWithMobility) null else Stretches.warmup(allowed, i, have)
-            val already = day.items.count { Stretches.isYogaOrStretch(it.exercise) && it.exercise.name !in Stretches.WARMUPS }
+            val already = day.items.drop(if (startsWithMobility) 1 else 0).count { Stretches.isYogaOrStretch(it.exercise) }
             val cool = Stretches.forWorkout(day.items.map { it.exercise }, allowed, (count - already).coerceAtLeast(0), have + listOfNotNull(warm?.id))
             if (warm != null || cool.isNotEmpty()) added = true
             day.copy(items = listOfNotNull(warm?.let(::stretchItem)) + day.items + cool.map(::stretchItem))

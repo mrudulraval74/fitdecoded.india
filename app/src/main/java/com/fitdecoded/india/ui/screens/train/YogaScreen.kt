@@ -2,6 +2,7 @@ package com.fitdecoded.india.ui.screens.train
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
 import com.fitdecoded.india.ui.components.FDCard
+import com.fitdecoded.india.ui.components.FDChip
 import com.fitdecoded.india.ui.components.FDHeroBanner
 import com.fitdecoded.india.ui.components.PrimaryButton
 import com.fitdecoded.india.ui.components.ScreenScaffold
@@ -102,8 +106,47 @@ fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, pr
         if (poses.isEmpty()) {
             Text("Yoga moves are being added to your exercise library. Check back after it finishes loading.", color = FD.TextMuted)
         }
+
+        // Every other stretch and mobility drill in the exercise library (all with photo demos), filtered by muscle.
+        val libraryNames = remember { (com.fitdecoded.india.domain.Stretches.LIBRARY_STRETCHES + com.fitdecoded.india.domain.Stretches.LIBRARY_MOBILITY).map { it.lowercase() }.toSet() }
+        val more = remember(exercises) { exercises.filter { it.name.lowercase() in libraryNames }.sortedBy { it.name } }
+        if (more.isNotEmpty()) {
+            var muscle by rememberSaveable { mutableStateOf("All") }
+            val muscles = remember(more) { listOf("All", "Warm-up") + more.map { it.primaryMuscle }.distinct().sorted() }
+            val mobility = remember { com.fitdecoded.india.domain.Stretches.LIBRARY_MOBILITY.toSet() }
+            SectionTitle("More stretches & mobility (${more.size})")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                muscles.forEach { m -> FDChip(m, muscle == m) { muscle = m } }
+            }
+            val shown = when (muscle) {
+                "All" -> more
+                "Warm-up" -> more.filter { it.name in mobility }
+                else -> more.filter { it.primaryMuscle == muscle }
+            }
+            FDCard(padding = 4.dp) {
+                shown.forEach { e -> StretchRow(e, warmup = e.name in mobility) { nav(R.exercise(e.id)) } }
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text("Choose a comfortable range and stop if a pose causes pain, dizziness or unusual shortness of breath. Yoga guidance is general and does not replace advice from your clinician.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+    }
+}
+
+@Composable
+private fun StretchRow(exercise: Exercise, warmup: Boolean, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.SelfImprovement, null, tint = FD.Accent)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(exercise.name, style = MaterialTheme.typography.bodyMedium)
+            val helpers = exercise.secondaryMuscles.takeIf { it.isNotBlank() }?.let { " · also $it" }.orEmpty()
+            Text((if (warmup) "Warm-up · " else "") + exercise.primaryMuscle + helpers + " · ${exercise.repRangeMin}–${exercise.repRangeMax}s",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
     }
 }
 

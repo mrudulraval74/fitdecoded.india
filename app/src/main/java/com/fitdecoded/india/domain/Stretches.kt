@@ -50,8 +50,44 @@ object Stretches {
         "Shavasana (Relaxation Pose)",
     )
 
-    private val stretchSet = STRETCHES.map { it.lowercase() }.toSet()
-    private val allSet = stretchSet + FLOWS.map { it.lowercase() }
+    /**
+     * Static stretches from the open exercise library (each has photo demos). Used for cooldowns after the
+     * hand-written ones above, and listed on the Yoga screen by muscle.
+     */
+    val LIBRARY_STRETCHES = listOf(
+        "90/90 Hamstring", "Adductor/Groin", "All Fours Quad Stretch", "Ankle On The Knee", "Behind Head Chest Stretch",
+        "Calf Stretch Elbows Against Wall", "Calf Stretch Hands Against Wall", "Cat Stretch", "Chair Leg Extended Stretch",
+        "Chair Lower Back Stretch", "Chair Upper Body Stretch", "Chest And Front Of Shoulder Stretch", "Chin To Chest Stretch",
+        "Dancer's Stretch", "Elbows Back", "Groin and Back Stretch", "Hamstring Stretch", "Hug Knees To Chest",
+        "IT Band and Glute Stretch", "Intermediate Groin Stretch", "Intermediate Hip Flexor and Quad Stretch",
+        "Knee Across The Body", "Kneeling Forearm Stretch", "Kneeling Hip Flexor", "Leg-Up Hamstring Stretch",
+        "Looking At Ceiling", "Lying Bent Leg Groin", "Lying Crossover", "Lying Glute", "Lying Hamstring",
+        "Lying Prone Quadriceps", "Middle Back Stretch", "On-Your-Back Quad Stretch", "On Your Side Quad Stretch",
+        "One Arm Against Wall", "One Half Locust", "One Knee To Chest", "Overhead Lat", "Overhead Stretch", "Overhead Triceps",
+        "Pelvic Tilt Into Bridge", "Peroneals Stretch", "Posterior Tibialis Stretch", "Quad Stretch",
+        "Round The World Shoulder Stretch", "Runner's Stretch", "Seated Biceps", "Seated Calf Stretch",
+        "Seated Floor Hamstring Stretch", "Seated Front Deltoid", "Seated Glute", "Seated Hamstring",
+        "Seated Hamstring and Calf Stretch", "Seated Overhead Stretch", "Shoulder Stretch", "Side-Lying Floor Stretch",
+        "Side Lying Groin Stretch", "Side Neck Stretch", "Side Wrist Pull", "Spinal Stretch", "Standing Biceps Stretch",
+        "Standing Elevated Quad Stretch", "Standing Gastrocnemius Calf Stretch", "Standing Hamstring and Calf Stretch",
+        "Standing Hip Flexors", "Standing Lateral Stretch", "Standing Pelvic Tilt", "Standing Soleus And Achilles Stretch",
+        "Standing Toe Touches", "The Straddle", "Tricep Side Stretch", "Triceps Stretch", "Upper Back-Leg Grab",
+        "Upper Back Stretch", "Upward Stretch",
+    )
+
+    /** Moving mobility drills from the open library: good before a workout, so only used as warm-ups. */
+    val LIBRARY_MOBILITY = listOf(
+        "Arm Circles", "Shoulder Circles", "Elbow Circles", "Wrist Circles", "Ankle Circles", "Knee Circles",
+        "Hip Circles (prone)", "Standing Hip Circles", "Inchworm", "Dynamic Chest Stretch", "Dynamic Back Stretch",
+        "Windmills", "Front Leg Raises",
+    )
+
+    private val curatedSet = STRETCHES.map { it.lowercase() }.toSet()
+    private val stretchSet = curatedSet + LIBRARY_STRETCHES.map { it.lowercase() }
+    private val allSet = stretchSet + FLOWS.map { it.lowercase() } + LIBRARY_MOBILITY.map { it.lowercase() }
+
+    /** True for the hand-written yoga poses and stretches (preferred over library ones). */
+    fun isCurated(e: Exercise) = e.name.lowercase() in curatedSet
 
     /** True for any yoga pose, stretch or flow. */
     fun isYogaOrStretch(e: Exercise) = e.name.lowercase() in allSet
@@ -103,7 +139,10 @@ object Stretches {
                 sGroups.drop(1).sumOf { mainCounts[it] ?: 0 }
             Triple(s, mainHit, matchScore(s, helpers))
         }.filter { it.second > 0 || it.third > 0 }
-            .sortedWith(compareByDescending<Triple<Exercise, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { STRETCHES.indexOf(it.first.name) })
+            .sortedWith(compareByDescending<Triple<Exercise, Int, Int>> { it.second }
+                .thenBy { if (isCurated(it.first)) 0 else 1 }   // hand-written coaching first, then library stretches
+                .thenByDescending { it.third }
+                .thenBy { STRETCHES.indexOf(it.first.name).let { i -> if (i < 0) STRETCHES.size + LIBRARY_STRETCHES.indexOf(it.first.name) else i } })
         // Spread the picks across muscles: one per main muscle before doubling up.
         val picked = mutableListOf<Exercise>()
         val covered = mutableSetOf<String>()
@@ -117,7 +156,8 @@ object Stretches {
 
     /** The mobility warm-up for day [dayIndex] (rotates), or null if none are in [library]. */
     fun warmup(library: List<Exercise>, dayIndex: Int, exclude: Set<Long> = emptySet()): Exercise? {
-        val options = WARMUPS.mapNotNull { n -> library.firstOrNull { it.name == n && it.id !in exclude } }
+        val options = (WARMUPS + listOf("Inchworm", "Arm Circles", "Standing Hip Circles", "Dynamic Chest Stretch"))
+            .mapNotNull { n -> library.firstOrNull { it.name == n && it.id !in exclude } }
         return options.getOrNull(dayIndex.mod(options.size.coerceAtLeast(1)))
     }
 

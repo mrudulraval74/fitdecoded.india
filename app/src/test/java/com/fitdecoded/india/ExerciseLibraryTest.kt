@@ -51,6 +51,25 @@ class ExerciseLibraryTest {
         }
     }
 
+    @Test fun everyListedStretchIsInTheLibraryAndTimed() {
+        val S = com.fitdecoded.india.domain.Stretches
+        val byName = all.associateBy { it.name }
+        (S.STRETCHES + S.FLOWS + S.LIBRARY_STRETCHES + S.LIBRARY_MOBILITY).forEach { n -> assertTrue("missing $n", n in byName) }
+        (S.STRETCHES + S.LIBRARY_STRETCHES - S.WARMUPS.toSet()).forEach { n -> assertEquals(n, "duration", byName.getValue(n).trackingType) }
+    }
+
+    @Test fun cooldownsUseLibraryStretchesToo() {
+        val S = com.fitdecoded.india.domain.Stretches
+        val lib = all.mapIndexed { i, e -> e.copy(id = i + 1L) }
+        val worked = lib.filter { it.name in setOf("Barbell Curl", "Hammer Curl", "Wrist Curl") }
+        val picks = S.forWorkout(worked, lib, 4)
+        assertEquals(4, picks.size)
+        assertTrue(picks.toString(), picks.all { S.isYogaOrStretch(it) && it.name !in S.LIBRARY_MOBILITY })
+        // Library stretches never land in a strength slot of a built plan.
+        val plan = PlanBuilder.rulesPlan(PlanBuilder.Choices(setOf(Goal.MUSCLE_GAIN), "intermediate", 4, 60, "gym", emptySet()), lib)
+        plan.days.forEach { d -> assertTrue(d.items.drop(1).dropLast(3).none { S.isYogaOrStretch(it.exercise) }) }
+    }
+
     @Test fun youtubeLinkIsAnEncodedSearch() {
         assertEquals("https://www.youtube.com/results?search_query=Farmer%27s+Walk+exercise+proper+form+tutorial", youtubeTutorialUrl("Farmer's Walk"))
     }
