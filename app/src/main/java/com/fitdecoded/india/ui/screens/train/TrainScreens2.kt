@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -134,7 +135,7 @@ private fun WorkoutFocusTag(dayName: String) {
     val icon = when {
         "full body" in normalized -> Icons.Default.Accessibility
         "home" in normalized -> Icons.Default.Home
-        "leg" in normalized || "hip" in normalized -> Icons.Default.DirectionsRun
+        "leg" in normalized || "hip" in normalized -> Icons.AutoMirrored.Filled.DirectionsRun
         "abs" in normalized || "core" in normalized -> Icons.Default.GridView
         else -> Icons.Default.FitnessCenter
     }

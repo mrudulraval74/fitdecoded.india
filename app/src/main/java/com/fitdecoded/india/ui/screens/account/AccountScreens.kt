@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -329,7 +331,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Text("Sync across your devices", style = MaterialTheme.typography.titleLarge)
                 Text("Create a free account to keep an encrypted copy of your data in the cloud, sync it automatically and restore it on a new phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Spacer(Modifier.height(12.dp))
-                PrimaryButton("Sign in or create account", { nav(com.fitdecoded.india.ui.nav.R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.Default.Login)
+                PrimaryButton("Sign in or create account", { nav(com.fitdecoded.india.ui.nav.R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Login)
             }
             return@ScreenScaffold
         }
@@ -405,7 +407,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
         SectionTitle("Account")
-        SecondaryButton("Sign out", { confirm = "signout" }, Modifier.fillMaxWidth(), icon = Icons.Default.Logout)
+        SecondaryButton("Sign out", { confirm = "signout" }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Logout)
         SecondaryButton("Delete account", { confirm = "delete" }, Modifier.fillMaxWidth(), icon = Icons.Default.DeleteForever, color = FD.Error)
         Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Profile › Settings › Privacy & delete data.")
     }

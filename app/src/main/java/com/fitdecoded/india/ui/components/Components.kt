@@ -450,7 +450,7 @@ fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable Ro
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
         CompositionLocalProvider(LocalHeroBleed provides 16.dp) {
             Column(
-                Modifier.padding(pad).fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
+                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
             )
         }

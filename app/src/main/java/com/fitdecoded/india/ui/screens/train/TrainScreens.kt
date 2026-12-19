@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -405,7 +406,7 @@ object ExerciseLibraryFilters {
 @Composable
 fun MuscleIcon(muscle: String) {
     val icon = when (muscle) {
-        "Cardio" -> Icons.Default.DirectionsRun; "Abs" -> Icons.Default.GridView; "Full body" -> Icons.Default.Accessibility
+        "Cardio" -> Icons.AutoMirrored.Filled.DirectionsRun; "Abs" -> Icons.Default.GridView; "Full body" -> Icons.Default.Accessibility
         "Quadriceps", "Hamstrings", "Glutes", "Calves" -> Icons.Default.Hiking; else -> Icons.Default.FitnessCenter
     }
     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = FD.BgSecondary, modifier = Modifier.size(40.dp)) {

@@ -593,7 +593,13 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         require(s.sleepEnd > s.sleepStart, "Wake-up time must be after sleep time")
         require(s.sleepEnd - s.sleepStart <= 20 * 3_600_000L, "Sleep longer than 20 hours looks like an error")
         require(s.quality in 1..5, "Quality must be 1–5")
-        if (s.id == 0L) lifestyleDao.insertSleep(s) else lifestyleDao.updateSleep(s)
+        if (s.id == 0L) {
+            val existing = lifestyleDao.sleepRange(s.epochDay, s.epochDay).firstOrNull()
+            if (existing != null) lifestyleDao.updateSleep(s.copy(id = existing.id))
+            else lifestyleDao.insertSleep(s)
+        } else {
+            lifestyleDao.updateSleep(s)
+        }
     }
 
     suspend fun saveRecovery(r: RecoveryEntry) {

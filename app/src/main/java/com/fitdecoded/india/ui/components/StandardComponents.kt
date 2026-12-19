@@ -557,7 +557,7 @@ fun FDDialog(
         containerColor = FD.Panel,
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().imePadding().heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 content()
             }
         },
