@@ -148,6 +148,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                     }
                 }
             }
+            if (!d.source.startsWith("Smart rules", ignoreCase = true)) Disclaimer("AI-generated workout plan; exercises, loads or progression may be wrong. Review the plan and stop if you feel pain. This app does not replace a qualified fitness trainer, physiotherapist or doctor.")
             PrimaryButton("Save & make it my plan", {
                 actions.run("Plan saved and set as active", guardKey = "save_gen_plan") {
                     val id = repo.saveGeneratedPlan(d)
@@ -160,7 +161,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                 SecondaryButton("Rebuild", { build() }, Modifier.weight(1f), icon = Icons.Default.Refresh)
                 SecondaryButton("Change choices", { draft = null }, Modifier.weight(1f), icon = Icons.Default.Tune)
             }
-            Disclaimer("You can edit any exercise, set or day after saving. Stop if you feel sharp pain.")
+            if (d.source.startsWith("Smart rules", ignoreCase = true)) Disclaimer("You can edit any exercise, set or day after saving. Stop if you feel sharp pain.")
         }
     }
 }

@@ -80,17 +80,17 @@ export default function Ai() {
   const s = sum.data;
 
   return (
-    <Page title="AI usage & configuration" actions={
+    <Page title="AI usage & configuration" sub="Monitor requests, token spend and safety controls across the app." heroImage="/heroes/hero_coach_ai.webp" heroLabel="AI CONTROL ROOM" actions={
       <select value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Date range">
         <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
       </select>}>
       <Status error={sum.error ?? cfg.error} loading={sum.loading && !s} />
       {s && <div className="stats">
-        <Stat label="Requests today" value={s.today_total} sub={`limit ${String(cfg.data?.["ai.daily_global_limit"]?.value ?? "—")} per day`} />
-        <Stat label="AI cost this month" value={inr(s.month_cost_inr, 2)} sub={`budget ${inr(Number(cfg.data?.["ai.monthly_budget_inr"]?.value ?? 0))}`} />
-        <Stat label="Requests in range" value={s.by_feature.reduce((a, b) => a + Number(b.requests), 0)} />
-        <Stat label="Cost in range" value={inr(s.by_feature.reduce((a, b) => a + Number(b.cost_inr), 0), 2)} />
-        <Stat label="Answered from cache (30 days)" value={cache.data ?? "—"} sub="cost ₹0" />
+        <Stat label="Requests today" value={s.today_total} sub={`limit ${String(cfg.data?.["ai.daily_global_limit"]?.value ?? "—")} per day`} icon="ai" iconTone="good" />
+        <Stat label="AI cost this month" value={inr(s.month_cost_inr, 2)} sub={`budget ${inr(Number(cfg.data?.["ai.monthly_budget_inr"]?.value ?? 0))}`} icon="income" iconTone="warn" />
+        <Stat label="Requests in range" value={s.by_feature.reduce((a, b) => a + Number(b.requests), 0)} icon="activity" />
+        <Stat label="Cost in range" value={inr(s.by_feature.reduce((a, b) => a + Number(b.cost_inr), 0), 2)} icon="wallet" />
+        <Stat label="Answered from cache (30 days)" value={cache.data ?? "—"} sub="cost ₹0" icon="dashboard" iconTone="good" />
       </div>}
       <BudgetAlerts />
       {daily.data && <BarChart title="AI requests per day" data={daily.data} series={[{ key: "ai_requests", label: "Requests", color: "var(--series-1)" }]} height={170} />}

@@ -407,7 +407,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                     is AiService.Availability.NeedsConsent -> "AI answers are off, so the offline coach is answering for now."
                     else -> "Offline coach: answers questions from your data and lets you confirm quick logs."
                 }
-                Disclaimer("$note Not medical advice.")
+                Disclaimer("$note AI-generated answers may be wrong or incomplete. Check important advice with a qualified professional. This app does not replace a doctor, registered dietitian or qualified fitness trainer.")
                 if (availability is AiService.Availability.NeedsConsent) PrimaryButton("Turn on AI answers", { askAiConsent = true }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
             }
             item {
@@ -467,7 +467,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                 }
                             }
                             if (!m.isUser && m.source.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (m.source == "offline") "offline coach" else m.source, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                                Text(if (m.source == "offline") "offline coach" else "AI-generated · ${m.source} · may be wrong", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                                 // AI answers can be reported (Google Play AI-generated content policy).
                                 if (m.source != "offline") com.fitdecoded.india.ui.components.AiReportButton("coach", m.text)
                             }

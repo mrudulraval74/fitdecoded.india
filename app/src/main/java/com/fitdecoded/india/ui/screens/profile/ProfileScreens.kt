@@ -394,7 +394,7 @@ fun AboutScreen(back: () -> Unit, nav: (String) -> Unit = {}) {
             KeyValue("Package", BuildConfig.APPLICATION_ID)
             KeyValue("Data storage", "On-device DB (optional sync)")
         }
-        Disclaimer("FitDecoded provides general fitness information, estimates and tracking tools. It is not a medical device and does not provide medical advice, diagnosis or treatment.")
+        Disclaimer("FitDecoded provides general fitness information, AI-generated suggestions and estimates that may be wrong or incomplete. It does not replace a doctor, registered dietitian/nutritionist or qualified gym/fitness trainer, and does not provide medical diagnosis or treatment. For health conditions, pregnancy, concerning symptoms or abnormal test results, follow advice from your clinician.")
     }
 }
 

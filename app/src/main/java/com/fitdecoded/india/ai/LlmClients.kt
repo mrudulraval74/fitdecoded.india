@@ -22,7 +22,7 @@ class AiException(message: String) : Exception(message)
 
 /** Minimal provider-agnostic LLM interface. imageJpegBase64 is optional (vision). */
 interface LlmClient {
-    suspend fun generate(system: String, prompt: String, imageJpegBase64: String? = null, json: Boolean = false): String
+    suspend fun generate(system: String, prompt: String, imageJpegBase64: String? = null, json: Boolean = false, maxOutputTokens: Int? = null): String
 }
 
 private val http = OkHttpClient.Builder()
@@ -33,7 +33,7 @@ internal val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
 /** Google Gemini REST API. The API key is sent only in a header, never logged. */
 class GeminiClient(private val apiKey: String, private val model: String) : LlmClient {
-    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean): String = withContext(Dispatchers.IO) {
+    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean, maxOutputTokens: Int?): String = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
             putJsonObject("systemInstruction") { putJsonArray("parts") { add(buildJsonObject { put("text", system) }) } }
             putJsonArray("contents") {
@@ -49,6 +49,7 @@ class GeminiClient(private val apiKey: String, private val model: String) : LlmC
             }
             putJsonObject("generationConfig") {
                 put("temperature", 0.3)
+                maxOutputTokens?.let { put("maxOutputTokens", it.coerceIn(128, 8192)) }
                 if (json) put("responseMimeType", "application/json")
             }
         }
@@ -119,10 +120,11 @@ class OllamaClient(private val baseUrl: String, private val model: String) : Llm
         }
     }
 
-    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean): String = withContext(Dispatchers.IO) {
+    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean, maxOutputTokens: Int?): String = withContext(Dispatchers.IO) {
         if (!isAllowedUrl(baseUrl)) throw AiException("For your privacy, Ollama over plain http:// is only allowed on your local network (e.g. 192.168.x.x). Use https:// for other hosts.")
         val body = buildJsonObject {
             put("model", model); put("stream", false)
+            maxOutputTokens?.let { putJsonObject("options") { put("num_predict", it.coerceIn(128, 8192)) } }
             if (json) put("format", "json")
             putJsonArray("messages") {
                 add(buildJsonObject { put("role", "system"); put("content", system) })

@@ -25,7 +25,7 @@ The app shows whatever price Play returns, so you can change prices in Play Cons
 1. Upload a build that contains the Billing Library (this version) to any testing track. Play only lets you create subscriptions after that.
 2. *Monetize › Products › Subscriptions › Create subscription*. Product ID: **`fitdecoded_pro`**. Name: FITDECODED Pro.
 3. Add four **auto-renewing** base plans with the IDs above (exactly as written) and set the INR prices. Let Play convert prices for other countries, or set them by hand.
-4. **Add the 7-day free trial** to every base plan: on each base plan, *Add offer* › Offer ID `trial-7d` › Eligibility *New customer acquisition* (users who never had this subscription) › Phase *Free trial*, duration **7 days** › Activate. The app picks it up automatically: the paywall says "Try it free: 7-day free trial…" and the button reads "Start 7-day free trial". Play charges the plan price when the 7 days end unless the user cancels, and Play itself prevents a second trial for the same Google account.
+4. Google Play subscription free-trial phases have a **3-day minimum**. Replace/deactivate any existing 7-day offer. Add an offer to every base plan with ID `trial-3d`, eligibility *New customer acquisition*, a **3-day** free trial, then activate it. The paywall reads the duration returned by Play automatically. Play starts the paid subscription after the trial unless the user cancels; if they cancel, Pro stays active through the trial and the free tier is available afterward.
 5. *Setup › License testing*: add your Gmail addresses so you can buy with test cards and nothing is charged.
 6. Activate the base plans.
 

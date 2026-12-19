@@ -189,7 +189,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Log ${mealLabel(selectedMealKey).lowercase()}", { logMeal() }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
                 }
-                if (analysed) Text("Estimates only: a photo can't show oil or exact portions. Tap an item to fix its name or amount.",
+                if (analysed) Text("AI-generated estimate; it may be wrong. A photo can't show oil or exact portions. Check every item and edit its name or amount before logging.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
             rows.forEachIndexed { idx, r -> FoodEditorCard(r) { rows.removeAt(idx) } }
@@ -256,7 +256,7 @@ private fun ColumnScope.FoodEditorFields(r: EditableFood, onRemove: () -> Unit) 
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 r.confidence?.let { Badge("AI confidence ${(it * 100).toInt()}%", if (it >= 0.7) FD.Success else FD.Warning) }
-                if (r.foodId != null && r.confidence != null) Badge("Values from food DB", FD.Accent)
+                if (r.foodId != null && r.confidence != null) Badge("Food DB reference values", FD.Accent)
                 if (r.portion.isNotBlank()) Text("≈ ${r.portion}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }

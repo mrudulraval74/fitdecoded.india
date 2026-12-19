@@ -59,7 +59,7 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
                     Text(g.name, style = MaterialTheme.typography.titleMedium)
                     Text("${g.grams.roundToInt()} g · ${g.kcal.fmt0()} kcal · P ${g.protein.fmt0()} g · C ${g.carbs.fmt0()} g · F ${g.fat.fmt0()} g",
                         style = MaterialTheme.typography.bodyMedium)
-                    Text("AI estimate (${(g.confidence * 100).roundToInt()}% confident). Real values depend on oil and portion.",
+                    Text("AI-generated estimate (${(g.confidence * 100).roundToInt()}% confidence); it may be wrong. Real values depend on ingredients, oil and portion.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     val clash = when (diet) {
                         DietType.VEGAN -> g.diet != "vegan"

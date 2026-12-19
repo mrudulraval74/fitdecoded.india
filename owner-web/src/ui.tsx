@@ -41,14 +41,14 @@ export function heroFor(page: string): { img: string; label: string } {
   return { img: `/heroes/${hit?.[1] ?? "hero_home_today"}.webp`, label: hit?.[2] ?? "FitDecoded" };
 }
 
-export function Page({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Page({ title, sub, actions, children, heroImage, heroLabel }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; heroImage?: string; heroLabel?: string }) {
   const page = location.hash.replace("#/", "") || "dashboard";
-  const hero = heroFor(page);
+  const hero = heroImage ? { img: heroImage, label: heroLabel ?? "FitDecoded" } : heroFor(page);
   // The dashboard puts its photo behind the profit headline instead.
   const photo = page !== "dashboard";
   return (
     <div className="page">
-      <div className={"page-head" + (photo ? " page-hero" : "")} style={photo ? { backgroundImage: `url(${hero.img})` } : undefined}>
+      <div className={"page-head" + (photo ? " page-hero" : "") + (heroImage ? " page-hero-custom" : "")} style={photo ? { backgroundImage: `url(${hero.img})` } : undefined}>
         <div>
           {photo && <div className="eyebrow">{hero.label}</div>}
           <h1>{title}</h1>{sub && <div className="sub">{sub}</div>}

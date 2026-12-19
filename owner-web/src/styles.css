@@ -468,6 +468,21 @@ select option { background: var(--surface); color: var(--text); }
 .page-hero .segmented button:not(.on), .page-hero label { color: rgba(255, 255, 255, .85); }
 .page-hero button.ghost { background: rgba(12, 18, 20, .55); color: #fff; border-color: rgba(255, 255, 255, .18); }
 
+/* Custom owner-console art uses a quiet left edge for type and keeps the analytics artwork on the right. */
+.page-hero-custom {
+  min-height: 218px; align-items: center; padding: 30px 34px;
+  background-color: #0c1717; background-position: right center; background-size: auto 150%; background-repeat: no-repeat;
+  border-color: rgba(184, 243, 107, .18);
+}
+.page-hero-custom::before {
+  background: linear-gradient(90deg, rgba(8, 15, 16, .99) 0%, rgba(8, 15, 16, .94) 29%, rgba(8, 15, 16, .70) 48%, rgba(8, 15, 16, .12) 78%, rgba(8, 15, 16, .05) 100%),
+              linear-gradient(0deg, rgba(8, 15, 16, .32), transparent 55%);
+}
+.page-hero-custom > div:first-child { max-width: 580px; }
+.page-hero-custom h1 { font-size: clamp(28px, 3vw, 38px); letter-spacing: -.04em; }
+.page-hero-custom .sub { max-width: 48ch; margin-top: 8px; line-height: 1.6; }
+.page-hero-custom .eyebrow { color: var(--lime); }
+
 /* Dashboard headline on the gym photo */
 .hero.hero-photo { background-size: cover; background-position: center right; border-color: rgba(184, 243, 107, .25); min-height: 220px; color: #fff; }
 .hero.hero-photo::before {
@@ -491,6 +506,8 @@ select option { background: var(--surface); color: var(--text); }
 @media (max-width: 860px) {
   .page-hero { min-height: 140px; padding: 20px; border-radius: 18px; }
   .page-hero h1 { font-size: 26px; }
+  .page-hero-custom { min-height: 180px; padding: 22px; background-position: right center; background-size: auto 150%; }
+  .page-hero-custom::before { background: linear-gradient(90deg, rgba(8, 15, 16, .98), rgba(8, 15, 16, .88) 56%, rgba(8, 15, 16, .45)); }
   .centered-photo { background: linear-gradient(rgba(12, 18, 20, .7), rgba(12, 18, 20, .92)), url("/heroes/hero_auth_welcome.webp") center / cover no-repeat; }
 }
 .centered-photo {

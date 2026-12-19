@@ -150,7 +150,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                     SecondaryButton("Set up AI", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.Settings)
                 }
             }
-            Disclaimer("Visual estimates from a photo are approximate (often ±3–5% body fat) and depend on lighting and pose. Not a medical assessment.")
+            Disclaimer("AI-generated visual estimates may be wrong. Photo estimates depend on lighting and pose and are not measurements or a medical assessment. This app does not replace a doctor, dietitian or qualified fitness trainer.")
         }
     }
 

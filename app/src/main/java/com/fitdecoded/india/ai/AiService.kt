@@ -116,13 +116,11 @@ class AiService(
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
         val foods = repo.foodDao.allFoods()
-        // A compact shortlist keeps the photo prompt small. The complete local food list is still used below
-        // to match the model's detections to exact nutrition values after the response comes back.
-        val names = foods.sortedWith(compareByDescending<com.fitdecoded.india.data.db.FoodItem> { it.lastUsedAt ?: 0L }.thenBy { it.name })
-            .asSequence().map { it.name.take(80) }.distinct().take(120).toList()
+        // Keep the vision request small. The app matches detected names locally against the full food set
+        // and replaces model nutrition with the stored values whenever a safe match is found.
         val raw = c.generate(FOOD_PHOTO_SYSTEM,
-            "Identify each food in this meal photo and estimate its portion and nutrition. The user eats: $dietNote.\n\nFOOD DATABASE:\n" + names.joinToString("\n"),
-            toBase64(bmp, quality = 88), json = true)
+            "Identify foods in this meal photo and estimate portions. User diet: $dietNote.",
+            toBase64(bmp, quality = 82), json = true, maxOutputTokens = 1024)
         return FoodJson.withDatabase(parseFoods(raw), foods)
     }
 
@@ -515,10 +513,10 @@ internal const val FOOD_PHOTO_SYSTEM = """You are an expert Indian dietitian est
 Work in this order:
 1. Look at the whole photo. Identify every separate food or drink, including chutney, raita, pickle, salad, papad and drinks. Use the specific common Indian name (e.g. "dal tadka", "jeera rice", "aloo gobi", "paneer butter masala"), not a generic word like "curry" or "vegetables". If a dish has visible oil, ghee, butter or cream, account for it in fat and kcal.
 2. Estimate each portion in grams from visual cues: a steel katori holds about 150 g, a dinner plate is about 26 cm across, a roti is about 40 g, a tablespoon is about 15 g. Count pieces when you can (rotis, idlis, eggs, pieces of paneer).
-3. If an item is the same food as an entry in the FOOD DATABASE list, put that exact entry text in "db_name"; otherwise set "db_name" to null. Only match the same food (e.g. "Dal tadka (homemade)" for dal tadka), never a merely similar one.
+3. Name dishes specifically (e.g. "dal tadka", "jeera rice", "aloo gobi"). Nutrition values are estimates; the app checks its own food database locally and uses a matching entry when available.
 4. Give total nutrition for the estimated portion (not per 100 g). kcal must agree with 4*protein + 4*carbs + 9*fat within about 15%.
 Return ONLY JSON:
-{"items":[{"name":string,"db_name":string|null,"portion":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number,"confidence":number}]}
+{"items":[{"name":string,"portion":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number,"confidence":number}]}
 "portion" is a household measure such as "2 rotis" or "1 katori". "confidence" is 0-1: how sure you are of the identity of the food. If no food is visible return {"items":[]}."""
 
 /** Parses the model's food JSON. Tolerates ```json fences and surrounding prose; clamps implausible values. */
@@ -554,11 +552,26 @@ object FoodJson {
     fun withDatabase(items: List<DetectedFood>, foods: List<com.fitdecoded.india.data.db.FoodItem>): List<DetectedFood> {
         val byName = foods.associateBy { it.name.lowercase().trim() }
         return items.map { d ->
-            val f = d.dbName?.let { byName[it.lowercase().trim()] } ?: return@map d
+            val f = d.dbName?.let { byName[it.lowercase().trim()] }
+                ?: closestLocalFood(d.name, foods)
+                ?: return@map d
             val grams = d.grams.takeIf { it > 0 } ?: f.servingGrams
             val k = grams / 100.0
             d.copy(name = f.name, grams = grams, kcal = f.kcalPer100 * k, protein = f.proteinPer100 * k, carbs = f.carbsPer100 * k,
                 fat = f.fatPer100 * k, fibre = f.fibrePer100 * k, foodId = f.id)
         }
+    }
+
+    /** Conservative local name lookup: exact aliases first, then only an unambiguous close dish-name match. */
+    private fun closestLocalFood(name: String, foods: List<com.fitdecoded.india.data.db.FoodItem>): com.fitdecoded.india.data.db.FoodItem? {
+        fun norm(s: String) = s.lowercase().replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
+        val q = norm(name)
+        if (q.isBlank()) return null
+        val exact = foods.filter { norm(it.name) == q }
+        if (exact.size == 1) return exact.single()
+        val words = q.split(' ').filter { it.length >= 3 }
+        if (words.size < 2) return null
+        val close = foods.filter { com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(q, norm(it.name)) }
+        return close.singleOrNull()
     }
 }

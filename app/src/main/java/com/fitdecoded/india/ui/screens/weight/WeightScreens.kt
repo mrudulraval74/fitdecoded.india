@@ -197,6 +197,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
                     Badge("Confidence $pct%", if (pct >= 70) FD.Success else FD.Warning)
                 }
                 Text("Check the number below matches your scale and correct it if needed before saving.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                if (r.method == "ai") Text("AI-assisted reading may be wrong. Confirm it against the scale display before saving.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
             }
             ocrNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Warning) }
         }

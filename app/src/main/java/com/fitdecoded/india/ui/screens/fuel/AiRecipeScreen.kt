@@ -131,6 +131,6 @@ fun AiRecipeScreen(back: () -> Unit) {
                         proteinPer100 = f.proteinPer100, carbsPer100 = f.carbsPer100, fatPer100 = f.fatPer100, fibrePer100 = f.fibrePer100) })
             }
         }, Modifier.fillMaxWidth(), icon = Icons.Default.BookmarkAdd)
-        Disclaimer("AI-created recipe. Nutrition is estimated from your food database. Check allergies before cooking.")
+        Disclaimer("AI-generated recipe; steps or nutrition may be wrong. Nutrition uses your food database and is still approximate. Check ingredients, allergies and cooking safety before use.")
     }
 }

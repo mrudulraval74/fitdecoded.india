@@ -21,7 +21,7 @@ class ProxyLlmClient(
 ) : LlmClient {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean): String {
+    override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean, maxOutputTokens: Int?): String {
         val body = buildJsonObject {
             put("device_id", owner.deviceId); put("feature", feature)
             put("system", system); put("prompt", prompt); put("json", json)
@@ -43,7 +43,7 @@ class ProxyLlmClient(
             errCode == "provider_billing"
         if (notReady && fallback != null) {
             if (errCode == "unknown_device") owner.helloSoon({ null }, { null })
-            return fallback.generate(system, prompt, imageJpegBase64, json)
+            return fallback.generate(system, prompt, imageJpegBase64, json, maxOutputTokens)
         }
         throw AiException(error ?: "The AI service had a problem (error $code). Please try again.")
     }
