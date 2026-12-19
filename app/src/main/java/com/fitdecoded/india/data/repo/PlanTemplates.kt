@@ -15,32 +15,32 @@ object PlanTemplates {
     data class Template(val key: String, val name: String, val description: String, val days: List<Pair<String, List<String>>>)
 
     val all = listOf(
-        Template("ppl", "Push / Pull / Legs", "6 or 3 days a week; each muscle hit 1–2×/week.", listOf(
-            "Push" to listOf("Barbell Bench Press", "Incline Dumbbell Press", "Overhead Press", "Lateral Raise", "Triceps Pushdown", "Overhead Triceps Extension"),
-            "Pull" to listOf("Deadlift", "Lat Pulldown", "Seated Cable Row", "Face Pull", "Barbell Curl", "Hammer Curl"),
-            "Legs" to listOf("Barbell Back Squat", "Romanian Deadlift", "Leg Press", "Lying Leg Curl", "Standing Calf Raise", "Plank"),
+        Template("ppl", "Three focused workout types", "Alternate chest, shoulders & arms; back & biceps; and legs & core. Choose 3 or 6 days a week.", listOf(
+            "Chest, shoulders & arms" to listOf("Barbell Bench Press", "Incline Dumbbell Press", "Overhead Press", "Lateral Raise", "Triceps Pushdown", "Overhead Triceps Extension"),
+            "Back & biceps" to listOf("Deadlift", "Lat Pulldown", "Seated Cable Row", "Face Pull", "Barbell Curl", "Hammer Curl"),
+            "Legs & core" to listOf("Barbell Back Squat", "Romanian Deadlift", "Leg Press", "Lying Leg Curl", "Standing Calf Raise", "Plank"),
         )),
-        Template("upper_lower", "Upper / Lower", "4 days a week; balanced strength and size.", listOf(
-            "Upper A" to listOf("Barbell Bench Press", "Barbell Row", "Seated Dumbbell Shoulder Press", "Lat Pulldown", "Dumbbell Curl", "Triceps Pushdown"),
-            "Lower A" to listOf("Barbell Back Squat", "Romanian Deadlift", "Walking Lunge", "Standing Calf Raise", "Hanging Leg Raise"),
-            "Upper B" to listOf("Incline Dumbbell Press", "Pull-up", "One-arm Dumbbell Row", "Lateral Raise", "Hammer Curl", "Overhead Triceps Extension"),
-            "Lower B" to listOf("Deadlift", "Leg Press", "Bulgarian Split Squat", "Lying Leg Curl", "Seated Calf Raise", "Cable Crunch"),
+        Template("upper_lower", "Chest, back & arms / legs & hips", "4 days a week: alternate workouts for your chest, back & arms with workouts for your legs & hips.", listOf(
+            "Chest, back & arms A" to listOf("Barbell Bench Press", "Barbell Row", "Seated Dumbbell Shoulder Press", "Lat Pulldown", "Dumbbell Curl", "Triceps Pushdown"),
+            "Legs & hips A" to listOf("Barbell Back Squat", "Romanian Deadlift", "Walking Lunge", "Standing Calf Raise", "Hanging Leg Raise"),
+            "Chest, back & arms B" to listOf("Incline Dumbbell Press", "Pull-up", "One-arm Dumbbell Row", "Lateral Raise", "Hammer Curl", "Overhead Triceps Extension"),
+            "Legs & hips B" to listOf("Deadlift", "Leg Press", "Bulgarian Split Squat", "Lying Leg Curl", "Seated Calf Raise", "Cable Crunch"),
         )),
         Template("full_body", "Full body", "3 days a week; great for beginners.", listOf(
             "Full body A" to listOf("Barbell Back Squat", "Barbell Bench Press", "Barbell Row", "Plank"),
             "Full body B" to listOf("Deadlift", "Overhead Press", "Lat Pulldown", "Walking Lunge"),
             "Full body C" to listOf("Goblet Squat", "Incline Dumbbell Press", "Seated Cable Row", "Hip Thrust"),
         )),
-        Template("bro_split", "Muscle-group split", "5 days; one major muscle group per day.", listOf(
+        Template("bro_split", "One muscle group each day", "5 days; focus on one main muscle group each workout.", listOf(
             "Chest" to listOf("Barbell Bench Press", "Incline Dumbbell Press", "Cable Chest Fly", "Chest Dip"),
             "Back" to listOf("Deadlift", "Pull-up", "Barbell Row", "Seated Cable Row"),
             "Shoulders" to listOf("Overhead Press", "Lateral Raise", "Rear Delt Fly", "Face Pull"),
-            "Legs" to listOf("Barbell Back Squat", "Leg Press", "Romanian Deadlift", "Leg Extension", "Standing Calf Raise"),
+            "Legs & hips" to listOf("Barbell Back Squat", "Leg Press", "Romanian Deadlift", "Leg Extension", "Standing Calf Raise"),
             "Arms & abs" to listOf("Barbell Curl", "Skull Crusher", "Hammer Curl", "Triceps Pushdown", "Hanging Leg Raise"),
         )),
         Template("home", "Home bodyweight & dumbbells", "3–4 days; minimal equipment.", listOf(
-            "Home upper" to listOf("Push-up", "One-arm Dumbbell Row", "Seated Dumbbell Shoulder Press", "Dumbbell Curl", "Bench Dip"),
-            "Home lower" to listOf("Goblet Squat", "Bulgarian Split Squat", "Glute Bridge", "Plank", "Bicycle Crunch"),
+            "Chest, back & arms at home" to listOf("Push-up", "One-arm Dumbbell Row", "Seated Dumbbell Shoulder Press", "Dumbbell Curl", "Bench Dip"),
+            "Legs & hips at home" to listOf("Goblet Squat", "Bulgarian Split Squat", "Glute Bridge", "Plank", "Bicycle Crunch"),
         )),
     )
 }

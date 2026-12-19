@@ -8,7 +8,9 @@ import com.fitdecoded.india.backup.ShareCardExporter
 import com.fitdecoded.india.backup.WorkoutImporter
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -108,7 +110,9 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
             FDCard(padding = 12.dp) {
                 Text(t.name, style = MaterialTheme.typography.titleSmall)
                 Text(t.description, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                Text(t.days.joinToString(" · ") { it.first }, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    t.days.forEach { (dayName, _) -> WorkoutFocusTag(dayName) }
+                }
                 TextButton({ actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); nav(R.plan(id)) } }) { Text("Use template", color = FD.Accent) }
             }
         }
@@ -120,6 +124,24 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { TextInput(name, { name = it }, "Plan name"); NumberField(days, { days = it }, "Training days per week", decimal = false) }
         }, confirmButton = { TextButton({ actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); nav(R.plan(id)) } }) { Text("Create", color = FD.Accent) } },
             dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun WorkoutFocusTag(dayName: String) {
+    val normalized = dayName.lowercase()
+    val icon = when {
+        "full body" in normalized -> Icons.Default.Accessibility
+        "home" in normalized -> Icons.Default.Home
+        "leg" in normalized || "hip" in normalized -> Icons.Default.DirectionsRun
+        "abs" in normalized || "core" in normalized -> Icons.Default.GridView
+        else -> Icons.Default.FitnessCenter
+    }
+    Surface(color = FD.Accent.copy(alpha = 0.12f), shape = MaterialTheme.shapes.small) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = FD.Accent, modifier = Modifier.size(15.dp))
+            Text(dayName, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1)
+        }
     }
 }
 

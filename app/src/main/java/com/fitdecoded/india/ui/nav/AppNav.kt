@@ -281,6 +281,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         }
         gated(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
         screen(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.sessionDetail(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
+        screen(R.YOGA) { YogaScreen(go, back) }
         gated(R.RECORDS) { RecordsScreen(go, back) }
 
         gated(R.MEASUREMENTS) { MeasurementsScreen(back) }

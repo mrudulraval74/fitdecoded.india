@@ -96,9 +96,10 @@ object PlanBuilder {
     fun slotsForDayName(name: String): List<String> {
         val t = name.lowercase()
         return when {
+            "chest" in t && "back" in t -> listOf("Chest", "Back", "Shoulders", "Back", "Biceps", "Triceps")
             "push" in t -> listOf("Chest", "Chest", "Shoulders", "Shoulders", "Triceps", "Abs")
             "pull" in t -> listOf("Back", "Back", "Back", "Shoulders", "Biceps", "Forearms")
-            "leg" in t || "lower" in t -> listOf("Quadriceps", "Hamstrings", "Glutes", "Quadriceps", "Calves", "Abs")
+            "leg" in t || "hip" in t || "lower" in t -> listOf("Quadriceps", "Hamstrings", "Glutes", "Quadriceps", "Calves", "Abs")
             "upper" in t -> listOf("Chest", "Back", "Shoulders", "Back", "Biceps", "Triceps")
             "chest" in t -> listOf("Chest", "Chest", "Shoulders", "Triceps")
             "back" in t -> listOf("Back", "Back", "Biceps", "Forearms")
@@ -118,11 +119,11 @@ object PlanBuilder {
         val full = listOf("Quadriceps", "Chest", "Back", "Hamstrings", "Shoulders", "Abs")
         return when (days.coerceIn(2, 6)) {
             2 -> "full_body" to listOf("Full body A" to full, "Full body B" to full)
-            3 -> if (experience == "beginner") "full_body" to listOf("Full body A" to full, "Full body B" to full, "Full body C" to full)
-                 else "ppl" to listOf("Push" to push, "Pull" to pull, "Legs" to legs)
-            4 -> "upper_lower" to listOf("Upper A" to upper, "Lower A" to lower, "Upper B" to upper, "Lower B" to lower)
-            5 -> "custom" to listOf("Upper" to upper, "Lower" to lower, "Push" to push, "Pull" to pull, "Legs" to legs)
-            else -> "ppl" to listOf("Push A" to push, "Pull A" to pull, "Legs A" to legs, "Push B" to push, "Pull B" to pull, "Legs B" to legs)
+            3 -> if (experience == "beginner") "full_body" to listOf("Whole body A" to full, "Whole body B" to full, "Whole body C" to full)
+                 else "ppl" to listOf("Chest, shoulders & triceps" to push, "Back & biceps" to pull, "Legs & core" to legs)
+            4 -> "upper_lower" to listOf("Chest, back & arms A" to upper, "Legs & hips A" to lower, "Chest, back & arms B" to upper, "Legs & hips B" to lower)
+            5 -> "custom" to listOf("Chest, back & arms" to upper, "Legs & hips" to lower, "Chest, shoulders & triceps" to push, "Back & biceps" to pull, "Legs & core" to legs)
+            else -> "ppl" to listOf("Chest, shoulders & triceps A" to push, "Back & biceps A" to pull, "Legs & core A" to legs, "Chest, shoulders & triceps B" to push, "Back & biceps B" to pull, "Legs & core B" to legs)
         }
     }
 
@@ -169,10 +170,10 @@ object PlanBuilder {
 
     fun rationale(c: Choices, goal: Goal, split: String): List<String> = buildList {
         add(when (split) {
-            "full_body" -> "Full-body sessions train every muscle each time, ideal with ${c.daysPerWeek} days a week."
-            "upper_lower" -> "Upper/lower hits each muscle twice a week, a proven sweet spot for progress."
-            "ppl" -> "Push/pull/legs groups muscles that work together, so each session is focused."
-            else -> "A 5-day upper/lower + push/pull/legs mix trains each muscle about twice a week."
+            "full_body" -> "Each workout trains your whole body. This is a simple way to build a routine with ${c.daysPerWeek} days a week."
+            "upper_lower" -> "Alternate chest, back & arm workouts with leg & hip workouts. Each group gets trained twice a week."
+            "ppl" -> "Each day focuses on chest/shoulders/arms, back/biceps, or legs/core."
+            else -> "A 5-day mix spreads work across chest, back, arms, legs and hips through the week."
         })
         add(when (goal) {
             Goal.STRENGTH -> "Heavy compounds at 4–6 reps build strength; accessories use moderate reps."
