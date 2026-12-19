@@ -407,8 +407,25 @@ fun MeasurementsScreen(back: () -> Unit) {
     var editing by remember { mutableStateOf<BodyMeasurement?>(null) }
     var deleting by remember { mutableStateOf<BodyMeasurement?>(null) }
     var chartField by remember { mutableStateOf("Waist") }
-    ScreenScaffold("Body measurements", back, fab = {
-        FDFab("Measure", Icons.Default.Add, { editing = BodyMeasurement(epochDay = Dates.today()) })
+    ScreenScaffold("Body measurements", back, actions = {
+        ShareButton("Share measurements") {
+            val asc = list.sortedBy { it.epochDay }
+            if (asc.size < 2) null else {
+                val first = asc.first(); val last = asc.last()
+                fun change(label: String, f: (BodyMeasurement) -> Double?): Pair<String, String>? {
+                    val a = asc.firstNotNullOfOrNull(f) ?: return null; val b = asc.lastOrNull { f(it) != null }?.let(f) ?: return null
+                    val d = Units.cmToDisplay(b - a, unitSys)
+                    return label to "%.1f → %.1f $lUnit (%s%.1f)".format(Units.cmToDisplay(a, unitSys), Units.cmToDisplay(b, unitSys), if (d < 0) "−" else "+", kotlin.math.abs(d))
+                }
+                val rows = listOfNotNull(change("Waist") { it.waist }, change("Chest") { it.chest }, change("Shoulders") { it.shoulders },
+                    change("Arm") { it.rightArm ?: it.leftArm }, change("Thigh") { it.rightThigh ?: it.leftThigh })
+                if (rows.isEmpty()) null else com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "BODY MEASUREMENTS", headline = "${last.epochDay - first.epochDay} days of change",
+                    subline = "${Dates.fmtDay(first.epochDay)} → ${Dates.fmtDay(last.epochDay)}", rows = rows,
+                    caption = "${last.epochDay - first.epochDay} days of measuring. The tape doesn't lie.", filePrefix = "fitdecoded_measure",
+                )
+            }
+        }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
@@ -417,6 +434,7 @@ fun MeasurementsScreen(back: () -> Unit) {
             badge = "Measurements",
             height = 104.dp,
         )
+        PrimaryButton("Add measurement", { editing = BodyMeasurement(epochDay = Dates.today()) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         if (list.isEmpty()) { EmptyState(Icons.Default.Straighten, "No measurements", "Measure in the morning, relaxed, with a soft tape. Use the same spot each time."); return@ScreenScaffold }
         ChoiceChips(Analytics.MEASUREMENT_FIELDS.map { it.first }, chartField, { it }, { chartField = it })
         FDCard {
@@ -508,7 +526,12 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
         SecondaryButton("Date: ${Dates.fmtDay(photoDay)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
         ImageSourceButtons(picker)
         if (pickingDate) FDDatePickerDialog(photoDay, allowFuture = false, onSelect = { photoDay = it; pickingDate = false }, onDismiss = { pickingDate = false })
-        if (photos.size >= 2) PrimaryButton("Before & after comparison", { nav(R.COMPARE) }, Modifier.fillMaxWidth(), icon = Icons.Default.Compare)
+        if (photos.size >= 2) {
+            var makingReel by remember { mutableStateOf(false) }
+            PrimaryButton("Create progress reel", { makingReel = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Movie)
+            SecondaryButton("Before & after comparison", { nav(R.COMPARE) }, Modifier.fillMaxWidth(), icon = Icons.Default.Compare)
+            if (makingReel) ProgressReelDialog(photos) { makingReel = false }
+        }
         if (photos.isEmpty()) EmptyState(Icons.Default.PhotoCamera, "No photos yet", "Same light, same spot, same time of day makes comparisons meaningful.")
         photos.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }.forEach { (m, list) ->
             SectionTitle("${m.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${m.year}")

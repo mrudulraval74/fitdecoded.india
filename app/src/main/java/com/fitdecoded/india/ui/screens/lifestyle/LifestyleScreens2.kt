@@ -54,8 +54,6 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     ScreenScaffold("Supplements", back, actions = {
         TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
-    }, fab = {
-        FDFab("Add", Icons.Default.Add, { adding = true })
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
@@ -64,6 +62,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = "Supplements",
             height = 100.dp,
         )
+        PrimaryButton("Add supplement", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         Disclaimer("FitDecoded doesn't prescribe supplement doses. Record only what your clinician or the manufacturer's label directs. Supplements aren't a substitute for a balanced diet.")
         if (list.isEmpty()) EmptyState(Icons.Default.Medication, "No supplements", "Track whey, creatine, vitamins and more, with stock and expiry reminders.")
         list.forEach { s ->
@@ -241,9 +240,7 @@ fun ChallengesScreen(back: () -> Unit) {
         progress = challenges.associate { it.id to a.challengeProgress(it) }
         todayHabits = a.habitsForDay(Dates.today())
     }
-    ScreenScaffold("Challenges & habits", back, fab = {
-        FDFab("New challenge", Icons.Default.Add, { creating = true })
-    }) {
+    ScreenScaffold("Challenges & habits", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fasting_habits,
             title = if (challenges.isEmpty()) "Start a challenge" else "${challenges.size} challenge" + (if (challenges.size == 1) "" else "s") + " on",
@@ -251,6 +248,7 @@ fun ChallengesScreen(back: () -> Unit) {
             badge = "Challenges",
             height = 100.dp,
         )
+        PrimaryButton("New challenge", { creating = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
         com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
         SectionTitle("Today's habits")

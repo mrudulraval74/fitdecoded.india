@@ -165,6 +165,21 @@ fun HomeScreen(nav: (String) -> Unit) {
             actions = {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.History, "Activity log") { nav(R.ACTIVITY_LOG) }
+                com.fitdecoded.india.ui.components.HeroShareButton("Share today") {
+                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+                    val rows = buildList {
+                        add("Calories" to (calTarget?.let { "%,d of %,d kcal".format(nutrition.kcal.toInt(), it) } ?: "%,d kcal".format(nutrition.kcal.toInt())))
+                        add("Protein" to (targets?.let { "${nutrition.protein.toInt()} of ${it.proteinG} g" } ?: "${nutrition.protein.toInt()} g"))
+                        if (todaySessions.isNotEmpty()) add("Workout" to todaySessions.joinToString(" + ") { it.name })
+                        if (steps != null) add("Steps" to "%,d".format(steps))
+                        if (water > 0) add("Water" to Units.fmtWater(water, unitSys))
+                        if (activeStreak > 1) add("Streak" to "$activeStreak days active")
+                    }
+                    if (nutrition.kcal <= 0 && todaySessions.isEmpty() && steps == null) null
+                    else com.fitdecoded.india.backup.ShareCardExporter.StatCard("MY DAY", "Today, on track", rows = rows,
+                        caption = "My day: ${nutrition.kcal.toInt()} kcal, ${nutrition.protein.toInt()} g protein" + (if (todaySessions.isNotEmpty()) ", trained ${todaySessions.first().name}" else ""),
+                        filePrefix = "fitdecoded_day")
+                }
                 Spacer(Modifier.width(8.dp))
                 ProfileAvatar(profile?.name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
                 com.fitdecoded.india.ui.components.IssueReportAction()

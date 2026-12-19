@@ -27,6 +27,36 @@ class ShareCardExporter(private val context: Context) {
         STICKER_TRANSPARENT("Sticker"),
     }
 
+    /** Social formats for stat cards: Instagram/Facebook post, Story/Status/Reel cover, and square (WhatsApp, X, LinkedIn). */
+    enum class Format(val label: String, val w: Int, val h: Int) {
+        POST("Post 4:5", 1080, 1350),
+        STORY("Story 9:16", 1080, 1920),
+        SQUARE("Square 1:1", 1080, 1080),
+    }
+
+    /** What to do with the rendered image. */
+    enum class Target { SHARE, SAVE }
+
+    /** A generic stat card: a badge, a big headline, a date line and up to six label/value rows. */
+    data class StatCard(
+        val badge: String,
+        val headline: String,
+        val subline: String = Dates.fmtDow(Dates.today()),
+        val rows: List<Pair<String, String>>,
+        val footer: String = "Tracked with FitDecoded India",
+        val caption: String,
+        val filePrefix: String = "fitdecoded",
+    )
+
+    /** Renders [card] in [format] and opens the share sheet, or saves it to Pictures/FitDecoded. */
+    suspend fun shareStats(card: StatCard, format: Format = Format.POST, target: Target = Target.SHARE): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bmp = renderMilestoneBitmap(card.badge, card.headline, card.subline, card.rows, card.footer, loadFonts(context), format.w, format.h)
+            if (target == Target.SAVE) saveToGallery(context, bmp, card.filePrefix)
+            else shareBitmap(context, bmp, card.filePrefix, card.caption, "Share")
+        }
+    }
+
     data class ShareCardData(
         val title: String,
         val dateLabel: String,
@@ -197,12 +227,47 @@ class ShareCardExporter(private val context: Context) {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, shareText)
+                putExtra(Intent.EXTRA_TEXT, socialCaption(shareText))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             withContext(Dispatchers.Main) {
                 context.startActivity(Intent.createChooser(intent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+        }
+
+        const val STORE_URL = "https://play.google.com/store/apps/details?id=com.fitdecoded.india"
+
+        /** The text that travels with the image: the line itself, the app link and a few hashtags. */
+        fun socialCaption(line: String): String =
+            "$line\n\nTracked with FitDecoded India: Indian food, workouts and health, private on my phone.\n$STORE_URL\n\n#FitDecoded #FitIndia #IndianFitness #FitnessJourney"
+
+        /** True where the image can be saved to Pictures without a storage permission (Android 10+). */
+        val canSaveToGallery: Boolean get() = android.os.Build.VERSION.SDK_INT >= 29
+
+        private suspend fun saveToGallery(context: Context, bmp: Bitmap, prefix: String) {
+            check(canSaveToGallery) { "Saving needs Android 10 or newer. Use Share instead." }
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_${System.currentTimeMillis()}.png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FitDecoded")
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create the image")
+            try {
+                resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) } ?: error("Could not write the image")
+                values.clear(); values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+        }
+
+        /** Draws [text] at the largest size up to [max] that fits [width], never below [min] (then trimmed with …). */
+        private fun drawFitted(c: Canvas, text: String, x: Float, y: Float, width: Float, p: Paint, max: Float, min: Float) {
+            p.textSize = max
+            while (p.measureText(text) > width && p.textSize > min) p.textSize -= 2f
+            var t = text
+            if (p.measureText(t) > width) { while (t.isNotEmpty() && p.measureText("$t…") > width) t = t.dropLast(1); t = "$t…" }
+            c.drawText(t, x, y, p)
         }
 
         private fun loadFonts(ctx: Context): Fonts {
@@ -327,33 +392,46 @@ class ShareCardExporter(private val context: Context) {
             rows: List<Pair<String, String>>,
             footer: String,
             fonts: Fonts,
+            w: Int = 1080,
+            h: Int = 1350,
         ): Bitmap {
-            val w = 1080
-            val h = 1350
+            val story = h > 1500
+            val square = h <= w
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             drawBackdrop(c, w, h)
 
-            val pill = RectF(88f, 118f, 640f, 184f)
+            val shownRows = rows.size.coerceIn(1, if (story) 6 else if (square) 4 else 5)
+            // A Story is tall: centre the block so it doesn't float at the top.
+            val top = when { story -> ((h - (352f + 150f * shownRows)) / 2f - 40f).coerceAtLeast(220f); square -> 84f; else -> 118f }
+            val badgePaint = paint(fonts.bold, "#B6FF4D", 28f, letterSpacing = 0.08f)
+            val badgeText = badge.take(34)
+            val pill = RectF(88f, top, 88f + badgePaint.measureText(badgeText) + 60f, top + 66f)
             c.drawRoundRect(pill, 28f, 28f, Paint().apply { color = Color.parseColor("#24B6FF4D"); isAntiAlias = true })
-            c.drawText(badge.take(28), 118f, 162f, paint(fonts.bold, "#B6FF4D", 28f, letterSpacing = 0.08f))
+            c.drawText(badgeText, 118f, top + 44f, badgePaint)
 
-            c.drawText(headline.take(24), 88f, 290f, paint(fonts.bold, "#F4F7FA", 64f))
-            c.drawText(subline, 88f, 356f, paint(fonts.reg, "#8F9BA8", 34f))
+            drawFitted(c, headline, 88f, top + 164f, w - 176f, paint(fonts.bold, "#F4F7FA", 64f), 64f, 40f)
+            drawFitted(c, subline, 88f, top + 226f, w - 176f, paint(fonts.reg, "#8F9BA8", 34f), 34f, 26f)
 
             val cardPaint = Paint().apply { color = Color.parseColor("#14191F"); isAntiAlias = true }
             val borderPaint = Paint().apply { color = Color.parseColor("#242D37"); style = Paint.Style.STROKE; strokeWidth = 3f; isAntiAlias = true }
-            val listRect = RectF(88f, 430f, w - 88f, 1140f)
+            val listTop = top + (if (square) 270f else 312f)
+            val step = when { story -> 150f; square -> 112f; else -> 126f }
+            val maxRows = if (story) 6 else if (square) 4 else 5
+            val shown = rows.take(maxRows)
+            val listBottom = listTop + 40f + step * shown.size.coerceAtLeast(1)
+            val listRect = RectF(88f, listTop, w - 88f, listBottom)
             c.drawRoundRect(listRect, 34f, 34f, cardPaint)
             c.drawRoundRect(listRect, 34f, 34f, borderPaint)
 
-            var y = 528f
-            rows.take(5).forEach { (lbl, value) ->
-                c.drawText(lbl.uppercase(), 132f, y, paint(fonts.reg, "#8F9BA8", 28f))
-                c.drawText(value, 132f, y + 54f, paint(fonts.bold, "#B6FF4D", 48f))
-                y += 126f
+            var y = listTop + 78f
+            shown.forEach { (lbl, value) ->
+                drawFitted(c, lbl.uppercase(), 132f, y, w - 264f, paint(fonts.reg, "#8F9BA8", 28f), 28f, 22f)
+                drawFitted(c, value, 132f, y + 54f, w - 264f, paint(fonts.bold, "#B6FF4D", 48f), 48f, 30f)
+                y += step
             }
-            c.drawText(footer, 88f, 1265f, paint(fonts.reg, "#657280", 28f))
+            val footY = h - (if (story) 200f else if (square) 56f else 85f)
+            c.drawText(footer, 88f, footY, paint(fonts.reg, "#657280", 28f))
             return bmp
         }
 

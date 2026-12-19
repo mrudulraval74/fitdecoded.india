@@ -189,9 +189,7 @@ fun BiomarkersScreen(back: () -> Unit) {
         if (selectedType == null) entries else entries.filter { it.type == selectedType }
     }
 
-    ScreenScaffold("Vitals & lab biomarkers", back, fab = {
-        FDFab("Add result", Icons.Default.Add, { adding = true })
-    }) {
+    ScreenScaffold("Vitals & lab biomarkers", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = if (entries.isEmpty()) "No results yet" else "${entries.size} results saved",
@@ -199,6 +197,7 @@ fun BiomarkersScreen(back: () -> Unit) {
             badge = "Vitals & labs",
             height = 100.dp,
         )
+        PrimaryButton("Add result", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         Disclaimer("Track lab results and blood pressure in one place alongside training and nutrition. For reference only — always interpret labs with a qualified clinician.")
         FDCard {
             Text("Add from a photo", style = MaterialTheme.typography.titleMedium)

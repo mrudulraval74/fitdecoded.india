@@ -117,7 +117,26 @@ fun SleepScreen(back: () -> Unit) {
     val bedDate = if (bed.isAfter(wake)) Dates.date(wakeDay).minusDays(1) else Dates.date(wakeDay)
     val bedMs = bedDate.atTime(bed).atZone(Dates.zone).toInstant().toEpochMilli()
     val hours = (wakeMs - bedMs) / 3_600_000.0
-    ScreenScaffold("Sleep", back) {
+    ScreenScaffold("Sleep", back, actions = {
+        ShareButton("Share my sleep") {
+            if (entries.isEmpty()) null else {
+                val mins = { e: SleepEntry -> ((e.sleepEnd - e.sleepStart) / 60_000).toInt() }
+                val hm = { m: Int -> "${m / 60}h ${m % 60}m" }
+                val last = entries.first()
+                val week = entries.filter { it.epochDay > Dates.today() - 7 }
+                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "SLEEP", headline = hm(mins(last)) + " last night", subline = Dates.fmtDow(last.epochDay),
+                    rows = buildList {
+                        add("Quality" to listOf("poor", "poor", "fair", "okay", "good", "great")[last.quality.coerceIn(0, 5)])
+                        if (week.size > 1) add("7-night average" to hm(week.map(mins).average().toInt()))
+                        if (week.isNotEmpty()) add("Nights over 7 h" to "${week.count { mins(it) >= 420 }} of ${week.size}")
+                        add("Nights logged" to "${entries.size}")
+                    },
+                    caption = "Slept ${hm(mins(last))} last night. Recovery starts in bed.", filePrefix = "fitdecoded_sleep",
+                )
+            }
+        }
+    }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = entries.firstOrNull()?.let { e -> val m = ((e.sleepEnd - e.sleepStart) / 60_000).toInt(); "${m / 60}h ${m % 60}m · " + listOf("poor", "poor", "fair", "okay", "good", "great")[e.quality.coerceIn(0, 5)] } ?: "No sleep logged yet",
@@ -254,7 +273,27 @@ fun ActivityScreen(back: () -> Unit) {
     val unitSys = prefs?.unitSystem
     var type by remember { mutableStateOf("walking") }
     var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
-    ScreenScaffold("Activity", back) {
+    ScreenScaffold("Activity", back, actions = {
+        ShareButton("Share my steps") {
+            val today = Dates.today()
+            val stepsOn = { d: Long -> entries.filter { it.epochDay == d }.sumOf { it.steps ?: 0 } }
+            val week = (0 until 7).map { stepsOn(today - it) }
+            if (week.sum() == 0) null else {
+                val km = entries.filter { it.epochDay > today - 7 }.sumOf { it.distanceKm ?: 0.0 }
+                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "STEPS & CARDIO", headline = if (week[0] > 0) "%,d steps today".format(week[0]) else "%,d steps this week".format(week.sum()),
+                    rows = buildList {
+                        add("This week" to "%,d steps".format(week.sum()))
+                        add("Daily average" to "%,d".format(week.sum() / 7))
+                        add("Best day" to "%,d".format(week.max()))
+                        if (km > 0) add("Distance" to Units.fmtDistance(km, unitSys) + " this week")
+                        add("10k days" to "${week.count { it >= 10_000 }} of 7")
+                    },
+                    caption = "%,d steps this week. Keep moving.".format(week.sum()), filePrefix = "fitdecoded_steps",
+                )
+            }
+        }
+    }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_home_today,
             title = entries.filter { it.epochDay == com.fitdecoded.india.util.Dates.today() }.sumOf { it.steps ?: 0 }.let { if (it > 0) "%,d steps today".format(it) else "Steps & cardio" },

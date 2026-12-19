@@ -75,6 +75,9 @@ private fun showsBar(r: String?) = isTabRoot(r)
  */
 private fun NavHostController.switchTab(route: String) {
     val start = graph.findStartDestination()
+    // Going "to" the start tab (Today) is just going back to it. Navigating to it with a saved-state pop left a
+    // copy whose data never loaded (seen when a reminder notification opened the app with route=home).
+    if (route == start.route) { popBackStack(start.id, inclusive = false); return }
     navigate(route) {
         popUpTo(start.id) { saveState = true }
         launchSingleTop = true

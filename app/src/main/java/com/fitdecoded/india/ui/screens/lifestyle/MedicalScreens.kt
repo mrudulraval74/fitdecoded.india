@@ -360,9 +360,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
         buildTodayDoseList(dow, schedules, meds, sups, medIntakeToday, supIntakeToday)
     }
 
-    ScreenScaffold("Medications & schedule", back, fab = {
-        FDFab("Add med", Icons.Default.Add, { adding = true })
-    }) {
+    ScreenScaffold("Medications & schedule", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = if (dueToday.isEmpty()) "Nothing due today" else "${dueToday.size} due today",
@@ -370,6 +368,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = "Medicines",
             height = 104.dp,
         )
+        PrimaryButton("Add medicine", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         Disclaimer("FitDecoded never prescribes medications or dosages. Record only prescriptions & instructions from your clinician, and double-check labels before every dose.")
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) })
 

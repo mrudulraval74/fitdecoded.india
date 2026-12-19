@@ -142,7 +142,22 @@ fun LibraryRecipeScreen(index: Int, nav: (String) -> Unit, back: () -> Unit) {
     var meal by remember(r) { mutableStateOf(when (r?.recipe?.meal) { "Breakfast" -> MealType.BREAKFAST; "Lunch" -> MealType.LUNCH; "Dinner" -> MealType.DINNER; else -> MealType.EVENING_SNACK }) }
     var servings by remember { mutableDoubleStateOf(1.0) }
 
-    ScreenScaffold(r?.recipe?.name ?: "Recipe", back) {
+    ScreenScaffold(r?.recipe?.name ?: "Recipe", back, actions = {
+        if (r != null) ShareButton("Share this recipe") {
+            val n = r.nutrition
+            com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                badge = "HIGH-PROTEIN INDIAN RECIPE", headline = r.recipe.name, subline = "${r.recipe.meal} · ${r.recipe.minutes} min · ${r.diet.label}",
+                rows = listOf(
+                    "Per serving" to "${n.kcal.fmt0()} kcal · ${n.protein.fmt0()} g protein",
+                    "Carbs · Fat · Fibre" to "${n.carbs.fmt0()} g · ${n.fat.fmt0()} g · ${n.fibre.fmt0()} g",
+                    "Watch how to make it" to "Search \"${r.recipe.name}\" on YouTube",
+                ),
+                footer = "Recipe from FitDecoded India",
+                caption = "${r.recipe.name}: ${n.protein.fmt0()} g protein, ${n.kcal.fmt0()} kcal a serving. Recipe video: ${RecipeLibrary.youtubeUrl(r.recipe)}",
+                filePrefix = "fitdecoded_recipe",
+            )
+        }
+    }) {
         if (r == null) { InlineLoader(); return@ScreenScaffold }
         val n = r.nutrition
         FDHeroBanner(

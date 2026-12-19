@@ -37,9 +37,7 @@ fun SavedMealsScreen(back: () -> Unit) {
     var deleting by remember { mutableStateOf<SavedMeal?>(null) }
     var creating by remember { mutableStateOf(false) }
 
-    ScreenScaffold("Saved meal combos", back, fab = {
-        FDFab("New combo", Icons.Default.Add, { creating = true })
-    }) {
+    ScreenScaffold("Saved meal combos", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
             title = "Your usual meals",
@@ -47,9 +45,10 @@ fun SavedMealsScreen(back: () -> Unit) {
             badge = "Combos",
             height = 100.dp,
         )
+        PrimaryButton("New combo", { creating = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         Disclaimer("Save any logged meal or build a multi-food combo (e.g. breakfast stack, shake) to log in one tap.")
         if (meals.isEmpty()) {
-            EmptyState(Icons.Default.Bookmark, "No saved combos yet", "Tap New combo below or use Save combo on any meal in FUEL.")
+            EmptyState(Icons.Default.Bookmark, "No saved combos yet", "Tap New combo above, or use Save combo on any meal in Food.")
         }
         meals.forEach { m ->
             val items = allItems.filter { it.savedMealId == m.id }

@@ -319,7 +319,9 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         )
         if (sessions.isEmpty()) EmptyState(Icons.Default.History, "No workouts yet", "Completed workouts appear here, or import a Strong/Hevy CSV above.")
         val byMonth = sessions.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }
-        byMonth.forEach { (m, list) ->
+        // Years of workouts: build the latest months first and load older ones on request.
+        var monthsShown by remember { mutableIntStateOf(3) }
+        byMonth.entries.take(monthsShown).forEach { (m, list) ->
             SectionTitle("${m.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${m.year} · ${list.size} ${if (list.size == 1) "workout" else "workouts"}")
             list.forEach { s ->
                 FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
@@ -327,6 +329,10 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}" + (s.perceivedEffort?.let { " · effort $it/10" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
             }
+        }
+        if (byMonth.size > monthsShown) {
+            val more = byMonth.entries.drop(monthsShown).sumOf { it.value.size }
+            SecondaryButton("Show older months ($more workouts)", { monthsShown += 6 }, Modifier.fillMaxWidth())
         }
         if (olderHidden > 0) com.fitdecoded.india.ui.screens.pro.ProLockedCard(
             com.fitdecoded.india.billing.ProPlans.Feature.HISTORY, guard,

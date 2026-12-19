@@ -45,8 +45,25 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val today = Dates.today()
     val inPeriod = entries.filter { period == 0 || it.epochDay > today - period }.sortedBy { it.timestamp }
 
-    ScreenScaffold("Weight", back, fab = {
-        ExtendedFloatingActionButton(onClick = { nav(R.weightAdd()) }, containerColor = FD.Accent, contentColor = FD.OnAccent, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add") })
+    ScreenScaffold("Weight", back, actions = {
+        ShareButton("Share weight progress") {
+            if (inPeriod.size < 2) null else {
+                val first = inPeriod.first(); val last = inPeriod.last()
+                val diff = last.weightKg - first.weightKg
+                val days = (last.epochDay - first.epochDay).toInt().coerceAtLeast(1)
+                val change = (if (diff < 0) "−" else "+") + Units.fmtWeight(kotlin.math.abs(diff), unitSys)
+                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "WEIGHT PROGRESS", headline = "$change in $days days", subline = "${Dates.fmtDow(first.epochDay)} → ${Dates.fmtDow(last.epochDay)}",
+                    rows = buildList {
+                        add("Started" to Units.fmtWeight(first.weightKg, unitSys))
+                        add("Now" to Units.fmtWeight(last.weightKg, unitSys))
+                        add("Weigh-ins" to "${inPeriod.size} logged")
+                        profile?.targetWeightKg?.takeIf { it > 0 }?.let { add("Goal" to Units.fmtWeight(it, unitSys)) }
+                    },
+                    caption = "$change in $days days. Slow and steady.", filePrefix = "fitdecoded_weight",
+                )
+            }
+        }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
@@ -55,6 +72,7 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = "Weight",
             height = 104.dp,
         )
+        PrimaryButton("Add weigh-in", { nav(R.weightAdd()) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         val periods = listOf(7, 30, 90, 365, 0)
         ChoiceChips(periods, period, { if (it == 0) "All" else if (it == 365) "1 year" else "$it days" }, { period = it })
         // Swipe the chart sideways for a shorter / longer period.
@@ -90,7 +108,9 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
         SectionTitle("History")
         if (entries.isEmpty()) EmptyState(Icons.Default.MonitorWeight, "No weight entries", "Add your weight manually or photograph your scale.")
-        entries.forEach { e -> key(e.id) {
+        // Years of weigh-ins: build the newest first and load more on request, so the screen stays smooth.
+        var shown by remember { mutableIntStateOf(30) }
+        entries.take(shown).forEach { e -> key(e.id) {
             // Swiping opens the same "Delete entry?" dialog as the delete button.
             SwipeToDelete({ deleting = e }, confirm = false) {
             FDCard(onClick = { editing = e }, padding = 12.dp) {
@@ -106,6 +126,7 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
             }
         } }
+        if (entries.size > shown) SecondaryButton("Show more (${entries.size - shown} older)", { shown += 60 }, Modifier.fillMaxWidth())
     }
     editing?.let { e ->
         var value by remember(e.id, unitSys) { mutableStateOf(Units.fmtWeight(e.weightKg, unitSys, withUnit = false)) }

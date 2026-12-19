@@ -1,7 +1,7 @@
 # FitDecoded — Functional Test Catalog
 
-Build under test: `1.10.3` (code 36), release-signed, on the test phone (adb `924ba8ad`).
-Run date: 2026-12-19.
+Build under test: `1.10.4` (code 37), release-signed, on the test phone (adb `924ba8ad`).
+Run date: 2026-12-20.
 
 **How each scenario is checked**
 
@@ -475,3 +475,32 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | O-12 | Train › Muscles & PRs | No repeated Personal records / All plans buttons | Manual | PENDING |
 | O-13 | You › Account | "All tools" only as header icon (no duplicate card) | Manual | PENDING |
 | O-14 | Progress photos | One compare button (top-bar duplicate removed) | Manual | PENDING |
+
+## P. Social sharing & progress reel (1.10.4)
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| P-01 | Share icon on Today, Food, Weight, Sleep, Activity, Fasting, Measurements, Nutrition insights, Recipe | Opens the share sheet with Post 4:5 / Story 9:16 / Square 1:1 | Device | PASS (Today, Weight) |
+| P-02 | Share with nothing logged (e.g. Today just after midnight) | "Nothing to share yet" message, no empty card | Device | PASS (no image made; message text not captured) |
+| P-03 | Weight › Share › Story › Save to Photos | 1080×1920 PNG in Pictures/FitDecoded, content centred | Device | PASS |
+| P-04 | Share › Share | System share sheet; image plus caption with app link and #FitDecoded | Manual | PENDING |
+| P-05 | Long recipe or exercise name on a card | Text shrinks to fit, then ends with "…", never runs off the card | Manual | PENDING |
+| P-06 | Save to Photos on Android 9 or older | Button hidden; Share still works | Manual | PENDING |
+| P-07 | Photos › Create progress reel (2+ photos of a pose) | Pose picker shows poses with photo counts | Device | PASS |
+| P-08 | Create reel, 27 front photos | Renders with live % in about 15 s; 1080×1920, 30 fps, 522 frames (17.4 s), no dropped frames | Device | PASS |
+| P-09 | Reel content | Intro with day counter → timeline (day, weight pill, progress dots) → THEN/NOW wipe → split screen → stats count-up | Device | PASS (frames checked) |
+| P-10 | Reel › Save to Photos | MP4 in Movies/FitDecoded | Device | PASS |
+| P-11 | Reel › Share | Share sheet with video/mp4 (Instagram Reels, WhatsApp Status, YouTube Shorts) | Manual | PENDING |
+| P-12 | Cancel while rendering | Stops, no half-written file left in the share list | Manual | PENDING |
+| P-13 | Fewer than two photos of any pose | Dialog explains what's needed; no Create button action | Manual | PENDING |
+
+## Q. Large data, navigation and layout (1.10.4)
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| Q-01 | 5 years of data: Weight screen | Smooth; latest 30 weigh-ins with "Show more" | Device | PASS (jank 92% → 0%, memory 323 → 69 MB) |
+| Q-02 | 5 years of data: Workout history | Latest 3 months, "Show older months" loads 6 more | Device | PASS (memory 189 → 70 MB) |
+| Q-03 | 5 years vs 90 days: Home, Food, Train, Records, Progress, Activity log, Insights, Reports | Cold start within ~10% of 90-day figures, no jank | Device | PASS (cold start 255–283 ms) |
+| Q-04 | 10 years of data restored | All 69 screens open, no crash | Device | PASS (69/69) |
+| Q-05 | App opened from a notification or shortcut that targets Today, from cold | Today shows live calories and targets | Device | PASS (was stuck on "Set targets") |
+| Q-06 | Add buttons on Recipes, Combos, Supplements, Challenges, Medicines, Vitals, Measurements, Weight | Full-width button under the header, no floating button over content | Device | PASS (Challenges, Medicines checked) |

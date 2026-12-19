@@ -57,7 +57,28 @@ fun FastingScreen(back: () -> Unit) {
         beginFast()
     }
 
-    ScreenScaffold("Fasting", back) {
+    ScreenScaffold("Fasting", back, actions = {
+        ShareButton("Share my fasting") {
+            val done = history.filter { it.endAt != null }
+            val a = active
+            if (done.isEmpty() && a == null) null else {
+                val last = done.maxByOrNull { it.endAt!! }
+                val hours = { f: FastingSession -> ((f.endAt ?: System.currentTimeMillis()) - f.startAt) / 3_600_000.0 }
+                val headline = if (a != null) "%.1f h into a ${a.targetHours}h fast".format(hours(a)) else "%.1f h fast done".format(hours(last!!))
+                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "INTERMITTENT FASTING", headline = headline,
+                    rows = buildList {
+                        add("Fasts completed" to "${done.size}")
+                        done.maxOfOrNull(hours)?.let { add("Longest" to "%.1f h".format(it)) }
+                        val week = done.filter { it.endAt!! > System.currentTimeMillis() - 7 * 86_400_000L }
+                        if (week.isNotEmpty()) add("This week" to "${week.size} fasts · avg %.1f h".format(week.map(hours).average()))
+                        add("Goals hit" to "${done.count { hours(it) >= it.targetHours }} of ${done.size}")
+                    },
+                    caption = headline + ". Fasting tracked with FitDecoded.", filePrefix = "fitdecoded_fast",
+                )
+            }
+        }
+    }) {
         val a = active
         FDHeroCoverCard(
             imageRes = AppR.drawable.hero_fasting_habits,

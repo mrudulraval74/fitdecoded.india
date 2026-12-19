@@ -33,9 +33,7 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
     var logRecipe by remember { mutableStateOf<Recipe?>(null) }
-    ScreenScaffold("Recipes", back, fab = {
-        FDFab("New recipe", Icons.Default.Add, { nav(R.recipeEdit()) })
-    }) {
+    ScreenScaffold("Recipes", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
             title = if (recipes.isEmpty()) "No recipes yet" else "${recipes.size} saved recipes",
@@ -43,7 +41,8 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
             badge = "Your kitchen",
             height = 104.dp,
         )
-        PrimaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
+        PrimaryButton("New recipe", { nav(R.recipeEdit()) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        SecondaryButton("Browse recipe library", { nav(R.RECIPE_LIBRARY) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.MenuBook)
         if (recipes.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.MenuBook, "No recipes yet", "Save your home-cooked dishes (e.g. dal, paneer sabzi, protein shake) once and log them per serving.")
         recipes.forEach { r ->
             FDCard(onClick = { nav(R.recipeEdit(r.id)) }, padding = 12.dp) {
@@ -158,7 +157,24 @@ fun NutritionInsightsScreen(back: () -> Unit) {
         days = repo.mealDao.dailyTotals(t - range + 1, t)
         itemsInRange = repo.mealDao.itemsInRange(t - range + 1, t)
     }
-    ScreenScaffold("Nutrition insights", back, contentModifier = Modifier.swipeTabs(listOf(7, 30, 90), range) { range = it }) {
+    ScreenScaffold("Nutrition insights", back, actions = {
+        ShareButton("Share my nutrition") {
+            if (days.isEmpty()) null else {
+                val t = targets
+                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                    badge = "MY NUTRITION", headline = "Last $range days", subline = "Logged on ${days.size} of $range days",
+                    rows = buildList {
+                        add("Average calories" to "${days.map { it.kcal }.average().fmt0()} kcal")
+                        add("Average protein" to "${days.map { it.protein }.average().fmt0()} g")
+                        add("Average fibre" to "${days.map { it.fibre }.average().fmt0()} g")
+                        if (t != null) add("Protein target hit" to "${days.count { it.protein >= t.proteinG * 0.95 }} of ${days.size} days")
+                        add("Different foods" to "${itemsInRange.map { it.name }.distinct().size}")
+                    },
+                    caption = "My last $range days of eating: ${days.map { it.protein }.average().fmt0()} g protein a day on average.", filePrefix = "fitdecoded_nutrition",
+                )
+            }
+        }
+    }, contentModifier = Modifier.swipeTabs(listOf(7, 30, 90), range) { range = it }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
             title = "Your last $range days",

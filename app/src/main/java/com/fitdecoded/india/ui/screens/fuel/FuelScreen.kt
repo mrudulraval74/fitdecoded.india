@@ -113,6 +113,21 @@ fun FuelScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
                 HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }
+                com.fitdecoded.india.ui.components.HeroShareButton("Share my food day") {
+                    if (totals.kcal <= 0) null else com.fitdecoded.india.backup.ShareCardExporter.StatCard(
+                        badge = "WHAT I ATE", headline = Dates.relative(day) + " · ${totals.kcal.toInt()} kcal", subline = Dates.fmtDow(day),
+                        rows = buildList {
+                            add("Protein" to (targets?.let { "${totals.protein.toInt()} of ${it.proteinG} g" } ?: "${totals.protein.toInt()} g"))
+                            add("Carbs · Fat · Fibre" to "${totals.carbs.toInt()} g · ${totals.fat.toInt()} g · ${totals.fibre.toInt()} g")
+                            add("Meals" to "${meals.size} meals, ${items.size} foods")
+                            items.sortedByDescending { it.kcal }.take(3).map { it.name.substringBefore(" (") }.distinct().takeIf { it.isNotEmpty() }
+                                ?.let { add("On the plate" to it.joinToString(", ")) }
+                        },
+                        footer = "Indian food, tracked with FitDecoded India",
+                        caption = "${Dates.relative(day)}: ${totals.kcal.toInt()} kcal and ${totals.protein.toInt()} g protein from Indian food",
+                        filePrefix = "fitdecoded_food",
+                    )
+                }
                 com.fitdecoded.india.ui.components.IssueReportAction()
             },
         ) {
