@@ -165,24 +165,37 @@ private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (
 }
 
 /**
- * A single scrolling row of round shortcut buttons. Used on Today (your pinned tools) and at the top
- * of All tools. [trailing] adds an extra button at the end, such as "All tools".
+ * Shortcut buttons in a fixed grid of [SHORTCUT_COLUMNS] per row (two rows at most, since at most
+ * [MAX_PINNED_TOOLS] can be pinned), so nothing scrolls sideways. Used on Today (your pinned tools)
+ * and at the top of All tools. [trailing] adds an extra button at the end, such as "All tools".
  */
 @Composable
-fun ShortcutStrip(tools: List<Tool>, onOpen: (Tool) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        tools.forEach { t -> ShortcutButton(t.icon, t.title) { onOpen(t) } }
-        trailing?.invoke()
+fun ShortcutStrip(tools: List<Tool>, onOpen: (Tool) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable (Modifier) -> Unit)? = null) {
+    // Each cell is a tool, or null for the trailing button.
+    val cells: List<Tool?> = tools.take(MAX_PINNED_TOOLS) + if (trailing != null) listOf(null) else emptyList()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        cells.chunked(SHORTCUT_COLUMNS).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { t ->
+                    if (t != null) ShortcutButton(t.icon, t.title, Modifier.weight(1f)) { onOpen(t) }
+                    else trailing?.invoke(Modifier.weight(1f))
+                }
+                repeat(SHORTCUT_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
+/** Shortcut buttons per row on Today and All tools. */
+const val SHORTCUT_COLUMNS = 5
+
 @Composable
-fun ShortcutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun ShortcutButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(56.dp)) {
+        Surface(color = FD.Card, shape = RoundedCornerShape(FDRadius.Button), border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(50.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent) }
         }
         Spacer(Modifier.height(4.dp))

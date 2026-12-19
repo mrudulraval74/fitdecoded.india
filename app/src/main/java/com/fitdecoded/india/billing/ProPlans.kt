@@ -7,6 +7,9 @@ object ProPlans {
     /** Subscription product ID to create in Play Console › Monetize › Subscriptions. */
     const val PRODUCT_ID = "fitdecoded_pro"
 
+    /** Length of the in-app free trial (one per install). */
+    const val TRIAL_DAYS = 3
+
     /**
      * A subscription plan (a base plan of [PRODUCT_ID]). Plans come from Google Play, or from the owner console in test
      * mode, so the owner can add, reprice and remove them without an app update. [period] is ISO-8601 (P1W, P1M, P1Y).

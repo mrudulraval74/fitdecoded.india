@@ -31,6 +31,7 @@ import com.fitdecoded.india.billing.ProPlans
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
+import kotlinx.coroutines.launch
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -57,6 +58,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     val event by billing.events.collectAsStateWithLifecycle()
     val activePlan by billing.activePlan.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
     // Test payments and the plan list come from the owner console. Read its state here so the page redraws the
     // moment the settings arrive, and ask for them now if this install has never received them.
     val ownerState by ctx.container.owner.state.collectAsStateWithLifecycle()
@@ -81,6 +83,10 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     val selected = plans.firstOrNull { it.basePlanId == selectedId } ?: longest
     var testCheckout by remember { mutableStateOf<Billing.Offer?>(null) }
+    // The in-app free trial. Read on every redraw; isPro changing (trial started) redraws the page.
+    val trialUntil = billing.trialUntil
+    val trialAvailable = !pro && billing.trialAvailable
+    val onTrial = pro && trialUntil != null && activePlan == null && !billing.grantedByOwner
 
     ScreenScaffold(if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
         if (billing.testMode) {
@@ -100,7 +106,9 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
+                        if (onTrial) "Free trial until ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(trialUntil!!))}. Pick a plan below to keep Pro after that."
+                        else if (trialAvailable) "Try every Pro feature free for ${ProPlans.TRIAL_DAYS} days. No payment details needed, and nothing renews when it ends."
+                        else if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
                         else offers.firstNotNullOfOrNull { it.trial }?.let { "Try it free: $it, then plans from ${offers.minByOrNull { o -> o.priceMicros }?.price ?: ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}. Cancel any time before it ends and you pay nothing." }
                             ?: offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
@@ -125,13 +133,23 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
         Text("Always free: workout, food, weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
-        if (pro && billing.testMode) {
+        if (trialAvailable) {
+            PrimaryButton("Start ${ProPlans.TRIAL_DAYS}-day free trial", {
+                billing.startTrial()
+                scope.launch { snackbar.showSnackbar("Pro is on for ${ProPlans.TRIAL_DAYS} days. Enjoy!") }
+            }, Modifier.fillMaxWidth(), icon = Icons.Default.WorkspacePremium)
+            Text("One free trial per install. No card needed.",
+                style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+
+        // On the free trial there's no subscription to cancel, so the plans show to keep Pro afterwards.
+        if (pro && !onTrial && billing.testMode) {
             billing.testExpiry?.let { until ->
                 Text("Test plan active until ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(until))}.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
             SecondaryButton("Cancel test subscription", { billing.cancelTestPurchase() }, Modifier.fillMaxWidth(), color = FD.Error)
-        } else if (pro) {
+        } else if (pro && !onTrial) {
             SecondaryButton("Cancel subscription", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth(), color = FD.Error)
             Text("Opens your subscription in Google Play. After you cancel, Pro stays on until the end of the period you've paid for, then it doesn't renew.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -262,7 +280,12 @@ fun ProStatusCard(onOpen: () -> Unit) {
     val pro by billing.isPro.collectAsStateWithLifecycle()
     FDSettingRow(
         Icons.Default.WorkspacePremium,
-        if (pro) "FITDECODED Pro · active" else "Go Pro · from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}/month",
+        when {
+            pro && billing.trialUntil != null && billing.activePlan.value == null -> "FITDECODED Pro · free trial"
+            pro -> "FITDECODED Pro · active"
+            billing.trialAvailable -> "Try Pro free for ${ProPlans.TRIAL_DAYS} days"
+            else -> "Go Pro · from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}/month"
+        },
         if (pro) "Manage your plan" else "AI coach, snap a meal, plans, watch sync & more",
         onClick = onOpen,
     )

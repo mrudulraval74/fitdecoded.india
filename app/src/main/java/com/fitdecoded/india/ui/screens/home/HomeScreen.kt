@@ -323,9 +323,9 @@ fun HomeScreen(nav: (String) -> Unit) {
             (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
         }
         SectionTitle(if (settings?.pinnedTools == null && goal != null) "Your top tools" else "Shortcuts", action = "Edit", onAction = { nav(R.features()) })
-        ShortcutStrip(pinnedTools, onOpen = { nav(it.route) }, modifier = Modifier.offset(y = (-8).dp)) {
-            ShortcutButton(Icons.Default.Apps, "All tools") { nav(R.features()) }
-        }
+        // The "All tools" button fills the last cell while there's room; with all 10 pinned, "Edit" above still opens it.
+        ShortcutStrip(pinnedTools, onOpen = { nav(it.route) }, modifier = Modifier.offset(y = (-8).dp),
+            trailing = if (pinnedTools.size < MAX_PINNED_TOOLS) { m -> ShortcutButton(Icons.Default.Apps, "All tools", m) { nav(R.features()) } } else null)
 
         // Discover: one feature you haven't opened yet, so the rest of the app doesn't stay hidden.
         val used = settings?.usedTools.orEmpty()
@@ -682,7 +682,7 @@ internal data class RightNow(val kind: Kind, val title: String, val sub: String,
  * the planned workout from late afternoon, and the daily report at night. Null when nothing is due.
  */
 internal fun rightNow(hour: Int, loggedMeals: Set<MealType>, workoutDone: Boolean, workoutName: String?): RightNow? {
-    fun meal(m: MealType) = RightNow(RightNow.Kind.MEAL, "Log ${m.label.lowercase()}", "Snap it, scan it or search 17,000+ foods", "Log ${m.label.lowercase()}", m)
+    fun meal(m: MealType) = RightNow(RightNow.Kind.MEAL, "Log ${m.label.lowercase()}", "Snap it, scan it or search 1 lakh+ foods", "Log ${m.label.lowercase()}", m)
     return when {
         hour in 5..10 && MealType.BREAKFAST !in loggedMeals -> meal(MealType.BREAKFAST)
         hour in 12..15 && MealType.LUNCH !in loggedMeals -> meal(MealType.LUNCH)

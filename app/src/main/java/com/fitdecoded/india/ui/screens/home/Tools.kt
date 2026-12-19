@@ -60,8 +60,8 @@ fun defaultPinnedFor(goal: String?): List<String> = when (com.fitdecoded.india.d
     com.fitdecoded.india.domain.Goal.GENERAL_FITNESS, com.fitdecoded.india.domain.Goal.MAINTENANCE -> listOf("water", "sleep", "activity", "weight")
 }
 
-/** Most shortcuts shown on Today. More than this and the row stops being quick. */
-const val MAX_PINNED_TOOLS = 8
+/** Most shortcuts shown on Today: two rows of five. */
+const val MAX_PINNED_TOOLS = 10
 
 /**
  * The tool whose page a navigation route pattern (as declared in the nav graph, e.g.
@@ -84,7 +84,7 @@ fun rememberTools(): List<Tool> {
 
 private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool> = buildList {
     val F = ToolGroup.FOOD
-    add(Tool("food_search", F, "Search & log food", "17,000+ foods, Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary"))
+    add(Tool("food_search", F, "Search & log food", "1 lakh+ foods, including Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary"))
     add(Tool("snap", F, "Snap a meal", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true), "camera photo ocr label"))
     add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
     add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))

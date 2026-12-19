@@ -71,7 +71,7 @@ class Billing(
     private fun localPro(): Boolean = if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)
     /** True while the owner has given this install Pro from the console. */
     val grantedByOwner: Boolean get() = remote()?.grantActive == true
-    private val _isPro = MutableStateFlow(localPro() || debugProPref || grantedByOwner)
+    private val _isPro = MutableStateFlow(localPro() || trialActive() || debugProPref || grantedByOwner)
     /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
     val isPro: StateFlow<Boolean> = _isPro
     private val _offers = MutableStateFlow<List<Offer>>(emptyList())
@@ -105,7 +105,25 @@ class Billing(
     val testExpiry: Long? get() = prefs.getLong(KEY_TEST_EXPIRY, 0L).takeIf { it > System.currentTimeMillis() }
 
     /** Re-evaluates Pro after a purchase, cancellation or new owner settings. */
-    fun recompute() { _isPro.value = localPro() || debugProPref || grantedByOwner }
+    fun recompute() { _isPro.value = localPro() || trialActive() || debugProPref || grantedByOwner }
+
+    // ---------------- Free trial ----------------
+    // Play's own free trials can't be shorter than 3 days, so the 2-day trial runs in the app: one per install,
+    // no payment details asked, and nothing renews when it ends.
+    private fun trialActive(): Boolean = prefs.getLong(KEY_TRIAL_UNTIL, 0L) > System.currentTimeMillis()
+
+    /** When the free trial ends (epoch ms) while it's running, or null. */
+    val trialUntil: Long? get() = prefs.getLong(KEY_TRIAL_UNTIL, 0L).takeIf { it > System.currentTimeMillis() }
+
+    /** True until this install has started its free trial. */
+    val trialAvailable: Boolean get() = !prefs.contains(KEY_TRIAL_UNTIL)
+
+    /** Starts the [ProPlans.TRIAL_DAYS]-day free trial, once per install. */
+    fun startTrial() {
+        if (!trialAvailable) return
+        prefs.edit().putLong(KEY_TRIAL_UNTIL, System.currentTimeMillis() + ProPlans.TRIAL_DAYS * 24L * 60 * 60 * 1000).apply()
+        recompute()
+    }
 
     /** Test mode: the console's plans and prices (the built-in four before the first sync). */
     private fun testOffers(): List<Offer> {
@@ -287,5 +305,6 @@ class Billing(
         private const val KEY_DEBUG_PRO = "debug_pro"
         private const val KEY_TEST_EXPIRY = "test_pro_until"
         private const val KEY_TEST_ORDER = "test_order_id"
+        private const val KEY_TRIAL_UNTIL = "trial_until"
     }
 }
