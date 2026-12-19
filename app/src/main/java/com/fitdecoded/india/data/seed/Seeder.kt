@@ -19,8 +19,9 @@ object Seeder {
      * 8 = all of the above merged; installs that ran any one of those builds get the rest.
      * 9 = more non-veg, egg and regional dishes (FoodSeedAdded); dairy picked from the library no longer tagged egg.
      * 10 = targeted post-workout yoga and stretching cooldown movements.
+     * 11 = more yoga poses and stretches (biceps, forearms, abs, back, hips), used by plan stretching.
      */
-    const val FOOD_SEED_VERSION = 10
+    const val FOOD_SEED_VERSION = 11
 
     /** [foodSeedVersion] = version already applied on this install (0 = never). Returns the version now applied. */
     suspend fun seedIfNeeded(db: AppDatabase, foodSeedVersion: Int = 0, openLibrary: () -> List<Exercise> = { emptyList() }): Int = db.withTransaction {

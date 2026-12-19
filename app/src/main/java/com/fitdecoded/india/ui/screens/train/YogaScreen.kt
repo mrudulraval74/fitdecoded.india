@@ -38,21 +38,7 @@ import com.fitdecoded.india.ui.components.SectionTitle
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 
-private val yogaExerciseNames = listOf(
-    "Yoga Flow",
-    "Suryanamaskar (Sun Salutation)",
-    "Cat-Cow Stretch",
-    "World's Greatest Stretch",
-    "Doorway Chest Stretch",
-    "Cross-Body Shoulder Stretch",
-    "Overhead Triceps Stretch",
-    "Child's Pose",
-    "Standing Quadriceps Stretch",
-    "Seated Hamstring Stretch",
-    "Figure-Four Glute Stretch",
-    "Half-Kneeling Hip Flexor Stretch",
-    "Wall Calf Stretch",
-)
+private val yogaExerciseNames = com.fitdecoded.india.domain.Stretches.FLOWS.reversed() + com.fitdecoded.india.domain.Stretches.STRETCHES
 
 @Composable
 fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, prs: Int = 0) {
@@ -60,12 +46,14 @@ fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, pr
     val exercises by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
     val poses = yogaExerciseNames.mapNotNull { name -> exercises.firstOrNull { it.name.equals(name, ignoreCase = true) } }
     var trainedMuscles by remember(sessionId) { mutableStateOf<List<String>>(emptyList()) }
+    var workedExercises by remember(sessionId) { mutableStateOf<List<Exercise>>(emptyList()) }
     var allowedCooldownIds by remember(sessionId) { mutableStateOf<Set<Long>>(emptySet()) }
     var blockedByVitals by remember(sessionId) { mutableStateOf(false) }
     LaunchedEffect(sessionId, poses) {
         if (sessionId > 0L) {
             val sessionRows = repo.sessionDao.sessionSets(sessionId).filter { !it.isWarmup && it.setType != "warmup" }
             val worked = sessionRows.distinctBy { it.exerciseId }.mapNotNull { repo.exerciseDao.get(it.exerciseId) }
+            workedExercises = worked
             trainedMuscles = worked.flatMap { listOf(it.primaryMuscle) + it.secondaryMuscles.split(",") }
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
             val screening = runCatching { com.fitdecoded.india.domain.HealthScreening.load(repo) }.getOrNull()
@@ -75,15 +63,9 @@ fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, pr
             }.map { it.id }.toSet()
         }
     }
-    val cooldown = remember(poses, trainedMuscles, allowedCooldownIds, blockedByVitals, sessionId) {
-        val stretchMoves = poses.filter { it.name !in setOf("Yoga Flow", "Suryanamaskar (Sun Salutation)") && it.id in allowedCooldownIds }
-        if (sessionId <= 0L) emptyList() else {
-            val ranked = stretchMoves.map { it to stretchMatchScore(it, trainedMuscles) }
-                .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(4)
-            val general = listOf("Cat-Cow Stretch", "Child's Pose", "World's Greatest Stretch")
-                .mapNotNull { name -> stretchMoves.firstOrNull { it.name == name } }
-            (ranked + general).distinctBy { it.id }.take(4)
-        }
+    val cooldown = remember(poses, workedExercises, allowedCooldownIds, blockedByVitals, sessionId) {
+        if (sessionId <= 0L) emptyList()
+        else com.fitdecoded.india.domain.Stretches.forWorkout(workedExercises, poses.filter { it.id in allowedCooldownIds }, count = 4, exclude = workedExercises.map { it.id }.toSet())
     }
 
     ScreenScaffold("Yoga & mobility", back) {
@@ -123,25 +105,6 @@ fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, pr
         Spacer(Modifier.height(4.dp))
         Text("Choose a comfortable range and stop if a pose causes pain, dizziness or unusual shortness of breath. Yoga guidance is general and does not replace advice from your clinician.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
     }
-}
-
-private fun stretchMatchScore(exercise: Exercise, trainedMuscles: List<String>): Int {
-    fun group(raw: String): String = when {
-        "chest" in raw.lowercase() -> "chest"
-        "shoulder" in raw.lowercase() -> "shoulders"
-        "tricep" in raw.lowercase() -> "triceps"
-        "hamstring" in raw.lowercase() -> "hamstrings"
-        "quad" in raw.lowercase() -> "quadriceps"
-        "glute" in raw.lowercase() -> "glutes"
-        "hip" in raw.lowercase() -> "hips"
-        "calf" in raw.lowercase() || "calves" in raw.lowercase() -> "calves"
-        "back" in raw.lowercase() || "lat" in raw.lowercase() -> "back"
-        "abs" in raw.lowercase() || "core" in raw.lowercase() -> "core"
-        else -> raw.lowercase().trim()
-    }
-    val trained = trainedMuscles.map(::group).toSet()
-    return (listOf(exercise.primaryMuscle) + exercise.secondaryMuscles.split(","))
-        .map(::group).distinct().count { it in trained }
 }
 
 @Composable

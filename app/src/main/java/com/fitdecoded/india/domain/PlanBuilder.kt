@@ -136,7 +136,8 @@ object PlanBuilder {
     /** Offline plan: picks the best-fitting exercise for each muscle slot, rotating variety across days. */
     fun rulesPlan(c: Choices, library: List<Exercise>): Draft {
         // Strength slots: no cardio machines, and timed holds/stretches only for core.
-        val pool = allowedExercises(c, library).filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") }
+        // Yoga and stretches are added afterwards as warm-up and cooldown, never in a strength slot.
+        val pool = allowedExercises(c, library).filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") && !Stretches.isYogaOrStretch(it) }
         val goal = GoalMix.planGoal(c.goals.ifEmpty { setOf(Goal.GENERAL_FITNESS) })
         val (splitType, days) = split(c.daysPerWeek, c.experience)
         val perDay = exercisesPerDay(c.minutes)
@@ -163,7 +164,32 @@ object PlanBuilder {
                 Item(e, s.sets, if (timed) e.repRangeMin else s.repMin, if (timed) e.repRangeMax else s.repMax, s.rest)
             })
         }.filter { it.items.isNotEmpty() }
-        return Draft(planName(c, goal), splitType, builtDays, rationale(c, goal, splitType), "Smart rules (offline)")
+        return withStretches(c, Draft(planName(c, goal), splitType, builtDays, rationale(c, goal, splitType), "Smart rules (offline)"), library)
+    }
+
+    /** A plan item for a yoga pose or stretch: its own hold time (seconds) or rounds, with a short rest. */
+    fun stretchItem(e: Exercise) = Item(e, e.defaultSets.coerceIn(1, 2), e.repRangeMin.coerceAtLeast(1), e.repRangeMax.coerceAtLeast(e.repRangeMin.coerceAtLeast(1)), e.restSeconds.coerceIn(10, 30))
+
+    /**
+     * Adds yoga and stretching to every training day: one mobility warm-up first (rotating World's Greatest Stretch,
+     * Cat-Cow and Sun Salutation) and a cooldown of stretches matched to the muscles that day trains. Moves already
+     * in a day aren't repeated, and stretches respect the same equipment, level and health limits as the rest.
+     */
+    fun withStretches(c: Choices, d: Draft, library: List<Exercise>): Draft {
+        val allowed = allowedExercises(c, library)
+        val count = Stretches.cooldownCount(c.minutes)
+        var added = false
+        val days = d.days.mapIndexed { i, day ->
+            val have = day.items.map { it.exercise.id }.toSet()
+            val startsWithMobility = day.items.firstOrNull()?.let { Stretches.isYogaOrStretch(it.exercise) } == true
+            val warm = if (startsWithMobility) null else Stretches.warmup(allowed, i, have)
+            val already = day.items.count { Stretches.isYogaOrStretch(it.exercise) && it.exercise.name !in Stretches.WARMUPS }
+            val cool = Stretches.forWorkout(day.items.map { it.exercise }, allowed, (count - already).coerceAtLeast(0), have + listOfNotNull(warm?.id))
+            if (warm != null || cool.isNotEmpty()) added = true
+            day.copy(items = listOfNotNull(warm?.let(::stretchItem)) + day.items + cool.map(::stretchItem))
+        }
+        val why = "Each day starts with a short mobility move and ends with yoga stretches for the muscles you trained, to help you recover and stay flexible."
+        return d.copy(days = days, rationale = if (added && why !in d.rationale) d.rationale + why else d.rationale)
     }
 
     fun planName(c: Choices, goal: Goal) = "${goal.label} · ${c.daysPerWeek} days"

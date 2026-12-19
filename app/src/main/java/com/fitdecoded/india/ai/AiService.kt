@@ -266,7 +266,7 @@ class AiService(
         val system = "You are an expert strength and conditioning coach designing a weekly gym plan for a fitness app. " +
             "Use ONLY exercise names copied exactly from the ALLOWED list. Respect the user's limitations: leave out anything that could aggravate them. " +
             "Use beginner-friendly plain language for workout-day names, such as 'Chest, back & arms', 'Back & biceps', and 'Legs & core'. Do not use 'push day', 'pull day', or 'upper/lower split' as day names. " +
-            "Order each day with big compound lifts first, then accessories, then core. Balance the muscles worked and train each muscle about twice a week where days allow. " +
+            "Order each day with big compound lifts first, then accessories, then core. The app adds a mobility warm-up and yoga cooldown stretches itself, so don't list stretches. Balance the muscles worked and train each muscle about twice a week where days allow. " +
             "Fit the session length (about 10 minutes per exercise). Use sensible sets (2-5), rep ranges and rest seconds for the goals; for timed holds the reps are seconds. " +
             "Return ONLY JSON: {\"name\":string,\"rationale\":[string],\"days\":[{\"name\":string,\"exercises\":[{\"name\":string,\"sets\":int,\"repMin\":int,\"repMax\":int,\"restSeconds\":int}]}]}. " +
             "Give exactly the requested number of training days and 3-5 short rationale points written to the user. " +
@@ -289,7 +289,8 @@ class AiService(
         } catch (e: Exception) {
             return pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
         }
-        return parsePlan(c, raw, allowed, providerName()) ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
+        return parsePlan(c, raw, allowed, providerName())?.let { pb.withStretches(c, it, library) }
+            ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
     }
 
     internal fun parsePlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, raw: String, allowed: List<com.fitdecoded.india.data.db.Exercise>, provider: String): com.fitdecoded.india.domain.PlanBuilder.Draft? = runCatching {

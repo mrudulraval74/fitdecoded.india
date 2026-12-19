@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.data.repo.PlanTemplates
+import com.fitdecoded.india.data.repo.addMatchingStretches
 import com.fitdecoded.india.data.repo.autoFillPlanDay
 import com.fitdecoded.india.data.repo.createEmptyPlan
 import com.fitdecoded.india.data.repo.createPlanFromTemplate
@@ -201,6 +202,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
     val items by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
     LaunchedEffect(items) { items.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "?" } }
+    val isStretch: (PlanDayExercise) -> Boolean = { pe -> names[pe.exerciseId]?.let { n -> n in com.fitdecoded.india.domain.Stretches.STRETCHES || n in com.fitdecoded.india.domain.Stretches.FLOWS } == true }
     var editing by remember { mutableStateOf<PlanDayExercise?>(null) }
     FDCard(padding = 12.dp) {
         var name by remember(d.id) { mutableStateOf(d.name) }
@@ -232,7 +234,9 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(names[pe.exerciseId] ?: "", style = MaterialTheme.typography.bodyMedium)
-                        Text("${pe.sets} × ${pe.repMin}–${pe.repMax} · rest ${pe.restSeconds}s", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        val stretch = isStretch(pe)
+                        Text(if (stretch && pe.repMin >= 10) "Yoga / stretch · ${pe.sets} × ${pe.repMin}–${pe.repMax}s hold" else "${pe.sets} × ${pe.repMin}–${pe.repMax} · rest ${pe.restSeconds}s",
+                            style = MaterialTheme.typography.bodySmall, color = if (stretch) FD.Accent2 else FD.TextMuted)
                     }
                     if (i > 0) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i - 1)); repo.planDao.updateDayExercise(items[i - 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowUpward, "Move up", tint = FD.TextFaint) }
                     IconButton({ editing = pe }) { Icon(Icons.Default.Tune, "Edit sets and reps", tint = FD.TextFaint) }
@@ -245,6 +249,17 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     TextButton({ actions.run("Auto-filled ${d.name}") { repo.autoFillPlanDay(d) } }) {
                         Icon(Icons.Default.AutoFixHigh, null, tint = FD.Accent); Text(" Auto-fill", color = FD.Accent2)
                     }
+                }
+            }
+            // Stretches picked for the muscles this day's exercises train (chest work gets a chest stretch, and so on).
+            if (items.any { !isStretch(it) }) {
+                TextButton({
+                    actions.run {
+                        val n = repo.addMatchingStretches(d)
+                        actions.toast(if (n == 0) "This day already has stretches for these muscles" else "Added $n matching stretch${if (n == 1) "" else "es"} to ${d.name}")
+                    }
+                }) {
+                    Icon(Icons.Default.SelfImprovement, null, tint = FD.Accent); Text(" Add matching stretches", color = FD.Accent)
                 }
             }
         }

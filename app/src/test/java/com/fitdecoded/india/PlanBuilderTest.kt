@@ -6,6 +6,7 @@ import com.fitdecoded.india.domain.Goal
 import com.fitdecoded.india.domain.PlanBuilder
 import com.fitdecoded.india.domain.PlanBuilder.Choices
 import com.fitdecoded.india.domain.PlanBuilder.RawItem
+import com.fitdecoded.india.domain.Stretches
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -54,14 +55,46 @@ class PlanBuilderTest {
     }
 
     @Test fun strengthGoalUsesLowRepsOnCompounds() {
-        val first = PlanBuilder.rulesPlan(gym(4, goals = setOf(Goal.STRENGTH)), library).days.first().items.first()
+        val first = PlanBuilder.rulesPlan(gym(4, goals = setOf(Goal.STRENGTH)), library).days.first().items.first { !Stretches.isYogaOrStretch(it.exercise) }
         assertEquals(4, first.repMin); assertEquals(6, first.repMax)
     }
 
     @Test fun focusMuscleGetsExtraWork() {
-        val base = PlanBuilder.rulesPlan(gym(4), library).days.flatMap { it.items }.count { it.exercise.primaryMuscle == "Biceps" }
-        val focused = PlanBuilder.rulesPlan(gym(4).copy(focus = setOf("Biceps")), library).days.flatMap { it.items }.count { it.exercise.primaryMuscle == "Biceps" }
+        fun biceps(p: PlanBuilder.Draft) = p.days.flatMap { it.items }.count { it.exercise.primaryMuscle == "Biceps" && !Stretches.isYogaOrStretch(it.exercise) }
+        val base = biceps(PlanBuilder.rulesPlan(gym(4), library))
+        val focused = biceps(PlanBuilder.rulesPlan(gym(4).copy(focus = setOf("Biceps")), library))
         assertTrue("$base vs $focused", focused > base)
+    }
+
+    @Test fun everyDayGetsAWarmupAndMatchingYogaCooldown() {
+        val p = PlanBuilder.rulesPlan(gym(4), library)
+        p.days.forEach { day ->
+            assertTrue(day.name, day.items.first().exercise.name in Stretches.WARMUPS)
+            val cool = day.items.drop(1).filter { Stretches.isYogaOrStretch(it.exercise) }
+            assertEquals(day.name, 3, cool.size)
+            val trained = day.items.filterNot { Stretches.isYogaOrStretch(it.exercise) }.map { Stretches.group(it.exercise.primaryMuscle) }.toSet()
+            assertTrue(day.name, cool.any { Stretches.group(it.exercise.primaryMuscle) in trained })
+            assertEquals(day.name, day.items.size, day.items.map { it.exercise.id }.toSet().size)
+        }
+        // Stretches never take a strength slot.
+        assertTrue(p.days.all { d -> d.items.subList(1, d.items.size - 3).none { Stretches.isYogaOrStretch(it.exercise) } })
+    }
+
+    @Test fun stretchesMatchTheMusclesWorked() {
+        fun ex(n: String) = library.first { it.name == n }
+        val chestDay = Stretches.forWorkout(listOf(ex("Barbell Bench Press"), ex("Triceps Pushdown")), library, 2).map { it.primaryMuscle }
+        assertTrue(chestDay.toString(), "Chest" in chestDay && "Triceps" in chestDay)
+        val armDay = Stretches.forWorkout(listOf(ex("Barbell Curl"), ex("Hammer Curl")), library, 2).map { it.name }
+        assertTrue(armDay.toString(), "Wall Biceps Stretch" in armDay)
+        // Already-added stretches are skipped.
+        val first = Stretches.forWorkout(listOf(ex("Barbell Bench Press")), library, 3)
+        val again = Stretches.forWorkout(listOf(ex("Barbell Bench Press")), library, 3, first.map { it.id }.toSet())
+        assertTrue(again.none { it in first })
+    }
+
+    @Test fun shortSessionsGetTwoCooldownStretches() {
+        val day = PlanBuilder.rulesPlan(gym(3, minutes = 30), library).days.first()
+        assertEquals(2, day.items.drop(1).count { Stretches.isYogaOrStretch(it.exercise) })
     }
 
     @Test fun validateKeepsOnlyLibraryExercisesAndClampsNumbers() {

@@ -66,7 +66,7 @@ suspend fun FitRepository.autoFillPlanDay(day: PlanDay) = db.withTransaction {
     val usedIds = mutableSetOf<Long>()
     slots.forEach { muscle ->
         val pick = all.filter { e ->
-            e.primaryMuscle == muscle && e.id !in usedIds &&
+            e.primaryMuscle == muscle && e.id !in usedIds && !com.fitdecoded.india.domain.Stretches.isYogaOrStretch(e) &&
                 (equip.isBlank() || equip.contains("full gym") || e.equipment in setOf("Bodyweight", "None") || equip.contains(e.equipment.lowercase()))
         }.sortedWith(compareByDescending<com.fitdecoded.india.data.db.Exercise> { it.name.lowercase() in curated }
             .thenByDescending { it.trackingType in setOf("weight_reps", "bodyweight_reps") })
@@ -149,7 +149,7 @@ suspend fun FitRepository.autoFillEmptyPlan(planId: Long): Int = db.withTransact
         healthAvoid = runCatching { com.fitdecoded.india.domain.HealthScreening.load(this) }.getOrNull()?.exerciseAvoid.orEmpty(),
     )
     val pool = com.fitdecoded.india.domain.PlanBuilder.allowedExercises(choices, exerciseDao.all())
-        .filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") }
+        .filter { it.trackingType != "distance_duration" && (it.trackingType != "duration" || it.primaryMuscle == "Abs") && !com.fitdecoded.india.domain.Stretches.isYogaOrStretch(it) }
     val perDay = com.fitdecoded.india.domain.PlanBuilder.exercisesPerDay(choices.minutes)
     val goal = com.fitdecoded.india.domain.GoalMix.planGoal(goalSet)
     val used = mutableMapOf<Long, Int>()
@@ -202,4 +202,23 @@ suspend fun FitRepository.autoFillEmptyPlan(planId: Long): Int = db.withTransact
         }
     }
     filled
+}
+
+/**
+ * Adds yoga stretches matched to the muscles [day]'s exercises train, at the end of the day. Skips stretches already
+ * in the day and any the user's health check advises against. Returns how many were added.
+ */
+suspend fun FitRepository.addMatchingStretches(day: PlanDay, count: Int = 3): Int = db.withTransaction {
+    val items = planDao.dayExercises(day.id)
+    val worked = items.mapNotNull { exerciseDao.get(it.exerciseId) }
+    if (worked.none { !com.fitdecoded.india.domain.Stretches.isYogaOrStretch(it) }) return@withTransaction 0
+    val screening = runCatching { com.fitdecoded.india.domain.HealthScreening.load(this) }.getOrNull()
+    val library = exerciseDao.all().filter { screening?.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) != false }
+    val picks = com.fitdecoded.india.domain.Stretches.forWorkout(worked, library, count, items.map { it.exerciseId }.toSet())
+    var order = items.size
+    picks.forEach { e ->
+        val item = com.fitdecoded.india.domain.PlanBuilder.stretchItem(e)
+        planDao.insertDayExercise(PlanDayExercise(planDayId = day.id, exerciseId = e.id, orderIndex = order++, sets = item.sets, repMin = item.repMin, repMax = item.repMax, restSeconds = item.restSeconds))
+    }
+    picks.size
 }
