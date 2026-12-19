@@ -178,7 +178,7 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
 
   // Real Play purchases are checked with Google when the service account is set up: fake or foreign tokens are
   // refused, and Google's own order ID, plan, price, expiry and test flag replace what the phone sent.
-  let verified = false, playPrice: number | null = null, playExpiry: string | null = null, playTest = false;
+  let verified = false, playPrice: number | null = null, playExpiry: string | null = null, playTest = false, playActive = true;
   if (provider === "google_play" && playConfigured()) {
     if (!token) return fail("purchase_token required", 400);
     const sub = await getSubscription(token);
@@ -186,7 +186,7 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
     verified = true;
     orderId = sub.orderId ?? orderId;
     if (isPlanKey(sub.planKey)) plan = sub.planKey;
-    playPrice = sub.priceInr; playExpiry = sub.expiry; playTest = sub.isTest;
+    playPrice = sub.priceInr; playExpiry = sub.expiry; playTest = sub.isTest; playActive = sub.active;
   }
 
   const cfg = await loadConfig(db);
@@ -220,6 +220,8 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
   // A Google Play purchase gives server-side Pro only once Google has confirmed it. Without the Play service
   // account, anyone could post a made-up order and get Pro AI limits, so unverified purchases are only recorded.
   if (provider === "google_play" && !verified) return json({ ok: true, recorded: !existing, verified: false });
+  // A cancelled subscription gives no Pro, even for the rest of the period that was paid for.
+  if (provider === "google_play" && !playActive) return json({ ok: true, recorded: !existing, verified: true, active: false });
 
   // One subscription, one install: when the same purchase arrives from another install (reinstall, new phone, or a
   // shared token), Pro moves to the newest install and leaves the old one, unless the owner granted it there.
