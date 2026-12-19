@@ -90,7 +90,8 @@ object Stretches {
     fun isCurated(e: Exercise) = e.name.lowercase() in curatedSet
 
     /** True for any yoga pose, stretch or flow. */
-    fun isYogaOrStretch(e: Exercise) = e.name.lowercase() in allSet
+    fun isYogaOrStretch(e: Exercise) = isYogaOrStretchName(e.name)
+    fun isYogaOrStretchName(name: String) = name.lowercase() in allSet
 
     /** Groups muscle names so "Lats" matches "Back" and "Core" matches "Abs". */
     fun group(raw: String): String {

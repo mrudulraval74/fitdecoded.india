@@ -204,21 +204,37 @@ suspend fun FitRepository.autoFillEmptyPlan(planId: Long): Int = db.withTransact
     filled
 }
 
+/** What [addMatchingStretches] added: a warm-up at the start (or not) and how many cooldown stretches. */
+data class StretchesAdded(val warmup: String?, val stretches: Int)
+
 /**
- * Adds yoga stretches matched to the muscles [day]'s exercises train, at the end of the day. Skips stretches already
- * in the day and any the user's health check advises against. Returns how many were added.
+ * Adds a mobility warm-up at the start of [day] (if it doesn't start with one) and yoga stretches matched to the
+ * muscles its exercises train at the end. Skips moves already in the day and any the user's health check advises
+ * against.
  */
-suspend fun FitRepository.addMatchingStretches(day: PlanDay, count: Int = 3): Int = db.withTransaction {
-    val items = planDao.dayExercises(day.id)
+suspend fun FitRepository.addMatchingStretches(day: PlanDay, count: Int = 3): StretchesAdded = db.withTransaction {
+    val S = com.fitdecoded.india.domain.Stretches
+    val items = planDao.dayExercises(day.id).sortedBy { it.orderIndex }
     val worked = items.mapNotNull { exerciseDao.get(it.exerciseId) }
-    if (worked.none { !com.fitdecoded.india.domain.Stretches.isYogaOrStretch(it) }) return@withTransaction 0
+    if (worked.none { !S.isYogaOrStretch(it) }) return@withTransaction StretchesAdded(null, 0)
     val screening = runCatching { com.fitdecoded.india.domain.HealthScreening.load(this) }.getOrNull()
     val library = exerciseDao.all().filter { screening?.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) != false }
-    val picks = com.fitdecoded.india.domain.Stretches.forWorkout(worked, library, count, items.map { it.exerciseId }.toSet())
-    var order = items.size
+    val have = items.map { it.exerciseId }.toSet()
+
+    // Warm-up first: shift the day's moves down one place and put it at the top.
+    val startsWithMobility = worked.firstOrNull()?.let { S.isYogaOrStretch(it) } == true
+    val warm = if (startsWithMobility) null else S.warmup(library, day.orderIndex, have)
+    if (warm != null) {
+        items.forEachIndexed { i, pe -> planDao.updateDayExercise(pe.copy(orderIndex = i + 1)) }
+        val w = com.fitdecoded.india.domain.PlanBuilder.stretchItem(warm)
+        planDao.insertDayExercise(PlanDayExercise(planDayId = day.id, exerciseId = warm.id, orderIndex = 0, sets = w.sets, repMin = w.repMin, repMax = w.repMax, restSeconds = w.restSeconds))
+    }
+
+    val picks = S.forWorkout(worked, library, count, have + listOfNotNull(warm?.id))
+    var order = items.size + (if (warm != null) 1 else 0)
     picks.forEach { e ->
         val item = com.fitdecoded.india.domain.PlanBuilder.stretchItem(e)
         planDao.insertDayExercise(PlanDayExercise(planDayId = day.id, exerciseId = e.id, orderIndex = order++, sets = item.sets, repMin = item.repMin, repMax = item.repMax, restSeconds = item.restSeconds))
     }
-    picks.size
+    StretchesAdded(warm?.name, picks.size)
 }

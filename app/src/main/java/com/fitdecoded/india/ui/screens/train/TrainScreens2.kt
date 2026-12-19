@@ -202,7 +202,7 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
     val items by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
     LaunchedEffect(items) { items.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "?" } }
-    val isStretch: (PlanDayExercise) -> Boolean = { pe -> names[pe.exerciseId]?.let { n -> n in com.fitdecoded.india.domain.Stretches.STRETCHES || n in com.fitdecoded.india.domain.Stretches.FLOWS } == true }
+    val isStretch: (PlanDayExercise) -> Boolean = { pe -> names[pe.exerciseId]?.let { n -> com.fitdecoded.india.domain.Stretches.isYogaOrStretchName(n) } == true }
     var editing by remember { mutableStateOf<PlanDayExercise?>(null) }
     FDCard(padding = 12.dp) {
         var name by remember(d.id) { mutableStateOf(d.name) }
@@ -255,11 +255,12 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
             if (items.any { !isStretch(it) }) {
                 TextButton({
                     actions.run {
-                        val n = repo.addMatchingStretches(d)
-                        actions.toast(if (n == 0) "This day already has stretches for these muscles" else "Added $n matching stretch${if (n == 1) "" else "es"} to ${d.name}")
+                        val r = repo.addMatchingStretches(d)
+                        val parts = listOfNotNull(r.warmup?.let { "warm-up: $it" }, r.stretches.takeIf { it > 0 }?.let { "$it matching stretch${if (it == 1) "" else "es"}" })
+                        actions.toast(if (parts.isEmpty()) "This day already has a warm-up and stretches for these muscles" else "Added ${parts.joinToString(" and ")} to ${d.name}")
                     }
                 }) {
-                    Icon(Icons.Default.SelfImprovement, null, tint = FD.Accent); Text(" Add matching stretches", color = FD.Accent)
+                    Icon(Icons.Default.SelfImprovement, null, tint = FD.Accent); Text(" Add warm-up & matching stretches", color = FD.Accent)
                 }
             }
         }
