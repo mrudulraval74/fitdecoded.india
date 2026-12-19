@@ -454,7 +454,7 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 }
             }
         }
-        ExerciseDemo(e.name)
+        ExerciseDemo(e)
         SectionTitle("How to")
         FDCard { e.instructions.split("\n").filter { it.isNotBlank() }.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 3.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }
         val ctx = LocalContext.current
@@ -526,42 +526,89 @@ fun targetText(e: com.fitdecoded.india.data.db.Exercise): Triple<String, String,
     else -> Triple("Reps", "${e.repRangeMin}–${e.repRangeMax}", "")
 }
 
-/**
- * Demo photos (start and end position) from the open exercise library, shown alternating like a short
- * clip. Loaded from the internet on demand; nothing is shown when offline or for other exercises.
- */
+/** Uses open-library demo photos when available, then falls back to an animated local step guide. */
 @Composable
-fun ExerciseDemo(name: String) {
+fun ExerciseDemo(exercise: Exercise) {
+    val name = exercise.name
     val ctx = LocalContext.current
     var images by remember(name) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(name) { images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.fitdecoded.india.data.seed.OpenExercises.images(ctx, name) } }
-    if (images.isEmpty()) return
-    var frame by remember(images) { mutableIntStateOf(0) }
-    var loadedFrames by remember(images) { mutableStateOf(emptySet<Int>()) }
-    var failed by remember(images) { mutableStateOf(false) }
-    LaunchedEffect(images) { while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size } }
-    if (failed) return
-    FDCard(padding = 0.dp) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(FD.Panel),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (frame !in loadedFrames) Text("Loading demo…", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-            androidx.compose.animation.Crossfade(frame, label = "demo") { f ->
-                coil.compose.AsyncImage(images[f], "$name demonstration, step ${f + 1}", Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    onSuccess = { loadedFrames = loadedFrames + f },
-                    onError = { failed = true })
-            }
-            if (frame in loadedFrames) {
-                Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                    Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+    var failed by remember(name) { mutableStateOf(false) }
+    LaunchedEffect(name) {
+        images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.fitdecoded.india.data.seed.OpenExercises.images(ctx, name)
+        }
+    }
+    if (images.isNotEmpty() && !failed) {
+        var frame by remember(images) { mutableIntStateOf(0) }
+        var loadedFrames by remember(images) { mutableStateOf(emptySet<Int>()) }
+        LaunchedEffect(images) { while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size } }
+        FDCard(padding = 0.dp) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(FD.Panel),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (frame !in loadedFrames) Text("Loading demo...", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                androidx.compose.animation.Crossfade(frame, label = "demo") { f ->
+                    coil.compose.AsyncImage(images[f], "$name demonstration, step ${f + 1}", Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        onSuccess = { loadedFrames = loadedFrames + f },
+                        onError = { failed = true })
+                }
+                if (frame in loadedFrames) {
+                    Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                        Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
                 }
             }
         }
+        Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    } else {
+        ExerciseStepGuide(exercise)
     }
-    Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+}
+
+@Composable
+private fun ExerciseStepGuide(exercise: Exercise) {
+    val steps = remember(exercise.name, exercise.instructions) { exercise.instructions.lines().filter { it.isNotBlank() } }
+    var activeStep by remember(exercise.name, exercise.instructions) { mutableIntStateOf(0) }
+    LaunchedEffect(exercise.name, steps.size) {
+        if (steps.size > 1) while (true) {
+            kotlinx.coroutines.delay(3200)
+            activeStep = (activeStep + 1) % steps.size
+        }
+    }
+    FDCard(padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MuscleIcon(exercise.primaryMuscle)
+            Column(Modifier.weight(1f)) {
+                Text("STEP-BY-STEP GUIDE", style = MaterialTheme.typography.labelSmall, color = FD.Accent)
+                Text(exercise.name, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (steps.isEmpty()) {
+            Text("No written steps are saved for this exercise yet. Use the video tutorial below or add instructions with Edit.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        } else {
+            androidx.compose.animation.Crossfade(activeStep, label = "exercise_step") { index ->
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Badge("${index + 1}/${steps.size}", FD.Accent)
+                    Text(steps[index], style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                steps.indices.forEach { i ->
+                    Surface(
+                        modifier = Modifier.weight(1f).height(4.dp),
+                        color = if (i == activeStep) FD.Accent else FD.TextFaint.copy(alpha = 0.35f),
+                        shape = MaterialTheme.shapes.small,
+                    ) {}
+                }
+            }
+        }
+        Text("Visual guide", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 8.dp))
+    }
 }
 
 fun setText(r: SetRow, unitSys: String? = null): String = when {
