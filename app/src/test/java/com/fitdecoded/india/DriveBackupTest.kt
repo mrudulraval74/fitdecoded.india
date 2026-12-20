@@ -4,6 +4,8 @@ import com.fitdecoded.india.backup.BackupCrypto
 import com.fitdecoded.india.backup.BackupException
 import com.fitdecoded.india.backup.DriveBackup
 import com.fitdecoded.india.backup.DriveBackup.DriveMeta
+import com.fitdecoded.india.ui.screens.profile.driveFailureText
+import com.fitdecoded.india.ui.screens.profile.restoreSummary
 import com.fitdecoded.india.ui.screens.profile.sizeLabel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -83,6 +85,40 @@ class DriveBackupTest {
         assertArrayEquals("data".toByteArray(), BackupCrypto.decrypt(sealed, "correct horse"))
         assertTrue(msg { BackupCrypto.decrypt(sealed, "wrong password") }.startsWith("Wrong password"))
         assertTrue(msg { BackupCrypto.decrypt(sealed.copyOf(20), "correct horse") }.contains("truncated"))
+    }
+
+    @Test fun unregisteredAppGetsSetupMessage() {
+        val m = driveFailureText(8, "8: Unknown error [status=UNREGISTERED_ON_API_CONSOLE]", failed = true, cancelled = true)
+        assertTrue(m.contains("isn't set up for this version"))
+        assertTrue(m.contains("not registered with Google"))
+        // The status text decides, whatever the code or casing.
+        assertEquals(m, driveFailureText(null, "unregistered_on_api_console", failed = true, cancelled = false))
+        assertEquals(m, driveFailureText(16, "UNREGISTERED_ON_API_CONSOLE", failed = true, cancelled = true))
+    }
+
+    @Test fun error8WithoutDetailSuggestsRetryAndRegistration() {
+        val m = driveFailureText(8, null, failed = true, cancelled = false)
+        assertTrue(m.contains("error 8"))
+        assertTrue(m.contains("try again"))
+        assertTrue(m.contains("may not be registered"))
+        assertEquals(m, driveFailureText(8, "Internal error", failed = true, cancelled = false))
+    }
+
+    @Test fun otherAuthorizationErrorsUnchanged() {
+        assertTrue(driveFailureText(10, null, failed = true, cancelled = false).contains("error 10"))
+        assertTrue(driveFailureText(7, null, failed = true, cancelled = false).contains("Check your connection"))
+        assertEquals("Google Drive wasn't connected", driveFailureText(16, null, failed = true, cancelled = true))
+        assertEquals("Google Drive wasn't connected", driveFailureText(null, null, failed = false, cancelled = true))
+        assertEquals("Google Drive wasn't connected (error 13)", driveFailureText(13, null, failed = true, cancelled = false))
+        assertTrue(driveFailureText(null, "timeout", failed = true, cancelled = false).contains("Check your connection"))
+    }
+
+    @Test fun restoreSummaryShowsDateAndSize() {
+        val s = restoreSummary("Mon 21 Dec, 09:30", 12_400_000, "1.10.6", 4)
+        assertTrue(s.contains("Backup date: Mon 21 Dec, 09:30"))
+        assertTrue(s.contains("Backup size: 12.4 MB"))
+        assertTrue(s.contains("1.10.6") && s.contains("4 photos"))
+        assertFalse(restoreSummary("Mon 21 Dec, 09:30", null, "1.10.6", 0).contains("Backup size"))
     }
 
     @Test fun sizeLabels() {

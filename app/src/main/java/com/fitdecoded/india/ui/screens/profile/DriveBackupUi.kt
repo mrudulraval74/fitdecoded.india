@@ -79,6 +79,12 @@ internal fun sizeLabel(bytes: Long): String = when {
     else -> "$bytes bytes"
 }
 
+/** First lines of the restore confirmation: when the backup was made and how big it is on Google Drive. */
+internal fun restoreSummary(madeAt: String, sizeBytes: Long?, appVersion: String, photos: Int): String =
+    "Backup date: $madeAt\n" +
+        (if (sizeBytes != null && sizeBytes > 0) "Backup size: ${sizeLabel(sizeBytes)}\n" else "") +
+        "App version $appVersion, $photos photos. It belongs to this account and passed its checks."
+
 private fun whenLabel(ms: Long): String = "${Dates.fmtDay(Dates.dayOf(ms))}, " +
     java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0)
 
@@ -299,7 +305,7 @@ fun DriveRestoreButton(label: String = "Restore from Google Drive", enabled: Boo
     }
     pending?.let { ins ->
         ConfirmDialog("Restore your Google Drive backup?",
-            "Backup from ${whenLabel(ins.manifest.createdAt)} (app ${ins.manifest.appVersion}, ${ins.manifest.imageCount} photos) belongs to this account and passed its checks.\n\n" +
+            restoreSummary(whenLabel(ins.manifest.createdAt), downloaded?.size?.toLong(), ins.manifest.appVersion, ins.manifest.imageCount) + "\n\n" +
                 "Restoring REPLACES all FitDecoded data on this phone with the backup; nothing is merged. A safety copy of your current data is kept on this phone first. The app will restart.",
             "Restore & restart", {
                 busy = true
@@ -321,13 +327,27 @@ fun DriveRestoreButton(label: String = "Restore from Google Drive", enabled: Boo
  * registered as an Android OAuth client in Google Cloud; the code is shown so the cause can be found.
  */
 internal fun driveFailure(e: Throwable?, cancelled: Boolean): String {
-    val code = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
+    val api = e as? com.google.android.gms.common.api.ApiException
+    val detail = listOfNotNull(e?.message, api?.status?.statusMessage).joinToString(" ")
+    return driveFailureText(api?.statusCode, detail, failed = e != null, cancelled = cancelled)
+}
+
+/**
+ * The wording behind [driveFailure], kept free of Play services so it can be unit-tested.
+ * [code] is the Google status code, if any; [detail] is any text Google gave with the error.
+ * UNREGISTERED_ON_API_CONSOLE (seen with status 8) means the same as status 10: Google Cloud has no OAuth
+ * client for this build's package name and signing SHA-1, so retrying won't help until that is set up.
+ */
+internal fun driveFailureText(code: Int?, detail: String?, failed: Boolean, cancelled: Boolean): String {
+    val unregistered = detail?.contains("UNREGISTERED_ON_API_CONSOLE", ignoreCase = true) == true
     return when {
+        unregistered -> "Google Drive isn't set up for this version of the app yet (not registered with Google). Please try again later or update the app."
         code == 10 -> "Google Drive isn't set up for this version of the app yet (error 10). Please try again later."
+        code == 8 -> "Google couldn't finish connecting Google Drive (error 8). Please try again in a few minutes. If it keeps happening, this version of the app may not be registered with Google yet."
         code == 7 -> "Couldn't reach Google. Check your connection and try again."
-        code == 16 || (e == null && cancelled) -> "Google Drive wasn't connected"
+        code == 16 || (!failed && cancelled) -> "Google Drive wasn't connected"
         code != null -> "Google Drive wasn't connected (error $code)"
-        e != null -> "Couldn't reach Google. Check your connection and try again."
+        failed -> "Couldn't reach Google. Check your connection and try again."
         else -> "Google Drive wasn't connected"
     }
 }
