@@ -88,6 +88,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     val plans by repo.planDao.observePlans().collectAsStateWithLifecycle(emptyList())
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var custom by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<WorkoutPlan?>(null) }
     ScreenScaffold("Workout plans", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
@@ -104,6 +105,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleSmall); Text("${p.daysPerWeek} days/week", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
                     if (p.isActive) Badge("ACTIVE") else TextButton({ actions.run("Plan activated") { repo.planDao.activate(p.id) } }) { Text("Activate", color = FD.Accent) }
+                    IconButton({ deleting = p }) { Icon(Icons.Default.DeleteOutline, "Delete ${p.name}", tint = FD.TextMuted) }
                 }
             }
         }
@@ -119,6 +121,11 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
         SecondaryButton("Build a custom plan", { custom = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+    }
+    deleting?.let { p ->
+        ConfirmDialog("Delete ${p.name}?", "Your completed workouts are kept; only the plan is removed." +
+            if (p.isActive) " This is your active plan, so pick or build another one afterwards." else "",
+            "Delete", { actions.run("Plan deleted", onDone = { deleting = null }) { repo.planDao.deletePlan(p) } }, { deleting = null }, destructive = true)
     }
     if (custom) {
         var name by remember { mutableStateOf("") }; var days by remember { mutableStateOf("4") }
