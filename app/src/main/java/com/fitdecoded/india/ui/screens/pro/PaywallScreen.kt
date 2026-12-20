@@ -109,8 +109,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                         if (onTrial) "Free trial until ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(trialUntil!!))}. Pick a plan below to keep Pro after that."
                         else if (trialAvailable) "Try every Pro feature free for ${ProPlans.TRIAL_DAYS} days. No payment details needed, and nothing renews when it ends."
                         else if (pro) activePlan?.let { "Plan: ${it.label}. Thanks for supporting an ad-free, private app." } ?: "Thanks for supporting an ad-free, private app."
-                        else offers.firstNotNullOfOrNull { it.trial }?.let { "Try it free: $it, then plans from ${offers.minByOrNull { o -> o.priceMicros }?.price ?: ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}. Cancel any time before it ends and you pay nothing." }
-                            ?: offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
+                        else offers.minByOrNull { it.priceMicros }?.let { "Plans from ${it.price}. No ads, ever." } ?: "Plans from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month. No ads, ever.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
                     )
                 }
@@ -134,11 +133,18 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
         if (trialAvailable) {
-            PrimaryButton("Start ${ProPlans.TRIAL_DAYS}-day free trial", {
-                billing.startTrial()
-                scope.launch { snackbar.showSnackbar("Pro is on for ${ProPlans.TRIAL_DAYS} days. Enjoy!") }
-            }, Modifier.fillMaxWidth(), icon = Icons.Default.WorkspacePremium)
-            Text("One free trial per install. No card needed.",
+            var startingTrial by remember { mutableStateOf(false) }
+            PrimaryButton(if (startingTrial) "Starting your free trial…" else "Start ${ProPlans.TRIAL_DAYS}-day free trial", {
+                startingTrial = true
+                scope.launch {
+                    // The server allows one trial per phone and account, so it needs a connection.
+                    runCatching { ctx.container.owner.startTrial() }
+                        .onSuccess { billing.applyTrial(it); snackbar.showSnackbar("Pro is on for ${ProPlans.TRIAL_DAYS} days. Enjoy!") }
+                        .onFailure { billing.recompute(); snackbar.showSnackbar(it.message ?: "Couldn't start the free trial. Try again.") }
+                    startingTrial = false
+                }
+            }, Modifier.fillMaxWidth(), enabled = !startingTrial, icon = Icons.Default.WorkspacePremium)
+            Text("One free trial per phone. No card or UPI needed.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
 
@@ -165,7 +171,6 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                     perMonth = if (plan.months > 1.0) (offer?.let { ProPlans.formatMicros(ProPlans.perMonthMicros(it.priceMicros, plan), it.currency) }
                         ?: ProPlans.formatMicros(ProPlans.perMonthMicros(plan.suggestedInr * 1_000_000L, plan), "INR")) + "/month" else null,
                     saving = save,
-                    trial = offer?.trial,
                     selected = plan.sameAs(selected),
                     best = plans.size > 1 && plan.sameAs(longest),
                 ) { selectedId = plan.basePlanId }
@@ -174,7 +179,6 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             val chosen = offers.firstOrNull { it.plan.sameAs(selected) }
             PrimaryButton(
                 when {
-                    chosen?.trial != null -> "Start ${chosen.trial}"
                     chosen != null -> "Continue with ${chosen.plan.label} · ${chosen.price}"
                     else -> "Loading plans from Google Play…"
                 },
@@ -248,7 +252,7 @@ private fun TestCheckoutDialog(offer: Billing.Offer, onPay: () -> Unit, onDeclin
 }
 
 @Composable
-private fun PlanRow(plan: ProPlans.Plan, price: String, perMonth: String?, saving: Int, trial: String?, selected: Boolean, best: Boolean, onClick: () -> Unit) {
+private fun PlanRow(plan: ProPlans.Plan, price: String, perMonth: String?, saving: Int, selected: Boolean, best: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape)
@@ -266,8 +270,7 @@ private fun PlanRow(plan: ProPlans.Plan, price: String, perMonth: String?, savin
                 if (best) { Spacer(Modifier.width(8.dp)); Badge("Best value") }
                 if (saving > 0) { Spacer(Modifier.width(6.dp)); Badge("Save $saving%", FD.Success) }
             }
-            val sub = listOfNotNull(perMonth, trial).joinToString(" · ")
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            if (perMonth != null) Text(perMonth, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
         Text(price, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }

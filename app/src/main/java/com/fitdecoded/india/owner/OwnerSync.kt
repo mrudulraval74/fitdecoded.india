@@ -53,8 +53,14 @@ class OwnerSync(
         val grantedProUntil: Long? = null,
         val gym: Gym? = null,
         val blocked: Boolean = false,
+        /** The owner marked this install as a payment tester: only then does "Test payments" apply here. */
+        val paymentsTester: Boolean = false,
         /** Last moment a gym code can still be entered (server rule: N days after first install); null = no limit or already linked. */
         val referralOpenUntil: Long? = null,
+        /** Whether this phone and account can still start the free trial; null before the server has said. */
+        val trialAvailable: Boolean? = null,
+        /** When the free trial running for this phone or account ends, or null. */
+        val trialUntil: Long? = null,
         val syncedAt: Long = 0,
     ) {
         private fun prim(key: String) = (config[key] as? JsonPrimitive)
@@ -68,10 +74,11 @@ class OwnerSync(
             (obj("ai.features")?.get(feature) as? JsonPrimitive)?.booleanOrNull ?: true
         /** "test" or "play", or null when the owner hasn't said. */
         val paymentsMode: String? get() = string("payments.mode")
+        /** Whether the owner's grant still runs at [now] (pass a TrustedClock time, not the phone's clock). */
+        fun grantActiveAt(now: Long): Boolean = (grantedProUntil ?: 0) > now
         val referralsEnabled: Boolean get() = bool("referrals.enabled", true)
         val minVersionCode: Int get() = int("app.min_version_code", 0)
         val latestVersionCode: Int get() = int("app.latest_version_code", 0)
-        val grantActive: Boolean get() = (grantedProUntil ?: 0) > System.currentTimeMillis()
 
         /** A plan as the owner set it up in the console: key is the base plan ID with "-" as "_". */
         data class PlanConfig(val key: String, val label: String?, val period: String, val priceInr: Double?, val shown: Boolean)
@@ -106,6 +113,9 @@ class OwnerSync(
     val configured: Boolean get() = baseUrl.startsWith("https://") && apiKey.isNotBlank()
 
     private val prefs = context.getSharedPreferences("fd_owner", Context.MODE_PRIVATE)
+    private val clock = com.fitdecoded.india.util.TrustedClock.get(context)
+    // The cached answer (owner grants, test payments, trial) is saved signed, so editing it can't unlock Pro.
+    private val sealed = com.fitdecoded.india.util.SealedPrefs(prefs).also { prefs.edit().remove(OLD_KEY_STATE).apply() }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     // Photos on a slow mobile connection can take a while to upload, and plans take a while to write.
@@ -116,6 +126,20 @@ class OwnerSync(
 
     /** Random, anonymous UUID for this install. Reinstalling the app makes a new one. */
     val deviceId: String = loadDeviceId()
+
+    /**
+     * One-way hash of Android's app-specific device ID (it survives reinstalls and clearing app data), so the server
+     * can allow only one free trial per phone. The ID itself never leaves the phone.
+     */
+    val deviceHash: String = hashDevice(context)
+
+    @android.annotation.SuppressLint("HardwareIds")
+    private fun hashDevice(context: Context): String {
+        val androidId = runCatching { android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) }
+            .getOrNull()?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" } ?: deviceId // that value is a known emulator/bug ID
+        return java.security.MessageDigest.getInstance("SHA-256").digest("fitdecoded-trial:$androidId".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
 
     /** Older builds saved short non-UUID install IDs; replace those before sending requests to UUID-backed tables. */
     private fun loadDeviceId(): String {
@@ -128,12 +152,13 @@ class OwnerSync(
     private val _state = MutableStateFlow(loadCached())
     val state: StateFlow<RemoteState> = _state
 
-    private fun loadCached(): RemoteState = prefs.getString(KEY_STATE, null)?.let { runCatching { parse(json.parseToJsonElement(it).jsonObject, prefs.getLong(KEY_SYNCED, 0)) }.getOrNull() } ?: RemoteState()
+    private fun loadCached(): RemoteState = sealed.getString(KEY_STATE)?.let { runCatching { parse(json.parseToJsonElement(it).jsonObject, prefs.getLong(KEY_SYNCED, 0)) }.getOrNull() } ?: RemoteState()
 
     private fun parse(o: JsonObject, syncedAt: Long): RemoteState {
         val ent = o["entitlement"] as? JsonObject
         val granted = (ent?.get("granted") as? JsonPrimitive)?.booleanOrNull == true
         val until = (ent?.get("pro_until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val trial = o["trial"] as? JsonObject
         val gym = (o["gym"] as? JsonObject)?.let { g ->
             val n = g["name"]?.jsonPrimitive?.contentOrNull; val c = g["code"]?.jsonPrimitive?.contentOrNull
             if (n != null && c != null) Gym(n, c) else null
@@ -143,7 +168,10 @@ class OwnerSync(
             grantedProUntil = if (granted) until else null,
             gym = gym,
             blocked = (o["blocked"] as? JsonPrimitive)?.booleanOrNull == true,
+            paymentsTester = (o["payments_tester"] as? JsonPrimitive)?.booleanOrNull == true,
             referralOpenUntil = (o["referral_open_until"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
+            trialAvailable = (trial?.get("available") as? JsonPrimitive)?.booleanOrNull,
+            trialUntil = (trial?.get("until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
             syncedAt = syncedAt,
         )
     }
@@ -159,7 +187,7 @@ class OwnerSync(
         if (!configured || !helloLock.tryLock()) return
         try {
             val body = buildJsonObject {
-                put("action", "hello"); put("device_id", deviceId)
+                put("action", "hello"); put("device_id", deviceId); put("device_hash", deviceHash)
                 put("app_version", BuildConfig.VERSION_NAME); put("version_code", BuildConfig.VERSION_CODE)
                 put("android_sdk", Build.VERSION.SDK_INT); put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
                 put("locale", java.util.Locale.getDefault().toLanguageTag())
@@ -170,7 +198,9 @@ class OwnerSync(
             if (code !in 200..299) return
             val now = System.currentTimeMillis()
             val o = json.parseToJsonElement(text).jsonObject
-            prefs.edit().putString(KEY_STATE, text).putLong(KEY_SYNCED, now).apply()
+            (o["server_time"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                ?.let(clock::sawServerTime)
+            sealed.putString(prefs.edit(), KEY_STATE, text).putLong(KEY_SYNCED, now).apply()
             _state.value = parse(o, now)
         } finally { helloLock.unlock() }
     }
@@ -193,6 +223,29 @@ class OwnerSync(
         _state.value = _state.value.copy(gym = gym, referralOpenUntil = null)
         prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
         return gym.name
+    }
+
+    /**
+     * Starts the free trial on the server: one per phone and per account, no payment details. Returns when it ends
+     * (a trial still running for this phone, e.g. after a reinstall, is carried over). Throws with a message for the user.
+     */
+    suspend fun startTrial(): Long {
+        if (!configured) throw IllegalStateException("The free trial needs a connection to the FitDecoded server.")
+        val (status, text) = try {
+            post("app-sync", buildJsonObject { put("action", "trial_start"); put("device_id", deviceId); put("device_hash", deviceHash) }, withUser = true)
+        } catch (e: java.io.IOException) { throw IllegalStateException("Connect to the internet to start your free trial.") }
+        val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+        val until = o?.get("until")?.jsonPrimitive?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        if (status in 200..299 && until != null) {
+            _state.value = _state.value.copy(trialAvailable = false, trialUntil = until)
+            prefs.edit().putLong(KEY_SYNCED, 0).apply() // refresh full state next time
+            return until
+        }
+        if (o?.get("code")?.jsonPrimitive?.contentOrNull == "trial_used") {
+            _state.value = _state.value.copy(trialAvailable = false)
+            throw IllegalStateException("This phone or account has already used its free trial.")
+        }
+        throw IllegalStateException("Couldn't start the free trial right now. Try again in a moment.")
     }
 
     /**
@@ -359,7 +412,8 @@ class OwnerSync(
 
     companion object {
         private const val KEY_DEVICE = "device_id"
-        private const val KEY_STATE = "state_json"
+        private const val KEY_STATE = "state_json_v2" // signed (see SealedPrefs)
+        private const val OLD_KEY_STATE = "state_json"
         private const val KEY_SYNCED = "synced_at"
         private const val KEY_QUEUE = "purchase_queue"
         private const val KEY_CONSENT_QUEUE = "consent_queue"

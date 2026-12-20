@@ -49,12 +49,13 @@ export async function userFromRequest(db: SupabaseClient, req: Request): Promise
   return { id: data.user.id, email: data.user.email ?? null };
 }
 
-/** Pro end date for an install: the later of its purchases and any owner grant. */
-export function proUntil(d: { pro_until?: string | null; granted_pro_until?: string | null } | null): Date | null {
+/** Pro end date for an install: the latest of its purchases, any owner grant and its free trial. */
+export function proUntil(d: { pro_until?: string | null; granted_pro_until?: string | null; trial_until?: string | null } | null): Date | null {
   if (!d) return null;
   const a = d.pro_until ? new Date(d.pro_until).getTime() : 0;
   const b = d.granted_pro_until ? new Date(d.granted_pro_until).getTime() : 0;
-  const m = Math.max(a, b);
+  const c = d.trial_until ? new Date(d.trial_until).getTime() : 0;
+  const m = Math.max(a, b, c);
   return m > 0 ? new Date(m) : null;
 }
 
@@ -152,4 +153,17 @@ export function withRequestLog(fn: string, handler: (req: Request) => Promise<Re
     if (rt?.waitUntil) rt.waitUntil(write); else await write;
     return out;
   };
+}
+
+export async function sha256(s: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Salted SHA-256 of the caller's address (first hop of x-forwarded-for). The raw address is never stored. */
+export async function hashIp(req: Request): Promise<string | null> {
+  const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
+  if (!ip) return null;
+  const salt = Deno.env.get("AI_IP_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "fitdecoded";
+  return (await sha256(`${salt}:${ip}`)).slice(0, 32);
 }

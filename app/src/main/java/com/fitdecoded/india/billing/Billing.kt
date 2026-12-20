@@ -51,7 +51,6 @@ class Billing(
         val price: String,
         val priceMicros: Long,
         val currency: String,
-        val trial: String?,
         internal val details: ProductDetails?,
         internal val offerToken: String?,
     )
@@ -63,14 +62,23 @@ class Billing(
     }
 
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
+    // Pro, the trial and the test plan are saved signed with a Keystore key, so editing these settings (e.g. on a
+    // rooted phone) can't switch Pro on. Values saved unsigned by older versions are dropped: Play and the server
+    // give the real answer again on the next sync.
+    private val sealed = com.fitdecoded.india.util.SealedPrefs(prefs).also {
+        prefs.edit().remove(OLD_KEY_PRO).remove(OLD_KEY_TEST_EXPIRY).remove(OLD_KEY_TRIAL_UNTIL).apply()
+    }
+    // End dates are checked against a clock that doesn't go backwards, so setting the phone's date back doesn't
+    // bring an ended trial, grant or test plan back.
+    private val clock = com.fitdecoded.india.util.TrustedClock.get(context)
     /**
      * Test payments: a dummy in-app checkout stands in for Google Play and nothing is charged. Only on while the owner
      * has switched "Test payments" on in the owner console; otherwise (and before the first sync) it's real Google Play.
      */
-    val testMode: Boolean get() = remote()?.paymentsMode == "test"
-    private fun localPro(): Boolean = if (testMode) testProActive() else prefs.getBoolean(KEY_PRO, false)
+    val testMode: Boolean get() = remote()?.let { it.paymentsMode == "test" && it.paymentsTester } == true
+    private fun localPro(): Boolean = if (testMode) testProActive() else sealed.getBoolean(KEY_PRO) == true
     /** True while the owner has given this install Pro from the console. */
-    val grantedByOwner: Boolean get() = remote()?.grantActive == true
+    val grantedByOwner: Boolean get() = remote()?.grantActiveAt(clock.now()) == true
     private val _isPro = MutableStateFlow(localPro() || trialActive() || debugProPref || grantedByOwner)
     /** True while the user has an active FITDECODED Pro subscription (or the debug override is on). */
     val isPro: StateFlow<Boolean> = _isPro
@@ -99,29 +107,30 @@ class Billing(
     }
 
     // ---------------- Test payments ----------------
-    private fun testProActive(): Boolean = prefs.getLong(KEY_TEST_EXPIRY, 0L) > System.currentTimeMillis()
+    private fun testProActive(): Boolean = (sealed.getLong(KEY_TEST_EXPIRY) ?: 0L) > clock.now()
 
     /** When the current test subscription ends (epoch ms), or null. */
-    val testExpiry: Long? get() = prefs.getLong(KEY_TEST_EXPIRY, 0L).takeIf { it > System.currentTimeMillis() }
+    val testExpiry: Long? get() = (sealed.getLong(KEY_TEST_EXPIRY) ?: 0L).takeIf { it > clock.now() }
 
     /** Re-evaluates Pro after a purchase, cancellation or new owner settings. */
     fun recompute() { _isPro.value = localPro() || trialActive() || debugProPref || grantedByOwner }
 
     // ---------------- Free trial ----------------
-    // Play's own free trials can't be shorter than 3 days, so the 2-day trial runs in the app: one per install,
-    // no payment details asked, and nothing renews when it ends.
-    private fun trialActive(): Boolean = prefs.getLong(KEY_TRIAL_UNTIL, 0L) > System.currentTimeMillis()
+    // The only free trial: no card or UPI asked, and nothing renews when it ends. Play's own trials are never
+    // offered, because Play wants payment details before they start.
+    // The server allows one trial per phone and per account (see OwnerSync.startTrial), so reinstalling or clearing
+    // app data doesn't give another one, and a trial still running carries over to a reinstall.
+    private fun trialActive(): Boolean = trialUntil != null
 
     /** When the free trial ends (epoch ms) while it's running, or null. */
-    val trialUntil: Long? get() = prefs.getLong(KEY_TRIAL_UNTIL, 0L).takeIf { it > System.currentTimeMillis() }
+    val trialUntil: Long? get() = maxOf(sealed.getLong(KEY_TRIAL_UNTIL) ?: 0L, remote()?.trialUntil ?: 0L).takeIf { it > clock.now() }
 
-    /** True until this install has started its free trial. */
-    val trialAvailable: Boolean get() = !prefs.contains(KEY_TRIAL_UNTIL)
+    /** True until this phone (or the signed-in account) has started its free trial, as far as the app knows. */
+    val trialAvailable: Boolean get() = !sealed.contains(KEY_TRIAL_UNTIL) && remote()?.trialAvailable != false && trialUntil == null
 
-    /** Starts the [ProPlans.TRIAL_DAYS]-day free trial, once per install. */
-    fun startTrial() {
-        if (!trialAvailable) return
-        prefs.edit().putLong(KEY_TRIAL_UNTIL, System.currentTimeMillis() + ProPlans.TRIAL_DAYS * 24L * 60 * 60 * 1000).apply()
+    /** Records the trial the server started ([until] from OwnerSync.startTrial), so it keeps working offline. */
+    fun applyTrial(until: Long) {
+        sealed.putLong(prefs.edit(), KEY_TRIAL_UNTIL, until).apply()
         recompute()
     }
 
@@ -132,7 +141,7 @@ class Billing(
         else cfg.filter { it.shown }.map { c -> ProPlans.fromBasePlanId(c.key.replace('_', '-'), c.period, c.label) to (c.priceInr ?: 0.0) }
         return plans.map { (plan, inr) ->
             val micros = (inr * 1_000_000).toLong()
-            Offer(plan, ProPlans.formatMicros(micros, "INR"), micros, "INR", null, null, null)
+            Offer(plan, ProPlans.formatMicros(micros, "INR"), micros, "INR", null, null)
         }.sortedBy { it.plan.months }
     }
 
@@ -151,9 +160,9 @@ class Billing(
     /** Dummy checkout succeeded: unlock Pro for the plan's length. No money moves. */
     fun completeTestPurchase(plan: ProPlans.Plan) {
         if (!testMode) return
-        val until = ProPlans.addPeriod(System.currentTimeMillis(), plan.period)
+        val until = ProPlans.addPeriod(clock.now(), plan.period)
         val orderId = "test-" + java.util.UUID.randomUUID()
-        prefs.edit().putLong(KEY_TEST_EXPIRY, until).putString(KEY_TEST_ORDER, orderId).apply()
+        sealed.putLong(prefs.edit(), KEY_TEST_EXPIRY, until).putString(KEY_TEST_ORDER, orderId).apply()
         rememberPlan(plan)
         recompute()
         _events.value = Event.Purchased
@@ -167,7 +176,7 @@ class Billing(
     fun cancelTestPurchase() {
         if (!testMode) return
         val order = prefs.getString(KEY_TEST_ORDER, null)
-        prefs.edit().remove(KEY_TEST_EXPIRY).remove(KEY_TEST_ORDER).apply()
+        sealed.putLong(prefs.edit(), KEY_TEST_EXPIRY, null).remove(KEY_TEST_ORDER).apply()
         rememberPlan(null)
         recompute()
         reporter?.testCancelled(order)
@@ -224,14 +233,12 @@ class Billing(
         val labels = remote()?.plans.orEmpty().associate { it.key to it.label }
         _offers.value = all.groupBy { it.basePlanId }.mapNotNull { (basePlanId, forPlan) ->
             if (!shownByOwner(basePlanId)) return@mapNotNull null
-            // Play lists only the offers this user is eligible for; prefer a free-trial / intro offer over the plain base plan.
-            val best = forPlan.firstOrNull { it.offerId != null } ?: forPlan.firstOrNull() ?: return@mapNotNull null
-            val phases = best.pricingPhases.pricingPhaseList
-            val recurring = phases.lastOrNull() ?: return@mapNotNull null
-            val free = phases.firstOrNull { it.priceAmountMicros == 0L }
+            // Always the plain base plan (offerId == null), never a Play free-trial offer: Play asks for a card or UPI
+            // before its trials, and the only free trial is the in-app one, which asks for no payment details.
+            val base = forPlan.firstOrNull { it.offerId == null } ?: return@mapNotNull null
+            val recurring = base.pricingPhases.pricingPhaseList.lastOrNull() ?: return@mapNotNull null
             val plan = ProPlans.fromBasePlanId(basePlanId, recurring.billingPeriod, labels[basePlanId.replace('-', '_')])
-            Offer(plan, recurring.formattedPrice, recurring.priceAmountMicros, recurring.priceCurrencyCode,
-                free?.let { ProPlans.trialLabel(it.billingPeriod) }, pd, best.offerToken)
+            Offer(plan, recurring.formattedPrice, recurring.priceAmountMicros, recurring.priceCurrencyCode, pd, base.offerToken)
         }.sortedBy { it.plan.months }
     }
 
@@ -277,7 +284,7 @@ class Billing(
         val pro = active.isNotEmpty()
         val known = { p: ProPlans.Plan? -> p?.let { x -> _offers.value.firstOrNull { it.plan.sameAs(x) }?.plan ?: x } }
         val plan = known(active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) })
-        prefs.edit().putBoolean(KEY_PRO, pro).apply()
+        sealed.putBoolean(prefs.edit(), KEY_PRO, pro).apply()
         rememberPlan(plan)
         recompute()
         // Record each Play order as income in the owner console (the server ignores orders it already has).
@@ -298,13 +305,17 @@ class Billing(
     }
 
     companion object {
-        private const val KEY_PRO = "pro_active"
+        // Signed (see SealedPrefs); the OLD_ names held unsigned values in earlier versions.
+        private const val KEY_PRO = "pro_active_v2"
+        private const val OLD_KEY_PRO = "pro_active"
         private const val KEY_PLAN = "pro_plan"
         private const val KEY_PLAN_PERIOD = "pro_plan_period"
         private const val KEY_PLAN_LABEL = "pro_plan_label"
         private const val KEY_DEBUG_PRO = "debug_pro"
-        private const val KEY_TEST_EXPIRY = "test_pro_until"
+        private const val KEY_TEST_EXPIRY = "test_pro_until_v2"
+        private const val OLD_KEY_TEST_EXPIRY = "test_pro_until"
         private const val KEY_TEST_ORDER = "test_order_id"
-        private const val KEY_TRIAL_UNTIL = "trial_until"
+        private const val KEY_TRIAL_UNTIL = "trial_until_v2"
+        private const val OLD_KEY_TRIAL_UNTIL = "trial_until"
     }
 }

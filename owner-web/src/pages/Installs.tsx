@@ -6,7 +6,7 @@ import { Badge, date, dateTime, downloadCsv, Field, inr, Modal, Page, Status, us
 type Device = {
   id: string; email: string | null; user_id: string | null; app_version: string | null; version_code: number | null; device_model: string | null;
   android_sdk: number | null; locale: string | null; gym_id: string | null; gym_name: string | null; referred_at: string | null; plan: string | null;
-  pro_until: string | null; granted_pro_until: string | null; is_pro: boolean; blocked: boolean; ai_limit_override: number | null; notes: string | null;
+  pro_until: string | null; granted_pro_until: string | null; is_pro: boolean; blocked: boolean; payments_tester: boolean; trial_until: string | null; ai_limit_override: number | null; notes: string | null;
   first_seen: string; last_seen: string; ai_requests_30d: number; ai_cost_inr: number; paid_inr: number;
   gym_source: "code" | "account" | "owner" | null;
 };
@@ -84,6 +84,8 @@ export default function Installs() {
                   {d.is_pro ? <Badge tone="good">Pro{d.plan ? " · " + d.plan.replace("_", " ") : ""}</Badge> : <Badge>Free</Badge>}
                   {d.granted_pro_until && new Date(d.granted_pro_until) > new Date() && <Badge tone="info">granted</Badge>}
                   {d.blocked && <Badge tone="bad">blocked</Badge>}
+                  {d.payments_tester && <Badge tone="info">tester</Badge>}
+                  {d.trial_until && new Date(d.trial_until) > new Date() && <Badge tone="info">trial</Badge>}
                 </td>
                 <td>{d.gym_name ? <Badge tone="info">🏋 {d.gym_name}{d.gym_source && d.gym_source !== "code" ? ` · ${SOURCE_LABEL[d.gym_source]}` : ""}</Badge> : <Badge>No code</Badge>}</td>
                 <td>{d.app_version ?? "—"}</td>
@@ -105,6 +107,7 @@ export default function Installs() {
 function DeviceEditor({ d, onClose, onSaved }: { d: Device; onClose: () => void; onSaved: () => void }) {
   const [grant, setGrant] = useState(d.granted_pro_until?.slice(0, 10) ?? "");
   const [blocked, setBlocked] = useState(d.blocked);
+  const [tester, setTester] = useState(d.payments_tester);
   const [limit, setLimit] = useState(d.ai_limit_override?.toString() ?? "");
   const [notes, setNotes] = useState(d.notes ?? "");
   const [gym, setGym] = useState(d.gym_id ?? "");
@@ -116,7 +119,7 @@ function DeviceEditor({ d, onClose, onSaved }: { d: Device; onClose: () => void;
   const save = () => run(async () => {
     must(await supabase.from("devices").update({
       granted_pro_until: grant ? new Date(grant + "T23:59:59").toISOString() : null,
-      blocked, ai_limit_override: limit === "" ? null : Number(limit), notes: notes || null,
+      blocked, payments_tester: tester, ai_limit_override: limit === "" ? null : Number(limit), notes: notes || null,
       gym_id: gym || null, referred_at: gym && gym !== d.gym_id ? new Date().toISOString() : d.referred_at,
       ...(gym !== (d.gym_id ?? "") ? { gym_source: gym ? "owner" : null } : {}),
     }).eq("id", d.id));
@@ -150,6 +153,7 @@ function DeviceEditor({ d, onClose, onSaved }: { d: Device; onClose: () => void;
         <input type="number" min={0} value={limit} onChange={(e) => setLimit(e.target.value)} />
       </Field>
       <label className="row"><input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} /> Block this install (no AI, flagged in console)</label>
+      <label className="row"><input type="checkbox" checked={tester} onChange={(e) => setTester(e.target.checked)} /> Payment tester (while "Test payments" is on, this install uses the fake checkout; everyone else always gets real Google Play)</label>
       <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {(pays.data ?? []).length > 0 && (
         <div className="table-wrap"><table><thead><tr><th>Date</th><th>Plan</th><th>Via</th><th className="num">Amount</th><th>Status</th></tr></thead>

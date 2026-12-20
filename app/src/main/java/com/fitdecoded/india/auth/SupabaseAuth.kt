@@ -256,6 +256,9 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
         msg.contains("Error sending recovery", true) -> "We couldn't send the reset email. Please try again in a few minutes."
         msg.contains("Error sending", true) -> "We couldn't send the email. Please try again in a few minutes."
         msg.contains("Password should be", true) -> msg
+        // Leaked-password protection (Supabase checks HaveIBeenPwned): the password appeared in a data breach.
+        msg.contains("known to be weak", true) || msg.contains("weak_password", true) ->
+            "This password has appeared in a data breach elsewhere, so it isn't safe. Please choose a different one."
         msg.contains("provider is not enabled", true) || msg.contains("Unsupported provider", true) -> "Google sign-in isn't enabled on the server yet."
         else -> msg
     }

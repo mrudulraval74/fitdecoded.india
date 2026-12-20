@@ -64,6 +64,7 @@ If you choose Hindi or Gujarati, the app downloads that language pack once from 
 To run the service, the app sends our server (Supabase) a small status message when it opens:
 
 - a **random install ID** created by the app (not your phone's advertising ID or IMEI; reinstalling makes a new one);
+- a **one-way hash of Android's app-specific device ID**, only so the free trial can be used once per phone (the ID itself never leaves your phone, and the hash can't be turned back into it or linked to other apps);
 - the app version, phone model, Android version and language;
 - whether you have FITDECODED Pro, your plan and purchase records (order ID, plan and price; never card or UPI details);
 - your account email, only if you're signed in; and

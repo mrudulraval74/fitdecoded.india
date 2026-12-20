@@ -5,6 +5,7 @@
 //   referral  -> { code } attaches the install (and the signed-in account) to a gym, within the referral window
 //   purchase  -> { provider, plan, amount_inr, order_id, purchase_token?, period_end?, is_test } records income
 //   cancel    -> { order_id } marks a (test) subscription cancelled
+//   trial_start -> { device_hash } starts the one free trial for this phone and account (refused if already used)
 //   crash     -> { report, app_version, version_code, device_model, android_sdk } stores a crash report the user chose to send
 //   issue_report -> { category, page, title, description, ... } stores an issue report from any app page
 //   consent   -> { consents: [{ type, granted, policy_version, at }] } appends to the consent ledger (no health data)
@@ -13,7 +14,7 @@
 //
 // The install ID is random and anonymous. If the user is signed in, the app also sends their Supabase access
 // token in x-user-token so the console can show their email. No health data is ever sent here.
-import { addPeriod, admin, cors, fail, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest, withRequestLog } from "../_shared/util.ts";
+import { addPeriod, admin, cors, fail, hashIp, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest, withRequestLog } from "../_shared/util.ts";
 import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
@@ -34,6 +35,7 @@ Deno.serve(withRequestLog("app-sync", async (req) => {
       case "referral": return await referral(db, req, deviceId, body);
       case "purchase": return await purchase(db, deviceId, body);
       case "cancel": return await cancel(db, deviceId, body);
+      case "trial_start": return await trialStart(db, req, deviceId, body);
       case "crash": return await crash(db, deviceId, body);
       case "issue_report": return await issueReport(db, req, deviceId, body);
       case "refund_request": return await refundRequest(db, deviceId, body);
@@ -71,9 +73,15 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
   await db.from("device_days").upsert({ device_id: deviceId, day: now.slice(0, 10) }, { onConflict: "device_id,day", ignoreDuplicates: true });
 
   const { data: dev } = await db.from("devices")
-    .select("pro_until,granted_pro_until,blocked,gym_id,ai_limit_override,first_seen,gyms(name,referral_code)")
+    .select("pro_until,granted_pro_until,trial_until,payments_tester,blocked,gym_id,ai_limit_override,first_seen,gyms(name,referral_code)")
     .eq("id", deviceId).single();
   const config = await loadConfig(db, true);
+  const trial = await trialStatus(db, deviceHash(b), user?.id ?? null);
+  // A trial still running for this phone or account (reinstall, new account sign-in) carries over to this install.
+  if (dev && trial?.until && new Date(trial.until).getTime() !== (dev.trial_until ? new Date(dev.trial_until).getTime() : 0)) {
+    await db.from("devices").update({ trial_until: trial.until }).eq("id", deviceId);
+    dev.trial_until = trial.until;
+  }
   const until = proUntil(dev);
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
@@ -88,12 +96,77 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
       granted: !!dev?.granted_pro_until && new Date(dev.granted_pro_until).getTime() > Date.now(),
     },
     blocked: dev?.blocked ?? false,
+    // Test payments (the fake checkout) apply only to installs the owner marked as payment testers.
+    payments_tester: dev?.payments_tester ?? false,
     ai_daily_limit: dev?.ai_limit_override ?? null,
     gym: gym ? { name: gym.name, code: gym.referral_code } : null,
     referral_open_until: gym ? null : (await referralOpenUntil(db, config, user?.id ?? null, dev?.first_seen ?? now))?.toISOString() ?? null,
+    trial,
     refund_request: rr ? { status: rr.status, note: rr.owner_note, created_at: rr.created_at } : null,
     server_time: now,
   });
+}
+
+// ---------------- Free trial ----------------
+// One free trial per phone and per account, no payment details. The phone sends a hash of Android's app-specific
+// device ID, which survives reinstalls and clearing app data, so the trial can't be repeated that way.
+const TRIAL_DAYS = 3;
+
+function deviceHash(b: Record<string, unknown>): string | null {
+  return typeof b.device_hash === "string" && /^[0-9a-f]{64}$/.test(b.device_hash) ? b.device_hash : null;
+}
+
+async function findTrial(db: ReturnType<typeof admin>, hash: string, userId: string | null) {
+  const { data } = await db.from("free_trials").select("ends_at")
+    .or(userId ? `device_hash.eq.${hash},user_id.eq.${userId}` : `device_hash.eq.${hash}`)
+    .order("ends_at", { ascending: false }).limit(1).maybeSingle();
+  // Normalised to "…Z" ISO form, which the app parses.
+  return data ? { ends_at: new Date(data.ends_at as string).toISOString() } : null;
+}
+
+/** For hello: whether this phone/account can still start a trial, and when a running one ends. Null for old apps. */
+async function trialStatus(db: ReturnType<typeof admin>, hash: string | null, userId: string | null) {
+  if (!hash) return null;
+  const t = await findTrial(db, hash, userId);
+  return { available: !t, until: t && new Date(t.ends_at).getTime() > Date.now() ? t.ends_at : null };
+}
+
+async function trialStart(db: ReturnType<typeof admin>, req: Request, deviceId: string, b: Record<string, unknown>) {
+  const hash = deviceHash(b);
+  if (!hash) return fail("device_hash required");
+  const user = await userFromRequest(db, req);
+  await db.from("devices").upsert({ id: deviceId, last_seen: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+
+  let trial = await findTrial(db, hash, user?.id ?? null);
+  const ipHash = await hashIp(req);
+  if (!trial && ipHash) {
+    // A script could make up phone IDs for endless trials, so cap new trials per network address per day.
+    // Generous, because many phones share one address on mobile networks.
+    const perIp = num((await loadConfig(db))["trial.per_ip_daily"], 10);
+    const { count } = await db.from("free_trials").select("id", { count: "exact", head: true })
+      .eq("ip_hash", ipHash).gte("started_at", new Date(Date.now() - 864e5).toISOString());
+    if (perIp > 0 && (count ?? 0) >= perIp) {
+      return fail("Free trials are busy on this network today. Try again tomorrow, or on another network.", 429, { code: "trial_ip_limit" });
+    }
+  }
+  if (!trial) {
+    const endsAt = new Date(Date.now() + TRIAL_DAYS * 864e5).toISOString();
+    const { error } = await db.from("free_trials").insert({ device_hash: hash, user_id: user?.id ?? null, device_id: deviceId, ends_at: endsAt, ip_hash: ipHash });
+    if (error && error.code !== "23505") throw error;
+    // 23505: another request started it a moment ago; treat it as already started.
+    trial = error ? await findTrial(db, hash, user?.id ?? null) : { ends_at: endsAt };
+    if (error && !trial) throw error;
+    if (!error) {
+      await db.from("devices").update({ trial_until: endsAt }).eq("id", deviceId);
+      return json({ ok: true, until: endsAt });
+    }
+  }
+  // A trial already exists for this phone or account. Still running (e.g. reinstalled mid-trial): carry it over.
+  if (new Date(trial!.ends_at).getTime() > Date.now()) {
+    await db.from("devices").update({ trial_until: trial!.ends_at }).eq("id", deviceId);
+    return json({ ok: true, until: trial!.ends_at, resumed: true });
+  }
+  return fail("This phone or account has already used its free trial.", 409, { code: "trial_used" });
 }
 
 /**
@@ -191,11 +264,14 @@ async function purchase(db: ReturnType<typeof admin>, deviceId: string, b: Recor
 
   const cfg = await loadConfig(db);
   if (provider === "test" && cfg["payments.mode"] !== "test") return fail("Test payments are switched off.", 403, { code: "test_off" });
+  if (provider === "test") {
+    const { data: t } = await db.from("devices").select("payments_tester").eq("id", deviceId).maybeSingle();
+    if (!t?.payments_tester) return fail("Test payments are only for tester installs.", 403, { code: "not_tester" });
+  }
   const plans = (cfg["plans"] ?? {}) as Record<string, { price_inr?: number; months?: number; period?: string }>;
-  // Test purchases are priced from the console's plan table, never from the request.
-  const amount = provider === "test"
-    ? num(plans[plan ?? ""]?.price_inr, 0)
-    : playPrice ?? Math.max(0, Math.min(100000, num(b.amount_inr, num(plans[plan ?? ""]?.price_inr, 0))));
+  // Only Google's own price is trusted. Test purchases and Play purchases Google hasn't confirmed are priced from
+  // the console's plan table, never from the request, so a made-up purchase can't inflate income.
+  const amount = playPrice ?? num(plans[plan ?? ""]?.price_inr, 0);
   const feePct = provider === "google_play" ? num(cfg["payments.store_fee_percent"], 15) : 0;
   const cfgPlan = plans[plan ?? ""];
   const period = cfgPlan?.period ?? `P${Math.max(1, Math.round(num(cfgPlan?.months, 1)))}M`;

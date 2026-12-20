@@ -383,7 +383,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | K-03 | Longer plans cheaper per month | Correct | Unit | PASS (`ProPlansTest.longerPlansAreCheaperPerMonth`) |
 | K-04 | Savings vs monthly | Correct % | Unit | PASS (`ProPlansTest.savingsVersusMonthly`) |
 | K-05 | Price formatting | ₹ format | Unit | PASS (`ProPlansTest.formatsPrices`) |
-| K-06 | Trial labels | Correct | Unit | PASS (`ProPlansTest.trialLabels`) |
+| K-06 | Free trial needs no payment details | Only the in-app trial is offered; Play checkout always uses the base plan (no Play trial offer) | Code review | PASS |
 | K-07 | Core logging and safety stay free | Unlocked | Unit | PASS (`ProPlansTest.coreLoggingAndSafetyStayFree`) |
 | K-08 | Premium screens locked | Locked | Unit | PASS (`ProPlansTest.premiumScreensAreLocked`) |
 | K-09 | Owner-added plans shown | Shown | Unit | PASS (`ProPlansTest.plansTheOwnerAdds`) |
@@ -476,7 +476,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | O-13 | You › Account | "All tools" only as header icon (no duplicate card) | Manual | PENDING |
 | O-14 | Progress photos | One compare button (top-bar duplicate removed) | Manual | PENDING |
 
-## P. Social sharing & progress reel (1.10.4)
+## P. Social sharing (1.10.4; progress reel removed)
 
 | ID | Scenario | Expected | Method | Result |
 |---|---|---|---|---|
@@ -486,13 +486,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | P-04 | Share › Share | System share sheet; image plus caption with app link and #FitDecoded | Manual | PENDING |
 | P-05 | Long recipe or exercise name on a card | Text shrinks to fit, then ends with "…", never runs off the card | Manual | PENDING |
 | P-06 | Save to Photos on Android 9 or older | Button hidden; Share still works | Manual | PENDING |
-| P-07 | Photos › Create progress reel (2+ photos of a pose) | Pose picker shows poses with photo counts | Device | PASS |
-| P-08 | Create reel, 27 front photos | Renders with live % in about 15 s; 1080×1920, 30 fps, 522 frames (17.4 s), no dropped frames | Device | PASS |
-| P-09 | Reel content | Intro with day counter → timeline (day, weight pill, progress dots) → THEN/NOW wipe → split screen → stats count-up | Device | PASS (frames checked) |
-| P-10 | Reel › Save to Photos | MP4 in Movies/FitDecoded | Device | PASS |
-| P-11 | Reel › Share | Share sheet with video/mp4 (Instagram Reels, WhatsApp Status, YouTube Shorts) | Manual | PENDING |
-| P-12 | Cancel while rendering | Stops, no half-written file left in the share list | Manual | PENDING |
-| P-13 | Fewer than two photos of any pose | Dialog explains what's needed; no Create button action | Manual | PENDING |
+| P-07 | Photos screen (2+ photos) | No "Create progress reel" button (reel removed); "Before & after comparison" still shown | Build | PASS |
 
 ## Q. Large data, navigation and layout (1.10.4)
 

@@ -39,8 +39,9 @@ class OwnerRemoteStateTest {
     }
 
     @Test fun grantExpires() {
-        assertTrue(state("{}", System.currentTimeMillis() + 60_000).grantActive)
-        assertFalse(state("{}", System.currentTimeMillis() - 1).grantActive)
+        val now = System.currentTimeMillis()
+        assertTrue(state("{}", now + 60_000).grantActiveAt(now))
+        assertFalse(state("{}", now - 1).grantActiveAt(now))
     }
 
     @Test fun planKeyMatchesConsole() {

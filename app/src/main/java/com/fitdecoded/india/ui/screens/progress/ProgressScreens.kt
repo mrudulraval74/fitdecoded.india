@@ -527,10 +527,7 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
         ImageSourceButtons(picker)
         if (pickingDate) FDDatePickerDialog(photoDay, allowFuture = false, onSelect = { photoDay = it; pickingDate = false }, onDismiss = { pickingDate = false })
         if (photos.size >= 2) {
-            var makingReel by remember { mutableStateOf(false) }
-            PrimaryButton("Create progress reel", { makingReel = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Movie)
             SecondaryButton("Before & after comparison", { nav(R.COMPARE) }, Modifier.fillMaxWidth(), icon = Icons.Default.Compare)
-            if (makingReel) ProgressReelDialog(photos) { makingReel = false }
         }
         if (photos.isEmpty()) EmptyState(Icons.Default.PhotoCamera, "No photos yet", "Same light, same spot, same time of day makes comparisons meaningful.")
         photos.groupBy { Dates.date(it.epochDay).withDayOfMonth(1) }.forEach { (m, list) ->

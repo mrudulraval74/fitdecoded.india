@@ -41,7 +41,7 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
           <div>
             <b>Test payments</b>
             <div className="small muted">{mode === "test"
-              ? "ON: the app shows a fake checkout. Nothing is charged and anyone can unlock Pro for free."
+              ? "ON: installs marked as Payment tester (Installs › open one) get a fake checkout and nothing is charged. Everyone else still gets real Google Play."
               : "OFF: the app uses real Google Play payments (UPI, Google Pay, cards)."}</div>
           </div>
           <label className="switch" aria-label="Test payments">

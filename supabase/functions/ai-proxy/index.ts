@@ -11,7 +11,7 @@
 //   * a monthly budget that alerts the owner at 70 / 90 / 100% and switches to the economical model at 100%.
 //     AI only stops at the budget if the owner turns on "Hard stop at budget".
 // Every call is logged in ai_usage with tokens and estimated cost. Prompts and images are NOT stored.
-import { admin, cors, fail, isUuid, json, loadConfig, num, proUntil, withRequestLog } from "../_shared/util.ts";
+import { admin, cors, fail, hashIp, isUuid, json, loadConfig, num, proUntil, sha256, withRequestLog } from "../_shared/util.ts";
 
 const MAX_PROMPT = 60_000;
 const MAX_IMAGE_B64 = 4_000_000;
@@ -45,7 +45,7 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const features = (cfg["ai.features"] ?? {}) as Record<string, boolean>;
   if (features[feature] === false) return fail("This AI feature is switched off right now.", 403, { code: "feature_disabled" });
 
-  const { data: dev } = await db.from("devices").select("blocked,pro_until,granted_pro_until,ai_limit_override,user_id").eq("id", deviceId).maybeSingle();
+  const { data: dev } = await db.from("devices").select("blocked,pro_until,granted_pro_until,trial_until,ai_limit_override,user_id").eq("id", deviceId).maybeSingle();
   if (!dev) return fail("Open the app with internet once, then try again.", 403, { code: "unknown_device" });
   if (dev.blocked) return fail("AI isn't available on this install.", 403, { code: "blocked" });
   const userId = (dev.user_id as string | null) ?? null;
@@ -54,6 +54,9 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const now = Date.now();
   const until = proUntil(dev);
   const isPro = !!until && until.getTime() > now;
+  // Paid or owner-given Pro; a free trial alone doesn't count here (trials are free to start, see the network cap).
+  const paidUntil = proUntil({ pro_until: dev.pro_until, granted_pro_until: dev.granted_pro_until });
+  const isPaid = !!paidUntil && paidUntil.getTime() > now;
   const limit = dev.ai_limit_override ?? (isPro ? num(cfg["ai.daily_limit_pro"], 100) : num(cfg["ai.daily_limit_free"], 10));
   const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
   const { count: usedToday } = await db.from("ai_usage").select("id", { count: "exact", head: true })
@@ -73,10 +76,11 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
     }
   }
   // Install IDs are free to make, so a script could create new ones for endless free AI. Cap how many different
-  // free installs may use AI from one network address per day. Pro and owner-set limits are not affected.
+  // free installs may use AI from one network address per day. Trial installs count as free here, since trials
+  // are free to start too. Paid Pro and owner-set limits are not affected.
   const ipHash = await hashIp(req);
   const perIp = num(cfg["ai.free_installs_per_ip"], 20);
-  if (!isPro && dev.ai_limit_override == null && ipHash && perIp > 0) {
+  if (!isPaid && dev.ai_limit_override == null && ipHash && perIp > 0) {
     // Counted in the database: a plain select stops at the API's 1000-row cap and undercounts busy networks.
     let installs = 0, includesDevice = false;
     const { data: ipRow, error: ipErr } = await db.rpc("ai_ip_installs", { p_ip_hash: ipHash, p_since: dayStart.toISOString(), p_device: deviceId }).maybeSingle();
@@ -268,19 +272,6 @@ async function emailOwner(cfg: Config, subject: string, text: string): Promise<b
     });
     return r.ok;
   } catch { return false; }
-}
-
-async function sha256(s: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Salted SHA-256 of the caller's address (first hop of x-forwarded-for). The raw address is never stored. */
-async function hashIp(req: Request): Promise<string | null> {
-  const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
-  if (!ip) return null;
-  const salt = Deno.env.get("AI_IP_SALT") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "fitdecoded";
-  return (await sha256(`${salt}:${ip}`)).slice(0, 32);
 }
 
 async function logError(db: Db, deviceId: string, userId: string | null, feature: string, model: string, error: string, started: number, hasImage: boolean) {

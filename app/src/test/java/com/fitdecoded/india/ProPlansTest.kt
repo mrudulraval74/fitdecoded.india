@@ -35,13 +35,6 @@ class ProPlansTest {
         assertEquals("USD 4.99", ProPlans.formatMicros(4_990_000, "USD"))
     }
 
-    @Test fun trialLabels() {
-        assertEquals("7-day free trial", ProPlans.trialLabel("P7D"))
-        assertEquals("14-day free trial", ProPlans.trialLabel("P2W"))
-        assertEquals("1-month free trial", ProPlans.trialLabel("P1M"))
-        assertNull(ProPlans.trialLabel("garbage"))
-    }
-
     @Test fun basePlanIdsRoundTrip() {
         ProPlans.defaults.forEach { assertEquals(it, ProPlans.fromBasePlanId(it.basePlanId)) }
         assertEquals(Plan.YEARLY, ProPlans.planFromPurchaseJson("{\"productId\":\"fitdecoded_pro\",\"basePlanId\": \"yearly\"}"))

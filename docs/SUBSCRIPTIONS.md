@@ -7,6 +7,9 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 - **By default every build uses real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing). "Restore purchase" and "Manage in Google Play" work as normal.
 - **Owner console › App settings › Payments & plans › "Test payments"** switches every phone to a simulated checkout (UPI / Google Pay / Card) the next time the app opens or returns to the foreground. **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged, a banner says test mode is on, and test purchases are stored as test (not income). Switch it off for real payments.
 - The server refuses test purchases while the switch is off, so an old phone can't unlock Pro for free.
+- Test payments only apply to installs marked **Payment tester** (owner console › Installs › open the install). Everyone else gets real Google Play even while the switch is on, and the server refuses test purchases from other installs.
+- **Free trial:** 3 days, no card or UPI. The server allows one per phone (a hash of Android's app-specific ID, which survives reinstalls and clearing data) and one per account, and gives Pro AI limits while it runs. Starting it needs internet. Setting the phone's date back doesn't bring an ended trial back: the app checks end dates (trial, owner grants, test plans) against a clock that never goes backwards and is corrected by the server's time on each sync.
+- **Saved Pro state** (Pro, trial, test plan, owner settings) is signed with an Android Keystore key, so editing the app's files on a rooted phone doesn't unlock Pro. A modified APK can still get around on-phone checks, as in any app; AI limits stay enforced by the server.
 - Real Play checkout only works for an app installed from a Play testing or production track (or a sideloaded build with the same signature after the app is on a track), with a Google account that can buy. License testers buy without being charged.
 
 ## Plans
@@ -25,7 +28,7 @@ The app shows whatever price Play returns, so you can change prices in Play Cons
 1. Upload a build that contains the Billing Library (this version) to any testing track. Play only lets you create subscriptions after that.
 2. *Monetize › Products › Subscriptions › Create subscription*. Product ID: **`fitdecoded_pro`**. Name: FITDECODED Pro.
 3. Add four **auto-renewing** base plans with the IDs above (exactly as written) and set the INR prices. Let Play convert prices for other countries, or set them by hand.
-4. Google Play subscription free-trial phases have a **3-day minimum**. Replace/deactivate any existing 7-day offer. Add an offer to every base plan with ID `trial-3d`, eligibility *New customer acquisition*, a **3-day** free trial, then activate it. The paywall reads the duration returned by Play automatically. Play starts the paid subscription after the trial unless the user cancels; if they cancel, Pro stays active through the trial and the free tier is available afterward.
+4. **Don't add free-trial offers in Play.** Play asks for a card or UPI before its trials start, and the free trial must need no payment details. The free trial runs in the app instead (`ProPlans.TRIAL_DAYS` days, one per install, nothing asked, nothing renews). Deactivate any existing trial offer such as `trial-3d`. The app always sells the plain base plan, so even an active Play offer is never shown.
 5. *Setup › License testing*: add your Gmail addresses so you can buy with test cards and nothing is charged.
 6. Activate the base plans.
 
@@ -56,6 +59,8 @@ The app already decides Pro with Google Play on the phone. These server steps ma
    `https://<project-ref>.supabase.co/functions/v1/billing-webhook-google-rtdn?secret=<a long random string>`.
    Set the same string as a secret: `npx supabase secrets set RTDN_SECRET=<that string>`. Play Console › *Monetization setup* › *Real-time developer notifications*: enter the topic name `projects/<gcp-project>/topics/play-billing` and **Send test notification**.
 5. Deploy: `npx supabase functions deploy app-sync billing-webhook-google-rtdn`.
+
+Until step 3 is done, Play purchases are recorded as **unverified**: they're priced from the console's plan table (never from what the phone sends) and **earn no gym commission**. Commissions are only created for verified Play purchases, manual payments you enter, and test purchases (never paid out).
 
 Renewals then appear as new income rows (with the gym's commission) without the user opening the app, refunds void the unpaid commission, and Pro ends on the server when Google says so.
 

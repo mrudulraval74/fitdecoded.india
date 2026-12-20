@@ -95,18 +95,6 @@ object ProPlans {
         return if (units == Math.floor(units)) "$symbol${units.toLong()}" else symbol + String.format(java.util.Locale.US, "%.2f", units)
     }
 
-    /** ISO-8601 period from Play ("P7D", "P1W", "P1M") to "7-day free trial". */
-    fun trialLabel(period: String): String? {
-        val m = Regex("^P(\\d+)([DWMY])$").find(period) ?: return null
-        val n = m.groupValues[1].toInt()
-        val days = when (m.groupValues[2]) { "D" -> n; "W" -> n * 7; else -> 0 }
-        return when {
-            days > 0 -> "$days-day free trial"
-            m.groupValues[2] == "M" -> if (n == 1) "1-month free trial" else "$n-month free trial"
-            else -> if (n == 1) "1-year free trial" else "$n-year free trial"
-        }
-    }
-
     /** Reads the base plan from a purchase's original JSON (Play includes it for subscriptions when available). */
     fun planFromPurchaseJson(json: String): Plan? =
         Regex("\"basePlanId\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.get(1)?.let { fromBasePlanId(it) }

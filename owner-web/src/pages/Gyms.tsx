@@ -91,7 +91,7 @@ function GymEditor({ gym, plans, onClose, onSaved }: { gym: Gym; plans: Plan[]; 
         <Field label="City"><input value={g.city ?? ""} onChange={(e) => set("city", e.target.value)} /></Field>
         <Field label="UPI ID for payouts"><input value={g.upi_id ?? ""} onChange={(e) => set("upi_id", e.target.value)} /></Field>
       </div>
-      <Field label="Gym portal login email" hint="The gym owner signs in to this website with this email (after confirming it) and sees only their own members count, earnings and payouts. No member names or emails.">
+      <Field label="Gym portal login email" hint="The gym owner first creates a FitDecoded account with this email, then you save it here: the portal is linked to that one account. They see only their own members count, earnings and payouts. No member names or emails.">
         <input type="email" value={g.portal_email ?? ""} onChange={(e) => set("portal_email", e.target.value.trim().toLowerCase())} placeholder="owner@theirgym.com" />
       </Field>
       <Field label="Notes"><textarea rows={2} value={g.notes ?? ""} onChange={(e) => set("notes", e.target.value)} /></Field>
