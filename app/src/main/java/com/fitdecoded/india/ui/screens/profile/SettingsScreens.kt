@@ -213,38 +213,9 @@ fun BackupScreen(back: () -> Unit) {
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
-    // Google Drive: connect once, then back up now / every night, and restore on a new phone.
-    val drive = rememberDriveAccess()
-    var driveAuto by remember { mutableStateOf(DriveBackup.isAutoOn(ctx)) }
-    var driveLast by remember { mutableLongStateOf(DriveBackup.lastBackupMs(ctx)) }
     ScreenScaffold("Backup & restore", back) {
-        if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) {
-        SectionTitle("Google Drive")
-        FDCard {
-            Text("Back up to your Google Drive", style = MaterialTheme.typography.titleMedium)
-            Text("Saved in a hidden FITDECODED folder in your own Google Drive that only this app can open. On a new phone, sign in with the same Google account, open this page and tap Restore from Google Drive.",
-                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            if (driveLast > 0) Text("Last backup: ${Dates.fmtDay(Dates.dayOf(driveLast))}, " +
-                java.time.Instant.ofEpochMilli(driveLast).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0),
-                style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(6.dp))
-            FDSwitchRow("Back up every night", driveAuto, { on ->
-                if (!on) { driveAuto = false; DriveBackup.setAuto(ctx, false) }
-                else drive.withDrive { driveAuto = true; DriveBackup.setAuto(ctx, true); actions.toast("Nightly backup is on: on Wi-Fi while charging") }
-            }, subtitle = "On Wi-Fi while charging, photos included")
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton("Back up now", {
-                drive.withDrive { t ->
-                    busy = true
-                    actions.run("Backed up to Google Drive", onDone = { busy = false }, onFinally = { busy = false }) {
-                        DriveBackup.backupNow(ctx, t); driveLast = DriveBackup.lastBackupMs(ctx)
-                    }
-                }
-            }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.CloudUpload)
-            Spacer(Modifier.height(8.dp))
-            DriveRestoreButton(enabled = !busy)
-        }
-        }
+        // Google Drive (optional): connect, back up, restore, disconnect. See DriveBackupCard.
+        if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) DriveBackupCard()
         SectionTitle("Backup file")
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,

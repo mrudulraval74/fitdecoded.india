@@ -72,6 +72,8 @@ class AppContainer(context: Context) {
     }
     val ai: AiService get() = aiServices.computeIfAbsent(storageId) { AiService(appContext, settingsFor(it), accountSecureFor(it), repoFor(it), owner) }
     val backup: BackupManager get() = backupFor(storageId)
+    /** Keystore-encrypted settings that belong to the signed-in account (e.g. the Google Drive backup password). */
+    val accountSecure: com.fitdecoded.india.data.prefs.SecureStore get() = accountSecureFor(storageId)
     val billing: com.fitdecoded.india.billing.Billing by lazy {
         com.fitdecoded.india.billing.Billing(appContext, appScope) { owner.state.value.takeIf { it.syncedAt > 0 } }.also { b ->
             b.reporter = object : com.fitdecoded.india.billing.Billing.Reporter {

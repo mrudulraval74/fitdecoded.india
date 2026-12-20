@@ -37,7 +37,8 @@ data class BackupManifest(
     val imageCount: Int,
 )
 
-class BackupException(message: String) : Exception(message)
+/** A backup problem with a message that can be shown to the user as it is. */
+open class BackupException(message: String) : Exception(message)
 
 /**
  * Backup format: a ZIP with manifest.json, the Room database file and private images.
