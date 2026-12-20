@@ -219,6 +219,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
             screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back) { content(e) } }
         composable(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
+        composable(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
         composable(R.HOME) { HomeScreen(go) }
         composable(R.TRAIN) { TrainScreen(go) }
         composable(R.FUEL) { FuelScreen(go) }

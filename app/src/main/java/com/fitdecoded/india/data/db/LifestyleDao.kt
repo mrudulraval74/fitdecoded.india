@@ -114,6 +114,8 @@ interface HabitDao {
 
     @Query("SELECT * FROM coach_messages ORDER BY createdAt ASC, id ASC") fun observeCoachMessages(): Flow<List<CoachMessage>>
     @Query("SELECT * FROM coach_messages ORDER BY createdAt DESC, id DESC LIMIT :limit") suspend fun recentCoachMessages(limit: Int = 12): List<CoachMessage>
+    /** Questions the user asked the coach between [from] and [to] (epoch ms). */
+    @Query("SELECT COUNT(*) FROM coach_messages WHERE isUser = 1 AND createdAt BETWEEN :from AND :to") suspend fun countCoachQuestionsBetween(from: Long, to: Long): Int
     @Insert suspend fun insertCoachMessage(m: CoachMessage): Long
     @Query("UPDATE coach_messages SET actionApplied = 1 WHERE id = :id") suspend fun markCoachActionApplied(id: Long)
     @Query("DELETE FROM coach_messages") suspend fun clearCoachMessages()

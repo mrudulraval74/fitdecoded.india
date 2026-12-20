@@ -79,6 +79,8 @@ interface MealDao {
     @Query("SELECT * FROM meals WHERE epochDay = :day ORDER BY timestamp") fun observeDay(day: Long): Flow<List<Meal>>
     @Query("SELECT * FROM meal_items WHERE mealId IN (SELECT id FROM meals WHERE epochDay = :day)") fun observeDayItems(day: Long): Flow<List<MealItem>>
     @Query("SELECT * FROM meals WHERE id = :id") suspend fun meal(id: Long): Meal?
+    /** Meals with at least one food, logged between [from] and [to] (epoch ms), e.g. during the free trial. */
+    @Query("SELECT COUNT(*) FROM meals WHERE timestamp BETWEEN :from AND :to AND id IN (SELECT mealId FROM meal_items)") suspend fun countLoggedBetween(from: Long, to: Long): Int
     @Query("SELECT * FROM meal_items WHERE mealId = :mealId") suspend fun items(mealId: Long): List<MealItem>
     @Query("SELECT * FROM meals WHERE epochDay = :day AND mealType = :type AND customName = :custom LIMIT 1") suspend fun find(day: Long, type: String, custom: String): Meal?
     @Insert suspend fun insertMeal(m: Meal): Long

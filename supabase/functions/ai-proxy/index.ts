@@ -1,17 +1,25 @@
 // ai-proxy: the app's built-in AI. The Gemini key lives only here (secret GEMINI_API_KEY), never in the APK.
 //
-// POST JSON { device_id, feature, system, prompt, image_base64?, json? }  ->  { text, model, used_today, limit, cached? }
+// POST JSON { device_id, feature, system, prompt, image_base64?, json? }
+//   -> { text, model, cached?, allowance: { tier, period, limit_inr, left_inr, resets_at, cheap_mode } }
 //
-// Every subscriber gets every standard AI feature; cost is protected on the server (all limits in the console):
-//   * per-feature model choice: an economical model for routine tasks, the main model for photos and plans;
+// Each account has an AI allowance in rupees (see _shared/allowance.ts): trial ₹3 in total, free ₹5 a month,
+// Weekly ₹10 a week, every other paid plan ₹40 a month. Each call's real cost is deducted. A paid account that runs
+// out moves to the cheap model; trial and free accounts stop until the reset. Cost is also protected by:
+//   * one cheap default model (Gemini Flash-Lite) for text, chat and tips; the better model only for meal photos
+//     and AI plans, only for paid accounts with allowance left;
+//   * capped "thinking" per model (ai.thinking_level);
 //   * input size and output-token caps per feature; the coach sends only the last few messages (app side);
 //   * a shared cache for answers that are the same for everyone (typed foods), never for personal requests;
 //   * duplicate protection (a double tap is paid once) and retries across models;
 //   * temporary fair-use limits per minute / hour / day against spam and scripts, not permanent locks;
-//   * a monthly budget that alerts the owner at 70 / 90 / 100% and switches to the economical model at 100%.
-//     AI only stops at the budget if the owner turns on "Hard stop at budget".
+//   * a shared monthly ceiling on trial and free AI spend; paid accounts are never held back by it;
+//   * a monthly budget that alerts the owner at 70 / 90 / 100% and turns the better model off at 100%.
+//     "Hard stop at budget" pauses AI for trial and free accounts only; paid accounts keep the cheap model.
 // Every call is logged in ai_usage with tokens and estimated cost. Prompts and images are NOT stored.
-import { admin, cors, fail, hashIp, isUuid, json, loadConfig, num, proUntil, sha256, withRequestLog } from "../_shared/util.ts";
+import { admin, cors, fail, hashIp, isUuid, json, loadConfig, num, sha256, withRequestLog } from "../_shared/util.ts";
+import { monthStart, stopMessage, summary, underFreeCeiling, usePremium } from "../_shared/allowance.ts";
+import { allowanceFor, freeTierSpend } from "../_shared/account.ts";
 
 const MAX_PROMPT = 60_000;
 const MAX_IMAGE_B64 = 4_000_000;
@@ -45,27 +53,38 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const features = (cfg["ai.features"] ?? {}) as Record<string, boolean>;
   if (features[feature] === false) return fail("This AI feature is switched off right now.", 403, { code: "feature_disabled" });
 
-  const { data: dev } = await db.from("devices").select("blocked,pro_until,granted_pro_until,trial_until,ai_limit_override,user_id").eq("id", deviceId).maybeSingle();
+  const { data: dev } = await db.from("devices").select("blocked,ai_limit_override,user_id,device_hash").eq("id", deviceId).maybeSingle();
   if (!dev) return fail("Open the app with internet once, then try again.", 403, { code: "unknown_device" });
   if (dev.blocked) return fail("AI isn't available on this install.", 403, { code: "blocked" });
   const userId = (dev.user_id as string | null) ?? null;
 
-  // ── Fair use: temporary limits only ─────────────────────────────────────────────────────────
   const now = Date.now();
-  const until = proUntil(dev);
-  const isPro = !!until && until.getTime() > now;
-  // Paid or owner-given Pro; a free trial alone doesn't count here (trials are free to start, see the network cap).
-  const paidUntil = proUntil({ pro_until: dev.pro_until, granted_pro_until: dev.granted_pro_until });
-  const isPaid = !!paidUntil && paidUntil.getTime() > now;
-  const limit = dev.ai_limit_override ?? (isPro ? num(cfg["ai.daily_limit_pro"], 100) : num(cfg["ai.daily_limit_free"], 10));
-  const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
-  const { count: usedToday } = await db.from("ai_usage").select("id", { count: "exact", head: true })
-    .eq("device_id", deviceId).eq("ok", true).eq("cached", false).gte("created_at", dayStart.toISOString());
-  if ((usedToday ?? 0) >= limit) {
-    return fail(isPro ? `You've used today's ${limit} AI requests. They reset at midnight (UTC).`
-      : `You've used today's ${limit} free AI requests. Upgrade to Pro for more, or try again tomorrow.`, 429, { code: "limit", limit });
+  const dayStart = new Date(now); dayStart.setUTCHours(0, 0, 0, 0);
+  const override = dev.ai_limit_override as number | null;
+
+  // ── Allowance: ₹ per account ────────────────────────────────────────────────────────────────
+  const { window: win, decision } = await allowanceFor(db, cfg, deviceId, dev, now);
+  const tier = win.tier;
+  const isPaid = tier === "paid" || tier === "weekly";
+  const allowanceInfo = summary(win, decision);
+  // An owner-set limit on this install takes over from the allowance (e.g. a tester given extra AI).
+  if (decision.action === "stop" && override == null) {
+    return fail(stopMessage(win), 429, { code: "allowance", allowance: allowanceInfo });
   }
-  if (dev.ai_limit_override == null) {
+
+  // ── Fair use: temporary limits only ─────────────────────────────────────────────────────────
+  // A daily request cap applies to free accounts (and to installs the owner set a limit on), not to trial or paid.
+  const limit = override ?? (tier === "free" ? num(cfg["ai.daily_limit_free"], 10) : 0);
+  let usedToday = 0;
+  if (override != null || limit > 0) {
+    const { count } = await db.from("ai_usage").select("id", { count: "exact", head: true })
+      .eq("device_id", deviceId).eq("ok", true).eq("cached", false).gte("created_at", dayStart.toISOString());
+    usedToday = count ?? 0;
+    if (usedToday >= limit) {
+      return fail(`You've used today's ${limit} free AI requests. Try again tomorrow, or go Pro for more.`, 429, { code: "limit", limit, allowance: allowanceInfo });
+    }
+  }
+  if (override == null) {
     const perMinute = num(cfg["ai.burst_per_minute"], 6);
     const perHour = num(cfg["ai.burst_per_hour"], 40);
     if (perMinute > 0 && await countSince(db, deviceId, now - 60_000) >= perMinute) {
@@ -77,10 +96,10 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   }
   // Install IDs are free to make, so a script could create new ones for endless free AI. Cap how many different
   // free installs may use AI from one network address per day. Trial installs count as free here, since trials
-  // are free to start too. Paid Pro and owner-set limits are not affected.
+  // are free to start too. Paid accounts and owner-set limits are not affected.
   const ipHash = await hashIp(req);
   const perIp = num(cfg["ai.free_installs_per_ip"], 20);
-  if (!isPaid && dev.ai_limit_override == null && ipHash && perIp > 0) {
+  if (!isPaid && override == null && ipHash && perIp > 0) {
     // Counted in the database: a plain select stops at the API's 1000-row cap and undercounts busy networks.
     let installs = 0, includesDevice = false;
     const { data: ipRow, error: ipErr } = await db.rpc("ai_ip_installs", { p_ip_hash: ipHash, p_since: dayStart.toISOString(), p_device: deviceId }).maybeSingle();
@@ -98,27 +117,36 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
       return fail("Free AI is busy on this network today. Try again tomorrow, or upgrade to Pro.", 429, { code: "ip_limit" });
     }
   }
-  const globalLimit = num(cfg["ai.daily_global_limit"], 0);
-  if (globalLimit > 0) {
-    const { count } = await db.from("ai_usage").select("id", { count: "exact", head: true }).eq("cached", false).gte("created_at", dayStart.toISOString());
-    if ((count ?? 0) >= globalLimit) return fail("AI is very busy today. Please try again tomorrow.", 429, { code: "global_limit" });
+  // Limits for everyone together hold back trial and free accounts only: paid accounts are always served first.
+  if (!isPaid) {
+    const globalLimit = num(cfg["ai.daily_global_limit"], 0);
+    if (globalLimit > 0) {
+      const { count } = await db.from("ai_usage").select("id", { count: "exact", head: true }).eq("cached", false).gte("created_at", dayStart.toISOString());
+      if ((count ?? 0) >= globalLimit) return fail("AI is very busy today. Please try again tomorrow.", 429, { code: "global_limit" });
+    }
+    const ceiling = num(cfg["ai.free_monthly_ceiling_inr"], 0);
+    if (ceiling > 0 && !underFreeCeiling(tier, await freeTierSpend(db, monthStart(now)), ceiling)) {
+      return fail("Free AI is paused for the rest of this month. Go Pro to keep using AI.", 429, { code: "free_ceiling", allowance: allowanceInfo });
+    }
   }
 
-  // ── Budget: alert and economise, don't switch AI off (unless the owner chose a hard stop) ─────
+  // ── Budget: alert, and turn the better model off; only trial and free AI can be stopped ───────
   const budget = num(cfg["ai.monthly_budget_inr"], 0);
   const monthSpent = budget > 0 ? await spentThisMonth(db) : 0;
   const overBudget = budget > 0 && monthSpent >= budget;
-  if (overBudget && cfg["ai.hard_stop_at_budget"] === true) {
+  if (overBudget && cfg["ai.hard_stop_at_budget"] === true && !isPaid) {
     return fail("AI is paused for this month. Please try again later.", 429, { code: "budget" });
   }
 
   // ── Model choice and output cap ─────────────────────────────────────────────────────────────
-  const main = typeof cfg["ai.model"] === "string" ? cfg["ai.model"] as string : "gemini-3.5-flash";
-  const economyModel = typeof cfg["ai.economy_model"] === "string" && cfg["ai.economy_model"] ? cfg["ai.economy_model"] as string : null;
-  const economyFeatures = strList(cfg["ai.economy_features"]);
-  const economy = !!economyModel && (economyFeatures.includes(feature) || (overBudget && cfg["ai.over_budget_economy"] !== false));
+  // The cheap model for everything; the better model only for paid accounts' meal photos and AI plans.
+  const main = typeof cfg["ai.model"] === "string" && cfg["ai.model"] ? cfg["ai.model"] as string : "gemini-3.1-flash-lite";
+  const premiumModel = typeof cfg["ai.premium_model"] === "string" && cfg["ai.premium_model"] ? cfg["ai.premium_model"] as string : null;
+  const premium = !!premiumModel && usePremium(win, decision, feature, strList(cfg["ai.premium_features"]),
+    overBudget && cfg["ai.over_budget_economy"] !== false);
+  const economy = !premium;
   const fallbacks = strList(cfg["ai.fallback_models"]);
-  const models = [...new Set([...(economy ? [economyModel!] : []), main, ...fallbacks])];
+  const models = [...new Set([...(premium ? [premiumModel!] : []), main, ...fallbacks])];
   const caps = (cfg["ai.max_output_tokens"] ?? {}) as Record<string, number>;
   const maxOut = num(caps[feature] ?? caps["default"], 2048);
 
@@ -133,9 +161,9 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
       await db.from("ai_cache").update({ hits: Number(hit.hits ?? 0) + 1 }).eq("key", cacheKey);
       await db.from("ai_usage").insert({
         device_id: deviceId, user_id: userId, feature, model: hit.model, ok: true, cached: true, economy,
-        latency_ms: Date.now() - now, has_image: false, ip_hash: ipHash,
+        latency_ms: Date.now() - now, has_image: false, ip_hash: ipHash, tier,
       });
-      return json({ text: hit.answer, model: hit.model, used_today: usedToday ?? 0, limit, cached: true });
+      return json({ text: hit.answer, model: hit.model, used_today: usedToday, limit, cached: true, allowance: allowanceInfo });
     }
   }
 
@@ -152,12 +180,17 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
     let status = 503;
     for (const model of models) {
       let cap = maxOut;
+      // "Thinking" is billed as output, so it is capped per model; dropped if a model doesn't accept the setting.
+      let thinking = thinkingLevel(cfg, model);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 1000));
         const payload = JSON.stringify({
           systemInstruction: system ? { parts: [{ text: system }] } : undefined,
           contents: [{ role: "user", parts: [...(image ? [{ inline_data: { mime_type: "image/jpeg", data: image } }] : []), { text: prompt }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: cap, ...(wantJson ? { responseMimeType: "application/json" } : {}) },
+          generationConfig: {
+            temperature: 0.3, maxOutputTokens: cap, ...(wantJson ? { responseMimeType: "application/json" } : {}),
+            ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
+          },
         });
         let resp: Response;
         try {
@@ -180,7 +213,7 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
             device_id: deviceId, user_id: userId, feature, model, input_tokens: inTok, output_tokens: outTok,
             cost_usd: inr / num(cfg["fx.usd_inr"], 84), cost_inr: inr, ok: !!answer, economy,
             error: answer ? null : (cand?.finishReason === "MAX_TOKENS" ? "output cap reached" : "empty answer"),
-            latency_ms: Date.now() - started, has_image: !!image, ip_hash: ipHash,
+            latency_ms: Date.now() - started, has_image: !!image, ip_hash: ipHash, tier,
           });
           if (budget > 0) await budgetAlerts(db, cfg, budget, monthSpent, monthSpent + inr);
           if (!answer && cand?.finishReason === "MAX_TOKENS" && attempt === 0) { cap = cap * 2; continue; }
@@ -189,7 +222,9 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
             await db.from("ai_cache").upsert({ key: cacheKey, feature, model, answer, hits: 0, created_at: new Date().toISOString() }, { onConflict: "key" });
             if (Math.random() < 0.02) await db.from("ai_cache").delete().lt("created_at", new Date(now - num(cfg["ai.cache_ttl_hours"], 720) * 3_600_000).toISOString());
           }
-          return json({ text: answer, model, used_today: (usedToday ?? 0) + 1, limit });
+          const left = Math.max(0, Math.round((decision.leftInr - inr) * 100) / 100);
+          return json({ text: answer, model, used_today: usedToday + 1, limit,
+            allowance: { ...allowanceInfo, left_inr: left, cheap_mode: allowanceInfo.cheap_mode || (isPaid && left <= 0) } });
         }
         if (resp.status === 404) { lastErr = `Model ${model} isn't available.`; break; }
         if (resp.status === 402) {
@@ -199,6 +234,8 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
         }
         if (resp.status === 429) { lastErr = "AI rate limit reached. Try again in a minute."; status = 429; break; }
         if (resp.status >= 500) { lastErr = `Gemini is busy right now (error ${resp.status}).`; continue; }
+        // A model that doesn't accept the thinking setting: try once more without it.
+        if (resp.status === 400 && thinking && /thinking/i.test(text)) { thinking = null; attempt--; continue; }
         // 400/403: bad request or bad key. Don't try other models.
         console.error("gemini", resp.status, text.slice(0, 300));
         let reason = "";
@@ -213,6 +250,13 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
     await db.from("ai_inflight").delete().eq("device_id", deviceId).eq("request_key", requestKey);
   }
 }));
+
+/** The console's "ai.thinking_level" for a model ({"default":"low","gemini-3.1-flash-lite":"minimal"}), or none. */
+function thinkingLevel(cfg: Config, model: string): string | null {
+  const m = (cfg["ai.thinking_level"] ?? {}) as Record<string, unknown>;
+  const v = m[model] ?? m["default"];
+  return typeof v === "string" && v ? v : null;
+}
 
 function strList(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0) : [];
@@ -231,12 +275,12 @@ async function countSince(db: Db, deviceId: string, sinceMs: number): Promise<nu
 }
 
 async function spentThisMonth(db: Db): Promise<number> {
-  const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
+  const from = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
   // Summed in the database: the API returns at most 1000 rows per select (max_rows), whatever .limit() asks for,
   // so adding up rows here stopped counting after ~1000 AI calls and the budget was never reached.
-  const { data: sum, error } = await db.rpc("ai_cost_since", { p_since: monthStart });
+  const { data: sum, error } = await db.rpc("ai_cost_since", { p_since: from });
   if (!error) return Number(sum ?? 0);
-  const { data } = await db.from("ai_usage").select("cost_inr").gte("created_at", monthStart).limit(100_000);
+  const { data } = await db.from("ai_usage").select("cost_inr").gte("created_at", from).limit(100_000);
   return (data ?? []).reduce((s, r) => s + Number(r.cost_inr ?? 0), 0);
 }
 

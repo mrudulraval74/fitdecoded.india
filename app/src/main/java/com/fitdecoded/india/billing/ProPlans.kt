@@ -13,7 +13,7 @@ object ProPlans {
     /**
      * A subscription plan (a base plan of [PRODUCT_ID]). Plans come from Google Play, or from the owner console in test
      * mode, so the owner can add, reprice and remove them without an app update. [period] is ISO-8601 (P1W, P1M, P1Y).
-     * The four [defaults] are only shown while neither has answered yet.
+     * The five [defaults] are only shown while neither has answered yet.
      */
     data class Plan(val basePlanId: String, val period: String, val label: String, val suggestedInr: Int = 0) {
         /** Length in months (a week is 12/52), for per-month prices and savings. */
@@ -23,6 +23,7 @@ object ProPlans {
         fun sameAs(other: Plan?) = other != null && other.basePlanId == basePlanId
 
         companion object {
+            val WEEKLY = Plan("weekly", "P1W", "Weekly", 29)
             val MONTHLY = Plan("monthly", "P1M", "Monthly", 99)
             val QUARTERLY = Plan("quarterly", "P3M", "3 months", 249)
             val HALF_YEARLY = Plan("half-yearly", "P6M", "6 months", 449)
@@ -30,7 +31,7 @@ object ProPlans {
         }
     }
 
-    val defaults: List<Plan> = listOf(Plan.MONTHLY, Plan.QUARTERLY, Plan.HALF_YEARLY, Plan.YEARLY)
+    val defaults: List<Plan> = listOf(Plan.WEEKLY, Plan.MONTHLY, Plan.QUARTERLY, Plan.HALF_YEARLY, Plan.YEARLY)
     private val PERIOD = Regex("^P(\\d+)([DWMY])$")
 
     /** ISO-8601 period to months: P1W -> 0.23, P3M -> 3, P1Y -> 12. Unknown -> 1. */

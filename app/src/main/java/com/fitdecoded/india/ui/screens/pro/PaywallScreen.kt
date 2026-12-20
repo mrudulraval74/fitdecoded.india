@@ -48,9 +48,9 @@ fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, content: @Composable
     if (pro) content() else PaywallScreen(onBack, lockedFeature = feature)
 }
 
-/** FITDECODED Pro plans: monthly from ₹99, 3 months, 6 months and yearly, bought through Google Play. */
+/** FITDECODED Pro plans: weekly ₹29, monthly ₹99, 3 months, 6 months and yearly, bought through Google Play. */
 @Composable
-fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
+fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, title: String? = null, header: (@Composable ColumnScope.() -> Unit)? = null) {
     val ctx = LocalContext.current
     val billing = ctx.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
@@ -74,7 +74,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
         }
         billing.clearEvent()
     }
-    // The plans to list: Play's (or the console's in test mode), or the built-in four while they load.
+    // The plans to list: Play's (or the console's in test mode), or the built-in five while they load.
     val plans = offers.map { it.plan }.ifEmpty { if (billing.testMode) emptyList() else ProPlans.defaults }
     // Savings compare with the monthly plan, or the shortest plan's per-month price if there's no monthly one.
     val monthlyMicros = offers.firstOrNull { it.plan.period == "P1M" }?.priceMicros
@@ -88,7 +88,8 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
     val trialAvailable = !pro && billing.trialAvailable
     val onTrial = pro && trialUntil != null && activePlan == null && !billing.grantedByOwner
 
-    ScreenScaffold(if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
+    ScreenScaffold(title ?: if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
+        header?.invoke(this)
         if (billing.testMode) {
             FDBanner("Test payments", "Checkout is simulated for testing. No money is charged and no payment details are collected.", FDBannerTone.WARNING)
         }
@@ -116,6 +117,9 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
             }
         }
 
+        // How much AI this account has left (Pro, trial and free all have an allowance; the server keeps it).
+        AiAllowanceCard()
+
         SectionTitle("What you get with Pro")
         FDCard(padding = 14.dp) {
             ProPlans.Feature.entries.forEach { f ->
@@ -129,6 +133,8 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null) {
                 }
             }
         }
+        Text(allowancePerk(ownerState.config),
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         Text("Always free: workout, food, weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 

@@ -48,6 +48,37 @@ class OwnerSync(
 ) {
     data class Gym(val name: String, val code: String)
 
+    /**
+     * The account's AI allowance in rupees, from the server: [tier] is trial, free, weekly or paid; [period] is trial,
+     * week or month. [cheapMode] means a paid account used it all up and now gets the cheap model.
+     */
+    data class AiAllowance(val tier: String, val period: String, val limitInr: Double, val leftInr: Double, val resetsAt: Long?, val cheapMode: Boolean) {
+        /** Share left, 0..1, for a progress bar. */
+        val fractionLeft: Float get() = if (limitInr <= 0) 0f else (leftInr / limitInr).toFloat().coerceIn(0f, 1f)
+
+        /** "₹3.40 AI left this month", "₹8 AI left this week", "₹2 AI left in your trial". */
+        val label: String get() {
+            val amount = if (leftInr == Math.floor(leftInr)) "₹${leftInr.toLong()}" else "₹" + String.format(java.util.Locale.US, "%.2f", leftInr)
+            return "$amount AI left " + when (period) { "week" -> "this week"; "trial" -> "in your trial"; else -> "this month" }
+        }
+
+        companion object {
+            fun from(o: JsonObject?): AiAllowance? {
+                if (o == null) return null
+                fun d(k: String) = (o[k] as? JsonPrimitive)?.doubleOrNull
+                fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+                return AiAllowance(
+                    tier = str("tier") ?: return null,
+                    period = str("period") ?: "month",
+                    limitInr = d("limit_inr") ?: return null,
+                    leftInr = d("left_inr") ?: return null,
+                    resetsAt = str("resets_at")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
+                    cheapMode = (o["cheap_mode"] as? JsonPrimitive)?.booleanOrNull == true,
+                )
+            }
+        }
+    }
+
     data class RemoteState(
         val config: JsonObject = JsonObject(emptyMap()),
         val grantedProUntil: Long? = null,
@@ -61,6 +92,8 @@ class OwnerSync(
         val trialAvailable: Boolean? = null,
         /** When the free trial running for this phone or account ends, or null. */
         val trialUntil: Long? = null,
+        /** The account's AI allowance; null before the server has said (or on an older server). */
+        val aiAllowance: AiAllowance? = null,
         val syncedAt: Long = 0,
     ) {
         private fun prim(key: String) = (config[key] as? JsonPrimitive)
@@ -172,6 +205,7 @@ class OwnerSync(
             referralOpenUntil = (o["referral_open_until"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
             trialAvailable = (trial?.get("available") as? JsonPrimitive)?.booleanOrNull,
             trialUntil = (trial?.get("until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
+            aiAllowance = AiAllowance.from(o["allowance"] as? JsonObject),
             syncedAt = syncedAt,
         )
     }
@@ -202,6 +236,7 @@ class OwnerSync(
                 ?.let(clock::sawServerTime)
             sealed.putString(prefs.edit(), KEY_STATE, text).putLong(KEY_SYNCED, now).apply()
             _state.value = parse(o, now)
+            _state.value.aiAllowance?.let { _aiAllowance.value = it }
         } finally { helloLock.unlock() }
     }
 
@@ -409,6 +444,16 @@ class OwnerSync(
     }
 
     internal suspend fun postAi(body: JsonElement): Pair<Int, String> = post("ai-proxy", body, client = aiHttp)
+
+    // Kept apart from [state]: a change there re-checks Google Play, which an AI answer shouldn't cause.
+    private val _aiAllowance = MutableStateFlow(_state.value.aiAllowance)
+    /** The account's AI allowance ("₹X AI left this month"), updated on every sync and every AI answer. */
+    val aiAllowance: StateFlow<AiAllowance?> = _aiAllowance
+
+    /** Every AI answer (and every "allowance used up" reply) carries the latest allowance; keep the screen current. */
+    internal fun updateAllowance(o: JsonObject?) {
+        AiAllowance.from(o)?.let { _aiAllowance.value = it }
+    }
 
     companion object {
         private const val KEY_DEVICE = "device_id"

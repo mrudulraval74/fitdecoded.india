@@ -34,6 +34,7 @@ class ProxyLlmClient(
         val o = runCatching { this.json.parseToJsonElement(text) as JsonObject }.getOrNull()
         val error = o?.get("error")?.jsonPrimitive?.contentOrNull
         val errCode = o?.get("code")?.jsonPrimitive?.contentOrNull
+        owner.updateAllowance(o?.get("allowance") as? JsonObject)
         if (code in 200..299) {
             return o?.get("text")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: throw AiException("The AI returned no answer")
         }

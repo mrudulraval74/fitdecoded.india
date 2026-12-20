@@ -8,7 +8,7 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 - **Owner console › App settings › Payments & plans › "Test payments"** switches every phone to a simulated checkout (UPI / Google Pay / Card) the next time the app opens or returns to the foreground. **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged, a banner says test mode is on, and test purchases are stored as test (not income). Switch it off for real payments.
 - The server refuses test purchases while the switch is off, so an old phone can't unlock Pro for free.
 - Test payments only apply to installs marked **Payment tester** (owner console › Installs › open the install). Everyone else gets real Google Play even while the switch is on, and the server refuses test purchases from other installs.
-- **Free trial:** 3 days, no card or UPI. The server allows one per phone (a hash of Android's app-specific ID, which survives reinstalls and clearing data) and one per account, and gives Pro AI limits while it runs. Starting it needs internet. Setting the phone's date back doesn't bring an ended trial back: the app checks end dates (trial, owner grants, test plans) against a clock that never goes backwards and is corrected by the server's time on each sync.
+- **Free trial:** 3 days, no card or UPI. The server allows one per phone (a hash of Android's app-specific ID, which survives reinstalls and clearing data) and one per account, and gives Pro on the server while it runs (with the trial's AI allowance, below). It's offered as the last onboarding step and on the paywall. A reminder notification goes out a day before it ends, and the first open after it ends shows a recap ("You logged N meals and asked the coach N questions") with the plans. Starting it needs internet. Setting the phone's date back doesn't bring an ended trial back: the app checks end dates (trial, owner grants, test plans) against a clock that never goes backwards and is corrected by the server's time on each sync.
 - **Saved Pro state** (Pro, trial, test plan, owner settings) is signed with an Android Keystore key, so editing the app's files on a rooted phone doesn't unlock Pro. A modified APK can still get around on-phone checks, as in any app; AI limits stay enforced by the server.
 - Real Play checkout only works for an app installed from a Play testing or production track (or a sideloaded build with the same signature after the app is on a track), with a Google account that can buy. License testers buy without being charged.
 
@@ -16,10 +16,13 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 
 | Base plan ID | Length | Suggested price | Per month | Saving vs monthly |
 |---|---|---|---|---|
+| `weekly` | 1 week | ₹29 | – | – |
 | `monthly` | 1 month | ₹99 | ₹99 | – |
 | `quarterly` | 3 months | ₹249 | ₹83 | 16% |
 | `half-yearly` | 6 months | ₹449 | ₹75 | 24% |
 | `yearly` | 12 months | ₹799 | ₹67 | 32% |
+
+There is no 15-day plan, because Play doesn't support that length.
 
 The app shows whatever price Play returns, so you can change prices in Play Console without a new release. The suggested prices are only shown while Play is loading.
 
@@ -27,17 +30,34 @@ The app shows whatever price Play returns, so you can change prices in Play Cons
 
 1. Upload a build that contains the Billing Library (this version) to any testing track. Play only lets you create subscriptions after that.
 2. *Monetize › Products › Subscriptions › Create subscription*. Product ID: **`fitdecoded_pro`**. Name: FITDECODED Pro.
-3. Add four **auto-renewing** base plans with the IDs above (exactly as written) and set the INR prices. Let Play convert prices for other countries, or set them by hand.
+3. Add five **auto-renewing** base plans with the IDs above (exactly as written) and set the INR prices. Let Play convert prices for other countries, or set them by hand.
 4. **Don't add free-trial offers in Play.** Play asks for a card or UPI before its trials start, and the free trial must need no payment details. The free trial runs in the app instead (`ProPlans.TRIAL_DAYS` days, one per install, nothing asked, nothing renews). Deactivate any existing trial offer such as `trial-3d`. The app always sells the plain base plan, so even an active Play offer is never shown.
 5. *Setup › License testing*: add your Gmail addresses so you can buy with test cards and nothing is charged.
 6. Activate the base plans.
+
+## AI allowance
+
+Each account (not each install) gets an AI allowance in rupees. Each AI call deducts its real cost, as logged by `ai-proxy` in `ai_usage.cost_inr`. An account is the signed-in user's phones; without sign-in, it's the phone (the device hash), so reinstalling doesn't reset it.
+
+| Who | Allowance | Resets | When it runs out |
+|---|---|---|---|
+| Free trial | ₹3 | Never (whole trial) | AI stops until they buy a plan |
+| Free | ₹5 | 1st of each month (India time) | AI stops until the reset; there's also a 10-a-day limit |
+| Weekly plan | ₹10 | Each Monday (India time) | Switches to the cheap model, never blocked |
+| Any other plan | ₹40 | 1st of each month (yearly users get ₹40 every month, not ₹480 at once) | Switches to the cheap model, never blocked |
+
+- All amounts are owner-console settings (*AI › Allowance*, config key `ai.allowance_inr`), so they change without an app update.
+- **Models:** Gemini 3.1 Flash-Lite (`ai.model`) for text, chat and tips. Gemini 3.5 Flash (`ai.premium_model`) only for meal photos and AI plans (`ai.premium_features`), and only for paid users with allowance left. Thinking is capped per model (`ai.thinking_level`).
+- **Safety:** a hard monthly ceiling on all trial and free AI spend (`ai.free_monthly_ceiling_inr`, default ₹500). The daily budget, the hard stop and the per-network install cap apply to trial and free users only, so paying users are always served first.
+- The app shows "₹X AI left this month" with a bar on the Pro screen and in *Settings › AI features*.
+- Real Play purchases count as paid on the server only once they're verified, which needs the `GOOGLE_SERVICE_ACCOUNT_JSON` secret. Until then the server sees real buyers as free (₹5). Testers and owner grants are seen as paid.
 
 ## Free vs Pro
 
 The split lives in `billing/ProPlans.kt` (`proRoutes`). Locked screens show the paywall in place of their content.
 
-- **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, starter plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, recovery check-ins, fasting timer, daily challenges, habits and 30/60/100-day challenges, the free daily AI requests, first aid, medical ID, medication reminders, local backups, account deletion.
-- **Pro:** more AI each day, AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans and grocery list, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
+- **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, starter plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, recovery check-ins, fasting timer, daily challenges, habits and 30/60/100-day challenges, ₹5 of AI a month, first aid, medical ID, medication reminders, local backups, account deletion.
+- **Pro:** ₹40 of AI a month (₹10 a week on Weekly), AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans and grocery list, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
 
 ## Testing
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
@@ -146,6 +147,44 @@ fun OnboardingScreen(onDone: () -> Unit) {
     var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
     var enableEveningReminder by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = step > 0) { step-- }
+    // The free trial is offered as the last step, only if this phone and account can still start one. Decided once,
+    // so the step doesn't vanish halfway through when a sync arrives.
+    val offerTrial = rememberSaveable {
+        val c = ctx.container
+        c.owner.configured && !c.billing.isPro.value && c.billing.trialAvailable
+    }
+    val lastStep = if (offerTrial) TRIAL_STEP else LAST_STEP
+    var startingTrial by remember { mutableStateOf(false) }
+    // Saves everything from setup; with [withTrial] it also starts the free trial first. A trial that can't start
+    // (offline, already used) never blocks setup: the app opens and the trial stays on the Pro screen.
+    fun finish(withTrial: Boolean) {
+        val reminderWanted = enableEveningReminder
+        if (withTrial) startingTrial = true
+        actions.run(onDone = onDone, onFinally = { startingTrial = false }, guardKey = "complete_onboarding") {
+            if (withTrial) runCatching { owner.startTrial() }
+                .onSuccess { billing.applyTrial(it); actions.toast("Pro is on for ${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days. Enjoy!") }
+                .onFailure { billing.recompute(); actions.toast((it.message ?: "Couldn't start the free trial.") + " You can start it later from Go Pro.") }
+            repo.completeOnboarding(
+                form.toProfile(),
+                form.goals,
+                createStarterPlan = createStarterPlan,
+                createStarterChallenge = createStarterChallenge,
+            )
+            health.save(repo)
+            settings.setUnitSystem(form.units)
+            if (reminderWanted) {
+                val rs = com.fitdecoded.india.data.db.ReminderSetting(
+                    type = "meals",
+                    enabled = true,
+                    hour = 20,
+                    minute = 0,
+                )
+                repo.habitDao.upsertReminder(rs)
+                com.fitdecoded.india.notify.Reminders.schedule(ctx, rs)
+            }
+            settings.setOnboarded(true)
+        }
+    }
     val step1Issue = remember(form.name, form.height, form.weight, form.target, form.dob, form.units) {
         val imp = Units.isImperial(form.units)
         when {
@@ -170,32 +209,10 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 Text(issue, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(bottom = 6.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("Back", { step-- }, Modifier.weight(1f))
-                if (step < LAST_STEP) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
-                else PrimaryButton("Start my journey", {
-                    val reminderWanted = enableEveningReminder
-                    actions.run(onDone = onDone, guardKey = "complete_onboarding") {
-                        repo.completeOnboarding(
-                            form.toProfile(),
-                            form.goals,
-                            createStarterPlan = createStarterPlan,
-                            createStarterChallenge = createStarterChallenge,
-                        )
-                        health.save(repo)
-                        settings.setUnitSystem(form.units)
-                        if (reminderWanted) {
-                            val rs = com.fitdecoded.india.data.db.ReminderSetting(
-                                type = "meals",
-                                enabled = true,
-                                hour = 20,
-                                minute = 0,
-                            )
-                            repo.habitDao.upsertReminder(rs)
-                            com.fitdecoded.india.notify.Reminders.schedule(ctx, rs)
-                        }
-                        settings.setOnboarded(true)
-                    }
-                }, Modifier.weight(2f))
+                SecondaryButton("Back", { step-- }, Modifier.weight(1f), enabled = !startingTrial)
+                if (step < lastStep) PrimaryButton("Continue", { step++ }, Modifier.weight(2f), enabled = stepValid)
+                else if (step == TRIAL_STEP) SecondaryButton("Maybe later", { finish(withTrial = false) }, Modifier.weight(2f), enabled = !startingTrial)
+                else PrimaryButton("Start my journey", { finish(withTrial = false) }, Modifier.weight(2f))
             }
         }
     }) { pad ->
@@ -206,13 +223,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
                     3 -> Triple(AppR.drawable.hero_health_wellness, "Step 3 · Health check", "Conditions, medicines & vitals")
                     4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Fuel", "Diet, allergies & staples")
-                    else -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
+                    5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
+                    else -> Triple(AppR.drawable.hero_coach_ai, "Step 6 · Try Pro", "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days of Pro, free")
                 }
                 FDHeroHeader(imageRes = heroImg, title = "", modifier = Modifier.bleed(20.dp), height = 210.dp) {
                     HeroEyebrow(heroBadge)
                     Text(heroTitle, style = MaterialTheme.typography.headlineMedium)
                 }
-                FDStepProgress(step, LAST_STEP)
+                FDStepProgress(step, lastStep)
             }
             when (step) {
                 0 -> Welcome {
@@ -232,6 +250,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     onEveningReminderChange = { enableEveningReminder = it },
                     health = health,
                 )
+                TRIAL_STEP -> TrialStep(starting = startingTrial) { finish(withTrial = true) }
             }
         }
     }
@@ -455,6 +474,34 @@ private fun TargetsStep(
 }
 
 private const val LAST_STEP = 5
+/** Shown after [LAST_STEP] only when the free trial can still be started. */
+private const val TRIAL_STEP = 6
+
+/** The last setup step: the free trial. No card or UPI, nothing renews, and skipping it is one tap. */
+@Composable
+private fun TrialStep(starting: Boolean, onStart: () -> Unit) {
+    val days = com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS
+    FDCard {
+        Text("Try every Pro feature free for $days days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("The AI coach, snap-a-meal, AI plans, meal plans, watch sync and more. No card or UPI needed, and nothing renews when it ends.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
+    }
+    listOf(
+        "Snap a meal and get calories and protein in seconds",
+        "Ask the AI coach anything, grounded in your own logs",
+        "Get an AI workout plan built for your goal and equipment",
+        "We'll remind you a day before the trial ends",
+    ).forEach { line ->
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(Icons.Default.CheckCircle, null, tint = FD.Success, modifier = Modifier.size(18.dp).padding(top = 2.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(line, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    PrimaryButton(if (starting) "Starting your free trial…" else "Start my $days-day free trial", onStart, Modifier.fillMaxWidth(), enabled = !starting)
+    Text("One free trial per phone and account. You can also start it later from Go Pro.",
+        style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+}
 
 /** Optional gym code at the end of setup, so members linked by their gym don't have to find it in Settings later. */
 @Composable

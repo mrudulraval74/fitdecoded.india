@@ -137,6 +137,7 @@ fun AiSettingsScreen(back: () -> Unit) {
                 Switch(st.cloudAiConsent, { v -> actions.run(if (v) "AI allowed" else "AI turned off") { settings.setCloudConsent(v) } }, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
             }
         }
+        if (ownerOn) com.fitdecoded.india.ui.screens.pro.AiAllowanceCard()
         Disclaimer("Core tracking works fully offline. Workout suggestions, health safety checks, weight-scale reading and the offline coach always run on this phone, with or without AI.")
     }
 }

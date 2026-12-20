@@ -195,6 +195,18 @@ class MainActivity : FragmentActivity() {
         container.billing.refresh()
         // Owner console: report this install, pick up remote settings and any Pro the owner granted.
         container.ownerSync()
+        showTrialEndOnce()
+    }
+
+    /** The first time the app opens after the free trial ended without a plan, show the trial recap and the plans. */
+    private fun showTrialEndOnce() {
+        val billing = container.billing
+        val until = billing.endedTrialUntil ?: return
+        if (billing.isPro.value || pendingRoute.value != null) return
+        val flags = getSharedPreferences("fd_flags", MODE_PRIVATE)
+        if (flags.getLong("trial_end_shown", 0L) >= until) return
+        flags.edit().putLong("trial_end_shown", until).apply()
+        pendingRoute.value = com.fitdecoded.india.ui.nav.R.TRIAL_END
     }
 
     override fun onStop() {

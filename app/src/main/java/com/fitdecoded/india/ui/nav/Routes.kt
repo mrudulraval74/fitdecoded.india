@@ -49,6 +49,8 @@ object R {
     /** All tools; [group] is a ToolGroup name (e.g. "FOOD") to open on that group. */
     fun features(group: String = "") = "features?group=$group"
     const val PAYWALL = "pro"
+    /** Shown once when the free trial has ended: what the user did in it, then the plans. */
+    const val TRIAL_END = "pro/trial-end"
     const val PHOTO = "photo/{id}"; fun photo(id: Long) = "photo/$id"
     const val HEALTH = "health"
     const val FASTING = "fasting"

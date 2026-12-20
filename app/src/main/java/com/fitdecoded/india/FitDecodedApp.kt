@@ -32,6 +32,8 @@ class FitDecodedApp : Application() {
             com.fitdecoded.india.health.HealthAutoSync.attach(this@FitDecodedApp, container.db)
             com.fitdecoded.india.health.HealthAutoSync.schedulePeriodic(this@FitDecodedApp)
             runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
+            // "Your trial ends tomorrow": queued again on each start, in case an update dropped it.
+            container.billing.scheduleTrialReminder()
             // New owner-console settings (Pro grants, payment mode, plan prices) take effect as soon as they arrive.
             launch { container.owner.state.collect { container.billing.recompute(); container.billing.refresh() } }
             // The home-screen widget is Pro: redraw it whenever Pro is gained or lost.

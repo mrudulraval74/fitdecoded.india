@@ -61,6 +61,7 @@ class Billing(
         data class Failed(val message: String) : Event
     }
 
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
     // Pro, the trial and the test plan are saved signed with a Keystore key, so editing these settings (e.g. on a
     // rooted phone) can't switch Pro on. Values saved unsigned by older versions are dropped: Play and the server
@@ -132,6 +133,18 @@ class Billing(
     fun applyTrial(until: Long) {
         sealed.putLong(prefs.edit(), KEY_TRIAL_UNTIL, until).apply()
         recompute()
+        runCatching { com.fitdecoded.india.notify.TrialReminder.schedule(appContext, until, clock.now()) }
+    }
+
+    /** When the free trial ended, once it has (for the "your trial is over" screen); null if none ran or it's still on. */
+    val endedTrialUntil: Long? get() {
+        if (trialUntil != null) return null
+        return maxOf(sealed.getLong(KEY_TRIAL_UNTIL) ?: 0L, remote()?.trialUntil ?: 0L).takeIf { it in 1..clock.now() }
+    }
+
+    /** Re-queues the "trial ends tomorrow" reminder (WorkManager drops nothing on reboot, but an update can). Call on app start. */
+    fun scheduleTrialReminder() {
+        trialUntil?.let { runCatching { com.fitdecoded.india.notify.TrialReminder.schedule(appContext, it, clock.now()) } }
     }
 
     /** Test mode: the console's plans and prices (the built-in four before the first sync). */

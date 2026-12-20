@@ -16,6 +16,8 @@
 // token in x-user-token so the console can show their email. No health data is ever sent here.
 import { addPeriod, admin, cors, fail, hashIp, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest, withRequestLog } from "../_shared/util.ts";
 import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
+import { summary } from "../_shared/allowance.ts";
+import { allowanceFor, TRIAL_DAYS } from "../_shared/account.ts";
 
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
 
@@ -64,6 +66,9 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     last_seen: now,
   };
   if (user) { row.user_id = user.id; row.email = user.email; }
+  // The phone's hash ties reinstalls on one phone into one account for the AI allowance and the free trial.
+  const hash = deviceHash(b);
+  if (hash) row.device_hash = hash;
   // Pro on the server (higher AI limits) is never taken from the phone: pro_until is set only by a purchase this
   // function verified ("purchase" below), a test purchase when test payments are on, the Play webhook, or the owner.
 
@@ -73,16 +78,19 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
   await db.from("device_days").upsert({ device_id: deviceId, day: now.slice(0, 10) }, { onConflict: "device_id,day", ignoreDuplicates: true });
 
   const { data: dev } = await db.from("devices")
-    .select("pro_until,granted_pro_until,trial_until,payments_tester,blocked,gym_id,ai_limit_override,first_seen,gyms(name,referral_code)")
+    .select("pro_until,granted_pro_until,trial_until,payments_tester,blocked,gym_id,ai_limit_override,first_seen,user_id,device_hash,gyms(name,referral_code)")
     .eq("id", deviceId).single();
   const config = await loadConfig(db, true);
-  const trial = await trialStatus(db, deviceHash(b), user?.id ?? null);
+  const trial = await trialStatus(db, hash, user?.id ?? null);
   // A trial still running for this phone or account (reinstall, new account sign-in) carries over to this install.
   if (dev && trial?.until && new Date(trial.until).getTime() !== (dev.trial_until ? new Date(dev.trial_until).getTime() : 0)) {
     await db.from("devices").update({ trial_until: trial.until }).eq("id", deviceId);
     dev.trial_until = trial.until;
   }
   const until = proUntil(dev);
+  // The AI allowance ("₹X AI left this month"), shown in Pro and Settings. Never fails the sync.
+  const allowance = await allowanceFor(db, config, deviceId, { user_id: user?.id ?? dev?.user_id ?? null, device_hash: hash ?? dev?.device_hash ?? null })
+    .then((a) => summary(a.window, a.decision)).catch((e) => { console.error("allowance", e); return null; });
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const { data: rr } = await db.from("refund_requests").select("status,owner_note,created_at,decided_at")
@@ -102,6 +110,7 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     gym: gym ? { name: gym.name, code: gym.referral_code } : null,
     referral_open_until: gym ? null : (await referralOpenUntil(db, config, user?.id ?? null, dev?.first_seen ?? now))?.toISOString() ?? null,
     trial,
+    allowance,
     refund_request: rr ? { status: rr.status, note: rr.owner_note, created_at: rr.created_at } : null,
     server_time: now,
   });
@@ -110,8 +119,6 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
 // ---------------- Free trial ----------------
 // One free trial per phone and per account, no payment details. The phone sends a hash of Android's app-specific
 // device ID, which survives reinstalls and clearing app data, so the trial can't be repeated that way.
-const TRIAL_DAYS = 3;
-
 function deviceHash(b: Record<string, unknown>): string | null {
   return typeof b.device_hash === "string" && /^[0-9a-f]{64}$/.test(b.device_hash) ? b.device_hash : null;
 }

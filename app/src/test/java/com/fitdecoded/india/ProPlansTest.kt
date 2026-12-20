@@ -11,8 +11,11 @@ import org.junit.Test
 class ProPlansTest {
     private val m = 1_000_000L
 
-    @Test fun fourPlansStartingAt79() {
-        assertEquals(listOf(1.0, 3.0, 6.0, 12.0), ProPlans.defaults.map { it.months })
+    @Test fun fivePlansFromWeekly29() {
+        assertEquals(listOf(12.0 / 52.0, 1.0, 3.0, 6.0, 12.0), ProPlans.defaults.map { it.months })
+        assertEquals(listOf(29, 99, 249, 449, 799), ProPlans.defaults.map { it.suggestedInr })
+        assertEquals(Plan.WEEKLY, ProPlans.fromBasePlanId("weekly"))
+        assertEquals(0, ProPlans.savingPercent(29 * m, Plan.WEEKLY, 99 * m))
         assertEquals(99, Plan.MONTHLY.suggestedInr)
         assertEquals("₹99", ProPlans.suggestedPrice(Plan.MONTHLY))
     }
