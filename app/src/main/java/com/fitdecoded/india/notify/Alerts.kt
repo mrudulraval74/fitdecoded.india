@@ -64,7 +64,7 @@ object Alerts {
 
     fun schedule(context: Context, id: Int, atMillis: Long, title: String, text: String) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending(context, id, title, text))
+        setOnTime(am, atMillis, pending(context, id, title, text))
     }
 
     private fun persistRest(context: Context, state: RestTimerState) {
@@ -197,4 +197,16 @@ class AlertReceiver : BroadcastReceiver() {
             .build()
         try { NotificationManagerCompat.from(context).notify(id, n) } catch (_: SecurityException) { }
     }
+}
+
+/**
+ * Wakes the phone at [atMillis], exactly when Android allows it (Android 12+ asks for exact-alarm access),
+ * otherwise as close as the system's batching allows. A refused exact alarm never crashes the app.
+ */
+internal fun setOnTime(am: AlarmManager, atMillis: Long, operation: android.app.PendingIntent) {
+    val exact = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    if (exact) {
+        try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation); return } catch (_: SecurityException) { }
+    }
+    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
 }

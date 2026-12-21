@@ -176,7 +176,9 @@ fun SleepScreen(back: () -> Unit) {
         }
         SectionTitle("History")
         if (entries.isEmpty()) Text("No sleep logged yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        entries.forEach { s -> key(s.id) {
+        // Health Connect adds a night every day: show the newest first and load older ones on request.
+        var shownSleep by remember { mutableIntStateOf(30) }
+        entries.take(shownSleep).forEach { s -> key(s.id) {
             SwipeToDelete({ actions.run { repo.lifestyleDao.deleteSleep(s) }; actions.undoable("Sleep entry deleted") { repo.lifestyleDao.insertSleep(s) } }, what = "this sleep entry") {
             FDCard(onClick = {
                 editingSleep = s
@@ -197,6 +199,7 @@ fun SleepScreen(back: () -> Unit) {
             }
             }
         } }
+        if (entries.size > shownSleep) SecondaryButton("Show more (${entries.size - shownSleep} older)", { shownSleep += 60 }, Modifier.fillMaxWidth())
     }
     if (pickingWakeDate) FDDatePickerDialog(wakeDay, allowFuture = false, onSelect = { wakeDay = it; pickingWakeDate = false }, onDismiss = { pickingWakeDate = false })
     picking?.let { which ->

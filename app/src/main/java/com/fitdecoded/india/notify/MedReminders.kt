@@ -120,8 +120,8 @@ object MedReminders {
             cancel(context, schedule.id)
             return
         }
-        am.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
+        setOnTime(
+            am,
             next.toInstant().toEpochMilli(),
             firePending(context, schedule.id, notifId(schedule.id), title, subtitle, schedule.itemType, schedule.itemId),
         )
@@ -171,8 +171,8 @@ object MedReminders {
     internal fun scheduleSnooze(context: Context, scheduleId: Long, itemType: String, itemId: Long, title: String, text: String) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val reqCode = SNOOZE_REQ_OFFSET + (scheduleId % 90_000L).toInt()
-        am.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
+        setOnTime(
+            am,
             snoozeTriggerMs(System.currentTimeMillis()),
             firePending(context, scheduleId, reqCode, title, text, itemType, itemId),
         )

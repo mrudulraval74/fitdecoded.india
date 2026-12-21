@@ -155,12 +155,16 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     suspend fun accessToken(): String = refreshLock.withLock {
         val s = _session.value ?: throw AuthException("Please sign in first")
         if (s.expiresAt - 60 > System.currentTimeMillis() / 1000) return s.accessToken
-        try {
-            val fresh = parseSession(post("/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", s.refreshToken) }))
-            save(fresh); fresh.accessToken
-        } catch (e: AuthException) {
-            save(null); throw AuthException("Your session expired. Please sign in again.")
+        // Offline, a timeout or a server hiccup must not sign the user out (that also switched the app to another
+        // account's local data): only a refresh token the server rejects ends the session.
+        val body = buildJsonObject { put("refresh_token", s.refreshToken) }.toString().toRequestBody(jsonType)
+        val (code, text) = request(Request.Builder().url("$baseUrl/auth/v1/token?grant_type=refresh_token").post(body).build())
+        if (code in 200..299) {
+            val fresh = parseSession(runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw AuthException("Couldn't refresh the session. Try again.") })
+            save(fresh); return fresh.accessToken
         }
+        if (refreshRejected(code, text)) { save(null); throw AuthException("Your session expired. Please sign in again.") }
+        throw AuthException("Couldn't reach the server (error $code). Try again shortly.")
     }
 
     suspend fun signOut() {
@@ -279,6 +283,11 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     companion object {
         private const val KEY = "supabase_session"
         private const val OWNER_KEY = "local_data_owner"
+        /** True when the server says the refresh token itself is no longer valid (not a network or server error). */
+        internal fun refreshRejected(code: Int, body: String): Boolean =
+            code == 401 || code == 403 || (code == 400 && (body.contains("invalid_grant") || body.contains("refresh_token_not_found") ||
+                body.contains("refresh_token_already_used") || body.contains("Invalid Refresh Token", ignoreCase = true)))
+
         /** Must be listed under Supabase › Authentication › URL Configuration › Redirect URLs. */
         const val REDIRECT = "fitdecoded://auth-callback"
         private const val BUCKET = "backups"

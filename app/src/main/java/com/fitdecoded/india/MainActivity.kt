@@ -56,7 +56,7 @@ class MainActivity : FragmentActivity() {
         val c = container
         if (savedInstanceState == null) {
             intent?.data?.let { c.auth.handleCallback(it) }
-            intent?.getStringExtra("route")?.let { pendingRoute.value = it }
+            intent?.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
         }
         publishShortcuts()
         setContent {
@@ -70,6 +70,9 @@ class MainActivity : FragmentActivity() {
                 var unlocked by rememberSaveable { mutableStateOf(false) }
                 var cloudCheck by remember(session?.userId, settings?.onboarded) { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(session?.userId) { unlocked = false }
+                // With the app lock on, the recent-apps preview mustn't show health data either.
+                val lockOn = settings?.biometricLock == true
+                LaunchedEffect(lockOn) { if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
                 LaunchedEffect(settings != null) {
                     val s = settings ?: return@LaunchedEffect
                     if (!s.onboarded) delay(600)
@@ -92,7 +95,16 @@ class MainActivity : FragmentActivity() {
                     }
                     owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
                 }
-                AppBackground { Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                // Content keeps clear of the camera cutout in landscape and stays a readable width on tablets,
+                // foldables and phones turned sideways; the background still fills the screen.
+                AppBackground { Box(
+                    Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                        .imePadding()
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth(),
+                ) {
                     com.fitdecoded.india.owner.ForceUpdateDialog()
                     val s = settings
                     val stage = resolveLaunchStage(
@@ -186,7 +198,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.data?.let { container.auth.handleCallback(it) }
-        intent.getStringExtra("route")?.let { pendingRoute.value = it }
+        intent.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
     }
 
     override fun onResume() {
@@ -209,16 +221,31 @@ class MainActivity : FragmentActivity() {
         pendingRoute.value = com.fitdecoded.india.ui.nav.R.TRIAL_END
     }
 
+    private fun isDeviceSecure(): Boolean =
+        getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true
+
     override fun onStop() {
         super.onStop()
         com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this)
     }
 
     private fun authenticate(onSuccess: () -> Unit) {
+        // The phone's screen lock or fingerprint was removed after the app lock was turned on: there is nothing
+        // to check against, so let the user in instead of locking them out of their data for good.
+        val can = androidx.biometric.BiometricManager.from(this).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
+        if (can == androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ||
+            can == androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ||
+            can == androidx.biometric.BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE && !isDeviceSecure()
+        ) { onSuccess(); return }
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                // Keep LockScreen interactive so the user can tap Unlock again cleanly.
+                // No screen lock or biometrics left on the phone: don't lock the user out.
+                if (errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL ||
+                    errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS && !isDeviceSecure() ||
+                    errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT && !isDeviceSecure()
+                ) onSuccess()
+                // Otherwise keep LockScreen interactive so the user can tap Unlock again cleanly.
             }
         })
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock FitDecoded").setSubtitle("Your fitness data is protected")

@@ -62,4 +62,13 @@ object R {
     const val AUTH = "auth"; const val ACCOUNT = "account"
     const val ACTIVITY_LOG = "activity-log"
     const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"; const val GUIDE = "guide"
+
+    /**
+     * Screens that may be opened by a route sent with a launch intent. The app's activity can be started by any
+     * other app, so only the places our own notifications, widget and shortcuts open are accepted, never a
+     * screen with arguments that could act on the user's data or AI allowance.
+     */
+    fun isExternalEntry(route: String): Boolean =
+        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP) ||
+            Regex("supplement/\\d+").matches(route)
 }
