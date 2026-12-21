@@ -49,6 +49,10 @@ fun FuelScreen(nav: (String) -> Unit) {
     val c = ctx.container
     val repo = c.repo
     var day by rememberSaveable { mutableLongStateOf(Dates.today()) }
+    // Past midnight, a diary left open on "today" moves to the new day (a day picked on purpose stays put).
+    val today = rememberToday()
+    var lastToday by rememberSaveable { mutableLongStateOf(today) }
+    LaunchedEffect(today) { if (today != lastToday) { if (day == lastToday) day = today; lastToday = today } }
     val meals by remember(day) { repo.mealDao.observeDay(day) }.collectAsStateWithLifecycle(emptyList())
     val items by remember(day) { repo.mealDao.observeDayItems(day) }.collectAsStateWithLifecycle(emptyList())
     val totals by remember(day) { repo.mealDao.observeDayTotals(day) }.collectAsStateWithLifecycle(DailyNutrition(0.0, 0.0, 0.0, 0.0, 0.0))

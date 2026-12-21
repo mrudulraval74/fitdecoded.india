@@ -35,9 +35,9 @@ fun WaterScreen(back: () -> Unit) {
     val c = LocalContext.current.container
     val repo = c.repo
     val actions = rememberActions()
-    val today = Dates.today()
-    val entries by repo.lifestyleDao.observeWater(today).collectAsStateWithLifecycle(emptyList())
-    val total by repo.lifestyleDao.observeWaterTotal(today).collectAsStateWithLifecycle(0)
+    val today = rememberToday()
+    val entries by remember(repo, today) { repo.lifestyleDao.observeWater(today) }.collectAsStateWithLifecycle(emptyList())
+    val total by remember(repo, today) { repo.lifestyleDao.observeWaterTotal(today) }.collectAsStateWithLifecycle(0)
     val targets by repo.targets.collectAsStateWithLifecycle(null)
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem

@@ -58,7 +58,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     }
 
     /** Unencrypted backup ZIP in memory (cloud sync encrypts it before upload). */
-    suspend fun snapshotBytes(): ByteArray = withContext(Dispatchers.IO) { buildZip().first }
+    suspend fun snapshotBytes(extraEntries: Map<String, ByteArray> = emptyMap()): ByteArray = withContext(Dispatchers.IO) { buildZip(extraEntries).first }
 
     /** Just the database file, consistent (WAL flushed): cheaper than [snapshotBytes] when photos aren't needed. */
     suspend fun dbSnapshotBytes(): ByteArray = withContext(Dispatchers.IO) {
@@ -73,7 +73,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         File(dir, "before_restore_${System.currentTimeMillis()}.fdbackup").apply { writeBytes(buildZip().first) }
     }
 
-    private fun buildZip(): Pair<ByteArray, BackupManifest> {
+    private fun buildZip(extraEntries: Map<String, ByteArray> = emptyMap()): Pair<ByteArray, BackupManifest> {
         // Flush WAL into the main db file so a single-file copy is consistent.
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
         val dbFile = context.getDatabasePath(databaseName)
@@ -94,6 +94,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
                 zip.putNextEntry(ZipEntry("images/" + f.relativeTo(images.rootDir).invariantSeparatorsPath))
                 f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
+            extraEntries.forEach { (name, bytes) -> zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
         }
         return tmp.readBytes() to manifest
         } finally {

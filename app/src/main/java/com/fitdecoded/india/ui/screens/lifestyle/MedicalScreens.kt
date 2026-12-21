@@ -386,6 +386,8 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
         }
 
+        ExactAlarmCard(needed = schedules.any { it.enabled })
+
         SectionTitle("Today's schedule", action = "Supplements", onAction = { nav(R.SUPPLEMENTS) })
         if (dueToday.isEmpty()) {
             FDCard(padding = 14.dp) {
@@ -742,6 +744,7 @@ fun ItemSchedulesSection(
             PrimaryButton("Allow notifications", { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth())
         }
     }
+    ExactAlarmCard(needed = schedules.any { it.enabled })
     if (schedules.isEmpty()) {
         FDCard(onClick = { adding = true }, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {

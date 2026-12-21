@@ -184,7 +184,12 @@ object DriveBackup {
         val s = c.settings.settings.first()
         val prefs = json.encodeToString(CarriedPrefs.serializer(), CarriedPrefs(s.dismissedTips, s.tourSeen, s.pinnedTools)).toByteArray()
         val meta = json.encodeToString(DriveMeta.serializer(), DriveMeta(backupVersion = FORMAT_VERSION, createdAt = System.currentTimeMillis(), ownerHash = owner)).toByteArray()
-        val bytes = BackupCrypto.encrypt(withEntries(c.backup.snapshotBytes(), mapOf(PREFS_ENTRY to prefs, META_ENTRY to meta)), pass)
+        // The extra files go straight into the snapshot, and the plain ZIP is let go once encrypted, so the phone
+        // holds at most two full copies of the backup at a time.
+        val bytes = run {
+            val zip = c.backup.snapshotBytes(mapOf(PREFS_ENTRY to prefs, META_ENTRY to meta))
+            BackupCrypto.encrypt(zip, pass)
+        }
         // Check the file can be opened before it goes anywhere.
         open(context, bytes, pass)
 
