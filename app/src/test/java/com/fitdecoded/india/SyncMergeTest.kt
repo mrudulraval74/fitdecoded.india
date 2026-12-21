@@ -203,4 +203,29 @@ class SyncMergeTest {
         assertEquals(300L, rows(r, water)[listOf(1L)]!!["ml"])
         assertEquals(setOf(250L, 500L), rows(r, water).values.filter { it["id"] != 1L }.map { it["ml"] }.toSet())
     }
+
+    @Test fun tableByTableMergeGivesTheSameChangesAsTheWholeMerge() {
+        val base = snap(meals to listOf(meal(1, "Oats"), meal(5, "Gone")), items to listOf(item(1, 1, "oats"), item(5, 5, "gone")))
+        val local = snap(meals to listOf(meal(1, "Oats"), meal(2, "Dal rice"), meal(5, "Gone")), items to listOf(item(1, 1, "oats"), item(2, 2, "dal"), item(5, 5, "gone")))
+        // The cloud deleted meal 5 (its item goes with it) and added its own meal 2.
+        val cloud = snap(meals to listOf(meal(1, "Oats"), meal(2, "Paneer wrap")), items to listOf(item(1, 1, "oats"), item(2, 2, "paneer"), item(5, 5, "gone")))
+        val whole = SyncMerge.merge(schemas, base, local, cloud)
+        val byTable = SyncMerge.mergeTables(schemas, base, local, cloud)
+        val expected = SyncMerge.diff(schemas, local, whole.tables)
+        assertEquals(expected.map { Triple(it.schema.name, it.deletes, it.inserts) }, byTable.diffs.map { Triple(it.schema.name, it.deletes, it.inserts) })
+        assertEquals(expected.map { it.updates }, byTable.diffs.map { it.updates })
+        assertEquals(whole.changedLocal, byTable.changedLocal)
+        assertEquals(whole.changedCloud, byTable.changedCloud)
+        assertEquals(whole.keptBoth, byTable.keptBoth)
+        assertFalse(rows(whole, items).values.any { it["food"] == "gone" })
+    }
+
+    @Test fun tableByTableMergeAsksForEachTableOnceInParentOrder() {
+        val asked = mutableListOf<String>()
+        val s = snap(meals to listOf(meal(1, "A")), items to listOf(item(1, 1, "a")))
+        val local = com.fitdecoded.india.auth.TableSource { t -> asked += t; s.rows(t) }
+        SyncMerge.mergeTables(schemas, s, local, s)
+        assertEquals(asked.distinct(), asked)
+        assertTrue(asked.indexOf("meals") < asked.indexOf("meal_items"))
+    }
 }

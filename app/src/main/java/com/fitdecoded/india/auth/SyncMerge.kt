@@ -53,13 +53,46 @@ object SyncMerge {
         val changedCloud: Boolean,
     )
 
+    /** Merges three whole snapshots; keeps every merged table in memory (tests and small data). */
     fun merge(schemas: List<TableSchema>, base: DbSnapshot?, local: DbSnapshot, cloud: DbSnapshot): Result {
+        val out = LinkedHashMap<String, Map<Key, Row>>()
+        val r = mergeTables(schemas, base, local, cloud) { s, merged, _ -> out[s.name] = merged }
+        return Result(out, r.fromCloud, r.keptBoth, r.changedLocal, r.changedCloud)
+    }
+
+    /** What [mergeTables] found: the changes to make locally (parents first) and the counts. */
+    class TablesResult(
+        val diffs: List<TableDiff>,
+        val fromCloud: Int,
+        val keptBoth: Int,
+        val changedLocal: Boolean,
+        val changedCloud: Boolean,
+    )
+
+    /**
+     * Merges one table at a time, parents before children, and keeps only what later tables need (final ids of
+     * parent tables, re-pointed ids, revived rows) plus the changes to apply locally. Each table's rows are read
+     * from [base], [local] and [cloud] when its turn comes and dropped after it, so a phone with years of data
+     * holds a single table in memory instead of three copies of the whole database.
+     * [onTable] sees each merged table and this phone's rows for it, before they are dropped.
+     */
+    fun mergeTables(
+        schemas: List<TableSchema>,
+        base: TableSource?,
+        local: TableSource,
+        cloud: TableSource,
+        onTable: ((TableSchema, merged: Map<Key, Row>, local: Map<Key, Row>) -> Unit)? = null,
+    ): TablesResult {
         val ordered = topoSort(schemas)
+        val parentTables = schemas.flatMap { s -> s.refs.map { it.parent } }.toSet()
+        val finalKeys = HashMap<String, Set<Key>>()
         val remap = HashMap<String, HashMap<Long, Long>>()
         val revived = HashMap<String, HashSet<Key>>()
-        val out = LinkedHashMap<String, LinkedHashMap<Key, Row>>()
+        val diffs = ArrayList<TableDiff>()
         var fromCloud = 0
         var keptBoth = 0
+        var changedLocal = false
+        var changedCloud = false
 
         for (s in ordered) {
             val b = base?.rows(s.name)
@@ -162,41 +195,43 @@ object SyncMerge {
                     fromCloud++
                 }
             }
-            out[s.name] = merged
+            removeOrphans(s, merged, finalKeys)
+            if (merged != l) {
+                changedLocal = true
+                diffTable(s, l, merged)?.let { diffs += it }
+            }
+            if (merged != c) changedCloud = true
+            if (s.name in parentTables) finalKeys[s.name] = HashSet(merged.keys)
+            onTable?.invoke(s, merged, l)
         }
-
-        removeOrphans(ordered, out)
-
-        val changedLocal = ordered.any { out[it.name] != local.rows(it.name) }
-        val changedCloud = ordered.any { out[it.name] != cloud.rows(it.name) }
-        return Result(out, fromCloud, keptBoth, changedLocal, changedCloud)
+        return TablesResult(diffs, fromCloud, keptBoth, changedLocal, changedCloud)
     }
 
     /** Rows to delete, update and insert to turn [from] into [to], parents before children. */
     fun diff(schemas: List<TableSchema>, from: DbSnapshot, to: Map<String, Map<Key, Row>>): List<TableDiff> =
-        topoSort(schemas).mapNotNull { s ->
-            val a = from.rows(s.name)
-            val b = to[s.name].orEmpty()
-            val deletes = a.keys.filter { it !in b }
-            val updates = b.filter { (k, r) -> a[k] != null && a[k] != r }.toList()
-            val inserts = b.filter { (k, _) -> k !in a }.values.toList()
-            if (deletes.isEmpty() && updates.isEmpty() && inserts.isEmpty()) null else TableDiff(s, deletes, updates, inserts)
-        }
+        topoSort(schemas).mapNotNull { s -> diffTable(s, from.rows(s.name), to[s.name].orEmpty()) }
 
-    /** Mirrors SQLite's ON DELETE behaviour for rows whose parent no longer exists in the merged data. */
-    private fun removeOrphans(ordered: List<TableSchema>, out: MutableMap<String, LinkedHashMap<Key, Row>>) {
-        for (s in ordered) {
-            val rows = out[s.name] ?: continue
-            for (r in s.refs) {
-                if (r.onDelete == OnDelete.NONE) continue
-                val parent = out[r.parent] ?: continue
-                val it = rows.entries.iterator()
-                while (it.hasNext()) {
-                    val e = it.next()
-                    val v = e.value[r.column] ?: continue
-                    if (listOf(v) in parent) continue
-                    if (r.onDelete == OnDelete.SET_NULL) e.setValue(e.value.toMutableMap().apply { put(r.column, null) }) else it.remove()
-                }
+    private fun diffTable(s: TableSchema, a: Map<Key, Row>, b: Map<Key, Row>): TableDiff? {
+        val deletes = a.keys.filter { it !in b }
+        val updates = b.filter { (k, r) -> a[k] != null && a[k] != r }.toList()
+        val inserts = b.filter { (k, _) -> k !in a }.values.toList()
+        return if (deletes.isEmpty() && updates.isEmpty() && inserts.isEmpty()) null else TableDiff(s, deletes, updates, inserts)
+    }
+
+    /**
+     * Mirrors SQLite's ON DELETE behaviour for rows of [s] whose parent no longer exists in the merged data.
+     * Parent tables come earlier in the merge order, so their final ids are already in [finalKeys].
+     */
+    private fun removeOrphans(s: TableSchema, rows: LinkedHashMap<Key, Row>, finalKeys: Map<String, Set<Key>>) {
+        for (r in s.refs) {
+            if (r.onDelete == OnDelete.NONE) continue
+            val parent: Set<Key> = if (r.parent == s.name) rows.keys else finalKeys[r.parent] ?: continue
+            val it = rows.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                val v = e.value[r.column] ?: continue
+                if (listOf(v) in parent) continue
+                if (r.onDelete == OnDelete.SET_NULL) e.setValue(e.value.toMutableMap().apply { put(r.column, null) }) else it.remove()
             }
         }
     }
@@ -272,8 +307,13 @@ data class TableSchema(
     fun idOf(row: Row): Long? = if (pk.size == 1) row[pk[0]] as? Long else null
 }
 
-class DbSnapshot(val tables: Map<String, Map<Key, Row>>) {
-    fun rows(table: String): Map<Key, Row> = tables[table].orEmpty()
+/** Gives a table's rows when asked, so a merge can read one table at a time. */
+fun interface TableSource {
+    fun rows(table: String): Map<Key, Row>
+}
+
+class DbSnapshot(val tables: Map<String, Map<Key, Row>>) : TableSource {
+    override fun rows(table: String): Map<Key, Row> = tables[table].orEmpty()
 }
 
 class TableDiff(val schema: TableSchema, val deletes: List<Key>, val updates: List<Pair<Key, Row>>, val inserts: List<Row>)
