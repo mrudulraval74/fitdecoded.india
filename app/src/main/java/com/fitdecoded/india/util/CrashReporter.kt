@@ -24,6 +24,14 @@ object CrashReporter {
         }
     }
 
+    /**
+     * For app-wide background jobs: a job that fails is logged and stops, and the app stays open. Without it,
+     * any unexpected error in background work closed the whole app.
+     */
+    val backgroundHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+        android.util.Log.e("FitDecoded", "Background task failed", error)
+    }
+
     internal fun report(threadName: String, error: Throwable, now: Long = System.currentTimeMillis()): String {
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         return buildString {

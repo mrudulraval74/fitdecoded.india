@@ -22,7 +22,11 @@ import java.util.concurrent.ConcurrentHashMap
 /** Manual dependency container: one instance per process, created in [FitDecodedApp]. */
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Background work for the whole app (start-up, consent sync, billing and owner updates). A failure in one of
+     * these jobs is logged and that job stops; it never closes the app.
+     */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.fitdecoded.india.util.CrashReporter.backgroundHandler)
     private val databases = ConcurrentHashMap<String, AppDatabase>()
     private val settingsStores = ConcurrentHashMap<String, SettingsStore>()
     private val imageStores = ConcurrentHashMap<String, ImageStore>()

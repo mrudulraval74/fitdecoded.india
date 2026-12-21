@@ -242,18 +242,8 @@ class CloudSync(
     private suspend fun mergeFromCloud(stampAtStart: String): Status {
         var stamp = stampAtStart
         repeat(MAX_MERGE_ROUNDS) {
-            val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
-            val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
-            val inspected = try { backup.inspectBytes(raw, pass) } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
-            val result = try {
-                mergeInto(inspected)
-            } catch (e: MergeException) {
-                throw e
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                throw MergeException(e.message ?: e.javaClass.simpleName)
-            }
+            // The downloaded copy is only held inside downloadAndMerge, so it is freed before the upload below.
+            val result = downloadAndMerge()
             if (result.changedCloud) {
                 val now = runCatching { auth.cloudInfo()?.updatedAt }.getOrNull()
                 if (!now.isNullOrBlank() && now != stamp) { stamp = now; return@repeat } // another device uploaded meanwhile
@@ -262,7 +252,7 @@ class CloudSync(
                 // The cloud already holds everything: just remember it as the agreed state.
                 dirty = false
                 cloudStamp = stamp
-                saveBase(backup.dbBytesOf(backup.snapshotBytes()))
+                saveBase(backup.dbSnapshotBytes())
                 prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
             }
             val msg = when {
@@ -273,6 +263,24 @@ class CloudSync(
             return Status(State.IDLE, lastAt(), msg)
         }
         throw AuthException("Cloud data kept changing. Will try again shortly.")
+    }
+
+    /** Downloads and opens the cloud copy and merges it in. Throws [MergeException] when it can't be merged. */
+    private suspend fun downloadAndMerge(): SyncMerge.TablesResult {
+        val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
+        val inspected = run {
+            val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
+            try { backup.inspectBytes(raw, pass) } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
+        }
+        return try {
+            mergeInto(inspected)
+        } catch (e: MergeException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw MergeException(e.message ?: e.javaClass.simpleName)
+        }
     }
 
     /** Merges [inspected] (the cloud copy) into the local database in one transaction. */
@@ -332,15 +340,21 @@ class CloudSync(
         val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
         val prevStamp = cloudStamp
         dirty = false // changes made during the upload re-mark it dirty
-        val zip = try { backup.snapshotBytes() } catch (e: Exception) { dirty = true; throw e }
-        val dbBytes = backup.dbBytesOf(zip)
-        if (!force && prevStamp != null && BackupManager.sha256(dbBytes) == prefs.getString(BASE_SHA, null)) {
-            prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
-            return
+        // Check the database alone first: building the full snapshot (with every photo) only to find nothing
+        // changed used a lot of memory every 30 seconds.
+        if (!force && prevStamp != null) {
+            val current = try { backup.dbSnapshotBytes() } catch (e: Exception) { dirty = true; throw e }
+            if (BackupManager.sha256(current) == prefs.getString(BASE_SHA, null)) {
+                prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+                return
+            }
         }
-        try {
-            auth.uploadBackup(BackupCrypto.encrypt(zip, pass))
-        } catch (e: Exception) { dirty = true; throw e }
+        val dbBytes = try {
+            // The plain ZIP is only held inside encryptedSnapshot, so it is freed before the upload.
+            val (encrypted, db) = encryptedSnapshot(pass)
+            auth.uploadBackup(encrypted)
+            db
+        } catch (e: Exception) { dirty = true; throw e } catch (e: OutOfMemoryError) { dirty = true; throw e }
         // Poll briefly so Supabase Storage's updated_at settles; avoids self-conflict on the next 30s check.
         var freshStamp: String? = null
         for (attempt in 0..2) {
@@ -355,6 +369,12 @@ class CloudSync(
         saveBase(dbBytes)
         if (clearDirtyAfter) dirty = false
         prefs.edit().putLong(LAST_AT, System.currentTimeMillis()).apply()
+    }
+
+    /** This phone's data, encrypted for upload, and the database inside it. */
+    private suspend fun encryptedSnapshot(pass: String): Pair<ByteArray, ByteArray> {
+        val zip = backup.snapshotBytes()
+        return BackupCrypto.encrypt(zip, pass) to backup.dbBytesOf(zip)
     }
 
     private fun lastAt() = prefs.getLong(LAST_AT, 0)

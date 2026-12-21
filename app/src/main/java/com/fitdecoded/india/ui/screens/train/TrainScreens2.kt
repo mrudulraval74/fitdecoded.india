@@ -590,7 +590,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     var rec by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var swapIdx by remember { mutableStateOf<Int?>(null) }
     val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
-    LaunchedEffect(Unit) { rec = WorkoutRecommender(repo).recommend() }
+    LaunchedEffect(Unit) { rec = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull() }
 
     suspend fun recordChoice(r: WorkoutRecommender.Recommendation, status: String) {
         val id = repo.habitDao.insertRecommendation(

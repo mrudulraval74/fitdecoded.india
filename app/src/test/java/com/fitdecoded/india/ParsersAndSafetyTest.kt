@@ -173,6 +173,23 @@ class ParsersAndSafetyTest {
         assertArrayEquals(data, BackupCrypto.decrypt(enc, "correct horse"))
     }
 
+    @Test fun backupEncryptionKeepsTheFileLayoutOlderVersionsRead() {
+        // "FDENC1" + salt(16) + iv(12) + AES-GCM(ciphertext + 16-byte tag): backups and cloud copies made before
+        // the memory fix must still open, and older app versions must open new ones.
+        val data = ByteArray(70_000) { (it * 7 % 256).toByte() }
+        val enc = BackupCrypto.encrypt(data, "pw123456")
+        assertEquals(6 + 16 + 12 + data.size + 16, enc.size)
+        val salt = enc.copyOfRange(6, 22); val iv = enc.copyOfRange(22, 34)
+        val key = javax.crypto.spec.SecretKeySpec(
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(javax.crypto.spec.PBEKeySpec("pw123456".toCharArray(), salt, 210_000, 256)).encoded, "AES",
+        )
+        val plain = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv)) }
+            .doFinal(enc.copyOfRange(34, enc.size))
+        assertArrayEquals(data, plain)
+    }
+
     @Test(expected = BackupException::class) fun backupWrongPasswordRejected() {
         BackupCrypto.decrypt(BackupCrypto.encrypt(byteArrayOf(1, 2, 3), "right"), "wrong")
     }

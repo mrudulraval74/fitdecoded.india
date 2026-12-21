@@ -421,7 +421,7 @@ private fun TargetsStep(
 ) {
     val ctx = LocalContext.current
     val w = form.weightKg ?: return; val h = form.heightCm ?: return
-    val bmi = BodyCalculator.bmi(w, h)!!
+    val bmi = BodyCalculator.bmi(w, h) ?: return
     val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.planGoal)
     val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         onEveningReminderChange(granted)

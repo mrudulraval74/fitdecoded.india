@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -61,6 +60,12 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     /** Unencrypted backup ZIP in memory (cloud sync encrypts it before upload). */
     suspend fun snapshotBytes(): ByteArray = withContext(Dispatchers.IO) { buildZip().first }
 
+    /** Just the database file, consistent (WAL flushed): cheaper than [snapshotBytes] when photos aren't needed. */
+    suspend fun dbSnapshotBytes(): ByteArray = withContext(Dispatchers.IO) {
+        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
+        context.getDatabasePath(databaseName).readBytes()
+    }
+
     /** Internal safety copy taken automatically before a restore. */
     suspend fun createSafetyBackup(): File = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, safetyFolder).apply { mkdirs() }
@@ -79,8 +84,10 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
             createdAt = System.currentTimeMillis(), imagesRoot = images.rootDir.absolutePath,
             dbSha256 = sha256(dbBytes), imageCount = imgFiles.size,
         )
-        val bos = ByteArrayOutputStream()
-        ZipOutputStream(bos).use { zip ->
+        // Built in a temporary file, not in memory: with many photos an in-memory ZIP plus its copy ran out of memory.
+        val tmp = File.createTempFile("snapshot", ".zip", context.cacheDir)
+        try {
+        ZipOutputStream(java.io.BufferedOutputStream(tmp.outputStream())).use { zip ->
             zip.putNextEntry(ZipEntry("manifest.json")); zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray()); zip.closeEntry()
             zip.putNextEntry(ZipEntry("db/${AppDatabase.NAME}")); zip.write(dbBytes); zip.closeEntry()
             imgFiles.forEach { f ->
@@ -88,7 +95,10 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
                 f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
         }
-        return bos.toByteArray() to manifest
+        return tmp.readBytes() to manifest
+        } finally {
+            tmp.delete()
+        }
     }
 
     data class Inspected(val manifest: BackupManifest, val zip: ByteArray)
@@ -220,7 +230,12 @@ object BackupCrypto {
         val salt = ByteArray(16).also { rnd.nextBytes(it) }
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
-        return magic + salt + iv + c.doFinal(plain)
+        // One output array: "magic + salt + iv + ciphertext" made two extra full-size copies of the backup.
+        val head = magic.size + salt.size + iv.size
+        val out = ByteArray(head + c.getOutputSize(plain.size))
+        magic.copyInto(out); salt.copyInto(out, magic.size); iv.copyInto(out, magic.size + salt.size)
+        val n = c.doFinal(plain, 0, plain.size, out, head)
+        return if (head + n == out.size) out else out.copyOf(head + n)
     }
 
     fun decrypt(data: ByteArray, password: String): ByteArray {
@@ -229,7 +244,7 @@ object BackupCrypto {
         val salt = data.copyOfRange(o, o + 16); val iv = data.copyOfRange(o + 16, o + 28)
         return try {
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
-                .doFinal(data.copyOfRange(o + 28, data.size))
+                .doFinal(data, o + 28, data.size - o - 28) // no full-size copy of the input
         } catch (e: AEADBadTagException) { throw BackupException("Wrong password or damaged backup") }
     }
 }

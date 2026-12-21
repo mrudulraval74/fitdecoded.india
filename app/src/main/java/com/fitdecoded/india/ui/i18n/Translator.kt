@@ -57,7 +57,7 @@ object Translator {
     private var saveJob: Job? = null
     private lateinit var languagePrefs: SharedPreferences
     private lateinit var appFilesDir: File
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.fitdecoded.india.util.CrashReporter.backgroundHandler)
     private val latin = Regex("[A-Za-z]")
 
     fun init(context: Context) {
