@@ -39,8 +39,10 @@ fun Text(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
 ) = androidx.compose.material3.Text(
-    Translator.lookup(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign,
-    lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style,
+    text = Translator.lookup(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+    fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
+    textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
+    minLines = minLines, onTextLayout = onTextLayout, style = style,
 )
 
 /** Translate a string for places that aren't a Text (content descriptions, chip labels built elsewhere). */
