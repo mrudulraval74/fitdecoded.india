@@ -179,6 +179,10 @@ class CloudSync(
             }
         } catch (e: Exception) {
             Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
+        } catch (e: OutOfMemoryError) {
+            // Sync runs in the background: running short of memory must never close the app. The half-done
+            // merge was rolled back with its transaction, and the next sync tries again.
+            Status(State.ERROR, lastAt(), "Not enough free memory to sync right now. Will try again shortly.")
         }
         _status.value = result
         result
@@ -272,7 +276,7 @@ class CloudSync(
     }
 
     /** Merges [inspected] (the cloud copy) into the local database in one transaction. */
-    private suspend fun mergeInto(inspected: BackupManager.Inspected): SyncMerge.Result = withContext(Dispatchers.IO) {
+    private suspend fun mergeInto(inspected: BackupManager.Inspected): SyncMerge.TablesResult = withContext(Dispatchers.IO) {
         val db = database()
         val localVersion = db.openHelper.readableDatabase.version
         if (inspected.manifest.schemaVersion != localVersion) {
@@ -288,29 +292,34 @@ class CloudSync(
             val reroot: ((String, String, Any?) -> Any?)? = if (cloudRoot == localRoot) null else ({ t, c, v ->
                 if (v is String && (t to c) in imageCols && v.startsWith(cloudRoot)) localRoot + v.removePrefix(cloudRoot) else v
             })
-            fun read(bytes: ByteArray, name: String, transform: ((String, String, Any?) -> Any?)?): Pair<Int, DbSnapshot> {
-                val f = File(staging, name).apply { writeBytes(bytes) }
-                return SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { s ->
-                    s.version to SyncDatabase.snapshot(schemas, { sql -> s.rawQuery(sql, null) }, transform)
-                }
+            fun open(bytes: ByteArray, name: String): SQLiteDatabase =
+                SQLiteDatabase.openDatabase(File(staging, name).apply { writeBytes(bytes) }.path, null, SQLiteDatabase.OPEN_READWRITE)
+            // The copies stay on disk and are read one table at a time during the merge: reading all three whole
+            // databases into memory ran phones with a lot of history out of memory.
+            val cloudDb = open(backup.dbBytesOf(inspected.zip), "cloud.db")
+            val baseDb = baseFile.takeIf { it.exists() }?.let { f ->
+                runCatching { open(f.readBytes(), "base.db") }.getOrNull()?.let { if (it.version == localVersion) it else { it.close(); null } }
             }
-            val cloud = read(backup.dbBytesOf(inspected.zip), "cloud.db", reroot).second
-            val savedBase = baseFile.takeIf { it.exists() }?.let { f ->
-                runCatching { read(f.readBytes(), "base.db", null) }.getOrNull()?.takeIf { it.first == localVersion }?.second
+            try {
+                val cloud = SyncDatabase.source(schemas, { sql -> cloudDb.rawQuery(sql, null) }, reroot)
+                val savedBase = baseDb?.let { b -> SyncDatabase.source(schemas, { sql -> b.rawQuery(sql, null) }) }
+                // Nothing changed here since the last sync, so this phone's data *is* the last agreed state.
+                val localIsBase = savedBase == null && !dirty && cloudStamp != null
+                backup.addImagesFrom(inspected) // before rows that point at them
+                db.runInTransaction(Callable {
+                    val w = db.openHelper.writableDatabase
+                    val local = SyncDatabase.source(schemas, { w.query(it) })
+                    val r = SyncMerge.mergeTables(schemas, savedBase ?: local.takeIf { localIsBase }, local, cloud)
+                    if (r.changedLocal) {
+                        w.execSQL("PRAGMA defer_foreign_keys = ON")
+                        SyncDatabase.apply(w, r.diffs)
+                    }
+                    r
+                })
+            } finally {
+                cloudDb.close()
+                baseDb?.close()
             }
-            // Nothing changed here since the last sync, so this phone's data *is* the last agreed state.
-            val localIsBase = savedBase == null && !dirty && cloudStamp != null
-            backup.addImagesFrom(inspected) // before rows that point at them
-            db.runInTransaction(Callable {
-                val w = db.openHelper.writableDatabase
-                val local = SyncDatabase.snapshot(schemas, { w.query(it) })
-                val r = SyncMerge.merge(schemas, savedBase ?: local.takeIf { localIsBase }, local, cloud)
-                if (r.changedLocal) {
-                    w.execSQL("PRAGMA defer_foreign_keys = ON")
-                    SyncDatabase.apply(w, SyncMerge.diff(schemas, local, r.tables))
-                }
-                r
-            })
         } finally {
             staging.deleteRecursively()
         }

@@ -57,27 +57,48 @@ internal object SyncDatabase {
 
     /** Reads every row of [schemas]' tables. [transform] may rewrite a value (e.g. image paths). */
     fun snapshot(schemas: List<TableSchema>, query: (String) -> Cursor, transform: ((table: String, column: String, value: Any?) -> Any?)? = null): DbSnapshot =
-        DbSnapshot(schemas.associate { s ->
-            val sql = "SELECT " + s.columns.joinToString(",") { "`$it`" } + " FROM `${s.name}`"
-            val rows = LinkedHashMap<Key, Row>()
-            query(sql).use { c ->
-                while (c.moveToNext()) {
-                    val row = HashMap<String, Any?>(s.columns.size * 2)
-                    s.columns.forEachIndexed { i, col ->
-                        val v: Any? = when (c.getType(i)) {
-                            Cursor.FIELD_TYPE_NULL -> null
-                            Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
-                            Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
-                            Cursor.FIELD_TYPE_BLOB -> Blob(c.getBlob(i))
-                            else -> c.getString(i)
-                        }
-                        row[col] = if (transform != null) transform(s.name, col, v) else v
-                    }
-                    rows[s.keyOf(row)] = row
-                }
+        DbSnapshot(schemas.associate { s -> s.name to tableRows(s, query, transform) })
+
+    /**
+     * Reads one table's rows only when the merge asks for it, so the merge never holds the whole database.
+     * The last table read is kept, so asking for the same table twice (this phone's rows as the base too) reads it once.
+     */
+    fun source(schemas: List<TableSchema>, query: (String) -> Cursor, transform: ((table: String, column: String, value: Any?) -> Any?)? = null): TableSource {
+        val byName = schemas.associateBy { it.name }
+        var lastName: String? = null
+        var last: Map<Key, Row> = emptyMap()
+        return TableSource { table ->
+            if (table != lastName) {
+                last = emptyMap() // let the previous table go before reading the next
+                last = byName[table]?.let { tableRows(it, query, transform) } ?: emptyMap()
+                lastName = table
             }
-            s.name to rows
-        })
+            last
+        }
+    }
+
+    /** Reads every row of one table. */
+    fun tableRows(s: TableSchema, query: (String) -> Cursor, transform: ((table: String, column: String, value: Any?) -> Any?)? = null): Map<Key, Row> {
+        val sql = "SELECT " + s.columns.joinToString(",") { "`$it`" } + " FROM `${s.name}`"
+        val rows = LinkedHashMap<Key, Row>()
+        query(sql).use { c ->
+            while (c.moveToNext()) {
+                val row = HashMap<String, Any?>(s.columns.size * 2)
+                s.columns.forEachIndexed { i, col ->
+                    val v: Any? = when (c.getType(i)) {
+                        Cursor.FIELD_TYPE_NULL -> null
+                        Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+                        Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
+                        Cursor.FIELD_TYPE_BLOB -> Blob(c.getBlob(i))
+                        else -> c.getString(i)
+                    }
+                    row[col] = if (transform != null) transform(s.name, col, v) else v
+                }
+                rows[s.keyOf(row)] = row
+            }
+        }
+        return rows
+    }
 
     /** Applies [diffs] (from [SyncMerge.diff]): deletes children first, then updates and inserts parents first. */
     fun apply(db: SupportSQLiteDatabase, diffs: List<TableDiff>) {
