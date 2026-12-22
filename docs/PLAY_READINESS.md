@@ -64,8 +64,8 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | # | Item | Status | Detail |
 |---|---|---|---|
 | 4.1 | In-app account deletion | ✅ | Profile › Sync settings › Delete account. Deletes the account and its cloud data. |
-| 4.2 | Account-deletion web page | ✅ | 22 Dec: live at `https://veriqon-technologies.onrender.com/delete-account/` (in-app and email deletion, what is deleted and kept). Use it as the Data safety "Delete account URL". |
-| 4.3 | Privacy policy is public | ✅ | 22 Dec: `https://veriqon-technologies.onrender.com/privacy-policy/` updated to match the app (AI health summary, IP hash, retention periods). Use this URL in Play Console. |
+| 4.2 | Account-deletion web page | ✅ | 22 Dec: live at `https://veriqontechnologies.in/delete-account/` (in-app and email deletion, what is deleted and kept). Use it as the Data safety "Delete account URL". |
+| 4.3 | Privacy policy is public | ✅ | 22 Dec: `https://veriqontechnologies.in/privacy-policy/` updated to match the app (AI health summary, IP hash, retention periods). Use this URL in Play Console. |
 | 4.4 | Data retention actually happens | ✅ | Nightly clean-up job on the server (03:15 UTC), matching the policy. |
 | 4.5 | Support email | ❓ | Needs `support@<your domain>` (step 1). |
 | 4.6 | Password reset emails for users | ❓ | Needs your own SMTP in Supabase (step 2). Supabase's built-in mail only sends a few emails an hour. |

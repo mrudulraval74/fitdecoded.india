@@ -85,7 +85,7 @@ Developed by VERIQON TECHNOLOGIES.
 | Feature graphic 1024×500 | `docs/store/feature_graphic_1024x500.png` |
 | Phone screenshots (2–8) | `docs/store/screenshots/` (local only, not in git, because they show real data). For the public listing, retake them with a demo profile. |
 
-**Contact details:** website `https://veriqon-technologies.onrender.com/`, plus your support email.
+**Contact details:** website `https://veriqontechnologies.in/`, plus your support email.
 
 ---
 

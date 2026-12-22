@@ -2,7 +2,7 @@
 
 **Effective date:** 22 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
-**Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
+**Developer:** VERIQON TECHNOLOGIES — https://veriqontechnologies.in/
 
 FitDecoded is a fitness, nutrition and body-progress tracker built to be **local-first**: your data is stored on your phone, and nothing leaves it unless you turn on a feature that needs to, after we tell you what will be sent.
 
@@ -126,6 +126,6 @@ On our server, we keep data only as long as below:
 
 ## 10. Changes and contact
 
-We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at support@veriqontechnologies.in or via https://veriqon-technologies.onrender.com/.
+We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at support@veriqontechnologies.in or via https://veriqontechnologies.in/.
 
 FitDecoded provides general fitness information, estimates and tracking tools, and is not a medical device or medical advice.

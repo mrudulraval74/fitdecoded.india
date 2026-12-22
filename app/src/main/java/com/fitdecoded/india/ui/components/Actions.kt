@@ -84,7 +84,7 @@ fun shareFile(context: Context, uri: Uri, mime: String, title: String) {
 object Brand {
     const val TAGLINE = "EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS."
     const val DEVELOPER = "VERIQON TECHNOLOGIES"
-    const val DEVELOPER_URL = "https://veriqon-technologies.onrender.com/"
+    const val DEVELOPER_URL = "https://veriqontechnologies.in/"
     const val INSTAGRAM = "https://www.instagram.com/fitdecoded.india?avpt=MWQ1ZGJycDhuYm5jOA%3D%3D"
     const val FACEBOOK = "https://www.facebook.com/share/1EDjhZAdyp/"
 }
