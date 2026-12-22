@@ -20,7 +20,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.5 | `fitdecoded_pro` with 5 active base plans in Play Console | ❓ / ❌ | Can't check from here. Needs a Play Console account and a first upload (steps 6, 8, 9). Plan IDs must be exactly `weekly`, `monthly`, `quarterly`, `half-yearly`, `yearly`. |
 | 1.6 | Server prices match Play | ✅ server side | Prices match Play (checked 22 Dec): weekly ₹30, monthly ₹100, quarterly ₹250, half-yearly ₹450, yearly ₹800. |
 | 1.7 | Server can verify purchases | ⚠️ | 22 Dec: service account `play-billing@fitdecoded-518315` invited in Play Console (account-wide: view app info, view financial data, manage orders and subscriptions), and its key saved as `GOOGLE_SERVICE_ACCOUNT_JSON`. Google's answer is still "package not found" until FitDecoded is created in Play Console and has a first upload. Test again then. |
-| 1.8 | Renewals, cancels and refunds reach the server | ❌ | Secret `RTDN_SECRET` **not set**, and the Pub/Sub topic plus Play's real-time notifications aren't set up (step 10). |
+| 1.8 | Renewals, cancels and refunds reach the server | ⚠️ | 22 Dec: `RTDN_SECRET` set and the webhook checked (wrong secret refused, test notification accepted). Still to do in Google Cloud and Play Console: Pub/Sub topic `play-billing`, push subscription, real-time notifications (step 10.6). |
 | 1.9 | Cancel rule follows Play policy | ✅ | Pro stays on until the paid period ends (deployed 22 Dec). |
 | 1.10 | Paywall shows price, period, auto-renew and how to cancel | ✅ | Plus **Restore purchase** and a **Cancel subscription** link to Google Play. |
 | 1.11 | In-app free trial without a card | ✅ | No Play trial offer, so make sure `trial-3d` isn't active in Play (step 8.3). |
@@ -64,8 +64,8 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | # | Item | Status | Detail |
 |---|---|---|---|
 | 4.1 | In-app account deletion | ✅ | Profile › Sync settings › Delete account. Deletes the account and its cloud data. |
-| 4.2 | **Account-deletion web page** | ❌ | `https://veriqon-technologies.onrender.com/delete-account/` returns **404**. Play requires a public page that explains how to delete an account without installing the app. The page exists in the repo (`owner-web/public/delete-account/`) but isn't online. Either put it on the company site or deploy the owner console site (Netlify) and use that address. |
-| 4.3 | Privacy policy is public | ✅ / ⚠️ | `https://veriqon-technologies.onrender.com/privacy/` is online but is the **20 Dec** version. The app and repo have the **22 Dec** version (retention periods, what the app sends). Update the website so the two match. |
+| 4.2 | Account-deletion web page | ✅ | 22 Dec: live at `https://veriqon-technologies.onrender.com/delete-account/` (in-app and email deletion, what is deleted and kept). Use it as the Data safety "Delete account URL". |
+| 4.3 | Privacy policy is public | ✅ | 22 Dec: `https://veriqon-technologies.onrender.com/privacy-policy/` updated to match the app (AI health summary, IP hash, retention periods). Use this URL in Play Console. |
 | 4.4 | Data retention actually happens | ✅ | Nightly clean-up job on the server (03:15 UTC), matching the policy. |
 | 4.5 | Support email | ❓ | Needs `support@<your domain>` (step 1). |
 | 4.6 | Password reset emails for users | ❓ | Needs your own SMTP in Supabase (step 2). Supabase's built-in mail only sends a few emails an hour. |
