@@ -189,8 +189,11 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Log ${mealLabel(selectedMealKey).lowercase()}", { logMeal() }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
                 }
-                if (analysed) Text("AI-generated estimate; it may be wrong. A photo can't show oil or exact portions. Check every item and edit its name or amount before logging.",
-                    style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                if (analysed) {
+                    Text("AI-generated estimate; it may be wrong. A photo can't show oil or exact portions. Check every item and edit its name or amount before logging.",
+                        style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                    com.fitdecoded.india.ui.components.AiReportButton("food_photo", rows.map { it.toItem() }.joinToString("\n") { "${it.name} ${it.grams.fmt0()} g ${it.kcal.fmt0()} kcal" })
+                }
             }
             rows.forEachIndexed { idx, r -> FoodEditorCard(r) { rows.removeAt(idx) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

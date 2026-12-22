@@ -148,7 +148,11 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                     }
                 }
             }
-            if (!d.source.startsWith("Smart rules", ignoreCase = true)) Disclaimer("AI-generated workout plan; exercises, loads or progression may be wrong. Review the plan and stop if you feel pain. This app does not replace a qualified fitness trainer, physiotherapist or doctor.")
+            if (!d.source.startsWith("Smart rules", ignoreCase = true)) {
+                Disclaimer("AI-generated workout plan; exercises, loads or progression may be wrong. Review the plan and stop if you feel pain. This app does not replace a qualified fitness trainer, physiotherapist or doctor.")
+                com.fitdecoded.india.ui.components.AiReportButton("workout_plan", d.name + "\n" + d.rationale.joinToString("\n") + "\n" +
+                    d.days.joinToString("\n") { day -> day.name + ": " + day.items.joinToString { "${it.exercise.name} ${it.sets}x${it.repMin}-${it.repMax}" } })
+            }
             PrimaryButton("Save & make it my plan", {
                 actions.run("Plan saved and set as active", guardKey = "save_gen_plan") {
                     val id = repo.saveGeneratedPlan(d)

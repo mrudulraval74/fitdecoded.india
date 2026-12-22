@@ -294,16 +294,14 @@ class Billing(
                 client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { if (cont.isActive) cont.resume(Unit) }
             }
         }
-        // A cancelled subscription stays PURCHASED in Play until its paid period ends, but stops auto-renewing.
-        // Pro ends as soon as the user cancels, so only an auto-renewing subscription counts.
-        val pro = active.any { it.isAutoRenewing }
+        val pro = active.isNotEmpty()
         val known = { p: ProPlans.Plan? -> p?.let { x -> _offers.value.firstOrNull { it.plan.sameAs(x) }?.plan ?: x } }
-        val plan = if (!pro) null else known(active.filter { it.isAutoRenewing }.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) })
+        val plan = known(active.firstNotNullOfOrNull { p -> ProPlans.planFromPurchaseJson(p.originalJson) })
         sealed.putBoolean(prefs.edit(), KEY_PRO, pro).apply()
         rememberPlan(plan)
         recompute()
         // Record each Play order as income in the owner console (the server ignores orders it already has).
-        active.filter { it.isAutoRenewing }.forEach { p ->
+        active.forEach { p ->
             val pPlan = known(ProPlans.planFromPurchaseJson(p.originalJson)) ?: plan
             val micros = _offers.value.firstOrNull { it.plan.sameAs(pPlan) && it.currency == "INR" }?.priceMicros
             reporter?.purchase("google_play", pPlan?.key, p.orderId ?: p.purchaseToken.take(60),

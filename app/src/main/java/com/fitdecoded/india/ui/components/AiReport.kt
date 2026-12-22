@@ -23,7 +23,7 @@ private val REASONS = listOf(
 /**
  * "Report" link under an AI answer (Google Play AI-generated content policy: users can flag offensive or harmful AI
  * output without leaving the app). The report, with the answer text the user can see, goes to the owner console.
- * [feature] is one of coach, recipes, body_photo, workout_plan, food_photo, other.
+ * [feature] is one of coach, recipes, body_photo, workout_plan, food_photo (meal photo or typed-food estimate), other.
  */
 @Composable
 fun AiReportButton(feature: String, aiText: String, modifier: Modifier = Modifier) {

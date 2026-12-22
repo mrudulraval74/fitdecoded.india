@@ -27,8 +27,8 @@ android {
         applicationId = "com.fitdecoded.india"
         minSdk = 26
         targetSdk = 36
-        versionCode = 42
-        versionName = "1.10.9"
+        versionCode = 44
+        versionName = "1.10.11"
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("gemini.api.key", "")}\"")
         // Payments: real Google Play Billing; the owner console's "Test payments" switch turns on a dummy checkout.
         // Optional accounts + cloud sync (Supabase). The publishable key is meant for client apps.
@@ -128,4 +128,10 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// PrivacyPolicyCopyTest reads these files, so a policy edit must re-run the unit tests.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("docs/PRIVACY_POLICY.md")).withPropertyName("privacyPolicyDocs")
+    inputs.file(file("src/main/assets/privacy_policy.md")).withPropertyName("privacyPolicyApp")
 }

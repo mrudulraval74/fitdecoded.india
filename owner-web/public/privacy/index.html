@@ -5,7 +5,7 @@ h1{font-size:1.7rem}h2{font-size:1.15rem;margin-top:1.8em}a{color:#3b6d11}code{b
 table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}
 footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <h1>FitDecoded — Privacy Policy</h1>
-<p><strong>Effective date:</strong> 18 December 2026
+<p><strong>Effective date:</strong> 22 December 2026
 <strong>App:</strong> FitDecoded (Android, package <code>com.fitdecoded.india</code>)
 <strong>Developer:</strong> VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/</p>
 <p>FitDecoded is a fitness, nutrition and body-progress tracker built to be <strong>local-first</strong>: your data is stored on your phone, and nothing leaves it unless you turn on a feature that needs to, after we tell you what will be sent.</p>
@@ -28,9 +28,11 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <p><strong>Deleting your account:</strong> go to <em>Profile › Sync settings › Delete account</em>. This deletes your account and your cloud file. You can also request deletion without the app by emailing privacy@veriqon.com from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.</p>
 <h2>3. Optional AI features and on-device camera scanning</h2>
 <ul>
-<li><strong>Camera permission:</strong> Used strictly when you open the live barcode scanner, photograph a nutrition facts label, scale display, meal, or progress photo. Barcode scanning, nutrition-label OCR and scale reading run <strong>on-device</strong> using CameraX and ML Kit without uploading images.</li>
-<li><strong>Optional cloud AI features</strong> (meal-photo nutrition estimation, AI recipes, body-photo analysis, cloud coach chat answers) are <strong>off by default</strong>:</li>
-<li>AI uses <strong>Google Gemini</strong>. The photo or question you choose is sent only after you give explicit consent, either the first time you use an AI feature or in <em>Settings › AI features</em>, where you can also withdraw it. Body-photo analysis asks for confirmation <strong>every time</strong>. Google's terms apply to that processing. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, feature, model, token count, cost estimate and time). Your photo and question are <strong>not</strong> stored on our server.</li>
+<li><strong>Camera permission:</strong> Used strictly when you open the live barcode scanner, or photograph a nutrition facts label, scale display, meal, progress photo, lab report, medicine or supplement label. Barcode scanning, nutrition-label OCR and scale reading run <strong>on-device</strong> using CameraX and ML Kit without uploading images. Reading a lab report, medicine or supplement label from a photo uses the cloud AI below, and only when you tap Scan.</li>
+<li><strong>Optional cloud AI features</strong> (meal-photo and typed-food nutrition estimates, AI recipes, AI workout plans, body-photo analysis, reading lab reports and medicine or supplement labels, and cloud coach chat answers) are <strong>off by default</strong>:</li>
+<li>AI uses <strong>Google Gemini</strong>, which processes requests for us as a service provider. Nothing is sent until you give explicit consent, either the first time you use an AI feature or in <em>Settings › AI features</em>, where you can also withdraw it, and then only when you tap Analyse, Scan, Generate or Ask. Body-photo analysis asks for confirmation <strong>every time</strong>.</li>
+<li><strong>What is sent:</strong> the photo (with location data removed) or the text you typed. For coach answers, workout plans and recipes, the app also sends a short <strong>health summary</strong> so the advice is safe for you: age, gender, height, weight and goal, diet type, allergies and foods to avoid, training notes and injuries, medical conditions, drug allergies and past surgeries, medicines and supplements, your latest vitals and lab results, 7-day averages of resting heart rate, heart-rate variability, sleep, steps and blood oxygen (which may come from Health Connect), and today's readiness score. Your name, email, phone number and emergency contacts are never included.</li>
+<li>We use Google's paid Gemini API, under which Google doesn't use your requests to train its models. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, account ID if you're signed in, feature, model, token count, cost estimate, time and a salted one-way hash of your network address used to stop abuse). Your photo, question and health summary are <strong>not</strong> stored on our server. Answers to typed-food estimates (for example "2 roti, 100 g paneer"), which are the same for everyone, are kept in a shared cache for up to 30 days without any link to you, so a repeat request is faster.</li>
 <li>If you <strong>report an AI answer</strong> (the Report link under it), that answer's text and your optional note are sent to our server so we can review it. Nothing else is included.</li>
 <li>Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.</li>
 </ul>
@@ -41,23 +43,26 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <li><strong>writes</strong> only the data types you allow: weight, exercise sessions, hydration, nutrition and sleep you log in FitDecoded, so your other health apps stay up to date.</li>
 <li>reads and writes when you open the app or log something and, if you allow <strong>"Access data in the background"</strong> in Health Connect, about every 15 minutes while the app is closed, so Today and your readiness score are already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.</li>
 </ul>
-<p>Data obtained through Health Connect is used <strong>only to provide these features to you</strong>. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties. It only leaves your phone if you turn on encrypted sync (section 2) or choose an AI analysis (section 3). You can change or revoke access at any time in Health Connect.</p>
+<p>Data obtained through Health Connect is used <strong>only to provide these features to you</strong>. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties for their own purposes. It only leaves your phone if you turn on encrypted sync (section 2), or if you use a cloud AI feature, which sends the 7-day averages listed in section 3 to Google Gemini to answer you. You can change or revoke access at any time in Health Connect.</p>
 <h2>5. Barcode lookups, exercise photos and languages</h2>
 <p>When you scan a barcode and agree to online lookups, only the <strong>barcode number</strong> is sent to Open Food Facts to fetch the product's nutrition values.</p>
 <p>When you open an exercise from the open exercise library, its demonstration photos are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.</p>
 <p>If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.</p>
-<h2>5a. Subscriptions and crash reports</h2>
+<h2>5a. Subscriptions, crash reports and issue reports</h2>
 <ul>
 <li>FITDECODED Pro is sold through Google Play Billing. Google handles the payment (Google Pay, UPI, cards) under Google's own privacy policy. The app only receives a purchase token and whether your subscription is active; it never sees your card or UPI details.</li>
 <li>If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose <strong>Send report</strong> on the next launch. The report then goes to our server (Supabase) so we can fix the problem; it contains no health data, name or email. If our server can't be reached, your phone's share sheet opens instead so you decide where it goes.</li>
+<li>You can report an app issue from the bug icon in a page's top bar. Only when you tap <strong>Send report</strong>, the app sends the page, issue type, title, your description, optional reproduction steps and expected behavior, app version, phone model, Android version, language/locale and the random install ID to our server (Supabase). The owner can review it and mark it fixed. No logs, photos or health records are attached. A salted one-way hash of your network address is used only to limit spam and is deleted after seven days; the raw address is not stored with your report. Do not include passwords, contact details or health information in the text you write.</li>
 </ul>
 <h2>5b. App statistics and gym referrals</h2>
 <p>To run the service, the app sends our server (Supabase) a small status message when it opens:</p>
 <ul>
 <li>a <strong>random install ID</strong> created by the app (not your phone's advertising ID or IMEI; reinstalling makes a new one);</li>
+<li>a <strong>one-way hash of Android's app-specific device ID</strong>, only so the free trial can be used once per phone (the ID itself never leaves your phone, and the hash can't be turned back into it or linked to other apps);</li>
 <li>the app version, phone model, Android version and language;</li>
 <li>whether you have FITDECODED Pro, your plan and purchase records (order ID, plan and price; never card or UPI details);</li>
-<li>your account email, only if you're signed in; and</li>
+<li>your account email, only if you're signed in;</li>
+<li>a <strong>salted one-way hash of your network (IP) address</strong> when a free trial starts or an AI request is made, only to stop one network from claiming many trials or overusing AI; it is cleared after 7 days and the raw address isn't stored; and</li>
 <li>the gym you're linked to, only if you enter a gym referral code. The gym is told how many members joined with its code and earns a commission on their subscriptions; it never sees your health data.</li>
 </ul>
 <p>No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.</p>
@@ -71,20 +76,34 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <li>online barcode lookups (section 5); and</li>
 <li>optional usage analytics (section 5b).</li>
 </ul>
-<p>Each record holds only the install ID, your account ID if you're signed in, the consent, yes or no, the policy version, the app version, language and time. It never contains the health data the consent covers. Records are kept as proof of consent while your account or install exists, and you can withdraw any optional consent at any time in <em>Settings</em>.</p>
+<p>Each record holds only the install ID, your account ID if you're signed in, the consent, yes or no, the policy version, the app version, language and time. It never contains the health data the consent covers. Records are kept as proof of consent. If you delete your account, they're kept for that reason but no longer linked to your account. You can withdraw any optional consent at any time in <em>Settings</em>.</p>
 <h2>5d. Health safety checks</h2>
-<p>Workout and meal suggestions are checked against the conditions, injuries, medicines, vitals and lab results you enter (for example, no maximal lifts with high blood pressure, fewer sweets with high blood sugar, and a rest day with a dangerously high reading). This check runs <strong>entirely on your phone</strong>; these details aren't sent to our server. It's a cautious filter, not a diagnosis, and it doesn't replace your doctor's advice.</p>
+<p>Workout and meal suggestions are checked against the conditions, injuries, medicines, vitals and lab results you enter (for example, no maximal lifts with high blood pressure, fewer sweets with high blood sugar, and a rest day with a dangerously high reading). This check runs <strong>entirely on your phone</strong>. The details are only sent anywhere when you use a cloud AI feature, as the health summary described in section 3. It's a cautious filter, not a diagnosis, and it doesn't replace your doctor's advice.</p>
 <h2>6. What we never do</h2>
 <ul>
 <li>No advertising, no third-party analytics or tracking SDKs, no selling of data.</li>
 <li>No access to your contacts, precise location or background photo library. Photos use the Android photo picker or explicit in-app capture.</li>
 </ul>
 <h2>7. Security</h2>
-<p>API keys and your session are encrypted with the Android Keystore. You can add a biometric or device lock. Backups you export can be password-encrypted.</p>
+<p>Everything the app sends travels over an encrypted connection (HTTPS). API keys and your session are encrypted on your phone with the Android Keystore. On our server, access rules let each account reach only its own data, and only the owner's team can see service records. You can add a biometric or device lock. Backups you export can be password-encrypted.</p>
 <h2>8. Children</h2>
 <p>FitDecoded is intended for adults (18+) and isn't directed at children.</p>
 <h2>9. Your choices and retention</h2>
-<p>Your data stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data with <em>Settings › Privacy &amp; Data › Reset app</em>, or uninstall the app. Cloud data is deleted when you delete your account.</p>
+<p>Data on your phone stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data with <em>Settings › Privacy &amp; Data › Reset app</em>, or uninstall the app.</p>
+<p>On our server, we keep data only as long as below:</p>
+<ul>
+<li><strong>Account and encrypted sync file:</strong> until you delete your account, then deleted straight away.</li>
+<li><strong>Network-address hashes</strong> (free trial and AI abuse checks, issue-report spam limits): 7 days.</li>
+<li><strong>Server request logs</strong> (function, install ID, app version, result and timing): 30 days.</li>
+<li><strong>Shared answer cache</strong> for typed-food estimates: 30 days.</li>
+<li><strong>AI usage records:</strong> 13 months, for monthly cost accounting and fair-use limits.</li>
+<li><strong>Crash reports, app-issue reports and reported AI answers:</strong> 12 months.</li>
+<li><strong>Optional usage analytics counts:</strong> 12 months.</li>
+<li><strong>Install records</strong> (install ID, app version, phone model, Pro status, gym link): while the service runs. When you delete your account, your email and account ID are removed from them.</li>
+<li><strong>Free-trial record</strong> (the one-way hash of the device ID): kept so the free trial can't be repeated on the same phone (fraud prevention), with no link to your account after you delete it.</li>
+<li><strong>Purchase records:</strong> as long as tax and accounting law requires, no longer linked to your account after you delete it.</li>
+<li><strong>Consent records:</strong> as proof of consent (section 5c).</li>
+</ul>
 <h2>10. Changes and contact</h2>
 <p>We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at privacy@veriqon.com or via https://veriqon-technologies.onrender.com/.</p>
 <p>FitDecoded provides general fitness information, estimates and tracking tools, and is not a medical device or medical advice.</p>

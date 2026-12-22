@@ -68,6 +68,7 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
                         else -> false
                     }
                     if (clash) Text("This may not fit your ${diet.label.lowercase()} diet.", style = MaterialTheme.typography.bodySmall, color = FD.Error)
+                    com.fitdecoded.india.ui.components.AiReportButton("food_photo", "$q → ${g.name} ${g.grams.roundToInt()} g ${g.kcal.fmt0()} kcal")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton("Save & edit", {

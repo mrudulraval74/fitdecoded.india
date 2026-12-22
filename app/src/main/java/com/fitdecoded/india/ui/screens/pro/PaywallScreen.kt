@@ -163,7 +163,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
             SecondaryButton("Cancel test subscription", { billing.cancelTestPurchase() }, Modifier.fillMaxWidth(), color = FD.Error)
         } else if (pro && !onTrial) {
             SecondaryButton("Cancel subscription", { openUrl(ctx, ProPlans.manageUrl(ctx.packageName)) }, Modifier.fillMaxWidth(), color = FD.Error)
-            Text("Opens your subscription in Google Play. Pro features stop as soon as you cancel, and the rest of the period you paid for isn't refunded.",
+            Text("Opens your subscription in Google Play. After you cancel, Pro stays on until the end of the period you've paid for, then it doesn't renew. Cancelling doesn't refund the current period.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         } else {
             SectionTitle("Choose a plan")
@@ -202,7 +202,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
             TextButton({ billing.refresh() }, Modifier.fillMaxWidth()) { Text("Restore purchase", color = FD.TextMuted) }
             if (!billing.testMode) Text(
                 "Paid through Google Play (Google Pay, UPI, cards). Your plan renews automatically at the same price until you cancel. " +
-                    "Cancel any time in Google Play › Payments & subscriptions. Pro features stop as soon as you cancel, with no refund for the unused days. Prices include taxes where applicable.",
+                    "Cancel any time in Google Play › Payments & subscriptions, at least 24 hours before renewal. Pro stays on until the paid period ends; there's no refund for the days left. Prices include taxes where applicable.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
         }

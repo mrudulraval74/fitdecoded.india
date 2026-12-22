@@ -4,7 +4,6 @@
 // the user never opens the app. It keeps the owner database right:
 //   renewal          -> a new payment row (the payments trigger adds the gym commission) and a later pro_until
 //   expiry / hold    -> pro_until moves back to Google's expiry
-//   cancel           -> Pro ends at once (no use of the rest of the paid period)
 //   refund / revoke  -> the payment is marked refunded (its unpaid commission is voided) and Pro ends
 //
 // Setup (docs/SUBSCRIPTIONS.md): Pub/Sub topic + push subscription to
@@ -70,9 +69,9 @@ Deno.serve(withRequestLog("billing-webhook-google-rtdn", async (req) => {
     }
     if (type === REVOKED) await db.from("payments").update({ status: "refunded" }).eq("order_id", sub.orderId ?? "");
 
-    // pro_until follows Google's answer for this subscription; once it is cancelled, revoked or expired, Pro ends now.
+    // pro_until always follows Google's answer for this subscription.
     if (deviceId) {
-      const until = sub.active ? sub.expiry : new Date().toISOString();
+      const until = type === REVOKED || !sub.active ? (type === REVOKED ? new Date().toISOString() : sub.expiry) : sub.expiry;
       await db.from("devices").update({ pro_until: until, plan: sub.active ? sub.planKey : null }).eq("id", deviceId);
     }
     return json({ ok: true, type, state: sub.state, device: deviceId ? deviceId.slice(0, 8) : null,
