@@ -45,34 +45,37 @@ Track workouts, Indian meals, weight & progress photos. Private, offline-first.
 ```
 EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS.
 
-FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone — use it completely offline, or sign in optionally for encrypted cloud sync. There are no ads and no tracking.
+FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone. Use it fully offline, or sign in for optional encrypted cloud sync. No ads.
 
 TRAIN
-• Filterable exercise library (muscle, equipment, difficulty, curated picks), mesocycles & deloads
-• Live workout sessions with supersets, Warm-up/Drop/Failure sets, per-set RPE & e1RM
-• Interactive front/back anatomical Muscle Heatmap & ongoing chronometer rest-timer notification
-• Strong/Hevy CSV workout importer, progressive overload hints & 4:5 / 9:16 Story / Selfie Sticker PNG share cards
+• Exercise library with filters for muscle, equipment and difficulty, plus mesocycles and deloads
+• Live workouts with supersets, warm-up, drop and failure sets, RPE and estimated 1RM
+• Front and back muscle heatmap and a rest timer in your notifications
+• Import workouts from Strong or Hevy CSV, get progressive overload hints, and share story-size workout cards
 
 FUEL
-• Indian- and vegetarian-friendly food DB with 7 key micronutrients + weekly adaptive macro check-ins
-• Live CameraX barcode scanner, on-device FSSAI/international Nutrition Label OCR, natural-language & voice meal logger
-• 7-day allergy/intolerance-filtered meal planner, grocery checklist, saved meal combos & calorie cycling
+• Indian and vegetarian-friendly food database with key micronutrients and weekly macro check-ins
+• Barcode scanner, nutrition-label reading on your phone, and quick meal logging by text or voice
+• 7-day meal planner that respects allergies, plus a grocery list and saved meal combos
 
-PROGRESS & LABS
-• Daily Readiness & Training Strain score (sleep, HRV/RHR, recovery, acute:chronic ratio)
-• Metric (kg/cm/ml) & Imperial (lb/in/fl oz) units, EWMA smoothed trend chart, goal date prediction & scale photo OCR
-• Guided breathwork & mobility timer, Vitals & Blood Labs (BP, glucose, HbA1c, Vitamin D/B12, lipids)
-• Opt-in menstrual cycle tracker & adaptive Light/Dark Home-Screen Widget (calories left, streak, +Water, Snap meal, Train)
+PROGRESS
+• Daily readiness and training strain from sleep, heart-rate variability, resting heart rate and recovery
+• Smoothed weight trend, goal date prediction, progress photos, metric or imperial units
+• Guided breathwork and mobility timer
+• Vitals and blood labs: blood pressure, glucose, HbA1c, vitamins and lipids
+• Optional cycle tracker and a home-screen widget
 
 WATCH & HEALTH
-• Two-way Health Connect sync: steps, HR, resting HR, HRV, SpO₂, sleep, blood pressure, blood glucose & weight
-• Writes weight, workouts, water and meals back to keep your health apps in sync
+• Two-way Health Connect sync: steps, heart rate, HRV, SpO₂, sleep, blood pressure, glucose and weight
+• Workouts, water, meals and weight you log are written back to your other health apps
 
-COACH & PRIVATE BY DESIGN
-• Persistent AI coach chat (offline rules engine + optional Gemini/Ollama + quick logs + voice)
-• Optional end-to-end encrypted cloud sync, biometric lock, encrypted ZIP backups, English/Hindi/Gujarati
+AI COACH (PRO)
+• Coach chat, meal-photo analysis and plan help powered by Google Gemini, only when you ask
 
-FitDecoded provides general fitness information and is not medical advice.
+PRIVATE BY DESIGN
+• Encrypted cloud sync, Google Drive backup, biometric lock
+
+FitDecoded gives general fitness information and is not medical advice.
 
 Developed by VERIQON TECHNOLOGIES.
 ```
@@ -85,7 +88,11 @@ Developed by VERIQON TECHNOLOGIES.
 | Feature graphic 1024×500 | `docs/store/feature_graphic_1024x500.png` |
 | Phone screenshots (2–8) | `docs/store/screenshots/` (local only, not in git, because they show real data). For the public listing, retake them with a demo profile. |
 
-**Contact details:** website `https://veriqontechnologies.in/`, plus your support email.
+**Contact details:** website `https://veriqontechnologies.in/`, email `support@veriqontechnologies.in`.
+
+**URLs for Play Console (22 Dec 2026):** privacy policy `https://veriqontechnologies.in/privacy-policy/`, delete-account `https://veriqontechnologies.in/delete-account/`.
+
+**Other answers:** Advertising ID: No. Content rating: category *All other app types*, Yes only to digital purchases (and generative AI if asked). App access: give a test email/password (sign up in the app; email confirmation is off) and say Pro is behind the `fitdecoded_pro` subscription.
 
 ---
 
