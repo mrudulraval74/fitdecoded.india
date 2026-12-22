@@ -25,7 +25,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.10 | Paywall shows price, period, auto-renew and how to cancel | ✅ | Plus **Restore purchase** and a **Cancel subscription** link to Google Play. |
 | 1.11 | In-app free trial without a card | ✅ | No Play trial offer, so make sure `trial-3d` isn't active in Play (step 8.3). |
 | 1.12 | License testers | ❓ | Add them in Play Console › Settings › License testing (step 8.5). |
-| 1.13 | Payments profile, bank, service fee | ✅ | 22 Dec: individual payments profile, merchant accounts (India-only and cross-border), bank added (test deposit to confirm), 15% service fee accepted. Cross-border KYC (BillDesk) is needed only to sell outside India. |
+| 1.13 | Payments profile, bank, service fee | ⚠️ | 22 Dec: individual payments profile and merchant accounts (India-only and cross-border) created, account group made. **Still to do:** add the bank account and confirm the test deposit, and accept the 15% service fee terms. Cross-border KYC (BillDesk) only needed to sell outside India. |
 
 ## 2. Build and technical requirements
 
