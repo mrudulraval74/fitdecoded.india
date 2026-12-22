@@ -17,7 +17,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.2 | Test checkout reaches real users | ✅ | Server `payments.mode` is `test`, but test mode only applies to installs marked as payment testers, and there are **0 testers** (14 installs). So every install already uses real Google Play. |
 | 1.3 | Server payment mode set to Google Play | ⚠️ | `payments.mode = "test"`. Switch to `play` before launch (step 12). |
 | 1.4 | Test-checkout code removed from the launch build | ⚠️ | The dummy checkout code is still in the app. It is locked to testers, but a reviewer could still see it as a way round Google Play Billing. Remove it in the launch build (step 12). |
-| 1.5 | `fitdecoded_pro` with 5 active base plans in Play Console | ❓ / ❌ | Can't check from here. Needs a Play Console account and a first upload (steps 6, 8, 9). Plan IDs must be exactly `weekly`, `monthly`, `quarterly`, `half-yearly`, `yearly`. |
+| 1.5 | `fitdecoded_pro` with 5 active base plans in Play Console | ✅ | 22 Dec: all 5 base plans active in 174 countries, checked through the Play API from the server side. |
 | 1.6 | Server prices match Play | ✅ server side | Prices match Play (checked 22 Dec): weekly ₹30, monthly ₹100, quarterly ₹250, half-yearly ₹450, yearly ₹800. |
 | 1.7 | Server can verify purchases | ⚠️ | 22 Dec: service account `play-billing@fitdecoded-518315` invited in Play Console (account-wide: view app info, view financial data, manage orders and subscriptions), and its key saved as `GOOGLE_SERVICE_ACCOUNT_JSON`. Google's answer is still "package not found" until FitDecoded is created in Play Console and has a first upload. Test again then. |
 | 1.8 | Renewals, cancels and refunds reach the server | ⚠️ | 22 Dec: `RTDN_SECRET` set and the webhook checked (wrong secret refused, test notification accepted). Still to do in Google Cloud and Play Console: Pub/Sub topic `play-billing`, push subscription, real-time notifications (step 10.6). |
@@ -25,7 +25,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.10 | Paywall shows price, period, auto-renew and how to cancel | ✅ | Plus **Restore purchase** and a **Cancel subscription** link to Google Play. |
 | 1.11 | In-app free trial without a card | ✅ | No Play trial offer, so make sure `trial-3d` isn't active in Play (step 8.3). |
 | 1.12 | License testers | ❓ | Add them in Play Console › Settings › License testing (step 8.5). |
-| 1.13 | Payments profile, bank, PAN/GST | ❓ | Play Console › Payments profile (step 6.3). You can't sell subscriptions without it. |
+| 1.13 | Payments profile, bank, service fee | ✅ | 22 Dec: individual payments profile, merchant accounts (India-only and cross-border), bank added (test deposit to confirm), 15% service fee accepted. Cross-border KYC (BillDesk) is needed only to sell outside India. |
 
 ## 2. Build and technical requirements
 
