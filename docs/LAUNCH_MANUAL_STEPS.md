@@ -175,11 +175,11 @@ You can do this only after a first build has been uploaded (step 9, part 1). Do 
 
    | Base plan ID | Billing period | Price in India |
    |---|---|---|
-   | `weekly` | 1 week | ₹29 |
-   | `monthly` | 1 month | ₹99 |
-   | `quarterly` | 3 months | ₹249 |
-   | `half-yearly` | 6 months | ₹449 |
-   | `yearly` | 1 year | ₹799 |
+   | `weekly` | 1 week | ₹30 |
+   | `monthly` | 1 month | ₹100 |
+   | `quarterly` | 3 months | ₹250 |
+   | `half-yearly` | 6 months | ₹450 |
+   | `yearly` | 1 year | ₹800 |
 
    For other countries, let Google convert the prices.
 3. **Don't create any free-trial offer.** The app has its own free trial with no card. If `trial-3d` exists, deactivate it.

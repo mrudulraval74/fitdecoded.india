@@ -16,11 +16,11 @@ The app sells one auto-renewing subscription through **Google Play Billing** (Bi
 
 | Base plan ID | Length | Suggested price | Per month | Saving vs monthly |
 |---|---|---|---|---|
-| `weekly` | 1 week | ₹29 | – | – |
-| `monthly` | 1 month | ₹99 | ₹99 | – |
-| `quarterly` | 3 months | ₹249 | ₹83 | 16% |
-| `half-yearly` | 6 months | ₹449 | ₹75 | 24% |
-| `yearly` | 12 months | ₹799 | ₹67 | 32% |
+| `weekly` | 1 week | ₹30 | – | – |
+| `monthly` | 1 month | ₹100 | ₹100 | – |
+| `quarterly` | 3 months | ₹250 | ₹83 | 17% |
+| `half-yearly` | 6 months | ₹450 | ₹75 | 25% |
+| `yearly` | 12 months | ₹800 | ₹67 | 33% |
 
 There is no 15-day plan, because Play doesn't support that length.
 
