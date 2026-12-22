@@ -86,14 +86,19 @@ object MealTextParser {
         "patra" to listOf("patrode", "alu vadi"), "vada" to listOf("vadas", "wada"), "wada" to listOf("vada"),
     )
 
+    // Compiled once: the search functions below run for every food on every search.
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val NON_LETTERS = Regex("[^a-z]+")
+    private val SPACES = Regex("\\s+")
+
     /**
      * Typo-tolerant match for search ("jalebo" finds "Jalebi", "dhoklaa" finds "Dhokla"). Every query word of
      * 3+ letters must be within a small edit distance of the start of some word in [name].
      */
     fun fuzzyMatches(query: String, name: String): Boolean {
-        val q = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+        val q = query.lowercase().split(NON_WORD).filter { it.length >= 3 }
         if (q.isEmpty()) return false
-        val words = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val words = name.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
         return q.all { t ->
             val allowed = if (t.length <= 4) 1 else 2
             words.any { w -> w.startsWith(t) || editDistance(t, w.take(t.length + 1)) <= allowed || editDistance(t, w) <= allowed }
@@ -194,9 +199,9 @@ object MealTextParser {
     fun matchesSearch(name: String, rawQuery: String, expanded: List<String> = expandSearchQueries(rawQuery)): Boolean {
         val n = name.lowercase()
         if (expanded.any { n.contains(it) }) return true
-        val tokens = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() && it !in FILLER_WORDS }
+        val tokens = rawQuery.trim().lowercase().split(SPACES).filter { it.isNotBlank() && it !in FILLER_WORDS }
         if (tokens.isEmpty()) return false
-        val words = n.split(Regex("[^a-z]+")).filter { it.isNotBlank() }
+        val words = n.split(NON_LETTERS).filter { it.isNotBlank() }
         return tokens.all { t -> tokenMatches(t, n, words) }
     }
 
@@ -230,7 +235,7 @@ object MealTextParser {
         val q = rawQuery.trim().lowercase()
         if (q.isBlank()) return emptyList()
         val variants = linkedSetOf(q)
-        val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val tokens = q.split(SPACES).filter { it.isNotBlank() }
         tokens.forEach { t ->
             REGIONAL_SEARCH_ALIASES[t]?.forEach { alias ->
                 variants += alias

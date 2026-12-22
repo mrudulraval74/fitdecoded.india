@@ -85,7 +85,7 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
 fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
-    val plans by repo.planDao.observePlans().collectAsStateWithLifecycle(emptyList())
+    val plans by remember(repo) { repo.planDao.observePlans() }.collectAsStateWithLifecycle(emptyList())
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var custom by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<WorkoutPlan?>(null) }
@@ -161,7 +161,7 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     val actions = rememberActions()
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     var plan by remember { mutableStateOf<WorkoutPlan?>(null) }
-    val days by repo.planDao.observeDays(id).collectAsStateWithLifecycle(emptyList())
+    val days by remember(repo, id) { repo.planDao.observeDays(id) }.collectAsStateWithLifecycle(emptyList())
     var addingToDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -292,7 +292,7 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val actions = rememberActions()
-    val allSessions by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    val allSessions by remember(repo) { repo.sessionDao.observeCompleted() }.collectAsStateWithLifecycle(emptyList())
     var pendingCsvText by remember { mutableStateOf<String?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) actions.run {
@@ -548,7 +548,7 @@ fun RecordsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
-    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val records by remember(repo) { repo.sessionDao.observeRecords() }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
     LaunchedEffect(records) { records.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "" } }
     ScreenScaffold("Personal records", back) {
@@ -589,7 +589,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
     val unitSys = settings?.unitSystem
     var rec by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var swapIdx by remember { mutableStateOf<Int?>(null) }
-    val openSession by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
+    val openSession by remember(repo) { repo.sessionDao.observeOpen() }.collectAsStateWithLifecycle(null)
     LaunchedEffect(Unit) { rec = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull() }
 
     suspend fun recordChoice(r: WorkoutRecommender.Recommendation, status: String) {

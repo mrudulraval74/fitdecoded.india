@@ -48,7 +48,7 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String
     val actions = rememberActions()
     val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     var blockedByLimit by remember { mutableStateOf(false) }
-    val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
+    val categories by remember(repo) { repo.foodDao.observeCategories() }.collectAsStateWithLifecycle(emptyList())
     var existing by remember { mutableStateOf<FoodItem?>(null) }
     var name by remember { mutableStateOf("") }
     var perServing by remember { mutableStateOf(false) }

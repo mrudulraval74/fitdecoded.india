@@ -64,8 +64,8 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val slot = remember { defaultMeal().name }
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val units = settings?.unitSystem
-    val activeFast by repo.fastingDao.observeActive().collectAsStateWithLifecycle(null)
-    val sups by repo.supplementDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val activeFast by remember(repo) { repo.fastingDao.observeActive() }.collectAsStateWithLifecycle(null)
+    val sups by remember(repo) { repo.supplementDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
     val meds by repo.medications.collectAsStateWithLifecycle(emptyList())
     var query by remember { mutableStateOf("") }
 

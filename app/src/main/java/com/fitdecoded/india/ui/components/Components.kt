@@ -153,8 +153,10 @@ fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding
 }
 
 /**
- * Cards rise and fade in as a screen appears, in a short cascade: cards composed together form a burst
+ * Cards rise and fade in as a page opens, in a short cascade: cards composed together form a burst
  * and each one starts 45 ms after the previous (at most 7 steps), so lists flow in instead of popping.
+ * Only while the page is opening: cards that appear later (scrolled into view, new search results) are
+ * simply there. Fading each of them in made lists look blank and jumpy while scrolling.
  */
 private object CardCascade {
     private var burstStart = 0L
@@ -166,8 +168,23 @@ private object CardCascade {
     }
 }
 
+private const val PAGE_OPENING_MS = 500L
+
+/** When the page on screen opened ([android.os.SystemClock.uptimeMillis]), or null outside a [PageEnter]. */
+private val LocalPageOpenedAt = staticCompositionLocalOf<Long?> { null }
+
+/** Wraps one page of the app, so its cards know when it opened. See [cardEnter]. */
+@Composable
+fun PageEnter(content: @Composable () -> Unit) {
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    CompositionLocalProvider(LocalPageOpenedAt provides openedAt, content = content)
+}
+
 @Composable
 fun Modifier.cardEnter(): Modifier {
+    val openedAt = LocalPageOpenedAt.current
+    val animate = remember { openedAt != null && android.os.SystemClock.uptimeMillis() - openedAt < PAGE_OPENING_MS }
+    if (!animate) return this
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(CardCascade.nextDelay())

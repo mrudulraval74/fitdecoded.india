@@ -93,18 +93,21 @@ interface SessionDao {
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' AND epochDay = :day") fun observeCompletedOn(day: Long): Flow<List<WorkoutSession>>
     @Insert suspend fun insert(s: WorkoutSession): Long
     @Update suspend fun update(s: WorkoutSession)
+    @Query("UPDATE workout_sessions SET notes = :notes WHERE id = :id") suspend fun setSessionNotes(id: Long, notes: String)
     @Delete suspend fun delete(s: WorkoutSession)
 
     @Query("SELECT * FROM workout_exercises WHERE sessionId = :sid ORDER BY orderIndex") fun observeExercises(sid: Long): Flow<List<WorkoutExercise>>
     @Query("SELECT * FROM workout_exercises WHERE sessionId = :sid ORDER BY orderIndex") suspend fun exercises(sid: Long): List<WorkoutExercise>
     @Insert suspend fun insertExercise(e: WorkoutExercise): Long
     @Update suspend fun updateExercise(e: WorkoutExercise)
+    @Query("UPDATE workout_exercises SET notes = :notes WHERE id = :id") suspend fun setExerciseNotes(id: Long, notes: String)
     @Update suspend fun updateExercises(e: List<WorkoutExercise>)
     @Delete suspend fun deleteExercise(e: WorkoutExercise)
 
     @Query("SELECT * FROM workout_sets WHERE workoutExerciseId IN (SELECT id FROM workout_exercises WHERE sessionId = :sid) ORDER BY setIndex")
     fun observeSets(sid: Long): Flow<List<WorkoutSet>>
     @Query("SELECT * FROM workout_sets WHERE workoutExerciseId = :weId ORDER BY setIndex") suspend fun sets(weId: Long): List<WorkoutSet>
+    @Query("SELECT * FROM workout_sets WHERE id = :id") suspend fun set(id: Long): WorkoutSet?
     @Insert suspend fun insertSet(s: WorkoutSet): Long
     @Insert suspend fun insertSets(s: List<WorkoutSet>)
     @Update suspend fun updateSet(s: WorkoutSet)

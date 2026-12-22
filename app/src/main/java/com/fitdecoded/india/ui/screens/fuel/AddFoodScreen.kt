@@ -28,6 +28,7 @@ import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOf
 
 /** Chip value for the Supplements tab (kept after the older tabs so their numbers don't change). */
@@ -51,7 +52,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     var autoSwitched by remember { mutableStateOf(supplementMeal) }
     var category by remember { mutableStateOf<Long?>(null) }
     val profile by repo.profile.collectAsStateWithLifecycle(null)
-    val categories by repo.foodDao.observeCategories().collectAsStateWithLifecycle(emptyList())
+    val categories by remember(repo) { repo.foodDao.observeCategories() }.collectAsStateWithLifecycle(emptyList())
     val supplementCat = categories.firstOrNull { it.name == FoodSeedSupplements.CATEGORY }?.id
     val recentFoods by remember { repo.foodDao.recent() }.collectAsStateWithLifecycle<List<FoodItem>?>(null)
     var allFoodsCache by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
@@ -62,9 +63,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             if (recentFoods!!.none { it.fitsDiet(profile) }) tab = 3
         }
     }
-    val list by remember(query, tab, category, supplementCat) {
+    val tabFoods by remember(tab, category, supplementCat) {
         when {
-            query.isNotBlank() -> flowOf(emptyList())
             tab == TAB_SUPPLEMENTS -> supplementCat?.let { repo.foodDao.byCategory(it) } ?: flowOf(emptyList())
             tab == 1 -> repo.foodDao.favourites()
             tab == 2 && category != null -> repo.foodDao.byCategory(category!!)
@@ -72,21 +72,26 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
             tab == 0 -> repo.foodDao.recent()
             else -> repo.foodDao.search("")
         }
-    }.collectAsStateWithLifecycle(emptyList())
+    }.collectAsStateWithLifecycle<List<FoodItem>?>(null)
+    val list = tabFoods.orEmpty() // null only until the first read is done
     val expandedQueries = remember(query) { com.fitdecoded.india.domain.MealTextParser.expandSearchQueries(query) }
     // Matching thousands of foods (with typo tolerance) is too slow for the main thread: it froze the app while
     // typing. It runs in the background, a moment after the last keystroke; the previous results stay meanwhile.
     var searchMatches by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    // The query each result list belongs to: "No foods found" waits until both searches have answered this query.
+    var matchedQuery by remember { mutableStateOf("") }
+    var libraryQuery by remember { mutableStateOf("") }
     LaunchedEffect(query, allFoodsCache, list) {
-        if (query.isBlank()) { searchMatches = list; return@LaunchedEffect }
+        if (query.isBlank()) { searchMatches = list; matchedQuery = query; return@LaunchedEffect }
         kotlinx.coroutines.delay(150)
         val q = query
         val base = allFoodsCache.ifEmpty { list }
         searchMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             // Spelling groups + one-typo match (matchesSearch), then near spellings for anything still missing.
-            val exact = base.filter { f -> com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, q, expandedQueries) }
+            val exact = base.filter { f -> ensureActive(); com.fitdecoded.india.domain.MealTextParser.matchesSearch(f.name, q, expandedQueries) }
             val exactSet = exact.toHashSet()
             val fuzzy = if (exact.size >= 5) emptyList() else base.filter { f ->
+                ensureActive() // typing on stops this search instead of letting old ones pile up
                 f !in exactSet && com.fitdecoded.india.domain.MealTextParser.fuzzyMatches(q, f.name)
             }
             exact.sortedWith(compareByDescending<FoodItem> { com.fitdecoded.india.domain.FoodSearchRank.score(it.name, q) }
@@ -95,23 +100,30 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     .thenByDescending { it.lastUsedAt ?: 0L }
                     .thenBy { it.name.length }) + fuzzy.sortedBy { it.name.length }
         }
+        matchedQuery = q
     }
     val portionForState = remember { mutableStateOf<FoodItem?>(null) }
     var portionFor by portionForState
-    val visible = searchMatches.filter { it.fitsDiet(profile) }
+    val shown = if (query.isBlank()) list else searchMatches
+    val visible = remember(shown, profile) { shown.filter { it.fitsDiet(profile) } }
     // Bundled offline library (INDB Indian recipes, Indian packaged products, USDA generic foods).
     val ctx = LocalContext.current
     val library = ctx.container.foodLibrary
     var libraryHits by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     LaunchedEffect(query) {
-        libraryHits = emptyList()
-        if (query.trim().length >= 2) {
+        // The previous hits stay until the new ones are in: emptying the list on every letter made it jump.
+        if (query.trim().length < 2) libraryHits = emptyList()
+        else {
             kotlinx.coroutines.delay(200) // wait for typing to pause
             libraryHits = library.search(query).map { it.toFoodItem() }
         }
+        libraryQuery = query
     }
-    val ownNames = remember(searchMatches) { searchMatches.map { it.name.lowercase() }.toHashSet() }
-    val libraryVisible = libraryHits.filter { it.fitsDiet(profile) && it.name.lowercase() !in ownNames }
+    val libraryVisible = remember(libraryHits, shown, profile) {
+        val ownNames = shown.mapTo(HashSet()) { it.name.lowercase() }
+        libraryHits.filter { it.fitsDiet(profile) && it.name.lowercase() !in ownNames }.distinctBy { it.barcode ?: it.name }
+    }
+    val searching = query.isNotBlank() && (matchedQuery != query || libraryQuery != query)
     // Online search (Open Food Facts, worldwide) only when the user taps it; sends just the search words.
     val barcodeService = remember { com.fitdecoded.india.ai.BarcodeService(ctx) }
     var onlineHits by remember(query) { mutableStateOf<List<FoodItem>?>(null) }
@@ -132,9 +144,14 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         }
     }
     var showBasketSheet by remember { mutableStateOf(false) }
-    val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val recipes by remember(repo) { repo.recipeDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val matchingRecipes = remember(query, recipes) { if (query.isBlank()) emptyList() else recipes.filter { it.name.contains(query.trim(), true) } }
+    val matchingLib = remember(query) {
+        if (query.isBlank()) emptyList() else com.fitdecoded.india.data.seed.RecipeLibrary.all.withIndex().filter { it.value.name.contains(query.trim(), true) }.take(5)
+    }
     var recipeServings by remember { mutableStateOf<com.fitdecoded.india.data.db.Recipe?>(null) }
-    val savedMeals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val savedMeals by remember(repo) { repo.savedMealDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val matchingCombos = remember(query, savedMeals) { if (query.isBlank()) emptyList() else savedMeals.filter { it.name.contains(query.trim(), true) } }
     var saveComboDialog by remember { mutableStateOf(false) }
     // Picking a food logs it straight to the meal (one step). Anything already in the basket goes with it.
     fun logNow(item: MealItem) {
@@ -211,11 +228,6 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     items(recipes, key = { it.id }) { r -> FDCard(onClick = { recipeServings = r }, padding = 12.dp) { Text(r.name, style = MaterialTheme.typography.titleSmall); Text("${r.servings.trimmed()} servings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
                 }
             } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                val matchingRecipes = if (query.isBlank()) emptyList() else recipes.filter { it.name.contains(query.trim(), true) }
-                val matchingCombos = if (query.isBlank()) emptyList() else savedMeals.filter { it.name.contains(query.trim(), true) }
-                val matchingLib = if (query.isBlank()) emptyList() else com.fitdecoded.india.data.seed.RecipeLibrary.all.withIndex().filter {
-                    it.value.name.contains(query.trim(), true)
-                }.take(5)
                 if (tab == TAB_SUPPLEMENTS && query.isBlank()) item {
                     FDCard(padding = 12.dp) {
                         Text("Creatine, whey, mass gainer & more", style = MaterialTheme.typography.titleSmall)
@@ -225,7 +237,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         SecondaryButton("Add my own supplement", { nav(R.foodEdit(category = FoodSeedSupplements.CATEGORY)) }, Modifier.fillMaxWidth(), icon = Icons.Default.AddBox)
                     }
                 }
-                if (tab != TAB_SUPPLEMENTS && visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty() && libraryVisible.isEmpty() && onlineHits.isNullOrEmpty()) item {
+                if (!searching && tabFoods != null && tab != TAB_SUPPLEMENTS && visible.isEmpty() && matchingRecipes.isEmpty() && matchingCombos.isEmpty() && matchingLib.isEmpty() && libraryVisible.isEmpty() && onlineHits.isNullOrEmpty()) item {
                     EmptyState(Icons.Default.SearchOff, if (query.isBlank() && tab == 0) "No recent foods" else "No foods found",
                         if (query.isBlank() && tab == 2 && category == null) "Pick a category above." else "Create a custom food, scan a barcode, or browse recipes.",
                         action = if (query.isNotBlank()) "Create '${query.trim()}'" else "Create custom food") { nav(R.foodEdit()) }
@@ -238,12 +250,14 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                     }
                 }
                 items(visible, key = { "food_${it.id}" }) { f ->
-                    val allergenWarning = !com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
-                        f,
-                        profile?.allergies.orEmpty(),
-                        profile?.intolerances.orEmpty(),
-                        profile?.foodsToAvoid.orEmpty(),
-                    )
+                    val allergenWarning = remember(f, profile) {
+                        !com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
+                            f,
+                            profile?.allergies.orEmpty(),
+                            profile?.intolerances.orEmpty(),
+                            profile?.foodsToAvoid.orEmpty(),
+                        )
+                    }
                     FoodRow(
                         f = f,
                         allergenWarning = allergenWarning,
@@ -310,7 +324,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                             Text("Nothing found online either. Create it as a custom food, or snap the label.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         } else SectionTitle("Online · Open Food Facts (${onlineHits!!.size})")
                     }
-                    items(onlineHits.orEmpty().filter { it.fitsDiet(profile) }, key = { "off_${it.barcode ?: it.name}" }) { f ->
+                    items(onlineHits.orEmpty().filter { it.fitsDiet(profile) }.distinctBy { it.barcode ?: it.name }, key = { "off_${it.barcode ?: it.name}" }) { f ->
                         FoodRow(f = f, onClick = { openPortion(f) }, onQuickAdd = { quickLog(f) })
                     }
                 }

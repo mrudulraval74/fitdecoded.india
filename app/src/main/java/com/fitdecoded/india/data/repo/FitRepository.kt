@@ -409,6 +409,16 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         sessionDao.updateSet(s)
     }
 
+    /**
+     * Changes one set from its latest saved values, in one transaction, so typing a weight and ticking the set at
+     * the same moment can't undo each other. Nothing is written when [change] changes nothing.
+     */
+    suspend fun editSet(id: Long, change: (WorkoutSet) -> WorkoutSet) = db.withTransaction {
+        val saved = sessionDao.set(id) ?: return@withTransaction
+        val updated = change(saved)
+        if (updated != saved) updateSet(updated)
+    }
+
     suspend fun pauseSession(s: WorkoutSession) {
         if (s.status != "in_progress") return
         val now = System.currentTimeMillis()

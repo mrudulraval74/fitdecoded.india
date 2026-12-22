@@ -47,7 +47,7 @@ private val yogaExerciseNames = com.fitdecoded.india.domain.Stretches.FLOWS.reve
 @Composable
 fun YogaScreen(nav: (String) -> Unit, back: () -> Unit, sessionId: Long = 0L, prs: Int = 0) {
     val repo = LocalContext.current.container.repo
-    val exercises by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val exercises by remember(repo) { repo.exerciseDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
     val poses = yogaExerciseNames.mapNotNull { name -> exercises.firstOrNull { it.name.equals(name, ignoreCase = true) } }
     var trainedMuscles by remember(sessionId) { mutableStateOf<List<String>>(emptyList()) }
     var workedExercises by remember(sessionId) { mutableStateOf<List<Exercise>>(emptyList()) }
