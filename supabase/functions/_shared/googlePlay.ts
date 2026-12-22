@@ -13,7 +13,7 @@ export const playConfigured = () => !!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"
 
 export type PlaySub = {
   state: string;               // SUBSCRIPTION_STATE_ACTIVE, _IN_GRACE_PERIOD, _ON_HOLD, _PAUSED, _CANCELED, _EXPIRED, _PENDING …
-  active: boolean;             // the user should have Pro right now (a cancelled subscription ends Pro at once)
+  active: boolean;             // the user should have Pro right now
   productId: string | null;
   basePlanId: string | null;   // monthly, quarterly, half-yearly, yearly
   planKey: string | null;      // the console's key: monthly, quarterly, half_yearly, yearly
@@ -69,7 +69,7 @@ export async function getSubscription(purchaseToken: string): Promise<PlaySub | 
   const basePlanId: string | null = item?.offerDetails?.basePlanId ?? null;
   return {
     state,
-    active: ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(state) &&
+    active: ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"].includes(state) &&
       !!expiry && Date.parse(expiry) > Date.now(),
     productId: item?.productId ?? null,
     basePlanId, planKey: basePlanId ? basePlanId.replace(/-/g, "_") : null,
