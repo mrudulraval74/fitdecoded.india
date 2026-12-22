@@ -104,3 +104,28 @@ do $$ declare n int; begin
   raise notice 'PASS backups are private to each user and limited to the sync file';
 end $$;
 reset role;
+
+-- 8. Retention: the nightly purge clears old network-address hashes and deletes expired logs, and keeps recent rows.
+insert into public.ai_usage(feature, model, ip_hash, created_at) values
+  ('qa_old_ip', 'm', 'aaaa', now() - interval '8 days'), ('qa_new_ip', 'm', 'bbbb', now() - interval '1 day'),
+  ('qa_expired', 'm', null, now() - interval '14 months');
+insert into public.free_trials(device_hash, started_at, ends_at, ip_hash) values
+  ('qa_trial_old', now() - interval '8 days', now(), 'cccc');
+insert into public.api_request_logs(function_name, status, duration_ms, created_at) values
+  ('qa_old', 200, 1, now() - interval '31 days'), ('qa_new', 200, 1, now());
+set role anon;
+do $$ begin
+  begin perform public.purge_expired_data(); raise exception 'FAIL anon can run the purge';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select public.purge_expired_data();
+do $$ begin
+  if (select ip_hash from public.ai_usage where feature = 'qa_old_ip') is not null then raise exception 'FAIL old AI ip hash kept'; end if;
+  if (select ip_hash from public.ai_usage where feature = 'qa_new_ip') is null then raise exception 'FAIL recent AI ip hash cleared too early'; end if;
+  if exists (select 1 from public.ai_usage where feature = 'qa_expired') then raise exception 'FAIL expired AI usage kept'; end if;
+  if (select ip_hash from public.free_trials where device_hash = 'qa_trial_old') is not null then raise exception 'FAIL old trial ip hash kept'; end if;
+  if exists (select 1 from public.api_request_logs where function_name = 'qa_old') then raise exception 'FAIL old request log kept'; end if;
+  if not exists (select 1 from public.api_request_logs where function_name = 'qa_new') then raise exception 'FAIL recent request log deleted'; end if;
+  raise notice 'PASS retention purge clears old hashes and logs, keeps recent ones';
+end $$;

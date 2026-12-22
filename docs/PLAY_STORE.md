@@ -95,7 +95,7 @@ Developed by VERIQON TECHNOLOGIES.
 |---|---|
 | Privacy policy | Your public URL (§1) |
 | Ads | **No, my app does not contain ads** |
-| App access | **Login / registration required when accounts are enabled.** Users sign in or register with email, while fitness data stays local with optional encrypted cloud sync. Provide a test email/password in Play Console notes so reviewers can sign in and verify cloud sync and in-app deletion (`Profile › Sync settings › Delete account`). |
+| App access | **Login / registration required when accounts are enabled.** Reviewers must be able to reach every feature on the first try: give a working test account, and if Pro features are behind the paywall, say in the notes how to reach them (for example a licence-tester account or a test account with Pro). Missing or broken test logins are one of the most common first-review rejections. Users sign in or register with email, while fitness data stays local with optional encrypted cloud sync. Provide a test email/password in Play Console notes so reviewers can sign in and verify cloud sync and in-app deletion (`Profile › Sync settings › Delete account`). |
 | Content rating (IARC) | Category **Reference, News or Educational / Health & Fitness**. Answer *No* to violence, sexuality, language, drugs, gambling and user-to-user communication. Expected rating: **Everyone / 3+**. |
 | Target audience | **18 and over** only. The app is not designed for children. |
 | News app | No |
@@ -123,13 +123,13 @@ General answers:
 | Personal info › **Email address** | Yes | No | Yes | Account management | Optional sign-in (Supabase Auth) |
 | Personal info › **User IDs** | Yes | No | Yes | Account management | Supabase account ID |
 | Personal info › **Name** | Yes | No | Yes | App functionality | Inside the end-to-end encrypted sync file |
-| Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; AI analysis when the user asks |
-| Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file |
-| Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal or body photo sent to Gemini only when the user taps Analyse and confirms |
+| Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; with cloud AI on, the health summary (conditions, medicines, vitals, lab results) sent with coach, plan and recipe requests, and lab-report or medicine-label photos the user scans |
+| Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file; with cloud AI on, body stats, training notes and 7-day watch averages (steps, sleep, heart rate, HRV, SpO2) in the AI health summary |
+| Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal, body, lab-report or label photo sent to Gemini only when the user taps Analyse or Scan after consenting |
 | App info and performance › **Crash logs** | Yes | No | Yes | App functionality (fixing crashes) | Only when the user taps Send report after a crash |
-| Device or other IDs › **Device or other IDs** | Yes | No | No | App functionality, fraud prevention | Random install ID (not the advertising ID or IMEI): settings, Pro status, AI limits, gym link; one-way hash of the app-specific Android ID: one free trial per phone |
+| Device or other IDs › **Device or other IDs** | Yes | No | No | App functionality, fraud prevention | Random install ID (not the advertising ID or IMEI): settings, Pro status, AI limits, gym link; one-way hash of the app-specific Android ID: one free trial per phone; salted hash of the IP address (cleared after 7 days): trial and AI abuse checks |
 | Financial info › **Purchase history** | Yes | No | Yes | App functionality, account management | Order ID, plan, price and date of Pro purchases (never card or UPI details) |
-| App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety, fixing problems) | An AI answer the user chooses to report, with their optional note; an app-issue report the user writes and sends from the bug icon (title, description, steps, page) |
+| App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety, fixing problems) | An AI answer the user chooses to report, with their optional note; an app-issue report the user writes and sends from the bug icon (title, description, steps, page); coach questions and typed-food descriptions sent to Gemini when the user asks (processed ephemerally) |
 | App activity › **App interactions** | Yes | No | Yes | Analytics | Only with *Settings › Privacy & Data › Share usage analytics* on: per feature and day, page opens and one-tap log counts (no health values) |
 | App activity › **Other actions** | Yes | No | No | App functionality, legal compliance | Consent records: which consents were given or withdrawn, policy version and time |
 | Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No third-party analytics, crash SDKs or ads |
