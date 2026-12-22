@@ -129,3 +129,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// PrivacyPolicyCopyTest reads these files, so a policy edit must re-run the unit tests.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("docs/PRIVACY_POLICY.md")).withPropertyName("privacyPolicyDocs")
+    inputs.file(file("src/main/assets/privacy_policy.md")).withPropertyName("privacyPolicyApp")
+}

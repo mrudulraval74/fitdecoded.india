@@ -11,8 +11,11 @@ trap '"${AS[@]}" "$BIN/pg_ctl -D $DIR/data stop -m fast" >/dev/null 2>&1 || true
 "${AS[@]}" "'$BIN/initdb' -D '$DIR/data' -A trust >/dev/null && '$BIN/pg_ctl' -D '$DIR/data' -o \"-p $PORT -k $DIR -c listen_addresses=''\" -l '$DIR/log' start >/dev/null"
 PSQL=(psql -h "$DIR" -p "$PORT" -U postgres -d postgres -q -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$ROOT/qa/db/supabase_stubs.sql"
-for f in "$ROOT"/supabase/migrations/*.sql; do echo "apply $(basename "$f")"; "${PSQL[@]}" -f "$f" 2>&1 | grep -v NOTICE || true; done
-# Self-service account deletion lives in the setup script, not a migration.
-sed -n '/create or replace function public.delete_user/,$p' "$ROOT/docs/SUPABASE_SETUP.sql" | "${PSQL[@]}"
+# The setup script (storage bucket and policies, self-service account deletion) runs before the migrations, as on a new project.
+"${PSQL[@]}" -f "$ROOT/docs/SUPABASE_SETUP.sql" 2>&1 | { grep -v NOTICE || true; }
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  echo "apply $(basename "$f")"
+  "${PSQL[@]}" -f "$f" 2>&1 | { grep -v NOTICE || true; }   # pipefail stops the run if a migration fails
+done
 "${PSQL[@]}" -f "$ROOT/qa/db/access_test.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /ERROR/p'
 echo "All database checks passed."

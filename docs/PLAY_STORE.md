@@ -129,7 +129,7 @@ General answers:
 | App info and performance › **Crash logs** | Yes | No | Yes | App functionality (fixing crashes) | Only when the user taps Send report after a crash |
 | Device or other IDs › **Device or other IDs** | Yes | No | No | App functionality, fraud prevention | Random install ID (not the advertising ID or IMEI): settings, Pro status, AI limits, gym link; one-way hash of the app-specific Android ID: one free trial per phone |
 | Financial info › **Purchase history** | Yes | No | Yes | App functionality, account management | Order ID, plan, price and date of Pro purchases (never card or UPI details) |
-| App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety) | An AI answer the user chooses to report, with their optional note |
+| App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety, fixing problems) | An AI answer the user chooses to report, with their optional note; an app-issue report the user writes and sends from the bug icon (title, description, steps, page) |
 | App activity › **App interactions** | Yes | No | Yes | Analytics | Only with *Settings › Privacy & Data › Share usage analytics* on: per feature and day, page opens and one-tap log counts (no health values) |
 | App activity › **Other actions** | Yes | No | No | App functionality, legal compliance | Consent records: which consents were given or withdrawn, policy version and time |
 | Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No third-party analytics, crash SDKs or ads |

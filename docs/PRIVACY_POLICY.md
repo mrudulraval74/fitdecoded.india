@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 18 December 2026
+**Effective date:** 22 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/
 

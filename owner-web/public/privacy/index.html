@@ -5,7 +5,7 @@ h1{font-size:1.7rem}h2{font-size:1.15rem;margin-top:1.8em}a{color:#3b6d11}code{b
 table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}
 footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <h1>FitDecoded — Privacy Policy</h1>
-<p><strong>Effective date:</strong> 18 December 2026
+<p><strong>Effective date:</strong> 22 December 2026
 <strong>App:</strong> FitDecoded (Android, package <code>com.fitdecoded.india</code>)
 <strong>Developer:</strong> VERIQON TECHNOLOGIES — https://veriqon-technologies.onrender.com/</p>
 <p>FitDecoded is a fitness, nutrition and body-progress tracker built to be <strong>local-first</strong>: your data is stored on your phone, and nothing leaves it unless you turn on a feature that needs to, after we tell you what will be sent.</p>
@@ -46,15 +46,17 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <p>When you scan a barcode and agree to online lookups, only the <strong>barcode number</strong> is sent to Open Food Facts to fetch the product's nutrition values.</p>
 <p>When you open an exercise from the open exercise library, its demonstration photos are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.</p>
 <p>If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.</p>
-<h2>5a. Subscriptions and crash reports</h2>
+<h2>5a. Subscriptions, crash reports and issue reports</h2>
 <ul>
 <li>FITDECODED Pro is sold through Google Play Billing. Google handles the payment (Google Pay, UPI, cards) under Google's own privacy policy. The app only receives a purchase token and whether your subscription is active; it never sees your card or UPI details.</li>
 <li>If the app crashes, the technical details (app version, phone model, Android version and the error) are saved on your phone. Nothing is sent unless you choose <strong>Send report</strong> on the next launch. The report then goes to our server (Supabase) so we can fix the problem; it contains no health data, name or email. If our server can't be reached, your phone's share sheet opens instead so you decide where it goes.</li>
+<li>You can report an app issue from the bug icon in a page's top bar. Only when you tap <strong>Send report</strong>, the app sends the page, issue type, title, your description, optional reproduction steps and expected behavior, app version, phone model, Android version, language/locale and the random install ID to our server (Supabase). The owner can review it and mark it fixed. No logs, photos or health records are attached. A salted one-way hash of your network address is used only to limit spam and is deleted after seven days; the raw address is not stored with your report. Do not include passwords, contact details or health information in the text you write.</li>
 </ul>
 <h2>5b. App statistics and gym referrals</h2>
 <p>To run the service, the app sends our server (Supabase) a small status message when it opens:</p>
 <ul>
 <li>a <strong>random install ID</strong> created by the app (not your phone's advertising ID or IMEI; reinstalling makes a new one);</li>
+<li>a <strong>one-way hash of Android's app-specific device ID</strong>, only so the free trial can be used once per phone (the ID itself never leaves your phone, and the hash can't be turned back into it or linked to other apps);</li>
 <li>the app version, phone model, Android version and language;</li>
 <li>whether you have FITDECODED Pro, your plan and purchase records (order ID, plan and price; never card or UPI details);</li>
 <li>your account email, only if you're signed in; and</li>

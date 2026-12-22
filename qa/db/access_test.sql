@@ -87,3 +87,20 @@ do $$ begin
     raise exception 'FAIL install still holds the deleted account''s email or ID'; end if;
   raise notice 'PASS account deletion leaves no email on installs';
 end $$;
+
+-- 7. Cloud-sync backups: a user can read and write only files in their own folder.
+insert into storage.objects(bucket_id, name, owner) values
+  ('backups', '11111111-1111-1111-1111-111111111111/sync.bin', '11111111-1111-1111-1111-111111111111');
+set role authenticated; set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ declare n int; begin
+  select count(*) into n from storage.objects; if n <> 0 then raise exception 'FAIL user sees % backup files of others', n; end if;
+  begin insert into storage.objects(bucket_id, name) values ('backups', '11111111-1111-1111-1111-111111111111/evil.bin');
+    raise exception 'FAIL user wrote into another user''s backup folder';
+  exception when insufficient_privilege then null; end;
+  insert into storage.objects(bucket_id, name) values ('backups', '22222222-2222-2222-2222-222222222222/fitdecoded.fdbackup');
+  begin insert into storage.objects(bucket_id, name) values ('backups', '22222222-2222-2222-2222-222222222222/movie.mp4');
+    raise exception 'FAIL bucket accepts files other than the one sync file';
+  exception when insufficient_privilege then null; end;
+  raise notice 'PASS backups are private to each user and limited to the sync file';
+end $$;
+reset role;
