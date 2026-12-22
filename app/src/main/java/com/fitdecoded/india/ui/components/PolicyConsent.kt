@@ -81,7 +81,7 @@ fun PolicyUpdateScreen() {
                 busy = true
                 scope.launch { c.settings.acceptPolicy(healthData = true); busy = false }
             }, Modifier.fillMaxWidth(), enabled = checks.ready && !busy)
-            Text("If you don't agree, you can uninstall the app, which removes all its data from this phone, or write to privacy@veriqon.com.",
+            Text("If you don't agree, you can uninstall the app, which removes all its data from this phone, or write to support@veriqontechnologies.in.",
                 style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
         }
     }

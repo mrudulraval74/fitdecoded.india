@@ -25,7 +25,7 @@ When cloud accounts are enabled in a release build, you sign in or register with
 
 The sync file is encrypted **on your phone** with a passphrase only you know (AES-256-GCM; the key is derived with PBKDF2). We can't read it, and neither can our providers. If you forget the passphrase, the cloud copy can't be recovered.
 
-**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing privacy@veriqon.com from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
+**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing support@veriqontechnologies.in from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
 
 ## 3. Optional AI features and on-device camera scanning
 
@@ -126,6 +126,6 @@ On our server, we keep data only as long as below:
 
 ## 10. Changes and contact
 
-We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at privacy@veriqon.com or via https://veriqon-technologies.onrender.com/.
+We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at support@veriqontechnologies.in or via https://veriqon-technologies.onrender.com/.
 
 FitDecoded provides general fitness information, estimates and tracking tools, and is not a medical device or medical advice.
