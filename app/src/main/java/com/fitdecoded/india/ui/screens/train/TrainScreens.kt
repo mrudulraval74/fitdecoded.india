@@ -37,10 +37,10 @@ import com.fitdecoded.india.util.trimmed
 fun TrainScreen(nav: (String) -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
-    val open by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
-    val plan by repo.planDao.observeActive().collectAsStateWithLifecycle(null)
+    val open by remember(repo) { repo.sessionDao.observeOpen() }.collectAsStateWithLifecycle(null)
+    val plan by remember(repo) { repo.planDao.observeActive() }.collectAsStateWithLifecycle(null)
     val days by remember(plan?.id) { plan?.let { repo.planDao.observeDays(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
-    val recent by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    val recent by remember(repo) { repo.sessionDao.observeCompleted() }.collectAsStateWithLifecycle(emptyList())
     val dayExCounts = remember { mutableStateMapOf<Long, Int>() }
     var coachTip by remember { mutableStateOf<com.fitdecoded.india.domain.WorkoutRecommender.Recommendation?>(null) }
     var showRestDays by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -282,8 +282,8 @@ internal fun isScheduledToday(weekdaysCsv: String, dayOfWeekValue: Int): Boolean
 fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Long) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val ctx = LocalContext.current
-    val all by repo.exerciseDao.observeAll().collectAsStateWithLifecycle(emptyList())
-    val lastDoneRows by repo.sessionDao.observeExerciseLastDone().collectAsStateWithLifecycle(emptyList())
+    val all by remember(repo) { repo.exerciseDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val lastDoneRows by remember(repo) { repo.sessionDao.observeExerciseLastDone() }.collectAsStateWithLifecycle(emptyList())
     val lastDone = remember(lastDoneRows) { lastDoneRows.associate { it.exerciseId to it.lastDay } }
     // Filters live outside this screen so they stay selected after picking an exercise and coming back.
     val f = ExerciseLibraryFilters
@@ -297,7 +297,8 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
     val curatedNames = remember { com.fitdecoded.india.data.seed.Seeder.curatedNames }
     val equipmentOptions = remember { listOf("Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell") }
     val difficultyOptions = remember { listOf("beginner", "intermediate", "advanced") }
-    val list = all.filter {
+    // Hundreds of exercises are filtered and sorted here, so only when the list, search or a filter changes.
+    val list = remember(all, lastDone, today, query, muscle, equipment, difficulty, curatedOnly, doneWithin) { all.filter {
         (muscle == null || it.primaryMuscle == muscle) &&
             (equipment == null || it.equipment.contains(equipment!!, ignoreCase = true)) &&
             (difficulty == null || it.difficulty.equals(difficulty!!, ignoreCase = true)) &&
@@ -309,7 +310,7 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
             .thenByDescending { it.isCustom }
             .thenByDescending { it.name.lowercase() in curatedNames }
             .thenBy { it.name },
-    )
+    ) }
     var showFilters by f.showFilters
     val activeFilterCount = listOfNotNull(muscle, equipment, difficulty, curatedOnly.takeIf { it }, doneWithin).size
     Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
@@ -422,7 +423,7 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
     val wUnit = Units.weightUnit(unitSys)
-    val ex by repo.exerciseDao.observe(id).collectAsStateWithLifecycle(null)
+    val ex by remember(repo, id) { repo.exerciseDao.observe(id) }.collectAsStateWithLifecycle(null)
     var history by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var prs by remember { mutableStateOf<List<PersonalRecord>>(emptyList()) }
     LaunchedEffect(id) { history = repo.sessionDao.exerciseHistory(id); prs = repo.sessionDao.records(id) }
@@ -738,7 +739,7 @@ private fun RecentPrsCard(nav: (String) -> Unit) {
     val repo = c.repo
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
-    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val records by remember(repo) { repo.sessionDao.observeRecords() }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
     // Newest record per exercise, preferring the headline types (heaviest weight, then estimated 1RM).
     val latest = remember(records) {

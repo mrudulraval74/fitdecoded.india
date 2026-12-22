@@ -10,12 +10,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -24,10 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
@@ -52,8 +58,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     val c = ctx.container
     val repo = c.repo
     val actions = rememberActions()
-    val haptic = LocalHapticFeedback.current
-    val session by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
+    val session by remember(repo) { repo.sessionDao.observeOpen() }.collectAsStateWithLifecycle(null)
     val s = session
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(400); loaded = true }
@@ -71,17 +76,19 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     }.collectAsStateWithLifecycle(emptyList())
     val planTargets = remember(planDayEx) { planDayEx.associateBy { it.exerciseId } }
     val sets by remember(s.id) { repo.sessionDao.observeSets(s.id) }.collectAsStateWithLifecycle(emptyList())
-    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val records by remember(repo) { repo.sessionDao.observeRecords() }.collectAsStateWithLifecycle(emptyList())
     val prByEx = remember(records) { records.groupBy { it.exerciseId } }
     val library = remember { mutableStateMapOf<Long, Exercise>() }
     val previous = remember { mutableStateMapOf<Long, List<SetRow>>() }
     var swappingWeId by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { Alerts.restoreIfActive(ctx) }
     LaunchedEffect(exercises.map { it.exerciseId }) {
-        exercises.forEach { we ->
-            if (we.exerciseId !in library) repo.exerciseDao.get(we.exerciseId)?.let { library[we.exerciseId] = it }
-            if (we.exerciseId !in previous) previous[we.exerciseId] = repo.lastSessionSets(we.exerciseId)
-        }
+        // Shown together once all are read, so the cards don't pop in one by one and push each other down.
+        val ids = exercises.map { it.exerciseId }.distinct()
+        val last = ids.filter { it !in previous }.associateWith { repo.lastSessionSets(it) }
+        val found = ids.filter { it !in library }.mapNotNull { repo.exerciseDao.get(it) }.associateBy { it.id }
+        previous.putAll(last)
+        library.putAll(found)
     }
     LaunchedEffect(pickedExercise, s.id) {
         val picked = pickedExercise ?: return@LaunchedEffect
@@ -102,18 +109,13 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
 
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     var askedNotifyPerm by rememberSaveable { mutableStateOf(false) }
     val notifyPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
-    val restState by Alerts.restState.collectAsStateWithLifecycle()
-    val restLeft = if (restState.endsAtMs > 0) kotlin.math.ceil((restState.endsAtMs - now) / 1000.0).toInt().coerceAtLeast(0) else 0
-    LaunchedEffect(restLeft <= 0 && restState.endsAtMs > 0) {
-        if (restState.endsAtMs > 0 && restLeft <= 0) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            Alerts.clearRestBanner(ctx)
-        }
-    }
+    // Only exercises whose details are read: an empty card has no height, so the list would build every exercise at once.
+    val shown = exercises.filter { it.exerciseId in library }
+    val setsByExercise = rememberGroups(sets) { it.workoutExerciseId }
+    // Held here (not in the list) so "Finish" always has the latest words, saved or not.
+    val notes = remember(s.id) { mutableStateOf(s.notes) }
     var finishing by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -126,13 +128,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
         }
     }, bottomBar = {
         Column(Modifier.background(FD.BgSecondary).navigationBarsPadding()) {
-            if (restState.endsAtMs > 0 && restLeft > 0) RestBar(
-                left = restLeft,
-                total = restState.totalSec,
-                onTrim = { Alerts.extendRest(ctx, -15) },
-                onAdd = { Alerts.extendRest(ctx, 15) },
-                onSkip = { Alerts.cancelRest(ctx) },
-            )
+            RestTimer()
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Discard", { discarding = true }, Modifier.weight(1f), color = FD.Error)
                 PrimaryButton("Finish", { finishing = true }, Modifier.weight(2f), icon = Icons.Default.Flag)
@@ -144,27 +140,27 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                 val done = sets.filter { it.completed }
                 FDCard {
                     KpiRow(3) {
-                        StatTile(if (s.status == "paused") "Paused" else "Active time", Dates.fmtDuration(repo.activeMs(s, now)).let { if (repo.activeMs(s, now) < 60_000) "${repo.activeMs(s, now) / 1000}s" else it }, Modifier, accent = if (s.status == "paused") FD.Warning else FD.Accent)
+                        ActiveTimeTile(s)
                         StatTile("Sets done", "${done.size}/${sets.size}", Modifier)
                         StatTile("Volume", "%.0f".format(Units.kgToDisplay(done.filter { !it.isWarmup && it.setType != "warmup" }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }, unitSys)), Modifier, Units.weightUnit(unitSys))
                     }
                 }
             }
             if (exercises.isEmpty()) item { EmptyState(Icons.Default.Add, "No exercises yet", "Add exercises to start logging sets.") }
-            items(exercises.size, key = { exercises[it].id }) { idx ->
-                val we = exercises[idx]
-                val nextWe = exercises.getOrNull(idx + 1)
+            items(shown.size, key = { shown[it].id }) { idx ->
+                val we = shown[idx]
+                val nextWe = shown.getOrNull(idx + 1)
                 val supersetWithNext = nextWe != null && we.supersetGroup != null && we.supersetGroup == nextWe.supersetGroup
                 val ex = library[we.exerciseId]
                 if (ex != null) ExerciseBlock(
                     we = we,
                     ex = ex,
                     planTarget = planTargets[ex.id],
-                    sets = sets.filter { it.workoutExerciseId == we.id },
+                    sets = setsByExercise[we.id].orEmpty(),
                     previous = previous[we.exerciseId].orEmpty(),
                     exRecords = prByEx[we.exerciseId].orEmpty(),
                     isFirst = idx == 0,
-                    isLast = idx == exercises.lastIndex,
+                    isLast = idx == shown.lastIndex,
                     supersetWithNext = supersetWithNext,
                     unitSys = unitSys,
                     nav = nav,
@@ -183,8 +179,8 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
             }
             item { SecondaryButton("Add exercise", { swappingWeId = null; nav(R.exercises(pick = true)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add) }
             item {
-                var notes by remember(s.id) { mutableStateOf(s.notes) }
-                OutlinedTextField(notes, { notes = it; actions.run { repo.sessionDao.update(s.copy(notes = it)) } }, Modifier.fillMaxWidth(), label = { Text("Workout notes") }, colors = fieldColors(), minLines = 2)
+                AutoSave(notes.value, s.id) { repo.sessionDao.setSessionNotes(s.id, it) }
+                OutlinedTextField(notes.value, { notes.value = it }, Modifier.fillMaxWidth(), label = { Text("Workout notes") }, colors = fieldColors(), minLines = 2)
             }
         }
     }
@@ -193,7 +189,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     val suggestedName = remember(exercises, library.size) {
         com.fitdecoded.india.domain.WorkoutNaming.suggest(exercises.mapNotNull { library[it.exerciseId]?.primaryMuscle })
     }
-    if (finishing) FinishDialog(s, suggestedName, untickedFilledCount, onDismiss = { finishing = false }, onTickAll = {
+    if (finishing) FinishDialog(s, notes.value, suggestedName, untickedFilledCount, onDismiss = { finishing = false }, onTickAll = {
         actions.run {
             sets.filter { !it.completed && ((it.weightKg ?: 0.0) > 0 || (it.reps ?: 0) > 0 || (it.durationSec ?: 0) > 0 || (it.distanceM ?: 0.0) > 0) }.forEach { row ->
                 repo.updateSet(row.copy(completed = true, completedAt = row.completedAt ?: System.currentTimeMillis()))
@@ -214,6 +210,46 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
             confirmButton = { TextButton({ actions.run(onDone = { renaming = false }) { repo.sessionDao.update(s.copy(name = name.ifBlank { s.name })) } }) { Text("Save", color = FD.Accent) } })
     }
 }
+
+/** The current time, once a second. Read it in the smallest composable that shows it: every reader redraws each second. */
+@Composable
+private fun rememberNow(): State<Long> = produceState(System.currentTimeMillis()) {
+    while (true) { value = System.currentTimeMillis(); delay(1000) }
+}
+
+/** Ticks on its own, so the running clock doesn't redraw every exercise and set on the page. */
+@Composable
+private fun ActiveTimeTile(s: WorkoutSession) {
+    val repo = LocalContext.current.container.repo
+    val now by rememberNow()
+    val ms = repo.activeMs(s, now)
+    val paused = s.status == "paused"
+    StatTile(if (paused) "Paused" else "Active time", if (ms < 60_000) "${ms / 1000}s" else Dates.fmtDuration(ms), Modifier, accent = if (paused) FD.Warning else FD.Accent)
+}
+
+/** The rest countdown above the Finish button; buzzes and clears itself when the rest is over. */
+@Composable
+private fun RestTimer() {
+    val rest by Alerts.restState.collectAsStateWithLifecycle()
+    if (rest.endsAtMs <= 0) return
+    val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val left by produceState(secondsLeft(rest.endsAtMs), rest.endsAtMs) {
+        while (true) { value = secondsLeft(rest.endsAtMs); if (value <= 0) break; delay(1000) }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        Alerts.clearRestBanner(ctx)
+    }
+    if (left > 0) RestBar(
+        left = left,
+        total = rest.totalSec,
+        onTrim = { Alerts.extendRest(ctx, -15) },
+        onAdd = { Alerts.extendRest(ctx, 15) },
+        onSkip = { Alerts.cancelRest(ctx) },
+    )
+}
+
+private fun secondsLeft(endsAtMs: Long): Int =
+    kotlin.math.ceil((endsAtMs - System.currentTimeMillis()) / 1000.0).toInt().coerceAtLeast(0)
 
 @Composable
 private fun RestBar(left: Int, total: Int, onTrim: () -> Unit, onAdd: () -> Unit, onSkip: () -> Unit) {
@@ -304,7 +340,8 @@ private fun ExerciseBlock(
         hint?.let { Text("↗ ${it.reason}", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(vertical = 4.dp)) }
         if (showNotes) {
             var n by remember(we.id) { mutableStateOf(we.notes) }
-            OutlinedTextField(n, { n = it; actions.run { repo.sessionDao.updateExercise(we.copy(notes = it)) } }, Modifier.fillMaxWidth(), label = { Text("Exercise notes") }, colors = fieldColors())
+            AutoSave(n, we.id) { repo.sessionDao.setExerciseNotes(we.id, it) }
+            OutlinedTextField(n, { n = it }, Modifier.fillMaxWidth(), label = { Text("Exercise notes") }, colors = fieldColors())
         }
         Spacer(Modifier.height(6.dp))
         val type = ex.trackingType
@@ -369,24 +406,21 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
     var confirmDeleteSet by remember { mutableStateOf(false) }
     if (confirmDeleteSet) DeleteConfirm("set ${i + 1}", { actions.run { repo.sessionDao.deleteSet(set) } }) { confirmDeleteSet = false }
 
-    suspend fun persistSet(completed: Boolean) {
-        val fresh = repo.sessionDao.sets(set.workoutExerciseId).firstOrNull { it.id == set.id } ?: set
-        val updated = fresh.copy(
+    /** Saves what's in the fields. [completed] null keeps the tick as it is saved: typing never ticks or unticks a set. */
+    suspend fun persistSet(completed: Boolean?) = repo.editSet(set.id) { fresh ->
+        val done = completed ?: fresh.completed
+        fresh.copy(
             // Unchanged on screen (e.g. just after a kg/lb switch): keep the stored value, so switching back and forth doesn't drift.
             weightKg = fresh.weightKg?.takeIf { Units.kgToDisplay(it, wUnits).trimmed() == w } ?: w.toDoubleOrNull()?.let { Units.displayToKg(it, wUnits) },
             reps = r.toIntOrNull(),
             durationSec = d.toIntOrNull()?.let { if (type == "distance_duration") it * 60 else it },
             distanceM = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 },
-            completed = completed,
-            completedAt = if (completed) (fresh.completedAt ?: System.currentTimeMillis()) else null,
+            completed = done,
+            completedAt = if (done) (fresh.completedAt ?: System.currentTimeMillis()) else null,
         )
-        repo.updateSet(updated)
     }
 
-    LaunchedEffect(w, r, d, km, set.id) {
-        delay(280)
-        persistSet(set.completed)
-    }
+    AutoSave(listOf(w, r, d, km), key = listOf(set.id, wUnits, unitSys)) { persistSet(null) }
 
     val wVal = w.toDoubleOrNull()?.let { Units.displayToKg(it, wUnits) } ?: 0.0
     val rVal = r.toIntOrNull() ?: 0
@@ -447,8 +481,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                     DropdownMenuItem({ Text(lbl) }, {
                         setMenu = false
                         actions.run {
-                            val fresh = repo.sessionDao.sets(set.workoutExerciseId).firstOrNull { it.id == set.id } ?: set
-                            repo.updateSet(fresh.copy(setType = k, isWarmup = k == "warmup"))
+                            repo.editSet(set.id) { it.copy(setType = k, isWarmup = k == "warmup") }
                         }
                     })
                 }
@@ -495,8 +528,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                         {
                             rpeMenu = false
                             actions.run {
-                                val fresh = repo.sessionDao.sets(set.workoutExerciseId).firstOrNull { it.id == set.id } ?: set
-                                repo.updateSet(fresh.copy(rpe = v))
+                                repo.editSet(set.id) { it.copy(rpe = v) }
                             }
                         },
                     )
@@ -512,16 +544,37 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
 
 @Composable
 private fun CompactField(value: String, onChange: (String) -> Unit, modifier: Modifier, decimal: Boolean = true, desc: String) {
-    OutlinedTextField(value, { v -> if (v.isEmpty() || v.matches(Regex(if (decimal) "^\\d{0,4}([.,]\\d{0,2})?$" else "^\\d{0,5}$"))) onChange(v.replace(',', '.')) },
-        modifier.padding(horizontal = 3.dp).heightIn(min = 48.dp).semantics { contentDescription = desc }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium, colors = fieldColors(),
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (decimal) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Number))
+    // A plain field with a border instead of OutlinedTextField: a workout shows dozens of these, and the Material one
+    // (label, icon and animation layers this field never uses) made the list stutter as exercises scrolled in.
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = OutlinedTextFieldDefaults.shape
+    BasicTextField(
+        value, { v -> if (v.isEmpty() || v.matches(if (decimal) DECIMAL_INPUT else WHOLE_INPUT)) onChange(v.replace(',', '.')) },
+        modifier.padding(horizontal = 3.dp).semantics { contentDescription = desc },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = FD.Text),
+        cursorBrush = SolidColor(FD.Accent),
+        interactionSource = interaction,
+        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+        decorationBox = { field ->
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).background(FD.BgSecondary, shape)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) FD.Accent else FD.Border, shape).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { field() }
+        },
+    )
 }
 
+private val DECIMAL_INPUT = Regex("^\\d{0,4}([.,]\\d{0,2})?$")
+private val WHOLE_INPUT = Regex("^\\d{0,5}$")
+
 @Composable
-private fun FinishDialog(s: WorkoutSession, suggestedName: String, untickedFilledCount: Int, onDismiss: () -> Unit, onTickAll: () -> Unit, onFinish: (String, String, Int?) -> Unit) {
+private fun FinishDialog(s: WorkoutSession, savedNotes: String, suggestedName: String, untickedFilledCount: Int, onDismiss: () -> Unit, onTickAll: () -> Unit, onFinish: (String, String, Int?) -> Unit) {
     val generic = com.fitdecoded.india.domain.WorkoutNaming.isGeneric(s.name)
     var name by remember { mutableStateOf(if (generic && !com.fitdecoded.india.domain.WorkoutNaming.isGeneric(suggestedName)) suggestedName else s.name) }
-    var notes by remember { mutableStateOf(s.notes) }
+    var notes by remember { mutableStateOf(savedNotes) }
     var effort by remember { mutableIntStateOf(0) }
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text("Finish workout") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

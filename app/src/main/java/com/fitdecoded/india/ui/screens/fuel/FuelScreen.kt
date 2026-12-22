@@ -78,14 +78,21 @@ fun FuelScreen(nav: (String) -> Unit) {
     var nlMealSlot by remember { mutableStateOf(com.fitdecoded.india.ui.screens.home.defaultMeal()) }
     var allFoods by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     LaunchedEffect(Unit) { allFoods = repo.foodDao.allFoods() }
+    // Reading the meal text checks every food in the database, so it waits for a pause in typing and runs in the
+    // background. nlParsed is the text the preview belongs to; logging waits until it matches what's typed.
+    var nlParsed by remember { mutableStateOf("") }
+    LaunchedEffect(nlText, allFoods) {
+        if (nlText.isBlank()) { nlPreview = null; nlParsed = nlText; return@LaunchedEffect }
+        kotlinx.coroutines.delay(200)
+        val text = nlText
+        nlPreview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MealTextParser.parse(text, allFoods) }
+        nlParsed = text
+    }
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                nlText = spoken
-                nlPreview = MealTextParser.parse(spoken, allFoods)
-            }
+            if (!spoken.isNullOrBlank()) nlText = spoken
         }
     }
     val actions = rememberActions()
@@ -218,7 +225,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
             OutlinedTextField(
                 nlText,
-                { nlText = it; nlPreview = if (it.isBlank()) null else MealTextParser.parse(it, allFoods) },
+                { nlText = it },
                 Modifier.fillMaxWidth(),
                 placeholder = { Text("e.g. 2 roti, 1 katori dal tadka, 100g curd") },
                 colors = fieldColors(),
@@ -245,16 +252,17 @@ fun FuelScreen(nav: (String) -> Unit) {
                         actions.run("Logged to ${nlMealSlot.label}", onDone = { nlText = ""; nlPreview = null; showQuickNl = false }) {
                             repo.addToMeal(day, nlMealSlot.name, "", mealItems)
                         }
-                    }, Modifier.fillMaxWidth())
+                    }, Modifier.fillMaxWidth(), enabled = nlParsed == nlText)
                 }
             }
         }
 
         var viewMealPhoto by remember { mutableStateOf<String?>(null) }
-        val customMeals = meals.filter { it.mealType == MealType.CUSTOM.name }
+        val customMeals = remember(meals) { meals.filter { it.mealType == MealType.CUSTOM.name } }
+        val itemsByMeal = rememberGroups(items) { it.mealId }
         (MealType.entries.filter { it != MealType.CUSTOM }.map { it to "" } + customMeals.map { MealType.CUSTOM to it.customName }).forEach { (type, custom) ->
             val meal = meals.firstOrNull { it.mealType == type.name && it.customName == custom }
-            val mealItems = items.filter { it.mealId == meal?.id }
+            val mealItems = meal?.let { itemsByMeal[it.id] }.orEmpty()
         MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it },
                 onViewPhoto = { viewMealPhoto = it },
                 onQuickAdd = { quickAddKey = it },

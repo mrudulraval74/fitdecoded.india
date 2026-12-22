@@ -21,5 +21,6 @@ object FoodSearchRank {
         return 1
     }
 
-    private fun norm(s: String) = s.trim().lowercase().replace(Regex("\\s+"), " ")
+    private val SPACES = Regex("\\s+")
+    private fun norm(s: String) = s.trim().lowercase().replace(SPACES, " ")
 }

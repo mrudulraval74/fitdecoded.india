@@ -31,7 +31,7 @@ import com.fitdecoded.india.util.trimmed
 fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
-    val recipes by repo.recipeDao.observeAll().collectAsStateWithLifecycle(emptyList())
+    val recipes by remember(repo) { repo.recipeDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
     var logRecipe by remember { mutableStateOf<Recipe?>(null) }
     ScreenScaffold("Recipes", back) {
         FDHeroBanner(

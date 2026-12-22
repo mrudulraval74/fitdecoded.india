@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HyroxScreen(nav: (String) -> Unit, back: () -> Unit, onFinished: (Long, Int) -> Unit) {
     val repo = LocalContext.current.container.repo
-    val open by repo.sessionDao.observeOpen().collectAsStateWithLifecycle(null)
+    val open by remember(repo) { repo.sessionDao.observeOpen() }.collectAsStateWithLifecycle(null)
     val s = open
     if (s != null && Hyrox.isHyroxSession(s.name)) HyroxRace(s.id, back, onFinished)
     else HyroxHome(nav, back, otherWorkoutOpen = s != null)
@@ -49,7 +49,7 @@ fun HyroxScreen(nav: (String) -> Unit, back: () -> Unit, onFinished: (Long, Int)
 @Composable
 private fun rememberStationBests(): Map<String, Int> {
     val repo = LocalContext.current.container.repo
-    val records by repo.sessionDao.observeRecords().collectAsStateWithLifecycle(emptyList())
+    val records by remember(repo) { repo.sessionDao.observeRecords() }.collectAsStateWithLifecycle(emptyList())
     val bests = remember { mutableStateMapOf<String, Int>() }
     LaunchedEffect(records) {
         bests.clear()
@@ -65,7 +65,7 @@ private fun HyroxHome(nav: (String) -> Unit, back: () -> Unit, otherWorkoutOpen:
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val bests = rememberStationBests()
-    val completed by repo.sessionDao.observeCompleted().collectAsStateWithLifecycle(emptyList())
+    val completed by remember(repo) { repo.sessionDao.observeCompleted() }.collectAsStateWithLifecycle(emptyList())
     var races by remember { mutableStateOf<List<Hyrox.Race>>(emptyList()) }
     LaunchedEffect(completed.size) { races = runCatching { repo.hyroxRaces() }.getOrDefault(emptyList()) }
     val best = Hyrox.bestRace(races)

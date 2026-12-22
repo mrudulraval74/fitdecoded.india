@@ -34,6 +34,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fitdecoded.india.ui.components.LocalSnackbar
+import com.fitdecoded.india.ui.components.PageEnter
 import com.fitdecoded.india.ui.screens.fuel.*
 import com.fitdecoded.india.ui.screens.home.HomeScreen
 import com.fitdecoded.india.ui.screens.lifestyle.*
@@ -215,17 +216,18 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         // Pro screens show the paywall instead of their content until the user subscribes (see ProPlans.proRoutes).
         // Every feature page shows its own photo in its hero (see FeatureHeroes); tab roots choose theirs.
         fun screen(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
-            composable(route, arguments) { e -> com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } }
+            composable(route, arguments) { e -> PageEnter { com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } } }
+        fun page(route: String, content: @Composable () -> Unit) = composable(route) { PageEnter(content) }
         fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
             screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back) { content(e) } }
-        composable(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
-        composable(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
-        composable(R.HOME) { HomeScreen(go) }
-        composable(R.TRAIN) { TrainScreen(go) }
-        composable(R.FUEL) { FuelScreen(go) }
-        composable(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
-        composable(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
-        composable(R.PROFILE) { ProfileScreen(go) }
+        page(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
+        page(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
+        page(R.HOME) { HomeScreen(go) }
+        page(R.TRAIN) { TrainScreen(go) }
+        page(R.FUEL) { FuelScreen(go) }
+        page(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
+        page(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
+        page(R.PROFILE) { ProfileScreen(go) }
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
         screen(R.GUIDE) {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -245,7 +247,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
         gated(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
         gated(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
-        composable(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onBack = back) }
+        page(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onBack = back) }
         screen(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
 
         screen(R.WEIGHT) { WeightHistoryScreen(go, back) }

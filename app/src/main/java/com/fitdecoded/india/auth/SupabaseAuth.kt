@@ -46,6 +46,13 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     private val jsonType = "application/json".toMediaType()
     private val refreshLock = Mutex()
 
+    /**
+     * Every `container.repo` / `container.settings` asks for the data owner, and reading it from [secure] means a
+     * Keystore decryption (slow, and on the main thread while a screen draws). It never changes once set, so it is
+     * read once. A failed read isn't remembered: it is tried again next time.
+     */
+    @Volatile private var cachedOwner: String? = null
+
     private val _session = MutableStateFlow(load())
     val session: StateFlow<Session?> = _session
 
@@ -60,8 +67,8 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
      * The first account that used this installation keeps using its original local files for backward compatibility.
      * Other accounts receive separate, account-scoped files. The owner marker remains until app data is erased.
      */
-    fun dataOwner(): String? = secure.get(OWNER_KEY)
-    fun claimData(userId: String) = secure.put(OWNER_KEY, userId)
+    fun dataOwner(): String? = cachedOwner ?: secure.get(OWNER_KEY)?.also { cachedOwner = it }
+    fun claimData(userId: String) { secure.put(OWNER_KEY, userId); cachedOwner = userId }
 
     init { _session.value?.let { if (dataOwner() == null) claimData(it.userId) } }
 

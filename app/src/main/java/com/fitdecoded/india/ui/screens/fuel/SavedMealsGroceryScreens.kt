@@ -30,8 +30,8 @@ import com.fitdecoded.india.util.trimmed
 fun SavedMealsScreen(back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
-    val meals by repo.savedMealDao.observeAll().collectAsStateWithLifecycle(emptyList())
-    val allItems by repo.savedMealDao.observeAllItems().collectAsStateWithLifecycle(emptyList())
+    val meals by remember(repo) { repo.savedMealDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val allItems by remember(repo) { repo.savedMealDao.observeAllItems() }.collectAsStateWithLifecycle(emptyList())
     var logTarget by remember { mutableStateOf<SavedMeal?>(null) }
     var renaming by remember { mutableStateOf<SavedMeal?>(null) }
     var deleting by remember { mutableStateOf<SavedMeal?>(null) }
