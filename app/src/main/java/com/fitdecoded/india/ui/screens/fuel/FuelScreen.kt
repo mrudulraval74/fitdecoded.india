@@ -16,6 +16,9 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -322,8 +325,12 @@ fun FuelScreen(nav: (String) -> Unit) {
         var qPro by remember(item.id) { mutableStateOf(item.protein.trimmed()) }
         var qCarb by remember(item.id) { mutableStateOf(item.carbs.trimmed()) }
         var qFat by remember(item.id) { mutableStateOf(item.fat.trimmed()) }
+        // The food's own unit (1 roti, 1 katori, 1 scoop…) so the amount can be changed as a count, not only grams.
+        val food by produceState<com.fitdecoded.india.data.db.FoodItem?>(null, item.foodId) { value = item.foodId?.let { repo.foodDao.get(it) } }
+        val unit = remember(item, food) { servingUnitFor(item, food) }
         val g = grams.toDoubleOrNull() ?: 0.0
         val f = if (item.grams > 0) g / item.grams else 0.0
+        val count = if (unit.grams > 0) g / unit.grams else 0.0
         val kVal = qKcal.toDoubleOrNull() ?: 0.0
         val canSave = if (isQuickAdd) kVal > 0 else g > 0
         AlertDialog({ editItem = null }, containerColor = FD.Panel, title = { Text(item.name) }, text = {
@@ -337,12 +344,21 @@ fun FuelScreen(nav: (String) -> Unit) {
                         NumberField(qFat, { qFat = it }, "Fat", Modifier.weight(1f), suffix = "g")
                     }
                 } else {
-                    NumberField(grams, { grams = it }, "Amount", suffix = "g")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("0.5×" to (item.grams * 0.5), "1×" to item.grams, "1.5×" to (item.grams * 1.5), "2×" to (item.grams * 2)).forEach { (lbl, targetG) ->
-                            FDChip(lbl, kotlin.math.abs(g - targetG) < 0.1) { grams = targetG.trimmed() }
+                    // How many: − 2 + in the food's unit, in half steps.
+                    Text("Servings · ${unit.label} each", style = MaterialTheme.typography.labelLarge, color = FD.TextMuted)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton({ val n = (kotlin.math.round(count * 2) / 2.0 - 0.5).coerceAtLeast(0.5); grams = (n * unit.grams).trimmed() },
+                            enabled = count > 0.5) { Icon(Icons.Default.Remove, "One less") }
+                        Text(if (count > 0) count.trimmed() else "–", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f).semantics { contentDescription = "${count.trimmed()} ${unit.label}" })
+                        FilledTonalIconButton({ val n = kotlin.math.round(count * 2) / 2.0 + 0.5; grams = (n.coerceAtLeast(0.5) * unit.grams).trimmed() }) {
+                            Icon(Icons.Default.Add, "One more")
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1.0, 2.0, 3.0, 4.0).forEach { n -> FDChip(n.trimmed(), kotlin.math.abs(count - n) < 0.01) { grams = (n * unit.grams).trimmed() } }
+                    }
+                    NumberField(grams, { grams = it }, "Or exact amount", suffix = "g")
                     Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)
                 }
             }
@@ -359,7 +375,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                         ))
                     } else {
                         repo.updateMealItem(item.copy(
-                            grams = g, servingLabel = "${g.trimmed()} g", kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
+                            grams = g, servingLabel = servingLabelFor(g, unit), kcal = item.kcal * f, protein = item.protein * f, carbs = item.carbs * f,
                             fat = item.fat * f, fibre = item.fibre * f,
                             sodiumMg = item.sodiumMg?.times(f), sugarG = item.sugarG?.times(f), satFatG = item.satFatG?.times(f),
                             calciumMg = item.calciumMg?.times(f), ironMg = item.ironMg?.times(f),
@@ -561,4 +577,28 @@ private fun MacroPill(text: String, color: androidx.compose.ui.graphics.Color) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
     }
+}
+
+/** One unit of a logged food: "1 roti (40 g)" and its grams. */
+internal data class ServingUnit(val label: String, val grams: Double)
+
+/**
+ * The unit to count a logged food in: from its label ("2 × 1 roti (40 g)" -> "1 roti (40 g)", 40 g each), else the
+ * food's own serving, else the logged amount as one portion.
+ */
+internal fun servingUnitFor(item: MealItem, food: com.fitdecoded.india.data.db.FoodItem?): ServingUnit {
+    Regex("""^([\d.]+) × (.+)$""").find(item.servingLabel)?.let { m ->
+        val n = m.groupValues[1].toDoubleOrNull()
+        if (n != null && n > 0 && item.grams > 0) return ServingUnit(m.groupValues[2], item.grams / n)
+    }
+    if (food != null && food.servingGrams > 0 && food.servingName != "100 g") return ServingUnit(food.servingName, food.servingGrams)
+    return ServingUnit(if (item.grams > 0) "portion (${item.grams.trimmed()} g)" else "portion", item.grams)
+}
+
+/** "2 × 1 roti (40 g)" when the amount is whole or half units, else the grams ("130 g"). */
+internal fun servingLabelFor(grams: Double, unit: ServingUnit): String {
+    if (unit.grams <= 0) return "${grams.trimmed()} g"
+    val n = grams / unit.grams
+    val half = kotlin.math.round(n * 2) / 2.0
+    return if (half > 0 && kotlin.math.abs(n - half) < 0.01) "${half.trimmed()} × ${unit.label}" else "${grams.trimmed()} g"
 }

@@ -43,3 +43,22 @@ class ProPathTest {
         assertEquals(null, P.featureForPath("food/add?meal=LUNCH&day=1"))
     }
 }
+
+class FoodServingEditTest {
+    private fun item(label: String, grams: Double) = com.fitdecoded.india.data.db.MealItem(mealId = 1, foodId = null, name = "Roti", grams = grams,
+        servingLabel = label, kcal = 100.0, protein = 3.0, carbs = 20.0, fat = 1.0, fibre = 1.0)
+
+    @Test fun countsInTheLoggedUnit() {
+        val u = com.fitdecoded.india.ui.screens.fuel.servingUnitFor(item("2 × 1 roti (40 g)", 80.0), null)
+        assertEquals("1 roti (40 g)", u.label); assertEquals(40.0, u.grams, 0.001)
+        assertEquals("3 × 1 roti (40 g)", com.fitdecoded.india.ui.screens.fuel.servingLabelFor(120.0, u))
+        assertEquals("1.5 × 1 roti (40 g)", com.fitdecoded.india.ui.screens.fuel.servingLabelFor(60.0, u))
+        assertEquals("55 g", com.fitdecoded.india.ui.screens.fuel.servingLabelFor(55.0, u))
+    }
+
+    @Test fun gramsOnlyItemCountsAsPortions() {
+        val u = com.fitdecoded.india.ui.screens.fuel.servingUnitFor(item("195 g", 195.0), null)
+        assertEquals(195.0, u.grams, 0.001)
+        assertEquals("2 × portion (195 g)", com.fitdecoded.india.ui.screens.fuel.servingLabelFor(390.0, u))
+    }
+}
