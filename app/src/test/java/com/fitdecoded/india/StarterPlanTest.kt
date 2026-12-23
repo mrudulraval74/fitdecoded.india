@@ -42,4 +42,12 @@ class StarterPlanTest {
             assertTrue("$n needs ${e!!.equipment}", e.equipment in noKit)
         }
     }
+
+    @Test fun planDaysRepeatToFillChosenDays() {
+        val w = { n: Int, d: Int -> (0 until n).map { com.fitdecoded.india.data.repo.templateWeekdays(n, d, it) } }
+        assertEquals(listOf("1,5", "2", "4"), w(3, 4))          // fitness plan, 4 days a week
+        assertEquals(listOf("1,4", "2,5"), w(2, 4))             // home bodyweight A/B, 4 days a week
+        assertEquals(listOf("1", "3", "5"), w(3, 3))
+        assertEquals(listOf("1", "2", "3", "4", "5"), w(5, 3))  // more template days than chosen: unchanged
+    }
 }

@@ -85,6 +85,21 @@ object Reminders {
         else -> com.fitdecoded.india.ui.nav.R.HOME
     }
 
+    /**
+     * Makes WorkManager match the saved settings: queues enabled reminders that have no pending work (after a
+     * restore, a reset or switching account, the settings come back but the queued work does not) and cancels
+     * disabled ones. Reminders already queued are left alone, so their times don't move.
+     */
+    fun ensureScheduled(context: Context, settings: List<ReminderSetting>) {
+        val wm = WorkManager.getInstance(context)
+        settings.forEach { r ->
+            val name = "reminder_${r.type}"
+            if (!r.enabled) { wm.cancelUniqueWork(name); return@forEach }
+            val queued = runCatching { wm.getWorkInfosForUniqueWork(name).get() }.getOrNull().orEmpty().any { !it.state.isFinished }
+            if (!queued) schedule(context, r)
+        }
+    }
+
     fun cancelAll(context: Context) = labels.keys.forEach { WorkManager.getInstance(context).cancelUniqueWork("reminder_$it") }
 }
 

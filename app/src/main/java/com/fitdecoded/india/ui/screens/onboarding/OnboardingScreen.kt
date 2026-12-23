@@ -53,7 +53,8 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
     var height by mutableStateOf(p?.heightCm?.let { Units.cmToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
     var weight by mutableStateOf(p?.startWeightKg?.let { Units.kgToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
     var target by mutableStateOf(p?.targetWeightKg?.let { Units.kgToDisplay(it, initialUnits).fmt1().removeSuffix(".0") } ?: "")
-    var goals by mutableStateOf(setOf(Goal.MUSCLE_GAIN))
+    // New users start with no goal picked, so a single tap means exactly that goal (not muscle gain plus it).
+    var goals by mutableStateOf(if (p == null) emptySet() else setOf(Goal.MUSCLE_GAIN))
     val planGoal get() = GoalMix.planGoal(goals)
     var experience by mutableStateOf(p?.experience ?: "beginner")
     var fitnessLevel by mutableStateOf(p?.fitnessLevel ?: "average")
@@ -113,7 +114,7 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
                     height = l[4] as String
                     weight = l[5] as String
                     target = l[6] as String
-                    goals = (l[7] as String).split(",").mapNotNull { runCatching { Goal.valueOf(it) }.getOrNull() }.toSet().ifEmpty { setOf(Goal.MUSCLE_GAIN) }
+                    goals = (l[7] as String).split(",").mapNotNull { runCatching { Goal.valueOf(it) }.getOrNull() }.toSet()
                     experience = l[8] as String
                     fitnessLevel = l[9] as String
                     location = l[10] as String
@@ -199,12 +200,13 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val healthIssue = health.issue()
     val stepValid = when (step) {
         1 -> step1Issue == null
+        2 -> form.goals.isNotEmpty()
         3 -> healthIssue == null
         else -> true
     }
     Scaffold(containerColor = FD.Clear, bottomBar = {
         if (step > 0) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).navigationBarsPadding()) {
-            val issue = when (step) { 1 -> step1Issue; 3 -> healthIssue; else -> null }
+            val issue = when (step) { 1 -> step1Issue; 2 -> if (form.goals.isEmpty()) "Pick at least one goal to continue." else null; 3 -> healthIssue; else -> null }
             if (issue != null) {
                 Text(issue, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(bottom = 6.dp))
             }

@@ -302,7 +302,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         CaloriesCard(nutrition, calTarget, targets, calTargetNote, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
 
         // What you've eaten today
-        TodayMealsCard(meals, mealItems, onOpen = { nav(R.FUEL) }, onSnap = { nav(R.SNAP) })
+        TodayMealsCard(meals, mealItems, onOpen = { nav(R.FUEL) }, pro = proGuard.isPro,
+            onSnap = { if (proGuard.isPro) nav(R.SNAP) else { com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request(); nav(R.foodAdd(defaultMeal().name, today)) } })
 
         // Shows only when nothing protects the data; "Not now" hides it for a week.
         BackupReminder(nav)
@@ -562,7 +563,7 @@ private fun MacroRing(label: String, value: Double, target: Double, color: andro
 @Composable
 private fun TodayMealsCard(
     meals: List<com.fitdecoded.india.data.db.Meal>, items: List<com.fitdecoded.india.data.db.MealItem>,
-    onOpen: () -> Unit, onSnap: () -> Unit,
+    onOpen: () -> Unit, pro: Boolean, onSnap: () -> Unit,
 ) {
     SectionTitle("Today's meals", action = if (meals.isNotEmpty()) "Diary" else null, onAction = onOpen)
     val byMeal = items.groupBy { it.mealId }
@@ -574,7 +575,7 @@ private fun TodayMealsCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Nothing logged yet", style = MaterialTheme.typography.titleSmall)
-                    Text("Snap your plate and the calories fill in for you.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text(if (pro) "Snap your plate and the calories fill in for you." else "Search or speak what you ate, e.g. \"2 roti and dal\".", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
             }
         }

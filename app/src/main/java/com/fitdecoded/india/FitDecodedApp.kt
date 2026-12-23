@@ -32,6 +32,8 @@ class FitDecodedApp : Application() {
             com.fitdecoded.india.health.HealthAutoSync.attach(this@FitDecodedApp, container.db)
             com.fitdecoded.india.health.HealthAutoSync.schedulePeriodic(this@FitDecodedApp)
             runCatching { com.fitdecoded.india.notify.MedReminders.syncAll(this@FitDecodedApp) }
+            // Daily reminders come back with a restored backup, but their queued work doesn't: queue what's missing.
+            runCatching { Reminders.ensureScheduled(this@FitDecodedApp, container.repo.habitDao.reminders()) }
             // "Your trial ends tomorrow": queued again on each start, in case an update dropped it.
             container.billing.scheduleTrialReminder()
             // New owner-console settings (Pro grants, payment mode, plan prices) take effect as soon as they arrive.

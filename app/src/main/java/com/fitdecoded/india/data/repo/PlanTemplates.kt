@@ -54,6 +54,15 @@ object PlanTemplates {
     )
 }
 
+/**
+ * Weekdays for day [index] of a template with [templateDays] days. When the user trains more days a week than
+ * the template has, the template's days repeat in order (3 days at 4 a week: A Mon+Fri, B Tue, C Thu).
+ */
+internal fun templateWeekdays(templateDays: Int, daysPerWeek: Int, index: Int): String =
+    if (daysPerWeek <= templateDays) defaultWeekdaysFor(templateDays, index)
+    else (0 until daysPerWeek.coerceAtMost(7)).filter { it % templateDays == index }
+        .map { defaultWeekdaysFor(daysPerWeek.coerceAtMost(7), it) }.joinToString(",")
+
 internal fun defaultWeekdaysFor(totalDays: Int, index: Int): String = when (totalDays) {
     1 -> listOf("1")
     2 -> listOf("1", "4")
@@ -94,7 +103,7 @@ suspend fun FitRepository.autoFillPlanDay(day: PlanDay) = db.withTransaction {
 suspend fun FitRepository.createPlanFromTemplate(t: PlanTemplates.Template, daysPerWeek: Int): Long = db.withTransaction {
     val planId = planDao.insertPlan(WorkoutPlan(name = t.name, splitType = t.key, daysPerWeek = daysPerWeek))
     t.days.forEachIndexed { i, (dayName, exNames) ->
-        val dayId = planDao.insertDay(PlanDay(planId = planId, name = dayName, orderIndex = i, weekdays = defaultWeekdaysFor(t.days.size, i)))
+        val dayId = planDao.insertDay(PlanDay(planId = planId, name = dayName, orderIndex = i, weekdays = templateWeekdays(t.days.size, daysPerWeek, i)))
         exNames.mapNotNull { exerciseDao.byName(it) }.forEachIndexed { j, e ->
             planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = e.id, orderIndex = j, sets = e.defaultSets, repMin = e.repRangeMin, repMax = e.repRangeMax, restSeconds = e.restSeconds))
         }

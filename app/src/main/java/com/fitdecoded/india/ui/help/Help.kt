@@ -51,10 +51,10 @@ import kotlinx.coroutines.launch
 
 /** One short, practical tip per screen, keyed by navigation route pattern. */
 val PageTips: Map<String, String> = mapOf(
-    R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the clock icon shows everything you logged.",
+    R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the ⋯ menu has your Activity log of everything you logged.",
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
-    R.TRAIN to "Tap Start in the photo header to begin today's workout. History and PRs are the icons on the photo; switch to Muscles & PRs to see what you've trained.",
-    R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and tap a meal's name for photo, barcode, quick add and copy.",
+    R.TRAIN to "Tap Start in the photo header to begin today's workout. Workout history and PRs are in the ⋯ menu at the top; switch to Muscles & PRs to see what you've trained.",
+    R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",
     R.HEALTH_HUB to "You › Health: Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with Add photo, and see or compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
@@ -176,7 +176,7 @@ private val tourPages = listOf(
         listOf(
             Icons.Default.PlayArrow to "Start or resume a workout from the header",
             Icons.Default.Timer to "Rest timer starts when you tick a set",
-            Icons.Default.EmojiEvents to "PRs and history are the icons on the photo",
+            Icons.Default.EmojiEvents to "PRs and history are in the ⋯ menu at the top",
         )),
     TourPage(AppR.drawable.hero_fuel_nutrition, "Food", "Log Indian food fast",
         "Dal, roti, poha, packaged snacks: search, scan or snap and see calories and macros.",
@@ -292,7 +292,7 @@ private val guide = listOf(
         "In a workout, enter weight and reps for each set and tick it. The rest timer starts automatically.",
         "Swap an exercise from its menu (⋮) if the equipment is busy.",
         "Build a plan with the AI plan builder (4/6/8 weeks with deloads) or pick a template in Workout plans.",
-        "History and PRs are the icons on the Train photo. Muscles & PRs shows which muscles you've trained this week.",
+        "Workout history and PRs are in the ⋯ menu at the top of Train. Muscles & PRs shows which muscles you've trained this week.",
         "Already using Strong or Hevy? Import their CSV export from History.",
     ), R.TRAIN),
     GuideSection(Icons.Default.Restaurant, "Food & nutrition", listOf(
