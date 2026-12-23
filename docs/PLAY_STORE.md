@@ -75,6 +75,9 @@ AI COACH (PRO)
 PRIVATE BY DESIGN
 • Encrypted cloud sync, Google Drive backup, biometric lock
 
+LANGUAGES
+• English, Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu and Kannada (translated on your phone)
+
 FitDecoded gives general fitness information and is not medical advice.
 
 Developed by VERIQON TECHNOLOGIES.

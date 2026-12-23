@@ -121,8 +121,14 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
             add(LogTile("Took ${m.name}", Icons.Default.Vaccines, FD.Error, keywords = "medicine medication dose pill", quick = {
                 oneTap("medications", "${m.name} marked taken") {
                     val before = repo.medicalDao.getMedication(m.id)
-                    repo.logMedicationIntake(m.id)
-                    val intake = repo.medicalDao.intakeRange(today, today).firstOrNull { it.medicationId == m.id && it.status == "taken" }
+                    // Tie the dose to today's first not-yet-logged scheduled time, so Health and Medications show it as taken too.
+                    val dow = Dates.date(today).dayOfWeek.value
+                    val loggedScheduleIds = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id }.mapNotNull { it.scheduleId }.toSet()
+                    val scheduleId = repo.medicalDao.allSchedules()
+                        .filter { it.itemType == "medication" && it.itemId == m.id && it.enabled && dow in com.fitdecoded.india.notify.MedReminders.parseDaysMask(it.daysMask) && it.id !in loggedScheduleIds }
+                        .minByOrNull { it.hour * 60 + it.minute }?.id
+                    repo.logMedicationIntake(m.id, scheduleId = scheduleId)
+                    val intake = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id && it.status == "taken" }.maxByOrNull { it.timestamp }
                     return@oneTap {
                         intake?.let { repo.medicalDao.deleteIntake(it) }
                         before?.let { repo.medicalDao.updateMedication(it) }

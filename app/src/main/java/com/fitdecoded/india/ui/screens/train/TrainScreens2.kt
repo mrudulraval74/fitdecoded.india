@@ -188,11 +188,16 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     ScreenScaffold(p.name, back, actions = { IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete plan") } }) {
         var name by remember(p.id) { mutableStateOf(p.name) }
         OutlinedTextField(name, { name = it; if (it.isNotBlank()) actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(name = it)) } }, Modifier.fillMaxWidth(), label = { Text("Plan name") }, colors = fieldColors())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Days per week: ${p.daysPerWeek}", Modifier.weight(1f))
-            IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek - 1).coerceAtLeast(1))); refresh++ } }) { Icon(Icons.Default.Remove, "Fewer days") }
-            IconButton({ actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = (cur.daysPerWeek + 1).coerceAtMost(7))); refresh++ } }) { Icon(Icons.Default.Add, "More days") }
+        // Workout days a week come from the days below (their weekday chips), so the number can never disagree with the plan.
+        val workoutDays = days.filter { !it.isRestDay }.flatMap { d -> d.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() } }.toSet().size
+        LaunchedEffect(workoutDays) {
+            if (workoutDays in 1..7 && workoutDays != p.daysPerWeek) actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(daysPerWeek = workoutDays)); refresh++ }
         }
+        Text(
+            if (workoutDays == 0) "No workout days picked yet: tap the weekdays on each day below."
+            else "$workoutDays workout day${if (workoutDays == 1) "" else "s"} a week · pick the weekdays on each day below",
+            style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted,
+        )
         settings?.mesocycleWeeksFor(p.id)?.let { weeks ->
             Badge("Mesocycle: $weeks weeks (deload week $weeks)", FD.Accent2)
         }
@@ -209,7 +214,15 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
     val actions = rememberActions()
     val items by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
-    LaunchedEffect(items) { items.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "?" } }
+    val timed = remember { mutableStateMapOf<Long, Boolean>() }
+    LaunchedEffect(items) {
+        items.forEach {
+            if (it.exerciseId !in names) repo.exerciseDao.get(it.exerciseId).let { e ->
+                names[it.exerciseId] = e?.name ?: "?"
+                timed[it.exerciseId] = e?.trackingType == "duration"
+            }
+        }
+    }
     val isStretch: (PlanDayExercise) -> Boolean = { pe -> names[pe.exerciseId]?.let { n -> com.fitdecoded.india.domain.Stretches.isYogaOrStretchName(n) } == true }
     var editing by remember { mutableStateOf<PlanDayExercise?>(null) }
     FDCard(padding = 12.dp) {
@@ -232,9 +245,10 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent))
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Only offered for days without exercises (or already marked rest), so a workout day never shows a rest-day box.
+        if (d.isRestDay || items.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(d.isRestDay, { v -> actions.run { val cur = repo.planDao.day(d.id) ?: d; repo.planDao.updateDay(cur.copy(isRestDay = v)) } }, colors = CheckboxDefaults.colors(checkedColor = FD.Accent))
-            Text("Planned rest day")
+            Text("Make this a rest day")
         }
         if (!d.isRestDay) {
             if (items.isEmpty()) Text("No exercises yet — tap Add exercise below before starting this day.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(vertical = 4.dp))
@@ -243,10 +257,15 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(names[pe.exerciseId] ?: "", style = MaterialTheme.typography.bodyMedium)
                         val stretch = isStretch(pe)
-                        Text(if (stretch && pe.repMin >= 10) "Yoga / stretch · ${pe.sets} × ${pe.repMin}–${pe.repMax}s hold" else "${pe.sets} × ${pe.repMin}–${pe.repMax} · rest ${pe.restSeconds}s",
+                        Text(when {
+                            stretch && pe.repMin >= 10 -> "Yoga / stretch · ${pe.sets} × ${pe.repMin}–${pe.repMax}s hold"
+                            timed[pe.exerciseId] == true -> "${pe.sets} × ${pe.repMin}–${pe.repMax} s · rest ${pe.restSeconds}s"
+                            else -> "${pe.sets} × ${pe.repMin}–${pe.repMax} reps · rest ${pe.restSeconds}s"
+                        },
                             style = MaterialTheme.typography.bodySmall, color = if (stretch) FD.Accent2 else FD.TextMuted)
                     }
                     if (i > 0) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i - 1)); repo.planDao.updateDayExercise(items[i - 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowUpward, "Move up", tint = FD.TextFaint) }
+                    if (i < items.lastIndex) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i + 1)); repo.planDao.updateDayExercise(items[i + 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowDownward, "Move down", tint = FD.TextFaint) }
                     IconButton({ editing = pe }) { Icon(Icons.Default.Tune, "Edit sets and reps", tint = FD.TextFaint) }
                     ConfirmDeleteButton("this exercise from the day", { actions.run { repo.planDao.deleteDayExercise(pe) } }, icon = Icons.Default.Close, description = "Remove")
                 }

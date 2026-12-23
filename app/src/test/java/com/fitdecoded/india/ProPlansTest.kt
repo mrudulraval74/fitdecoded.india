@@ -29,7 +29,9 @@ class ProPlansTest {
         assertEquals(0, ProPlans.savingPercent(99 * m, Plan.MONTHLY, 99 * m))
         assertEquals(16, ProPlans.savingPercent(249 * m, Plan.QUARTERLY, 99 * m))
         assertEquals(24, ProPlans.savingPercent(449 * m, Plan.HALF_YEARLY, 99 * m))
-        assertEquals(32, ProPlans.savingPercent(799 * m, Plan.YEARLY, 99 * m))
+        assertEquals(33, ProPlans.savingPercent(799 * m, Plan.YEARLY, 99 * m))
+        // Play prices: ₹250 for 3 months against ₹100 a month saves 16.7%, shown as 17%.
+        assertEquals(17, ProPlans.savingPercent(250 * m, Plan.QUARTERLY, 100 * m))
         assertEquals(0, ProPlans.savingPercent(1000 * m, Plan.YEARLY, 0))
     }
 

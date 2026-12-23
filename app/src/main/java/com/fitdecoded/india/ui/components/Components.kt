@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -557,6 +558,6 @@ val LocalIssueReporter = compositionLocalOf<(() -> Unit)?> { null }
 fun IssueReportAction() {
     val reportIssue = LocalIssueReporter.current ?: return
     IconButton(onClick = reportIssue) {
-        Icon(Icons.Default.BugReport, contentDescription = "Report an issue", tint = LocalContentColor.current)
+        Icon(Icons.Default.Feedback, contentDescription = "Report a problem or send feedback", tint = LocalContentColor.current)
     }
 }

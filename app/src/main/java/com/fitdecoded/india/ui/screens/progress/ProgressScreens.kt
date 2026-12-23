@@ -93,7 +93,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
     Column(Modifier.fillMaxSize().swipeTabs(listOf("Overview", "Body & Photos", "Performance"), progressTab) { progressTab = it }.verticalScrollSafe().padding(bottom = 110.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = "Progress",
+            title = "Your progress",
             height = 250.dp,
             actions = {
                 HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) }
@@ -182,7 +182,15 @@ fun ProgressScreen(nav: (String) -> Unit) {
                     KpiRow(4) {
                         StatTile("Trend weight", trendNow?.let { Units.fmtWeight(it, unitSys, withUnit = false) } ?: "–", Modifier, wUnit, sub = "smoothed")
                         StatTile("Goal date", eta?.let { if (it <= today) "Reached" else Dates.fmtShort(it) } ?: "–", Modifier,
-                            sub = when { target == null -> "set a target"; rate == null -> "needs 1+ week"; eta == null -> "off track"; else -> "${Units.fmtSignedWeight(rate, unitSys)}/wk" },
+                            sub = when {
+                                target == null -> "set a target"
+                                rate == null -> "needs 1+ week"
+                                eta != null -> "${Units.fmtSignedWeight(rate, unitSys)}/wk"
+                                // No date: say why, without calling good progress "off track".
+                                kotlin.math.abs(rate) < 0.02 -> "trend is flat this week"
+                                trendNow != null && (target - trendNow) * rate < 0 -> "trend moving away"
+                                else -> "too far to estimate"
+                            },
                             accent = if (eta != null) FD.Accent else FD.Text)
                         StatTile("Period change", w?.netChange?.let { Units.fmtSignedWeight(it, unitSys).substringBefore(' ') } ?: "–", Modifier, wUnit)
                         StatTile("BMI", bmi?.fmt1() ?: "–", Modifier, sub = bmi?.let { BodyCalculator.bmiCategory(it) })

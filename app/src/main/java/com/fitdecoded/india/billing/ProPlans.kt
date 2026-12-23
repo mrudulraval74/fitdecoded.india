@@ -85,7 +85,7 @@ object ProPlans {
     fun savingPercent(priceMicros: Long, plan: Plan, monthlyMicros: Long): Int {
         if (plan.months <= 1.0 || monthlyMicros <= 0) return 0
         val full = monthlyMicros * plan.months
-        val pct = ((full - priceMicros) * 100.0 / full).toInt()
+        val pct = kotlin.math.round((full - priceMicros) * 100.0 / full).toInt() // 16.7% shows as 17%, not 16%
         return pct.coerceAtLeast(0)
     }
 

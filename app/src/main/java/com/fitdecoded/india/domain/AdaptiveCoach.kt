@@ -126,4 +126,27 @@ object AdaptiveCoach {
         val burnCredit = ((activeKcal ?: 0.0) * (activeCreditPct.coerceIn(0, 100) / 100.0)).roundToInt()
         return (baseKcal + cyclingOffset + burnCredit).coerceAtLeast(1000)
     }
+
+    /**
+     * Explains why today's calorie target differs from the base target, e.g. "1,988 base + 250 training day + 331 from activity".
+     * Null when nothing was added, so the screens stay quiet on ordinary days.
+     */
+    fun targetBreakdown(
+        baseKcal: Int,
+        trainedToday: Boolean,
+        cyclingEnabled: Boolean,
+        cyclingBonusKcal: Int,
+        activeKcal: Double?,
+        activeCreditPct: Int,
+    ): String? {
+        val parts = mutableListOf<String>()
+        if (cyclingEnabled) {
+            if (trainedToday) parts += "+%,d training day".format(cyclingBonusKcal)
+            else parts += "−%,d rest day".format((cyclingBonusKcal * 0.4).roundToInt())
+        }
+        val burnCredit = ((activeKcal ?: 0.0) * (activeCreditPct.coerceIn(0, 100) / 100.0)).roundToInt()
+        if (burnCredit > 0) parts += "+%,d from activity".format(burnCredit)
+        if (parts.isEmpty()) return null
+        return "Base %,d ".format(baseKcal) + parts.joinToString(" ")
+    }
 }

@@ -81,6 +81,16 @@ fun HomeScreen(nav: (String) -> Unit) {
         com.fitdecoded.india.ui.screens.lifestyle.buildTodayDoseList(dow, itemSchedules, meds, sups, medIntakeToday, supIntake)
     }
 
+    val calTargetNote = targets?.let { t ->
+        AdaptiveCoach.targetBreakdown(
+            baseKcal = t.calories,
+            trainedToday = todaySessions.isNotEmpty(),
+            cyclingEnabled = settings?.calorieCyclingEnabled == true,
+            cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
+            activeKcal = todayHealth.firstOrNull { it.type == "active_kcal" }?.value,
+            activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
+        )
+    }
     val calTarget = targets?.let { t ->
         val activeKcal = todayHealth.firstOrNull { it.type == "active_kcal" }?.value
         AdaptiveCoach.effectiveDailyCalories(
@@ -290,7 +300,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
 
         // Calories left + macro rings
-        CaloriesCard(nutrition, calTarget, targets, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
+        CaloriesCard(nutrition, calTarget, targets, calTargetNote, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
 
         // The main action, big and obvious, with the other ways to log beside it.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -508,7 +518,7 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> U
 /** One big "kcal left" number, with protein, carbs and fat as three rings underneath. */
 @Composable
 private fun CaloriesCard(
-    n: DailyNutrition, calTarget: Int?, targets: com.fitdecoded.india.data.db.NutritionTargets?,
+    n: DailyNutrition, calTarget: Int?, targets: com.fitdecoded.india.data.db.NutritionTargets?, targetNote: String?,
     onOpen: () -> Unit, onSetTargets: () -> Unit,
 ) {
     FDCard(onClick = onOpen, padding = 18.dp) {
@@ -523,6 +533,8 @@ private fun CaloriesCard(
                     rem >= 0 -> "kcal left of %,d".format(calTarget)
                     else -> "kcal over your %,d target".format(calTarget)
                 }, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+                // Why today's target moved (training day, watch activity), so a changing number never looks random.
+                targetNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint) }
             }
             ProgressRing(if (calTarget != null && calTarget > 0) (n.kcal / calTarget).toFloat() else 0f, size = 72.dp, stroke = 9.dp) {
                 Icon(Icons.Default.LocalFireDepartment, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
@@ -698,7 +710,7 @@ internal data class RightNow(val kind: Kind, val title: String, val sub: String,
  * the planned workout from late afternoon, and the daily report at night. Null when nothing is due.
  */
 internal fun rightNow(hour: Int, loggedMeals: Set<MealType>, workoutDone: Boolean, workoutName: String?): RightNow? {
-    fun meal(m: MealType) = RightNow(RightNow.Kind.MEAL, "Log ${m.label.lowercase()}", "Snap it, scan it or search 1 lakh+ foods", "Log ${m.label.lowercase()}", m)
+    fun meal(m: MealType) = RightNow(RightNow.Kind.MEAL, "Time for ${m.label.lowercase()}", "Snap it, scan it or search 1 lakh+ foods", "Log ${m.label.lowercase()}", m)
     return when {
         hour in 5..10 && MealType.BREAKFAST !in loggedMeals -> meal(MealType.BREAKFAST)
         hour in 12..15 && MealType.LUNCH !in loggedMeals -> meal(MealType.LUNCH)

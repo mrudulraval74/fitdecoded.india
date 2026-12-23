@@ -169,6 +169,8 @@ class MainActivity : FragmentActivity() {
                             confirmButton = {},
                         )
                     }
+                    // Soft fade under the status bar, so text scrolling up fades out instead of being sliced in half.
+                    Box(Modifier.fillMaxWidth().height(12.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(FD.Bg, androidx.compose.ui.graphics.Color.Transparent))))
                     val busy by com.fitdecoded.india.ui.components.Busy.count.collectAsStateWithLifecycle()
                     com.fitdecoded.india.ui.components.LoadingOverlay(busy > 0)
                 } }

@@ -63,7 +63,7 @@ object BodyCalculator {
         val fat = ((safeCal * 0.27) / 9).roundToInt()
         val carbs = ((safeCal - protein * 4 - fat * 9) / 4.0).roundToInt().coerceAtLeast(50)
         val fibre = ((safeCal / 1000.0) * 14).roundToInt() // 14 g per 1000 kcal guideline
-        val water = (weightKg * 35).roundToInt().coerceIn(2000, 4500)
+        val water = ((weightKg * 35 / 50).roundToInt() * 50).coerceIn(2000, 4500) // nearest 50 ml: 2,650, not 2,653
         return Targets(
             maintenance = maint, calories = safeCal,
             caloriesMin = (safeCal * 0.95).roundToInt(), caloriesMax = (safeCal * 1.05).roundToInt(),

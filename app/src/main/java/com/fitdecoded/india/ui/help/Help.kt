@@ -277,10 +277,10 @@ private data class GuideSection(val icon: ImageVector, val title: String, val st
 
 private val guide = listOf(
     GuideSection(Icons.Default.RocketLaunch, "Getting started", listOf(
-        "Sign in or create an account, then finish the 4-step setup: your stats, training, food preferences and daily targets.",
+        "Sign in or create an account, then finish the 5-step setup: your stats, training, health check, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
         "Four tabs sit at the bottom, two each side of the + Log button: Today, Food, Train and You. You holds Progress, Health and your profile behind one switch.",
-        "The grid icon on Home opens All tools: every feature grouped like the tabs, with search. Tap the star on a tool to pin it to Today.",
+        "All tools lists every feature grouped like the tabs, with search: open it from the All tools tile on Today or the grid icon on your profile. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
         "The top card is today's workout. Tap it to start.",

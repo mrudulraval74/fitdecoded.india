@@ -76,7 +76,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
         }
         FDHeroHeader(
             imageRes = hRes as Int,
-            title = "Health",
+            title = "Your health",
             height = 260.dp,
             actions = {
                 HeroIconButton(Icons.Default.LocalHospital, "First aid & emergency") { nav(R.CARE) }
@@ -178,7 +178,12 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                                         if (m + sp == 0) "No medicines or supplements yet · tap to add" else "$m ${if (m == 1) "medicine" else "medicines"}, $sp ${if (sp == 1) "supplement" else "supplements"} · tap to add dose reminders"
                                     }
                                     next == null -> "All ${dueDoses.size} scheduled doses logged today ✔"
-                                    else -> "$taken / ${dueDoses.size} taken · next ${formatScheduleTime(next.schedule.hour, next.schedule.minute)} (${next.title})"
+                                    else -> {
+                                        // A dose whose time has passed is "due", not "next".
+                                        val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+                                        val late = next.schedule.hour * 60 + next.schedule.minute <= nowMin
+                                        "$taken / ${dueDoses.size} taken · ${if (late) "due since" else "next"} ${formatScheduleTime(next.schedule.hour, next.schedule.minute)} (${next.title})"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = FD.TextMuted,

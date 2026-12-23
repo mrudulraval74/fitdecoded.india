@@ -112,12 +112,12 @@ fun TrainScreen(nav: (String) -> Unit) {
                         nextUp != null -> PrimaryButton("Start workout", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
                         else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     }
-                    SecondaryButton("Empty", { start("Workout", null) }, icon = Icons.Default.Add)
+                    SecondaryButton("Blank", { start("Workout", null) }, icon = Icons.Default.Add)
                 }
             }
         }
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { it }, { section = it })
+        SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { if (it == "Train") "Workouts" else it }, { section = it })
 
         if (section == "Muscles" || section == "Muscles & PRs") open?.let { s ->
             FDCard(onClick = { nav(resumeRoute) }, padding = 12.dp) {
@@ -133,7 +133,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                 // Coach pick only shows here when the hero button above isn't already Coach pick.
                 val heroIsCoachPick = open == null && nextUp == null
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!heroIsCoachPick) SecondaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
+                    if (!heroIsCoachPick) SecondaryButton("Coach", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
                     SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
                     SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
                     if (heroIsCoachPick) SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
@@ -180,7 +180,13 @@ fun TrainScreen(nav: (String) -> Unit) {
                         val exCount = liveDayEx.size
                         val scheduledToday = isScheduledToday(d.weekdays, todayDow)
                         val isHeroDay = open == null && d.id == nextUp?.id
-                        FDCard(padding = 12.dp, onClick = { nav(R.plan(d.planId)) }) {
+                        // Tapping a day shows its exercises here; editing the plan is a separate, deliberate step.
+                        var expanded by remember(d.id) { mutableStateOf(false) }
+                        val exNames = remember(d.id) { mutableStateMapOf<Long, String>() }
+                        LaunchedEffect(expanded, liveDayEx) {
+                            if (expanded) liveDayEx.forEach { if (it.exerciseId !in exNames) exNames[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "" }
+                        }
+                        FDCard(padding = 12.dp, onClick = { expanded = !expanded }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -195,6 +201,19 @@ fun TrainScreen(nav: (String) -> Unit) {
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
                                 if (!isHeroDay) SecondaryButton("Start", { start(d.name, d.id) })
+                                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Hide exercises" else "Show exercises", tint = FD.TextFaint)
+                            }
+                            if (expanded) {
+                                Spacer(Modifier.height(8.dp))
+                                liveDayEx.forEach { pe ->
+                                    Row(Modifier.padding(vertical = 3.dp)) {
+                                        Text(exNames[pe.exerciseId] ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        Text("${pe.sets} × ${pe.repMin}–${pe.repMax}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                                    }
+                                }
+                                TextButton({ nav(R.plan(d.planId)) }, contentPadding = PaddingValues(0.dp)) {
+                                    Icon(Icons.Default.Edit, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text("  Edit plan", color = FD.Accent)
+                                }
                             }
                         }
                     }

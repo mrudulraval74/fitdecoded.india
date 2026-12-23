@@ -110,6 +110,16 @@ fun FuelScreen(nav: (String) -> Unit) {
     }
 
     val ringTarget = effectiveCalTarget ?: targets?.calories
+    val ringTargetNote = if (day == Dates.today()) targets?.let { t ->
+        AdaptiveCoach.targetBreakdown(
+            baseKcal = t.calories,
+            trainedToday = todaySessions.isNotEmpty(),
+            cyclingEnabled = settings?.calorieCyclingEnabled == true,
+            cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
+            activeKcal = dayHealth.firstOrNull { it.type == "active_kcal" }?.value,
+            activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
+        )
+    } else null
     // A day picked elsewhere (e.g. tapping a day in Today's week strip) opens here.
     val askedDay by FuelDiaryDay.requested
     LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
@@ -154,6 +164,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 rem >= 0 -> "kcal left of %,d".format(ringTarget)
                 else -> "kcal over your %,d target".format(ringTarget)
             }, style = MaterialTheme.typography.bodySmall, color = if (rem != null && rem < 0) FD.Warning else FD.TextMuted)
+            ringTargetNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
                 MacroPill("P ${totals.protein.fmt0()}g", FD.Accent2)
                 MacroPill("C ${totals.carbs.fmt0()}g", FD.Carbs)
@@ -488,14 +499,15 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 Row(Modifier.fillMaxWidth().background(FD.Card).heightIn(min = 44.dp).clickable { onEdit(i) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.name, style = MaterialTheme.typography.bodyMedium)
-                        Text(i.servingLabel + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
+                        Text(i.servingLabel.removePrefix("1 × ") + (if (i.isEstimate) " · estimate" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                     Text("${i.kcal.fmt0()} kcal", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
                     IconButton({ onEdit(i) }) { Icon(Icons.Default.Edit, "Edit ${i.name}", tint = FD.TextFaint, modifier = Modifier.size(18.dp)) }
                 }
                 }
             } }
-            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            // Wraps onto a second line instead of hiding buttons off the edge of narrow screens.
+            FlowRow(verticalArrangement = Arrangement.Center) {
                 TextButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Photo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 TextButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Barcode", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
@@ -505,8 +517,7 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 } else {
                     TextButton(onSaveCombo) { Icon(Icons.Default.BookmarkAdd, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Save combo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
                 }
-                Spacer(Modifier.width(8.dp))
-                if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Text("Delete", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
+                if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Icon(Icons.Default.DeleteOutline, null, tint = FD.TextFaint, modifier = Modifier.size(16.dp)); Text(" Delete meal", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
