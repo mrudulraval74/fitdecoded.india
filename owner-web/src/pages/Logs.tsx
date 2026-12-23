@@ -32,7 +32,7 @@ export default function Logs() {
   const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n} ms`);
 
   return (
-    <Page title="Server logs" sub="Every call to the server: what it was, how long it took and what failed"
+    <Page title="Server logs" sub="Technical: every call to the server, how long it took and what failed" help={{ what: "A technical record for developers. You don't need this page day to day.", steps: ["If something in the app isn't working, red “error” rows here help a developer find out why."] }}
       actions={<>
         <Segmented label="Show" value={onlyErrors ? "err" : "all"} onChange={(v) => setOnlyErrors(v === "err")} options={[{ value: "all", label: "All requests" }, { value: "err", label: "Errors only" }]} />
         <button className="ghost" onClick={() => downloadCsv("server-logs.csv", rows)}>Export CSV</button>

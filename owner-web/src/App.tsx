@@ -4,6 +4,7 @@ import { configured, friendlyError, supabase } from "./supabase";
 import { Icon, type IconName } from "./ui";
 import type { Portal } from "./pages/GymPortal";
 import { GymFilterProvider, GymFilterSelect } from "./gymFilter";
+import { loadAttention, type Badges } from "./attention";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Installs = lazy(() => import("./pages/Installs"));
@@ -23,23 +24,25 @@ const Payouts = lazy(() => import("./pages/Payouts"));
 const GymDetail = lazy(() => import("./pages/GymDetail"));
 const GymPortal = lazy(() => import("./pages/GymPortal"));
 
-const PAGES: { id: string; label: string; el: ComponentType; icon: IconName; group: string }[] = [
-  { id: "dashboard", label: "Dashboard", el: Dashboard, icon: "dashboard", group: "Overview" },
-  { id: "installs", label: "Users & installs", el: Installs, icon: "users", group: "Overview" },
-  { id: "gyms", label: "Gyms & referrals", el: Gyms, icon: "gym", group: "Partners" },
-  { id: "payouts", label: "Monthly gym payouts", el: Payouts, icon: "wallet", group: "Partners" },
-  { id: "commissions", label: "Commissions & payouts", el: Commissions, icon: "handshake", group: "Partners" },
-  { id: "income", label: "Income", el: Income, icon: "income", group: "Money" },
-  { id: "plans", label: "Plans & prices", el: Plans, icon: "star", group: "Money" },
-  { id: "refunds", label: "Refund requests", el: Refunds, icon: "receipt", group: "Money" },
-  { id: "expenses", label: "Expenses", el: Expenses, icon: "expenses", group: "Money" },
-  { id: "ai", label: "AI usage & config", el: Ai, icon: "ai", group: "App" },
-  { id: "usage", label: "Feature usage", el: Usage, icon: "activity", group: "App" },
-  { id: "logs", label: "Server logs", el: Logs, icon: "receipt", group: "App" },
-  { id: "crashes", label: "Crash reports", el: Crashes, icon: "bug", group: "App" },
-  { id: "issues", label: "Issue reports", el: Issues, icon: "bug", group: "App" },
-  { id: "settings", label: "App settings", el: Settings, icon: "settings", group: "App" },
+/** Menu: plain names, a one-line hint each, and the rarely needed pages under "More (advanced)". */
+const PAGES: { id: string; label: string; hint: string; el: ComponentType; icon: IconName; group: string }[] = [
+  { id: "dashboard", label: "Home", hint: "To-do list and how the app is doing", el: Dashboard, icon: "dashboard", group: "Start here" },
+  { id: "installs", label: "Users", hint: "Everyone who installed the app", el: Installs, icon: "users", group: "People" },
+  { id: "gyms", label: "Gyms", hint: "Partner gyms and their members", el: Gyms, icon: "gym", group: "People" },
+  { id: "income", label: "Money in", hint: "Every payment received", el: Income, icon: "income", group: "Money" },
+  { id: "expenses", label: "Money out", hint: "Your costs, plus AI cost", el: Expenses, icon: "expenses", group: "Money" },
+  { id: "payouts", label: "Pay gyms", hint: "Commission owed to gyms", el: Payouts, icon: "wallet", group: "Money" },
+  { id: "plans", label: "Pro prices", hint: "What Pro costs in the app", el: Plans, icon: "star", group: "Money" },
+  { id: "refunds", label: "Refund requests", hint: "Users asking for money back", el: Refunds, icon: "receipt", group: "Money" },
+  { id: "issues", label: "User problems", hint: "Bugs and feedback users sent", el: Issues, icon: "bug", group: "App" },
+  { id: "crashes", label: "App crashes", hint: "When the app closed by itself", el: Crashes, icon: "bug", group: "App" },
+  { id: "ai", label: "AI coach", hint: "AI use, cost and limits", el: Ai, icon: "ai", group: "App" },
+  { id: "usage", label: "Popular features", hint: "What people use most and least", el: Usage, icon: "activity", group: "App" },
+  { id: "settings", label: "Settings", hint: "Payments, update notice, banner", el: Settings, icon: "settings", group: "App" },
+  { id: "commissions", label: "Commission rules", hint: "How much each gym earns", el: Commissions, icon: "handshake", group: "More (advanced)" },
+  { id: "logs", label: "Server logs", hint: "Technical: every server call", el: Logs, icon: "receipt", group: "More (advanced)" },
 ];
+const ADVANCED = "More (advanced)";
 
 function usePage() {
   const read = () => location.hash.replace("#/", "") || "dashboard";
@@ -56,6 +59,8 @@ export default function App() {
   const page = usePage();
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [page]);
+  const [badges, setBadges] = useState<Badges>({});
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -89,7 +94,18 @@ export default function App() {
     </Centered>
   );
 
+  return <Console session={session} page={page} menuOpen={menuOpen} setMenuOpen={setMenuOpen} badges={badges} setBadges={setBadges}
+    showAdvanced={showAdvanced} setShowAdvanced={setShowAdvanced} />;
+}
+
+function Console({ session, page, menuOpen, setMenuOpen, badges, setBadges, showAdvanced, setShowAdvanced }: {
+  session: Session; page: string; menuOpen: boolean; setMenuOpen: (f: (o: boolean) => boolean) => void;
+  badges: Badges; setBadges: (b: Badges) => void; showAdvanced: boolean; setShowAdvanced: (f: (o: boolean) => boolean) => void;
+}) {
+  // Red counts in the menu (refunds waiting, gyms to pay, new problems): refreshed whenever you change page.
+  useEffect(() => { loadAttention().then((a) => setBadges(a.badges)).catch(() => {}); }, [page]);
   const gymId = page.startsWith("gym/") ? page.slice(4) : null;
+  const onAdvanced = PAGES.find((p) => p.id === page)?.group === ADVANCED;
   const Current = (PAGES.find((p) => p.id === page) ?? PAGES[0]).el;
   return (
     <GymFilterProvider>
@@ -100,12 +116,17 @@ export default function App() {
           <button className="ghost small menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>{menuOpen ? "Close" : "Menu"}</button>
         </div>
         <GymFilterSelect />
-        {PAGES.map((p, i) => (
+        {PAGES.filter((p) => p.group !== ADVANCED || showAdvanced || onAdvanced).map((p, i, list) => (
           <div key={p.id} style={{ display: "contents" }}>
-            {(i === 0 || PAGES[i - 1].group !== p.group) && <div className="nav-label">{p.group}</div>}
-            <a href={"#/" + p.id} className={p.id === page || (gymId && p.id === "gyms") ? "active" : ""}><Icon name={p.icon} />{p.label}</a>
+            {(i === 0 || list[i - 1].group !== p.group) && <div className="nav-label">{p.group}</div>}
+            <a href={"#/" + p.id} className={p.id === page || (gymId && p.id === "gyms") ? "active" : ""} title={p.hint}>
+              <Icon name={p.icon} />
+              <span className="nav-text">{p.label}<small>{p.hint}</small></span>
+              {!!badges[p.id] && <span className="nav-badge" aria-label={`${badges[p.id]} waiting`}>{badges[p.id]}</span>}
+            </a>
           </div>
         ))}
+        {!onAdvanced && <button className="nav-more" onClick={() => setShowAdvanced((o) => !o)}>{showAdvanced ? "▴ Hide advanced pages" : "▾ More (advanced)"}</button>}
         <div className="side-foot">
           <div className="avatar">{(session.user.email ?? "?")[0].toUpperCase()}</div>
           <div className="who"><div className="small">{session.user.email}</div><div className="small muted">Owner</div></div>

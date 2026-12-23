@@ -8,16 +8,25 @@ type Announcement = { enabled: boolean; title: string; message: string; url: str
 export default function Settings() {
   const cfg = useLoad(loadConfig);
   return (
-    <Page title="App settings">
-      <p className="muted">Everything here is sent to the app the next time it opens or comes back to the foreground.</p>
+    <Page title="Settings" help={{
+      what: "Switches that change how the app behaves for everyone. Phones pick up changes the next time the app is opened.",
+      steps: ["After you publish a new version on Google Play, use “Tell users about a new version”.",
+        "Use the banner to show a short message on everyone's home screen.",
+        "Before launch, make sure Test payments is OFF."],
+    }}>
       <Status error={cfg.error} loading={cfg.loading} />
       {cfg.data && <>
+        <Versions cfg={cfg.data} onSaved={cfg.reload} />
         <Payments cfg={cfg.data} onSaved={cfg.reload} />
         <AnnouncementCard cfg={cfg.data} onSaved={cfg.reload} />
-        <Versions cfg={cfg.data} onSaved={cfg.reload} />
-        <RawConfig cfg={cfg.data} onSaved={cfg.reload} />
+        <details className="advanced card">
+          <summary>Advanced (for developers): every raw setting and who can open this console</summary>
+          <div className="stack" style={{ paddingTop: 10 }}>
+            <RawConfig cfg={cfg.data} onSaved={cfg.reload} />
+            <Admins />
+          </div>
+        </details>
       </>}
-      <Admins />
     </Page>
   );
 }
@@ -36,12 +45,13 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
   return (
     <div className="card stack">
       <h2>Payments</h2>
+      <p className="small muted" style={{ margin: 0 }}>Keep Test payments OFF for real customers. Turn it on only while you test buying Pro yourself.</p>
       <div className="grid2">
         <div className={"pay-mode " + (mode === "test" ? "test" : "live")}>
           <div>
             <b>Test payments</b>
             <div className="small muted">{mode === "test"
-              ? "ON: installs marked as Payment tester (Installs › open one) get a fake checkout and nothing is charged. Everyone else still gets real Google Play."
+              ? "ON: phones marked as Payment tester (Users › click a person) get a fake checkout and nothing is charged. Everyone else still gets real Google Play."
               : "OFF: the app uses real Google Play payments (UPI, Google Pay, cards)."}</div>
           </div>
           <label className="switch" aria-label="Test payments">
@@ -51,9 +61,9 @@ function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
         </div>
         <Field label="Google Play fee %" hint="15% for subscriptions; used to work out net income"><input type="number" min={0} max={50} value={fee} onChange={(e) => setFee(Number(e.target.value))} /></Field>
       </div>
-      <p className="small muted">Add, reprice, hide or delete plans on the <a href="#/plans">Plans &amp; prices</a> page.</p>
+      <p className="small muted">Add, reprice, hide or delete plans on the <a href="#/plans">Pro prices</a> page.</p>
       <label className="row"><input type="checkbox" checked={referrals} onChange={(e) => setReferrals(e.target.checked)} /> Gym referral codes enabled in the app</label>
-      <Field label="Gym code window (days)" hint="How long after installing a member can still enter a gym code. 0 = no limit.">
+      <Field label="Days a new user has to enter a gym code" hint="How long after installing a member can still enter a gym code. 0 = no limit.">
         <input type="number" min={0} max={365} value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} style={{ maxWidth: 120 }} />
       </Field>
       <div><button onClick={save} disabled={busy}>Save payments</button></div>
@@ -66,7 +76,8 @@ function AnnouncementCard({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; on
   const { busy, run } = useAction();
   return (
     <div className="card stack">
-      <h2>Announcement banner</h2>
+      <h2>Message on everyone's home screen</h2>
+      <p className="small muted" style={{ margin: 0 }}>For news like “New: Hindi language” or “Diwali offer”. Untick “Show” to remove it.</p>
       <label className="row"><input type="checkbox" checked={a.enabled} onChange={(e) => setA({ ...a, enabled: e.target.checked })} /> Show on the app's home screen</label>
       <Field label="Title"><input value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} maxLength={80} /></Field>
       <Field label="Message"><textarea rows={2} value={a.message} onChange={(e) => setA({ ...a, message: e.target.value })} maxLength={400} style={{ fontFamily: "inherit", fontSize: 14 }} /></Field>
@@ -80,14 +91,31 @@ function Versions({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: (
   const [min, setMin] = useState(Number(cfg["app.min_version_code"]?.value ?? 1));
   const [latest, setLatest] = useState(Number(cfg["app.latest_version_code"]?.value ?? 1));
   const { busy, run } = useAction();
+  // The newest version any phone has reported: after a Play release, this is usually the one to announce.
+  const newest = useLoad(async () => {
+    const r = must(await supabase.from("device_overview").select("version_code,app_version").not("version_code", "is", null)
+      .order("version_code", { ascending: false }).limit(1)) as { version_code: number; app_version: string | null }[];
+    return r[0] ?? null;
+  });
+  const n = newest.data;
+  const save = (l: number, m: number) => run(async () => { await saveConfig({ "app.min_version_code": m, "app.latest_version_code": l }); onSaved(); });
   return (
     <div className="card stack">
-      <h2>App versions</h2>
+      <h2>Tell users about a new version</h2>
+      <p className="small muted" style={{ margin: 0 }}>Google Play updates phones on its own schedule. This makes the app itself show “Update available” to anyone on an older version, so they update sooner.</p>
+      {n && (n.version_code > latest
+        ? <div className="pay-mode test"><div><b>Version {n.app_version ?? n.version_code} (number {n.version_code}) is out</b>
+            <div className="small muted">Phones are already running it, but the notice still points to number {latest}. If it's live on Google Play, tell everyone else to update.</div></div>
+            <button disabled={busy} onClick={() => { setLatest(n.version_code); save(n.version_code, min); }}>Show “Update available” for {n.version_code}</button></div>
+        : <div className="small" style={{ color: "var(--good)" }}>✓ The notice is up to date: newest version seen on phones is {n.app_version ?? n.version_code} (number {n.version_code}).</div>)}
       <div className="grid2">
-        <Field label="Minimum version code" hint="Older installs must update before using the app"><input type="number" min={1} value={min} onChange={(e) => setMin(Number(e.target.value))} /></Field>
-        <Field label="Latest version code" hint="Older installs see a gentle 'update available' hint"><input type="number" min={1} value={latest} onChange={(e) => setLatest(Number(e.target.value))} /></Field>
+        <Field label="Newest version number" hint="Phones on an older number see a gentle “Update available” message. Use the version code from Play Console (e.g. 48)."><input type="number" min={1} value={latest} onChange={(e) => setLatest(Number(e.target.value))} /></Field>
+        <Field label="Force update below number" hint="Phones older than this can't use the app until they update. Only for serious bugs; leave at 1 normally."><input type="number" min={1} value={min} onChange={(e) => setMin(Number(e.target.value))} /></Field>
       </div>
-      <div><button disabled={busy} onClick={() => run(async () => { await saveConfig({ "app.min_version_code": min, "app.latest_version_code": latest }); onSaved(); })}>Save versions</button></div>
+      <div><button disabled={busy} onClick={() => {
+        if (min > Number(cfg["app.min_version_code"]?.value ?? 1) && !confirm(`Force everyone below version ${min} to update before they can use the app?`)) return;
+        save(latest, min);
+      }}>Save</button></div>
     </div>
   );
 }

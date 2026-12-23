@@ -48,7 +48,7 @@ export default function Payouts() {
   const totalEarned = all.reduce((a, r) => a + r.earned, 0);
 
   return (
-    <Page title="Monthly gym payouts" sub={`Commission each gym earned in ${monthName(month)}, and one-click UPI payouts`} actions={
+    <Page title="Pay gyms" help={{ what: "What each gym earned from its members in the chosen month, and how much you still owe it.", steps: ["Pick the month at the top right (it starts on last month).", "Click “Pay ₹…” next to a gym: scan the UPI QR code with your phone and pay, then confirm here.", "Change how much gyms earn under “More (advanced) › Commission rules”."] }} sub={`Commission each gym earned in ${monthName(month)}, and one-click UPI payouts`} actions={
       <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
         {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>}>

@@ -28,7 +28,7 @@ export default function Crashes() {
     .sort((a, b) => b[1].length - a[1].length);
 
   return (
-    <Page title="Crash reports" actions={<button className="ghost" onClick={reload}>Refresh</button>}>
+    <Page title="App crashes" help={{ what: "Each time the app closed by itself on someone's phone. The first line is the reason, written for a developer.", steps: ["If one crash keeps repeating, send its details to your developer (or ask Claude).", "Filter by app version to check whether a new version fixed it."] }} actions={<button className="ghost" onClick={reload}>Refresh</button>}>
       <p className="muted">Sent by users who tapped “Send report” after the app closed unexpectedly. Contains no health data.</p>
       <div className="toolbar">
         <select value={version} onChange={(e) => setVersion(e.target.value)} aria-label="App version">

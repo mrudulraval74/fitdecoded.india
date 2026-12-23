@@ -26,7 +26,7 @@ export default function Income() {
   const [refunding, setRefunding] = useState<Payment | null>(null);
 
   return (
-    <Page title="Income" actions={<>
+    <Page title="Money in" help={{ what: "Every payment people made for Pro. “Net” is what you keep after Google's fee.", steps: ["Test payments are left out unless you tick “Show test payments”.", "Use “Add manual income” for money received outside the app."] }} actions={<>
       <button className="ghost" onClick={() => downloadCsv("income.csv", (data ?? []).map(({ gyms, ...p }) => ({ ...p, gym: gyms?.name })))}>Export CSV</button>
       <button onClick={() => setAdding(true)}>Add manual income</button>
     </>}>

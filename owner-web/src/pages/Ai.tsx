@@ -83,17 +83,20 @@ export default function Ai() {
   const s = sum.data;
 
   return (
-    <Page title="AI usage & configuration" sub="Monitor requests, token spend and safety controls across the app." heroImage="/heroes/hero_coach_ai.webp" heroLabel="AI CONTROL ROOM" actions={
+    <Page title="AI coach" sub="How much the AI coach is used, what it costs you, and its limits." heroImage="/heroes/hero_coach_ai.webp" heroLabel="AI coach" help={{
+      what: "The AI coach answers questions, reads food photos and builds plans. Each answer costs you a few paise, paid to Google.",
+      steps: ["Check “AI cost this month” against your budget.", "Warnings appear here when spending gets close to the budget.", "Change limits in AI settings below. Most people only need sections 1 to 3."],
+    }} actions={
       <select value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Date range">
         <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
       </select>}>
       <Status error={sum.error ?? cfg.error} loading={sum.loading && !s} />
       {s && <div className="stats">
-        <Stat label="Requests today" value={s.today_total} sub={`limit ${String(cfg.data?.["ai.daily_global_limit"]?.value ?? "—")} per day`} icon="ai" iconTone="good" />
+        <Stat label="AI questions today" value={s.today_total} sub={`limit ${String(cfg.data?.["ai.daily_global_limit"]?.value ?? "—")} per day`} icon="ai" iconTone="good" />
         <Stat label="AI cost this month" value={inr(s.month_cost_inr, 2)} sub={`budget ${inr(Number(cfg.data?.["ai.monthly_budget_inr"]?.value ?? 0))}`} icon="income" iconTone="warn" />
-        <Stat label="Requests in range" value={s.by_feature.reduce((a, b) => a + Number(b.requests), 0)} icon="activity" />
-        <Stat label="Cost in range" value={inr(s.by_feature.reduce((a, b) => a + Number(b.cost_inr), 0), 2)} icon="wallet" />
-        <Stat label="Answered from cache (30 days)" value={cache.data ?? "—"} sub="cost ₹0" icon="dashboard" iconTone="good" />
+        <Stat label="AI questions in this period" value={s.by_feature.reduce((a, b) => a + Number(b.requests), 0)} icon="activity" />
+        <Stat label="AI cost in this period" value={inr(s.by_feature.reduce((a, b) => a + Number(b.cost_inr), 0), 2)} icon="wallet" />
+        <Stat label="Free repeat answers (30 days)" value={cache.data ?? "—"} sub="Answered from memory, cost ₹0" icon="dashboard" iconTone="good" />
       </div>}
       <BudgetAlerts />
       {daily.data && <BarChart title="AI requests per day" data={daily.data} series={[{ key: "ai_requests", label: "Requests", color: "var(--series-1)" }]} height={170} />}
@@ -104,7 +107,7 @@ export default function Ai() {
       )}
       <AiReports />
       {cfg.data && <AiSettings cfg={cfg.data} onSaved={cfg.reload} />}
-      {s && <div className="grid2">
+      {s && <details className="advanced"><summary>Detailed AI numbers (by feature, model and phone)</summary><div className="grid2">
         <div className="card"><h3>By feature</h3><table><thead><tr><th>Feature</th><th className="num">Requests</th><th className="num">Tokens in/out</th><th className="num">Cost</th><th className="num">Errors</th><th className="num">Avg time</th></tr></thead>
           <tbody>{s.by_feature.map((f) => <tr key={f.feature}><td>{FEATURES[f.feature] ?? f.feature}</td><td className="num">{f.requests}</td>
             <td className="num">{Number(f.input_tokens).toLocaleString("en-IN")} / {Number(f.output_tokens).toLocaleString("en-IN")}</td><td className="num">{inr(f.cost_inr, 2)}</td>
@@ -112,8 +115,8 @@ export default function Ai() {
         <div className="card"><h3>By model</h3><table><tbody>{s.by_model.map((m) => <tr key={m.model}><td>{m.model}</td><td className="num">{m.requests}</td><td className="num">{inr(m.cost_inr, 2)}</td></tr>)}</tbody></table>
           <h3 style={{ marginTop: 16 }}>Heaviest installs</h3>
           <table><tbody>{s.top_devices.map((d) => <tr key={d.device_id ?? "none"}><td className="small">{d.device_id?.slice(0, 8) ?? "deleted"}</td><td className="num">{d.requests}</td><td className="num">{inr(d.cost_inr, 2)}</td></tr>)}</tbody></table>
-          <p className="muted small">Set a per-install limit or block an install from Users & installs.</p></div>
-      </div>}
+          <p className="muted small">Set a per-install limit or block an install from Users.</p></div>
+      </div></details>}
     </Page>
   );
 }
@@ -170,56 +173,66 @@ function AiSettings({ cfg, onSaved }: { cfg: Record<string, { value: unknown }>;
     setSaved(true); onSaved();
   });
 
+  const field = (label: string, hint: string, value: number, set: (n: number) => void, step = 1) =>
+    <Field label={label} hint={hint}><input type="number" min={0} step={step} value={value} onChange={(e) => set(Number(e.target.value))} /></Field>;
   return (
     <div className="card stack">
-      <div className="page-head"><h2>AI settings</h2><span className="muted small">Applied by the server instantly; the app picks up on/off switches on its next sync.</span></div>
-      <label className="row"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /><b>Cloud AI on</b> (off = every AI feature in the app says it's paused)</label>
+      <div className="page-head"><h2>AI settings</h2><span className="muted small">Saved changes apply straight away.</span></div>
+
+      <h3>1 · On or off</h3>
+      <label className="row"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /><b>AI coach is on</b> &nbsp;<span className="muted small">Turn off to pause every AI feature in the app.</span></label>
+      <div className="small muted">Which AI features are switched on:</div>
       <div className="row">{Object.entries(FEATURES).map(([k, label]) => (
         <label key={k} className="row small" style={{ marginRight: 12 }}><input type="checkbox" checked={features[k] !== false} onChange={(e) => setFeatures({ ...features, [k]: e.target.checked })} />{label}</label>
       ))}</div>
+
+      <h3>2 · Your monthly spending limit</h3>
       <div className="grid2">
-        <Field label="Default model (text, chat, tips)" hint="e.g. gemini-3.1-flash-lite"><input value={model} onChange={(e) => setModel(e.target.value)} /></Field>
-        <Field label="Fallback models (comma separated)" hint="Tried in order if the model above fails; keep them cheap"><input value={fallbacks} onChange={(e) => setFallbacks(e.target.value)} /></Field>
-        <Field label="Daily requests per free user" hint="On top of the free ₹ allowance"><input type="number" min={0} value={free} onChange={(e) => setFree(Number(e.target.value))} /></Field>
-        <Field label="Daily requests, trial and free together" hint="0 = no limit. Paid users are never held back"><input type="number" min={0} value={global} onChange={(e) => setGlobal(Number(e.target.value))} /></Field>
-        <Field label="Monthly AI budget (₹)" hint="Alerts at the levels below. AI keeps working unless Hard stop is on. 0 = no budget"><input type="number" min={0} value={budget} onChange={(e) => setBudget(Number(e.target.value))} /></Field>
-        <Field label="USD → INR rate"><input type="number" min={1} step="0.1" value={fx} onChange={(e) => setFx(Number(e.target.value))} /></Field>
+        {field("Monthly AI budget (₹)", "You get a warning as spending nears this. 0 = no budget.", budget, setBudget)}
+        <Field label="Send warnings to (email)" hint="Warnings also always show at the top of this page."><input type="email" value={alertEmail} onChange={(e) => setAlertEmail(e.target.value)} /></Field>
+        <Field label="Warn me at these % of the budget" hint="For example: 70, 90, 100"><input value={levels} onChange={(e) => setLevels(e.target.value)} /></Field>
       </div>
-      <h3>AI allowance per account (₹)</h3>
-      <p className="muted small">The real cost of each AI call is deducted. Paid users who run out move to the cheap model; trial and free users stop until the reset. Months and weeks follow India time.</p>
+      <label className="row"><input type="checkbox" checked={overEconomy} onChange={(e) => setOverEconomy(e.target.checked)} />When over budget, switch everyone to the cheaper AI (AI keeps working)</label>
+      <label className="row"><input type="checkbox" checked={hardStop} onChange={(e) => setHardStop(e.target.checked)} /><b>Emergency stop at budget</b> &nbsp;<span className="muted small">Pauses AI for free and trial users until next month. Paying users keep it.</span></label>
+
+      <h3>3 · How much AI each person gets (₹ of AI cost)</h3>
+      <p className="muted small">Each AI answer costs a few paise. This is how much each person can use before they're limited. Paying users who run out switch to the cheaper AI; free and trial users wait until it resets.</p>
       <div className="grid2">
-        <Field label="Trial (whole trial)"><input type="number" min={0} step="0.5" value={allowance.trial} onChange={(e) => setAllowance({ ...allowance, trial: Number(e.target.value) })} /></Field>
-        <Field label="Free (per month)"><input type="number" min={0} step="0.5" value={allowance.free} onChange={(e) => setAllowance({ ...allowance, free: Number(e.target.value) })} /></Field>
-        <Field label="Weekly plan (per week)"><input type="number" min={0} step="0.5" value={allowance.weekly} onChange={(e) => setAllowance({ ...allowance, weekly: Number(e.target.value) })} /></Field>
-        <Field label="Other paid plans (per month)" hint="Yearly users get this every month"><input type="number" min={0} step="0.5" value={allowance.paid} onChange={(e) => setAllowance({ ...allowance, paid: Number(e.target.value) })} /></Field>
-        <Field label="Ceiling: trial + free AI per month (₹)" hint="All trial and free users together. 0 = no ceiling. Paid users are never affected"><input type="number" min={0} value={ceiling} onChange={(e) => setCeiling(Number(e.target.value))} /></Field>
+        {field("Free users, per month (₹)", "", allowance.free, (n) => setAllowance({ ...allowance, free: n }), 0.5)}
+        {field("Trial users, whole trial (₹)", "", allowance.trial, (n) => setAllowance({ ...allowance, trial: n }), 0.5)}
+        {field("Weekly plan, per week (₹)", "", allowance.weekly, (n) => setAllowance({ ...allowance, weekly: n }), 0.5)}
+        {field("Other paid plans, per month (₹)", "Yearly users get this every month.", allowance.paid, (n) => setAllowance({ ...allowance, paid: n }), 0.5)}
+        {field("Free user questions per day", "Extra daily cap for free users.", free, setFree)}
+        {field("Total for all free + trial users, per month (₹)", "A safety cap across everyone. 0 = no cap. Paying users aren't affected.", ceiling, setCeiling)}
       </div>
-      <h3>Budget and fair use</h3>
-      <div className="grid2">
-        <Field label="Alert at % of budget" hint="e.g. 70, 90, 100"><input value={levels} onChange={(e) => setLevels(e.target.value)} /></Field>
-        <Field label="Alert email" hint="Needs the BREVO_API_KEY secret; alerts always show on this page"><input type="email" value={alertEmail} onChange={(e) => setAlertEmail(e.target.value)} /></Field>
-        <Field label="Requests per user per minute" hint="Short cool-down when exceeded. 0 = off"><input type="number" min={0} value={perMinute} onChange={(e) => setPerMinute(Number(e.target.value))} /></Field>
-        <Field label="Requests per user per hour" hint="15-minute break when exceeded. 0 = off"><input type="number" min={0} value={perHour} onChange={(e) => setPerHour(Number(e.target.value))} /></Field>
-      </div>
-      <label className="row"><input type="checkbox" checked={overEconomy} onChange={(e) => setOverEconomy(e.target.checked)} />Over budget: turn the better model off (everyone uses the default model; AI stays on)</label>
-      <label className="row"><input type="checkbox" checked={hardStop} onChange={(e) => setHardStop(e.target.checked)} /><b>Hard stop at budget</b> (emergency only: pauses trial and free AI until next month; paid users keep the default model)</label>
-      <h3>Model choice and caching</h3>
-      <div className="grid2">
-        <Field label="Better model (paid users only)" hint="Only while they have allowance left. Empty = never"><input value={premiumModel} onChange={(e) => setPremiumModel(e.target.value)} /></Field>
-        <Field label="Features that use the better model" hint={Object.keys(FEATURES).join(", ")}><input value={premiumFeatures} onChange={(e) => setPremiumFeatures(e.target.value)} /></Field>
-        <Field label="Cached features" hint="Only answers that are the same for everyone, e.g. food_text"><input value={cacheFeatures} onChange={(e) => setCacheFeatures(e.target.value)} /></Field>
-        <Field label="Keep cached answers (hours)"><input type="number" min={1} value={cacheTtl} onChange={(e) => setCacheTtl(Number(e.target.value))} /></Field>
-      </div>
-      <Field label="Max output tokens per feature, or 'default'" hint='{"default":2048,"workout_plan":8192}'>
-        <textarea rows={3} value={caps} onChange={(e) => setCaps(e.target.value)} />
-      </Field>
-      <Field label="Thinking level per model, or 'default'" hint='minimal, low, medium or high. Thinking is billed as output. {"default":"low","gemini-3.1-flash-lite":"minimal"}'>
-        <textarea rows={3} value={thinking} onChange={(e) => setThinking(e.target.value)} />
-      </Field>
-      <Field label="Prices per 1M tokens (USD), per model or 'default'" hint='Paid Standard tier, output includes thinking. Check ai.google.dev/pricing. {"gemini-3.1-flash-lite":{"input":0.25,"output":1.50}}'>
-        <textarea rows={4} value={prices} onChange={(e) => setPrices(e.target.value)} />
-      </Field>
-      <p className="muted small">The Gemini API key is stored as a Supabase secret (GEMINI_API_KEY), never on this page or in the app. Change it with <code>supabase secrets set GEMINI_API_KEY=…</code>.</p>
+
+      <details className="advanced">
+        <summary>Technical settings (AI models, prices, caching): only change these if you know why</summary>
+        <div className="stack" style={{ paddingTop: 8 }}>
+          <div className="grid2">
+            <Field label="Main AI model" hint="e.g. gemini-3.1-flash-lite"><input value={model} onChange={(e) => setModel(e.target.value)} /></Field>
+            <Field label="Backup models (comma separated)" hint="Used if the main model fails; keep them cheap"><input value={fallbacks} onChange={(e) => setFallbacks(e.target.value)} /></Field>
+            <Field label="Better model for paying users" hint="Used while they have allowance left. Empty = never"><input value={premiumModel} onChange={(e) => setPremiumModel(e.target.value)} /></Field>
+            <Field label="Features that use the better model" hint={Object.keys(FEATURES).join(", ")}><input value={premiumFeatures} onChange={(e) => setPremiumFeatures(e.target.value)} /></Field>
+            {field("Questions per user per minute", "Short pause when exceeded. 0 = off", perMinute, setPerMinute)}
+            {field("Questions per user per hour", "15-minute pause when exceeded. 0 = off", perHour, setPerHour)}
+            {field("Total questions per day (free + trial)", "0 = no limit. Paying users are never held back", global, setGlobal)}
+            {field("US dollar to rupee rate", "Used to turn Google's dollar prices into ₹", fx, setFx, 0.1)}
+            <Field label="Remembered answers for" hint="Answers that are the same for everyone, e.g. food_text"><input value={cacheFeatures} onChange={(e) => setCacheFeatures(e.target.value)} /></Field>
+            {field("Remember answers for (hours)", "", cacheTtl, setCacheTtl)}
+          </div>
+          <Field label="Max answer length per feature (tokens)" hint='{"default":2048,"workout_plan":8192}'>
+            <textarea rows={3} value={caps} onChange={(e) => setCaps(e.target.value)} />
+          </Field>
+          <Field label="Thinking level per model" hint='minimal, low, medium or high. {"default":"low"}'>
+            <textarea rows={3} value={thinking} onChange={(e) => setThinking(e.target.value)} />
+          </Field>
+          <Field label="Google's prices per 1M tokens (USD)" hint='See ai.google.dev/pricing. {"gemini-3.1-flash-lite":{"input":0.25,"output":1.50}}'>
+            <textarea rows={4} value={prices} onChange={(e) => setPrices(e.target.value)} />
+          </Field>
+          <p className="muted small">The Gemini API key is kept secret on the server (GEMINI_API_KEY), never on this page or in the app.</p>
+        </div>
+      </details>
       <div className="row"><button onClick={save} disabled={busy}>Save AI settings</button>{saved && <span className="muted">Saved ✓</span>}</div>
     </div>
   );

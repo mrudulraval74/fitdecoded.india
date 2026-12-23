@@ -19,7 +19,7 @@ export default function Expenses() {
   const byCat = Object.entries((data ?? []).reduce<Record<string, number>>((m, e) => { m[e.category] = (m[e.category] ?? 0) + Number(e.amount_inr); return m; }, {})).sort((a, b) => b[1] - a[1]);
 
   return (
-    <Page title="Expenses" actions={<>
+    <Page title="Money out" help={{ what: "Your business costs, such as hosting, Play Console and marketing. The AI cost is added automatically.", steps: ["Add each bill with “Add expense” so profit on Home is correct."] }} actions={<>
       <button className="ghost" onClick={() => downloadCsv("expenses.csv", data ?? [])}>Export CSV</button>
       <button onClick={() => setEdit({ category: "hosting", description: null, vendor: null, amount_inr: 0, spent_on: new Date().toISOString().slice(0, 10), recurring: "none" })}>Add expense</button>
     </>}>

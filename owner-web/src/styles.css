@@ -526,3 +526,26 @@ select option { background: var(--surface); color: var(--text); }
 
 /* Stand-alone text links (e.g. "Forgot password?") get a 24px+ tap area (WCAG 2.5.8). */
 a.tap { display: inline-block; padding: 6px 0; min-height: 24px; }
+
+/* ---- Plain-language help, to-do list and simpler menu ---- */
+.helpbox { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; font-size: 14px; line-height: 1.5; }
+.helpbox-text { display: grid; gap: 4px; }
+.helpbox ul { margin: 4px 0 0; padding-left: 18px; }
+.helpbox li { margin: 2px 0; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+.link-btn:hover { text-decoration: underline; background: none; }
+.todo { display: grid; gap: 8px; }
+.todo-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.todo-row .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.todo-row.bad .dot { background: var(--bad); } .todo-row.warn .dot { background: var(--warn); } .todo-row.info .dot { background: var(--accent); }
+.todo-row .txt { flex: 1; font-size: 14px; }
+.todo-ok { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 12px; background: var(--good-soft); color: var(--good); font-weight: 600; }
+.side a .nav-text { display: grid; min-width: 0; flex: 1; }
+.side a .nav-text small { font-size: 11px; color: var(--faint); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side a.active .nav-text small { color: var(--accent); opacity: .8; }
+.nav-badge { background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; padding: 0 6px; }
+.nav-more { background: none; border: 0; color: var(--faint); font-size: 12px; padding: 10px 10px 4px; text-align: left; cursor: pointer; }
+.nav-more:hover { color: var(--text); background: none; }
+details.advanced > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 8px 0; }
+a.button { display: inline-block; font-weight: 600; padding: 6px 12px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; font-size: 13px; }
+a.button:hover { filter: brightness(1.08); text-decoration: none; }

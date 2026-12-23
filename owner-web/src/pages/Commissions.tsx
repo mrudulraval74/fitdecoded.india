@@ -30,7 +30,7 @@ export default function Commissions() {
   const setOne = (id: string, s: string) => run(async () => { must(await supabase.from("commissions").update({ status: s }).eq("id", id)); reloadAll(); });
 
   return (
-    <Page title="Commissions & payouts">
+    <Page title="Commission rules" help={{ what: "The rules for how much gyms earn (for example 20% of each payment), and the full history of every commission and payout.", steps: ["Most months you only need “Pay gyms” in the menu. Use this page to change the rules or fix an entry."] }}>
       <section className="stack">
         <div className="page-head"><h2>Commission plans</h2><button onClick={() => setPlan({ name: "", kind: "percent", value: 20, applies_to: "all_payments", months: null, on_net: true, active: true, notes: null })}>New plan</button></div>
         <Status error={plans.error} loading={plans.loading} />

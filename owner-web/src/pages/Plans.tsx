@@ -23,7 +23,7 @@ export default function Plans() {
   const off = (data?.plans ?? []).filter((p) => !p.in_app);
 
   return (
-    <Page title="Plans & prices" sub="The Pro plans people can buy in the app. Changes reach phones the next time the app opens."
+    <Page title="Pro prices" sub="The Pro plans people can buy in the app." help={{ what: "The prices people see when they buy Pro. Changes here also update Google Play.", steps: ["Click “Edit” to change a price, or untick “Show” to hide a plan.", "“on sale” means Google Play is selling it right now.", "Google keeps about 15% of every payment."] }}
       actions={<button onClick={() => setEditing("new")} disabled={!data}>Add plan</button>}>
       <Status error={error} loading={loading} />
       {data && !data.play && <div className="pay-mode test"><div><b>Google Play isn't connected</b><div className="small muted">Changes here update the app and test mode only. Add the GOOGLE_SERVICE_ACCOUNT_JSON secret in Supabase so prices and plans also change in Google Play (see docs/SUBSCRIPTIONS.md).</div></div></div>}

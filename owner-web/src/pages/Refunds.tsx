@@ -51,7 +51,7 @@ export default function Refunds() {
   }, [show]);
 
   return (
-    <Page title="Refund requests" sub="Requests sent from older app versions (the app no longer has a refund option; users just cancel). Refund or decline them here.">
+    <Page title="Refund requests" help={{ what: "People who asked for their money back. These only come from older app versions; newer versions just let people cancel.", steps: ["For each request, choose “Refund” to give the money back or “Decline” with a short reason.", "Answer within a few days: unanswered requests can turn into bad reviews."] }}>
       <div className="toolbar">
         <Segmented value={show} onChange={setShow} options={[{ value: "pending", label: "Waiting" }, { value: "all", label: "All" }]} label="Show" />
         <span className="small muted">Within 48 hours of paying, users can also get a refund straight from Google Play; those show up in Income as refunded.</span>

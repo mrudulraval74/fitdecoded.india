@@ -32,7 +32,7 @@ export default function Issues() {
   };
 
   return (
-    <Page title="Issue reports" sub="Feedback submitted from any screen in the app" actions={<button className="ghost" onClick={reload}>Refresh</button>}>
+    <Page title="User problems" sub="Bugs and feedback people sent from the app" help={{ what: "When someone taps “Report a problem” in the app, it arrives here with the screen they were on and their phone model.", steps: ["Click a report to read it, then set it to “in progress”, “resolved” or “closed” and add a note.", "“open” means nobody has looked at it yet."] }} actions={<button className="ghost" onClick={reload}>Refresh</button>}>
       <p className="muted">Reports include the page, app version, Android version, phone model and anonymous install ID. They do not include health logs or photos.</p>
       <div className="toolbar">
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter reports">

@@ -25,7 +25,7 @@ export default function Gyms() {
   };
 
   return (
-    <Page title="Gyms & referrals" actions={<>
+    <Page title="Gyms" help={{ what: "Gyms that send you members. Each gym has a code; members who enter it are linked to that gym, and the gym earns commission when they pay.", steps: ["Add a gym with “Add gym” and share its code or QR with the gym.", "Click a gym to see its members and what it has earned.", "Pay gyms from “Pay gyms” in the menu."] }} actions={<>
       <button className="ghost" onClick={() => downloadCsv("gyms.csv", data ?? [])}>Export CSV</button>
       <button onClick={() => openEdit()}>Add gym</button>
     </>}>

@@ -41,7 +41,11 @@ export function heroFor(page: string): { img: string; label: string } {
   return { img: `/heroes/${hit?.[1] ?? "hero_home_today"}.webp`, label: hit?.[2] ?? "FitDecoded" };
 }
 
-export function Page({ title, sub, actions, children, heroImage, heroLabel }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; heroImage?: string; heroLabel?: string }) {
+export function Page({ title, sub, actions, children, heroImage, heroLabel, help }: {
+  title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; heroImage?: string; heroLabel?: string;
+  /** Plain-language "what is this page for / what do I do here", shown in a box the owner can hide. */
+  help?: { what: ReactNode; steps?: ReactNode[] };
+}) {
   const page = location.hash.replace("#/", "") || "dashboard";
   const hero = heroImage ? { img: heroImage, label: heroLabel ?? "FitDecoded" } : heroFor(page);
   // The dashboard puts its photo behind the profit headline instead.
@@ -55,7 +59,26 @@ export function Page({ title, sub, actions, children, heroImage, heroLabel }: { 
         </div>
         <div className="row">{actions}</div>
       </div>
+      {help && <HelpBox id={page.split("/")[0]} {...help} />}
       {children}
+    </div>
+  );
+}
+
+/** "What is this page for?" box. Hiding it is remembered on this computer; a small link brings it back. */
+function HelpBox({ id, what, steps }: { id: string; what: ReactNode; steps?: ReactNode[] }) {
+  const key = "help-hidden:" + id;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === "1");
+  const set = (h: boolean) => { setHidden(h); h ? localStorage.setItem(key, "1") : localStorage.removeItem(key); };
+  if (hidden) return <div><button className="link-btn small" onClick={() => set(false)}>ⓘ What is this page for?</button></div>;
+  return (
+    <div className="helpbox">
+      <div className="helpbox-text">
+        <b>What is this page for?</b>
+        <div>{what}</div>
+        {steps && steps.length > 0 && <ul>{steps.map((st, i) => <li key={i}>{st}</li>)}</ul>}
+      </div>
+      <button className="ghost small" onClick={() => set(true)}>Got it, hide</button>
     </div>
   );
 }

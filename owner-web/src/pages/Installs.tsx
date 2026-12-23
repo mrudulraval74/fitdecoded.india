@@ -62,7 +62,7 @@ export default function Installs() {
   const rows = (data ?? []).filter((d) => !s || [d.email, d.id, d.device_model, d.gym_name, d.app_version].some((v) => v?.toLowerCase().includes(s)));
 
   return (
-    <Page title="Users & installs" actions={<button className="ghost" onClick={() => downloadCsv("installs.csv", rows)}>Export CSV</button>}>
+    <Page title="Users" help={{ what: "Every phone that has installed FitDecoded, newest activity first. “Free”, “Pro”, “trial” and “tester” show what each person has.", steps: ["Click a person to give them Pro for free, link them to a gym, limit their AI use or block them.", "Use the search box for an email, phone model or gym name.", "“Tester” phones get a fake checkout while Test payments is on (see Settings)."] }} actions={<button className="ghost" onClick={() => downloadCsv("installs.csv", rows)}>Export CSV</button>}>
       <div className="toolbar">
         <input placeholder="Search email, install ID, phone, gym…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 280 }} />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter">

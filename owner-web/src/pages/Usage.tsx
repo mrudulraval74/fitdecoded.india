@@ -40,7 +40,7 @@ export default function Usage() {
   const tried = installs ? Math.round(rows.reduce((a, r) => a + Number(r.users), 0) / installs) : 0;
 
   return (
-    <Page title="Feature usage" sub="Which features people find and use, and which stay hidden"
+    <Page title="Popular features" sub="Which features people find and use, and which stay hidden" help={{ what: "Only from people who agreed to share usage. Shows what people actually use, so you know what to improve or make easier to find.", steps: ["“Hardly anyone finds these” lists features to promote or simplify."] }}
       actions={<>
         <Segmented label="Period" value={days} onChange={setDays} options={[{ value: 1, label: "Today" }, { value: 7, label: "7 days" }, { value: 30, label: "30 days" }]} />
         <button className="ghost" onClick={() => downloadCsv(`feature-usage-${days}d.csv`, all.map((r) => ({ feature: label(r.tool), id: r.tool, users: r.users, users_pct: pct(r.users), opens: r.opens, one_tap_logs: r.logs })))}>Export CSV</button>
