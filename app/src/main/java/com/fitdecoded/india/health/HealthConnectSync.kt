@@ -197,12 +197,14 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
 
         // ---- Weight from smart scales / other apps (skip our own writes, skip duplicates) ----
         if (canRead(WeightRecord::class)) part("Weight") {
+            var newWeights = 0
             readAll(client, WeightRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }.forEach { w ->
                 val kg = w.weight.inKilograms; val ts = w.time.toEpochMilli()
                 if (kg in 20.0..350.0 && repo.weightDao.findNear(kg, ts, 60_000) == null) {
-                    repo.weightDao.insert(WeightEntry(weightKg = kg, epochDay = Dates.dayOf(ts), timestamp = ts, notes = "From Health Connect", source = "health_connect")); imported++
+                    repo.weightDao.insert(WeightEntry(weightKg = kg, epochDay = Dates.dayOf(ts), timestamp = ts, notes = "From Health Connect", source = "health_connect")); imported++; newWeights++
                 }
             }
+            if (newWeights > 0) repo.recalculateTargets(force = false)
         }
 
         // ================= WRITE: FitDecoded → Health Connect =================

@@ -151,8 +151,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         recalculateTargets(force = false)
         return SaveResult.Saved(id)
     }
-    suspend fun updateWeight(e: WeightEntry) { require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg"); weightDao.update(e) }
-    suspend fun deleteWeight(e: WeightEntry) { weightDao.delete(e); images.delete(e.photoPath) }
+    // Targets follow the latest weight, so editing or deleting a weigh-in recalculates them too (custom targets are kept).
+    suspend fun updateWeight(e: WeightEntry) { require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg"); weightDao.update(e); recalculateTargets(force = false) }
+    suspend fun deleteWeight(e: WeightEntry) { weightDao.delete(e); images.delete(e.photoPath); recalculateTargets(force = false) }
 
     // ---------- Food & meals ----------
     suspend fun saveFood(f: FoodItem): Long {
