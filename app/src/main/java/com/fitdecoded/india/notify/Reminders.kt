@@ -55,15 +55,22 @@ object Reminders {
         val name = "reminder_${r.type}"
         if (!r.enabled) { wm.cancelUniqueWork(name); return }
         val periodHours = when (r.type) { "water" -> r.intervalHours.coerceIn(1, 6).toLong(); "measurements" -> 24L * 7; else -> 24L }
-        val now = LocalDateTime.now()
-        var first = now.with(LocalTime.of(r.hour, r.minute))
-        if (!first.isAfter(now)) first = first.plusHours(periodHours.coerceAtMost(24))
-        val delay = Duration.between(now, first).toMinutes()
+        val delay = firstDelayMinutes(LocalDateTime.now(), r.hour, r.minute, periodHours)
         val req = PeriodicWorkRequestBuilder<ReminderWorker>(periodHours, TimeUnit.HOURS)
             .setInitialDelay(delay, TimeUnit.MINUTES)
             .setInputData(workDataOf("type" to r.type))
             .build()
-        wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, req)
+        // Not UPDATE: UPDATE keeps the old enqueue time and adds the new delay to it, so every reschedule
+        // (app update, reboot, settings change) moved reminders earlier. Re-enqueueing starts the clock now.
+        wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, req)
+    }
+
+    /** Minutes until the next slot at hour:minute (repeating every [periodHours] within the day for water), never negative. */
+    fun firstDelayMinutes(now: LocalDateTime, hour: Int, minute: Int, periodHours: Long): Long {
+        var first = now.with(LocalTime.of(hour, minute)).withSecond(0).withNano(0)
+        val step = periodHours.coerceAtMost(24)
+        while (!first.isAfter(now)) first = first.plusHours(step)
+        return Duration.between(now, first).toMinutes().coerceAtLeast(0)
     }
 
     fun routeForType(type: String): String = when (type) {
