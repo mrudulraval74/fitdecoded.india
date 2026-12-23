@@ -271,6 +271,7 @@ fun PrivacyScreen(back: () -> Unit) {
     val actions = rememberActions()
     val prefs by ctx.container.settings.settings.collectAsStateWithLifecycle(null)
     var step by remember { mutableIntStateOf(0) }
+    var askAnalytics by remember { mutableStateOf(false) }
     ScreenScaffold("Privacy", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_profile_identity,
@@ -301,9 +302,11 @@ fun PrivacyScreen(back: () -> Unit) {
                 title = "Share usage analytics",
                 checked = prefs?.usageAnalytics == true,
                 onCheckedChange = { on ->
-                    actions.run(if (on) "Thanks! Only feature names and counts are shared" else "Usage sharing is off") {
-                        settings.setUsageAnalytics(on)
-                        if (!on) com.fitdecoded.india.owner.UsageReport.clear(ctx)
+                    // Turning it on needs an explicit "I agree" in a dialog; turning it off is immediate.
+                    if (on) askAnalytics = true
+                    else actions.run("Usage sharing is off") {
+                        settings.setUsageAnalytics(false)
+                        com.fitdecoded.india.owner.UsageReport.clear(ctx)
                     }
                 },
                 subtitle = "Off by default. Sends which features you open and how often you log with one tap, e.g. \"water: 3 opens, 2 logs\", with your anonymous install ID. Never amounts, foods, weights, doses or any other health data. Turning it off deletes anything not yet sent.",
@@ -319,6 +322,28 @@ fun PrivacyScreen(back: () -> Unit) {
         }
     }
     if (step == 1) ResetAppDialog { step = 0 }
+    if (askAnalytics) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askAnalytics = false },
+        title = { Text("Share usage analytics?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("If you agree, FitDecoded sends us once a day:", style = MaterialTheme.typography.bodyMedium)
+                listOf(
+                    "which features you open and how often you use one-tap logging, e.g. \"water: 3 opens, 2 logs\"",
+                    "your anonymous install ID and app version",
+                ).forEach { Row { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall) } }
+                Text("Never your name, email, foods, amounts, weights, doses or any other health data. We use it only to improve the app and keep it for 12 months.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Text("You can turn it off any time here; anything not yet sent is deleted.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                askAnalytics = false
+                actions.run("Thanks! Usage sharing is on") { settings.setUsageAnalytics(true) }
+            }) { Text("I agree") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ askAnalytics = false }) { Text("Not now") } },
+    )
 }
 
 /**
