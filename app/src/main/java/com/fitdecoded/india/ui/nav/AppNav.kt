@@ -242,7 +242,14 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.TRANSFORMATION) { com.fitdecoded.india.ui.screens.train.TransformationScreen(go, back) }
         gated(R.MEAL_PLAN) { com.fitdecoded.india.ui.screens.fuel.MealPlanScreen(go, back) }
         gated(R.SAVED_MEALS) { com.fitdecoded.india.ui.screens.fuel.SavedMealsScreen(back) }
-        gated(R.FASTING) { com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back) }
+        screen(R.FASTING) {
+            // A fast started before fasting became Pro can always be seen and ended.
+            val repo = androidx.compose.ui.platform.LocalContext.current.container.repo
+            val running by produceState<Boolean?>(null, repo) { repo.fastingDao.observeActive().collect { value = it != null } }
+            com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.Feature.FASTING, back, "Fasting tracker", running) {
+                com.fitdecoded.india.ui.screens.lifestyle.FastingScreen(back)
+            }
+        }
         gated(R.HEALTH) { com.fitdecoded.india.ui.screens.lifestyle.HealthScreen(back, go) }
         gated(R.BREATHWORK) { com.fitdecoded.india.ui.screens.lifestyle.BreathworkScreen(back) }
         gated(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
@@ -286,7 +293,16 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             SessionDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("prs"), back)
         }
         gated(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
-        screen(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.yoga(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
+        screen(R.HYROX) {
+            // An unfinished HYROX race can always be finished, so the user is never stuck with an open session.
+            val repo = androidx.compose.ui.platform.LocalContext.current.container.repo
+            val unfinished by produceState<Boolean?>(null, repo) {
+                repo.sessionDao.observeOpen().collect { value = com.fitdecoded.india.domain.Hyrox.isHyroxSession(it?.name) }
+            }
+            com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.Feature.GUIDED, back, "HYROX race sim", unfinished) {
+                HyroxScreen(go, back) { id, prs -> nav.navigate(R.yoga(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } }
+            }
+        }
         screen(R.YOGA, listOf(
             navArgument("sessionId") { type = NavType.LongType; defaultValue = 0L },
             navArgument("prs") { type = NavType.IntType; defaultValue = 0 },
@@ -295,7 +311,11 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             val goFromCooldown: (String) -> Unit = { r ->
                 if (r.startsWith("history/")) nav.navigate(r) { popUpTo(R.YOGA) { inclusive = true } } else go(r)
             }
-            YogaScreen(goFromCooldown, back, e.arguments!!.getLong("sessionId"), e.arguments!!.getInt("prs"))
+            val sessionId = e.arguments!!.getLong("sessionId")
+            // The cool-down after a workout (sessionId > 0) stays free; guided yoga on its own is Pro.
+            com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.Feature.GUIDED, back, "Yoga & mobility", unlocked = sessionId > 0) {
+                YogaScreen(goFromCooldown, back, sessionId, e.arguments!!.getInt("prs"))
+            }
         }
         gated(R.RECORDS) { RecordsScreen(go, back) }
 

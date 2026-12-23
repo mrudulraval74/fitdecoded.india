@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -137,8 +139,11 @@ fun TrainScreen(nav: (String) -> Unit) {
                 val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!heroIsCoachPick) SecondaryButton(if (proUser) "Coach" else "Coach · PRO", { nav(R.COACH_WORKOUT) }, Modifier.weight(1.2f), icon = Icons.Default.AutoAwesome)
-                    SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
-                    SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
+                    // A lock instead of the usual icon marks Pro here: "Yoga · PRO" doesn't fit three to a row.
+                    SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f).semantics { contentDescription = if (proUser) "Yoga" else "Yoga, Pro" },
+                        icon = if (proUser) Icons.Default.SelfImprovement else Icons.Default.Lock)
+                    SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f).semantics { contentDescription = if (proUser) "HYROX" else "HYROX, Pro" },
+                        icon = if (proUser) Icons.Default.Timer else Icons.Default.Lock)
                 }
 
                 FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {

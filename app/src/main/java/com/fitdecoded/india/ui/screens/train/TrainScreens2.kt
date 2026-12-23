@@ -89,6 +89,10 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
     val profile by repo.profile.collectAsStateWithLifecycle(null)
     var custom by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<WorkoutPlan?>(null) }
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+    // Free users keep one plan; adding another opens Pro. Deleting a plan frees the slot again.
+    val atLimit = com.fitdecoded.india.billing.ProPlans.planLimitReached(plans.size, guard.isPro)
+    fun addPlan(action: () -> Unit) { if (atLimit) guard.run(com.fitdecoded.india.billing.ProPlans.Feature.PLANS) {} else action() }
     ScreenScaffold("Workout plans", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
@@ -117,10 +121,15 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     t.days.forEach { (dayName, _) -> WorkoutFocusTag(dayName) }
                 }
-                TextButton({ actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); nav(R.plan(id)) } }) { Text("Use template", color = FD.Accent) }
+                TextButton({ addPlan { actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); nav(R.plan(id)) } } }) {
+                    Text("Use template", color = FD.Accent)
+                    if (atLimit) { Spacer(Modifier.width(6.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
+                }
             }
         }
-        SecondaryButton("Build a custom plan", { custom = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        if (atLimit) Text("Free includes ${com.fitdecoded.india.billing.ProPlans.FREE_PLANS} plan. Edit it any time, delete it to start a different one, or get Pro to keep several.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        SecondaryButton(if (atLimit) "Build a custom plan · PRO" else "Build a custom plan", { addPlan { custom = true } }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
     }
     deleting?.let { p ->
         ConfirmDialog("Delete ${p.name}?", "Your completed workouts are kept; only the plan is removed." +

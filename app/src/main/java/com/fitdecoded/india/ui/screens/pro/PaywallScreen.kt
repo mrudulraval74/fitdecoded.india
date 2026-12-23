@@ -42,7 +42,17 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /** Shows [content] when the user has Pro; otherwise the paywall, explaining which [feature] is locked. */
 @Composable
 fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, lockedName: String? = null, content: @Composable () -> Unit) {
-    if (feature == null) { content(); return }
+    ProGate(feature, onBack, lockedName, unlocked = false, content = content)
+}
+
+/**
+ * Like [ProGate], but [unlocked] lets a free user in anyway: true for something they started before it became Pro
+ * (a running fast, an unfinished HYROX race), so they can always finish it. Null while that is still loading.
+ */
+@Composable
+fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, lockedName: String?, unlocked: Boolean?, content: @Composable () -> Unit) {
+    if (feature == null || unlocked == true) { content(); return }
+    if (unlocked == null) return
     val billing = LocalContext.current.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
     if (pro) content() else PaywallScreen(onBack, lockedFeature = feature, lockedName = lockedName)
@@ -135,7 +145,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
         }
         Text(allowancePerk(ownerState.config),
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-        Text("Always free: workout, food, weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
+        Text("Always free: workout logging with 1 plan, food search with 3 AI estimates a day, weight, water and sleep logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
         if (trialAvailable) {

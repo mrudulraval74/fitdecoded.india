@@ -169,3 +169,13 @@ Fixed:
 - Tips and guide pointed at header icons that moved into the ⋯ menu.
 
 Notes: an app reset also revokes the notification permission and forgets the Drive connection and backup password (expected; user reconnects Drive). Cloud sync not testable on a free account.
+
+## Tighter free tier (23 Dec 2026)
+
+Owner asked for fewer free features. Now Pro:
+- AI estimates for typed foods not in the list: free gets 3 a day (counted on the phone); food search and manual entry stay free.
+- More than 1 workout plan: free keeps 1 (the starter plan counts). Plans restored from a backup are kept; deleting one frees the slot.
+- Standalone yoga and the HYROX race sim. The cool-down after any workout stays free.
+- Fasting tracker. A fast that was already running, or an unfinished HYROX race, can still be finished.
+
+Not checked on a phone yet (updates come from Play only): the lock icons on the Train Yoga/HYROX buttons and the plan-limit note.
