@@ -62,3 +62,13 @@ class FoodServingEditTest {
         assertEquals("2 × portion (195 g)", com.fitdecoded.india.ui.screens.fuel.servingLabelFor(390.0, u))
     }
 }
+
+class ServingStepTest {
+    private fun step(c: Double, d: Int) = com.fitdecoded.india.ui.screens.fuel.stepServings(c, d)
+    @Test fun wholeSteps() {
+        assertEquals(2.0, step(1.0, 1), 0.0); assertEquals(3.0, step(2.0, 1), 0.0)
+        assertEquals(2.0, step(1.5, 1), 0.0); assertEquals(1.0, step(0.5, 1), 0.0)
+        assertEquals(1.0, step(2.0, -1), 0.0); assertEquals(1.0, step(1.5, -1), 0.0)
+        assertEquals(0.5, step(1.0, -1), 0.0)
+    }
+}

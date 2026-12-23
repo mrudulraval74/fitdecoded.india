@@ -252,7 +252,9 @@ fun FDHeroHeader(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Photos stay the same, shown ~30% shorter so a page's real content starts higher; text inside still sets the minimum.
-    Box(modifier.fillMaxWidth().heightIn(min = (height * 0.7f).coerceAtLeast(180.dp))) {
+    // Inside You there's no title row, so the photo only needs room for the text at its bottom.
+    val titleHidden = LocalHeroTitleHidden.current
+    Box(modifier.fillMaxWidth().heightIn(min = if (titleHidden) 150.dp else (height * 0.7f).coerceAtLeast(180.dp))) {
         Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
@@ -271,7 +273,7 @@ fun FDHeroHeader(
             CompositionLocalProvider(LocalContentColor provides FDBrand.White) { actions() }
         }
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 96.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = if (titleHidden) 56.dp else 96.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }

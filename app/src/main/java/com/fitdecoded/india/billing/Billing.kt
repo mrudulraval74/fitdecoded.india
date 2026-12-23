@@ -251,7 +251,7 @@ class Billing(
             val base = forPlan.firstOrNull { it.offerId == null } ?: return@mapNotNull null
             val recurring = base.pricingPhases.pricingPhaseList.lastOrNull() ?: return@mapNotNull null
             val plan = ProPlans.fromBasePlanId(basePlanId, recurring.billingPeriod, labels[basePlanId.replace('-', '_')])
-            Offer(plan, recurring.formattedPrice, recurring.priceAmountMicros, recurring.priceCurrencyCode, pd, base.offerToken)
+            Offer(plan, recurring.formattedPrice.replace(Regex("""[.,]00$"""), ""), recurring.priceAmountMicros, recurring.priceCurrencyCode, pd, base.offerToken)
         }.sortedBy { it.plan.months }
     }
 

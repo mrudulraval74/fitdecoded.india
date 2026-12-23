@@ -172,7 +172,7 @@ fun SleepScreen(back: () -> Unit) {
         if (entries.isNotEmpty()) {
             SectionTitle("Trend")
             FDCard { BarChart(entries.take(14).reversed().map { Bar(Dates.fmtShort(it.epochDay).substringBefore(" "), (it.sleepEnd - it.sleepStart) / 3_600_000.0, FD.Carbs) }, target = 8.0, valueFormat = { it.fmt1() }) }
-            Text("Average (last ${entries.take(14).size}): ${entries.take(14).map { (it.sleepEnd - it.sleepStart) / 3_600_000.0 }.average().fmt1()} h", color = FD.TextMuted)
+            Text("Average (last ${entries.take(14).size}): ${Dates.fmtDuration(entries.take(14).map { it.sleepEnd - it.sleepStart }.average().toLong())}", color = FD.TextMuted)
         }
         SectionTitle("History")
         if (entries.isEmpty()) Text("No sleep logged yet.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)

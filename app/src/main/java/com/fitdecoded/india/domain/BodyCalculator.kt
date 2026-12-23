@@ -68,7 +68,7 @@ object BodyCalculator {
             maintenance = maint, calories = safeCal,
             caloriesMin = (safeCal * 0.95).roundToInt(), caloriesMax = (safeCal * 1.05).roundToInt(),
             proteinG = protein, carbsG = carbs, fatG = fat, fibreG = fibre, waterMl = water,
-            explanation = "Estimated maintenance is $maint kcal (Mifflin-St Jeor x ${activity.factor} activity). " +
+            explanation = "Estimated maintenance is ${"%,d".format(maint)} kcal (Mifflin-St Jeor x ${activity.factor} activity). " +
                 "Your target uses $why. Protein: ${proteinPerKg} g/kg body weight. " +
                 "These are estimates, not a medical assessment. Adjust them as you learn how your body responds.",
         )

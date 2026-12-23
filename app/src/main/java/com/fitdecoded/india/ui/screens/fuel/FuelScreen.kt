@@ -344,19 +344,19 @@ fun FuelScreen(nav: (String) -> Unit) {
                         NumberField(qFat, { qFat = it }, "Fat", Modifier.weight(1f), suffix = "g")
                     }
                 } else {
-                    // How many: − 2 + in the food's unit, in half steps.
+                    // How many: − 2 + in whole units of the food (1 roti → 2 → 3); ½ is a chip.
                     Text("Servings · ${unit.label} each", style = MaterialTheme.typography.labelLarge, color = FD.TextMuted)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalIconButton({ val n = (kotlin.math.round(count * 2) / 2.0 - 0.5).coerceAtLeast(0.5); grams = (n * unit.grams).trimmed() },
+                        FilledTonalIconButton({ grams = (stepServings(count, -1) * unit.grams).trimmed() },
                             enabled = count > 0.5) { Icon(Icons.Default.Remove, "One less") }
                         Text(if (count > 0) count.trimmed() else "–", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f).semantics { contentDescription = "${count.trimmed()} ${unit.label}" })
-                        FilledTonalIconButton({ val n = kotlin.math.round(count * 2) / 2.0 + 0.5; grams = (n.coerceAtLeast(0.5) * unit.grams).trimmed() }) {
+                        FilledTonalIconButton({ grams = (stepServings(count, +1) * unit.grams).trimmed() }) {
                             Icon(Icons.Default.Add, "One more")
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(1.0, 2.0, 3.0, 4.0).forEach { n -> FDChip(n.trimmed(), kotlin.math.abs(count - n) < 0.01) { grams = (n * unit.grams).trimmed() } }
+                        listOf(0.5, 1.0, 2.0, 3.0, 4.0).forEach { n -> FDChip(if (n == 0.5) "½" else n.trimmed(), kotlin.math.abs(count - n) < 0.01) { grams = (n * unit.grams).trimmed() } }
                     }
                     NumberField(grams, { grams = it }, "Or exact amount", suffix = "g")
                     Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)
@@ -602,3 +602,8 @@ internal fun servingLabelFor(grams: Double, unit: ServingUnit): String {
     val half = kotlin.math.round(n * 2) / 2.0
     return if (half > 0 && kotlin.math.abs(n - half) < 0.01) "${half.trimmed()} × ${unit.label}" else "${grams.trimmed()} g"
 }
+
+/** − and + on a serving count: whole steps (1.5 + 1 → 2, 2 − 1 → 1), never below ½. */
+internal fun stepServings(count: Double, dir: Int): Double =
+    if (dir > 0) (kotlin.math.floor(count + 1e-9) + 1).coerceAtLeast(1.0)
+    else (kotlin.math.ceil(count - 1e-9) - 1).coerceAtLeast(0.5)
