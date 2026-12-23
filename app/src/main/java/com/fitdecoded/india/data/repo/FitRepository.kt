@@ -66,7 +66,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
             weightDao.insert(WeightEntry(weightKg = p.startWeightKg, epochDay = Dates.today(), timestamp = now, notes = "Starting weight"))
         }
         if (createStarterPlan && planDao.active() == null) {
-            val key = starterPlanKey(p.trainingLocation, p.workoutDaysPerWeek)
+            val key = starterPlanKey(p.trainingLocation, p.workoutDaysPerWeek, p.equipment, goals)
             val tpl = PlanTemplates.all.firstOrNull { it.key == key } ?: PlanTemplates.all.first()
             createPlanFromTemplate(tpl, p.workoutDaysPerWeek)
         }
@@ -758,8 +758,17 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     companion object {
-        internal fun starterPlanKey(location: String, daysPerWeek: Int): String = when {
-            location.equals("home", ignoreCase = true) -> "home"
+        private val FITNESS_ONLY = setOf(Goal.GENERAL_FITNESS, Goal.MAINTENANCE)
+        private val HOME_WEIGHTS = listOf("dumbbell", "kettlebell", "barbell", "full gym")
+
+        /**
+         * Starter plan for a new profile. Users who only want to stay fit (no weight or muscle goal) get a
+         * fitness & health plan; home users without weights get a bodyweight-only plan.
+         */
+        internal fun starterPlanKey(location: String, daysPerWeek: Int, equipment: String = "", goals: Set<Goal> = emptySet()): String = when {
+            goals.isNotEmpty() && goals.all { it in FITNESS_ONLY } -> "fitness"
+            location.equals("home", ignoreCase = true) ->
+                if (HOME_WEIGHTS.any { equipment.lowercase().contains(it) }) "home" else "home_bodyweight"
             daysPerWeek <= 3 -> "full_body"
             daysPerWeek == 4 -> "upper_lower"
             else -> "ppl"

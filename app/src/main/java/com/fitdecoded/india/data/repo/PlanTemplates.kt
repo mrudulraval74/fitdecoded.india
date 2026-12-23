@@ -42,6 +42,15 @@ object PlanTemplates {
             "Chest, back & arms at home" to listOf("Push-up", "One-arm Dumbbell Row", "Seated Dumbbell Shoulder Press", "Dumbbell Curl", "Bench Dip"),
             "Legs & hips at home" to listOf("Goblet Squat", "Bulgarian Split Squat", "Glute Bridge", "Plank", "Bicycle Crunch"),
         )),
+        Template("home_bodyweight", "Home, no equipment", "3–4 days; only your bodyweight, no dumbbells needed.", listOf(
+            "Full body at home A" to listOf("Bodyweight Squat", "Push-up", "Glute Bridge", "Superman Hold", "Plank", "Jumping Jacks"),
+            "Full body at home B" to listOf("Wall Sit", "Incline Push-up", "Donkey Kick", "Dead Bug", "Side Plank", "Mountain Climber"),
+        )),
+        Template("fitness", "Fitness & health", "For staying fit and healthy: strength, cardio and mobility. No weight goal and no equipment needed.", listOf(
+            "Strength & balance" to listOf("Bodyweight Squat", "Incline Push-up", "Glute Bridge", "Single-leg Calf Raise", "Dead Bug", "Plank"),
+            "Cardio & heart" to listOf("Brisk Walk", "Jumping Jacks", "High Knees", "Mountain Climber"),
+            "Mobility & yoga" to listOf("Suryanamaskar (Sun Salutation)", "Cat-Cow Stretch", "World's Greatest Stretch", "Downward Dog (Adho Mukha Svanasana)", "Child's Pose"),
+        )),
     )
 }
 
@@ -59,7 +68,9 @@ suspend fun FitRepository.autoFillPlanDay(day: PlanDay) = db.withTransaction {
     if (planDao.dayExercises(day.id).isNotEmpty()) return@withTransaction
     val all = exerciseDao.all()
     if (all.isEmpty()) return@withTransaction
-    val equip = profileDao.get()?.equipment.orEmpty().lowercase()
+    val profile = profileDao.get()
+    // Home with nothing ticked means bodyweight only, not "everything".
+    val equip = profile?.equipment.orEmpty().lowercase().ifBlank { if (profile?.trainingLocation == "home") "bodyweight only" else "" }
     val slots = com.fitdecoded.india.domain.PlanBuilder.slotsForDayName(day.name)
     val curated = com.fitdecoded.india.data.seed.Seeder.curatedNames
     var order = 0

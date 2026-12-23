@@ -87,7 +87,7 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
 
     fun toProfile(existing: UserProfile? = null) = UserProfile(
         name = name.trim(), dateOfBirthEpochDay = dob, gender = gender, heightCm = heightCm ?: 0.0,
-        startWeightKg = existing?.startWeightKg ?: (weightKg ?: 0.0), targetWeightKg = targetKg ?: 0.0, units = units,
+        startWeightKg = existing?.startWeightKg ?: (weightKg ?: 0.0), targetWeightKg = targetKg ?: weightKg ?: 0.0, units = units,
         activityLevel = activity.name, experience = experience, fitnessLevel = fitnessLevel, trainingLocation = location,
         workoutDaysPerWeek = days, preferredWorkoutMinutes = minutes, equipment = equipment.joinToString(","), trainingPreferences = preferences,
         dietType = diet.name, customDiet = customDiet, allergies = allergies, intolerances = intolerances, foodsToAvoid = avoid,
@@ -192,7 +192,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             Dates.age(form.dob) !in 18..100 -> "FitDecoded is for adults (18+). Check your date of birth."
             (form.heightCm ?: 0.0) !in 100.0..250.0 -> if (imp) "Enter height in total inches (39–98 in, e.g. 5'9\" = 69)." else "Enter height between 100 and 250 cm."
             (form.weightKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter current weight between 55 and 660 lb." else "Enter current weight between 25 and 300 kg."
-            (form.targetKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter target weight between 55 and 660 lb." else "Enter target weight between 25 and 300 kg."
+            form.target.isNotBlank() && (form.targetKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter target weight between 55 and 660 lb." else "Enter target weight between 25 and 300 kg."
             else -> null
         }
     }
@@ -345,9 +345,9 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
         imeAction = ImeAction.Next,
     )
     NumberField(
-        form.target, { form.target = it }, "Target weight", Modifier.fillMaxWidth(), wUnit,
+        form.target, { form.target = it }, "Target weight (optional)", Modifier.fillMaxWidth(), wUnit,
         isError = tBad,
-        supportingText = if (imp) "55–660 lb" else "25–300 kg",
+        supportingText = if (imp) "55–660 lb · leave empty to just stay fit" else "25–300 kg · leave empty to just stay fit",
         errorText = if (imp) "Enter 55–660 lb" else "Enter 25–300 kg",
     )
 }
@@ -364,7 +364,7 @@ fun FitnessStep(form: ProfileForm, showGoal: Boolean = true) {
     Label("Current fitness level"); ChoiceChips(listOf("low", "average", "good", "excellent"), form.fitnessLevel, { it.replaceFirstChar { c -> c.uppercase() } }, { form.fitnessLevel = it })
     Label("Where do you train?"); ChoiceChips(listOf("gym", "home"), form.location, { if (it == "gym") "Gym" else "Home" }, { loc ->
         form.location = loc
-        if (loc == "home" && "Full gym" in form.equipment) form.equipment = form.equipment - "Full gym"
+        if (loc == "home" && "Full gym" in form.equipment) form.equipment = (form.equipment - "Full gym").ifEmpty { setOf("Bodyweight only") }
     })
     Label("Workout days per week: ${form.days}")
     Slider(form.days.toFloat(), { form.days = it.toInt() }, valueRange = 1f..7f, steps = 5, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
