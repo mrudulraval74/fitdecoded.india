@@ -179,7 +179,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.components.HeroShareButton("Share today") {
                     val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
                     val rows = buildList {
-                        add("Calories" to (calTarget?.let { "%,d of %,d kcal".format(nutrition.kcal.toInt(), it) } ?: "%,d kcal".format(nutrition.kcal.toInt())))
+                        add("Calories" to (calTarget?.let { "%,d of %,d kcal".format(kotlin.math.round(nutrition.kcal).toInt(), it) } ?: "%,d kcal".format(kotlin.math.round(nutrition.kcal).toInt())))
                         add("Protein" to (targets?.let { "${nutrition.protein.toInt()} of ${it.proteinG} g" } ?: "${nutrition.protein.toInt()} g"))
                         if (todaySessions.isNotEmpty()) add("Workout" to todaySessions.joinToString(" + ") { it.name })
                         if (steps != null) add("Steps" to "%,d".format(steps))
@@ -188,7 +188,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     }
                     if (nutrition.kcal <= 0 && todaySessions.isEmpty() && steps == null) null
                     else com.fitdecoded.india.backup.ShareCardExporter.StatCard("MY DAY", "Today, on track", rows = rows,
-                        caption = "My day: ${nutrition.kcal.toInt()} kcal, ${nutrition.protein.toInt()} g protein" + (if (todaySessions.isNotEmpty()) ", trained ${todaySessions.first().name}" else ""),
+                        caption = "My day: ${kotlin.math.round(nutrition.kcal).toInt()} kcal, ${nutrition.protein.toInt()} g protein" + (if (todaySessions.isNotEmpty()) ", trained ${todaySessions.first().name}" else ""),
                         filePrefix = "fitdecoded_day")
                 }
                 Spacer(Modifier.width(8.dp))
@@ -613,7 +613,7 @@ private fun TodayMealsCard(
                     Text(its.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("${its.sumOf { it.kcal }.toInt()} kcal", style = MaterialTheme.typography.labelLarge, color = FD.Text)
+                Text("${kotlin.math.round(its.sumOf { it.kcal }).toInt()} kcal", style = MaterialTheme.typography.labelLarge, color = FD.Text)
             }
         }
     }

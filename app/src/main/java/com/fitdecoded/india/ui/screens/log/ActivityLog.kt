@@ -107,7 +107,7 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
     repo.supplementDao.intakeRange(from, to).forEach { i ->
         val (name, unit) = supNames[i.supplementId] ?: ("Supplement" to "")
         out += LogEntry("si${i.id}", LogKind.HEALTH, i.epochDay, i.timestamp, "$name taken", "${i.amount.trimmedAmount()} $unit".trim(), R.SUPPLEMENTS,
-            remove = { repo.supplementDao.deleteIntake(i) }, restore = { repo.supplementDao.insertIntake(i) })
+            remove = { repo.deleteIntake(i) }, restore = { repo.logIntake(i.copy(id = 0)) })
     }
 
     val medNames = repo.medicalDao.observeMedications().first().associate { it.id to it.name }

@@ -157,7 +157,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         var crash by remember { mutableStateOf(com.fitdecoded.india.util.CrashReporter.pending(appCtx)) }
         crash?.let { report ->
             com.fitdecoded.india.ui.components.ConfirmDialog(
-                "FITDECODED closed unexpectedly",
+                "FitDecoded closed unexpectedly",
                 "Sorry about that. Send the crash details to the developer so it can be fixed? It's one tap and contains only technical information about the app and your phone model, no health data.",
                 "Send report",
                 {
@@ -219,7 +219,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             composable(route, arguments) { e -> PageEnter { com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } } }
         fun page(route: String, content: @Composable () -> Unit) = composable(route) { PageEnter(content) }
         fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
-            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back) { content(e) } }
+            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back, com.fitdecoded.india.billing.ProPlans.screenName(route)) { content(e) } }
         page(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
         page(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
         page(R.HOME) { HomeScreen(go) }

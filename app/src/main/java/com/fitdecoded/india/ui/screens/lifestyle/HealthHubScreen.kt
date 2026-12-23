@@ -110,15 +110,15 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MiniCard(
                         "Water",
-                        if (water > 0) Units.fmtWater(water, unitSys, withUnit = false) else "–",
-                        Units.waterUnit(unitSys) + (targets?.let { " / ${Units.fmtWater(it.waterMl, unitSys, withUnit = false)}" } ?: ""),
+                        Units.fmtWater(water, unitSys, withUnit = false),
+                        targets?.let { "of ${Units.fmtWater(it.waterMl, unitSys)}" } ?: Units.waterUnit(unitSys),
                         Icons.Default.WaterDrop,
                         Modifier.weight(1f),
                     ) { nav(R.WATER) }
                     MiniCard(
                         "Sleep",
-                        sleep?.let { ((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1() } ?: "–",
-                        if (sleep != null) "h · ${sleep!!.quality}/5" else "not recorded",
+                        sleep?.let { Dates.fmtDuration(it.sleepEnd - it.sleepStart) } ?: "–",
+                        if (sleep != null) "quality ${sleep!!.quality}/5" else "not recorded",
                         Icons.Default.Bedtime,
                         Modifier.weight(1f),
                     ) { nav(R.SLEEP) }

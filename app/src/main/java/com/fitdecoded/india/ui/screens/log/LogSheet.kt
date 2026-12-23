@@ -112,8 +112,8 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
             add(LogTile("Take ${s.name}", Icons.Default.Medication, FD.Accent2, keywords = "supplement dose ${s.category}", quick = {
                 oneTap("supplements", "${s.name} taken") {
                     val i = SupplementIntake(supplementId = s.id, epochDay = today, amount = s.servingSize)
-                    val id = repo.supplementDao.insertIntake(i)
-                    return@oneTap { repo.supplementDao.deleteIntake(i.copy(id = id)) }
+                    val saved = repo.logIntake(i)
+                    return@oneTap { repo.deleteIntake(saved) }
                 }
             }))
         }

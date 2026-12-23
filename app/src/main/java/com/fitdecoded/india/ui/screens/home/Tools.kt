@@ -140,7 +140,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.SETTINGS, "dark mode gujarati hindi"))
     add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification alarm"))
     if (accounts) add(Tool("account", A, "Account & sync", "Encrypted cloud sync", Icons.Default.CloudSync, R.ACCOUNT, "login sign in cloud"))
-    add(Tool("pro", A, "FITDECODED Pro", "Plans & subscription", Icons.Default.WorkspacePremium, R.PAYWALL, "subscription premium"))
+    add(Tool("pro", A, "FitDecoded Pro", "Plans & subscription", Icons.Default.WorkspacePremium, R.PAYWALL, "subscription premium"))
     add(Tool("ai_settings", A, "AI features", "Allow or stop AI", Icons.Default.SmartToy, R.AI_SETTINGS, "ai gemini consent"))
     add(Tool("backup", A, "Backup & restore", "Encrypted backup file", Icons.Default.Backup, R.BACKUP, "restore zip"))
     add(Tool("privacy", A, "Privacy & delete data", "Policy & erase data", Icons.Default.Shield, R.PRIVACY, "delete"))

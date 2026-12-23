@@ -9,12 +9,17 @@ import com.fitdecoded.india.domain.GoalMix
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.Hyrox
 import com.fitdecoded.india.domain.NutritionMath
+import com.fitdecoded.india.domain.MealType
 import com.fitdecoded.india.domain.ReadinessEngine
+import com.fitdecoded.india.domain.SupplementLink
+import com.fitdecoded.india.data.seed.FoodSeedSupplements
+import com.fitdecoded.india.ui.screens.fuel.SUPPLEMENTS_MEAL
 import com.fitdecoded.india.domain.TrainingMath
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.ImageStore
 import com.fitdecoded.india.util.trimmed
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 
 class ValidationException(message: String) : Exception(message)
@@ -32,7 +37,10 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     // ---------- Profile & goals ----------
     val profile: Flow<UserProfile?> = profileDao.observe()
     val goal: Flow<FitnessGoal?> = profileDao.observeGoal()
-    val targets: Flow<NutritionTargets?> = profileDao.observeTargets()
+    /** Calculated water targets saved before they were rounded (e.g. 2653 ml) read as the nearest 50 ml. */
+    val targets: Flow<NutritionTargets?> = profileDao.observeTargets().map { t ->
+        if (t == null || t.isCustom || t.waterMl % 50 == 0) t else t.copy(waterMl = ((t.waterMl + 25) / 50) * 50)
+    }
 
     fun validateProfile(p: UserProfile) {
         require(p.name.isNotBlank(), "Please enter your name")
@@ -198,7 +206,63 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         mealDao.insertItems(items.map { it.copy(id = 0, mealId = mealId) })
         val now = System.currentTimeMillis()
         items.mapNotNull { it.foodId }.forEach { foodDao.touch(it, now) }
+        if (!linkingSupplement) tickSupplementDoses(day, type, customName, items)
         mealId
+    }
+
+    // ---------- Supplements logged as food <-> supplement doses (see SupplementLink) ----------
+    /** True while one side of a supplement link is writing the other, so it doesn't bounce back. */
+    @Volatile private var linkingSupplement = false
+
+    private suspend fun isSupplementFood(type: String, customName: String, item: MealItem): Boolean {
+        if (type == MealType.CUSTOM.name && customName.equals(SUPPLEMENTS_MEAL, ignoreCase = true)) return true
+        val catId = item.foodId?.let { foodDao.get(it)?.categoryId } ?: return false
+        return foodDao.categories().firstOrNull { it.id == catId }?.name == FoodSeedSupplements.CATEGORY
+    }
+
+    /** A supplement logged as food also ticks that supplement's dose in the tracker. */
+    private suspend fun tickSupplementDoses(day: Long, type: String, customName: String, items: List<MealItem>) {
+        val sups = supplementDao.active().ifEmpty { return }
+        items.forEach { item ->
+            if (!isSupplementFood(type, customName, item)) return@forEach
+            val s = sups.firstOrNull { SupplementLink.matches(it.name, item.name) } ?: return@forEach
+            supplementDao.insertIntake(SupplementIntake(supplementId = s.id, epochDay = day, amount = s.servingSize))
+        }
+    }
+
+    /** A dose taken in the tracker also goes into the diary's Supplements meal, so whey's calories and protein count. */
+    private suspend fun addSupplementFood(i: SupplementIntake) {
+        val s = supplementDao.get(i.supplementId) ?: return
+        val food = foodDao.byName(s.name)
+            ?: foodDao.allFoods().filter { SupplementLink.matches(s.name, it.name) }.minByOrNull { it.name.length }
+            ?: return
+        val g = SupplementLink.gramsFor(i.amount, s.servingUnit, food.servingGrams)
+        if (g <= 0) return
+        val f = g / 100.0
+        val serving = if (s.servingUnit.equals("g", true) || s.servingUnit.equals("ml", true)) "${i.amount.trimmed()} ${s.servingUnit}"
+            else "${i.amount.trimmed()} × ${food.servingName}"
+        linkingSupplement = true
+        try {
+            addToMeal(i.epochDay, MealType.CUSTOM.name, SUPPLEMENTS_MEAL, listOf(MealItem(mealId = 0, foodId = food.id, name = s.name, grams = g,
+                servingLabel = serving, kcal = food.kcalPer100 * f, protein = food.proteinPer100 * f, carbs = food.carbsPer100 * f,
+                fat = food.fatPer100 * f, fibre = food.fibrePer100 * f)))
+        } finally { linkingSupplement = false }
+    }
+
+    /** Removes the diary entry that [addSupplementFood] made for this dose, if it's still there. */
+    private suspend fun removeSupplementFood(i: SupplementIntake) {
+        val s = supplementDao.get(i.supplementId) ?: return
+        val meal = mealDao.find(i.epochDay, MealType.CUSTOM.name, SUPPLEMENTS_MEAL) ?: return
+        val item = mealDao.items(meal.id).filter { SupplementLink.matches(s.name, it.name) }.maxByOrNull { it.id } ?: return
+        mealDao.deleteItem(item); mealDao.deleteIfEmpty(item.mealId)
+    }
+
+    /** Removing a supplement food from the diary also un-ticks that day's latest matching dose. */
+    private suspend fun untickSupplementDose(day: Long, item: MealItem) {
+        val sups = supplementDao.active().ifEmpty { return }
+        val s = sups.firstOrNull { SupplementLink.matches(it.name, item.name) } ?: return
+        val dose = supplementDao.intakeRange(day, day).filter { it.supplementId == s.id }.maxByOrNull { it.timestamp } ?: return
+        supplementDao.deleteIntake(dose)
     }
 
     /** Log calories/macros directly (restaurant meal, packaged food with a label) without creating a food. */
@@ -274,7 +338,11 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); mealDao.updateItem(i) }
-    suspend fun deleteMealItem(i: MealItem) = db.withTransaction { mealDao.deleteItem(i); mealDao.deleteIfEmpty(i.mealId) }
+    suspend fun deleteMealItem(i: MealItem) = db.withTransaction {
+        val meal = mealDao.meal(i.mealId)
+        mealDao.deleteItem(i); mealDao.deleteIfEmpty(i.mealId)
+        if (meal != null && isSupplementFood(meal.mealType, meal.customName, i)) untickSupplementDose(meal.epochDay, i)
+    }
     suspend fun deleteMeal(m: Meal) { mealDao.deleteMeal(m); images.delete(m.photoPath) }
 
     suspend fun saveRecipe(r: Recipe, ingredients: List<RecipeIngredient>): Long {
@@ -637,7 +705,19 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         p.expiryEpochDay?.let { require(it >= p.purchaseEpochDay, "Expiry must be after the purchase date") }
         supplementDao.insertPurchase(p)
     }
-    suspend fun logIntake(i: SupplementIntake) { require(i.amount > 0, "Amount must be greater than 0"); supplementDao.insertIntake(i) }
+    /** Logs a dose and adds it to the diary's Supplements meal. Returns the dose with its ID, for Undo. */
+    suspend fun logIntake(i: SupplementIntake): SupplementIntake = db.withTransaction {
+        require(i.amount > 0, "Amount must be greater than 0")
+        val saved = i.copy(id = supplementDao.insertIntake(i))
+        addSupplementFood(saved)
+        saved
+    }
+
+    /** Removes a dose and the diary entry it made. */
+    suspend fun deleteIntake(i: SupplementIntake) = db.withTransaction {
+        supplementDao.deleteIntake(i)
+        removeSupplementFood(i)
+    }
 
     suspend fun deleteSupplement(s: Supplement) = db.withTransaction {
         medicalDao.deleteSchedulesFor("supplement", s.id)

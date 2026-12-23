@@ -54,7 +54,7 @@ object Units {
     }
 
     fun fmtWater(ml: Int, units: String?, withUnit: Boolean = true): String {
-        val v = if (isImperial(units)) mlToDisplay(ml, units).roundToInt().toString() else ml.toString()
+        val v = String.format(Locale.getDefault(), "%,d", if (isImperial(units)) mlToDisplay(ml, units).roundToInt() else ml) // 2,650 ml
         return if (withUnit) "$v ${waterUnit(units)}" else v
     }
 

@@ -41,16 +41,16 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /** Shows [content] when the user has Pro; otherwise the paywall, explaining which [feature] is locked. */
 @Composable
-fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, content: @Composable () -> Unit) {
+fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, lockedName: String? = null, content: @Composable () -> Unit) {
     if (feature == null) { content(); return }
     val billing = LocalContext.current.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
-    if (pro) content() else PaywallScreen(onBack, lockedFeature = feature)
+    if (pro) content() else PaywallScreen(onBack, lockedFeature = feature, lockedName = lockedName)
 }
 
 /** FITDECODED Pro plans: weekly ₹30, monthly ₹100, 3 months, 6 months and yearly, bought through Google Play. */
 @Composable
-fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, title: String? = null, header: (@Composable ColumnScope.() -> Unit)? = null) {
+fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, title: String? = null, lockedName: String? = null, header: (@Composable ColumnScope.() -> Unit)? = null) {
     val ctx = LocalContext.current
     val billing = ctx.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
@@ -67,7 +67,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
     LaunchedEffect(Unit) { reload() }
     LaunchedEffect(event) {
         when (val e = event) {
-            Billing.Event.Purchased -> snackbar.showSnackbar("Welcome to FITDECODED Pro!")
+            Billing.Event.Purchased -> snackbar.showSnackbar("Welcome to FitDecoded Pro!")
             Billing.Event.Pending -> snackbar.showSnackbar("Payment pending. Pro unlocks as soon as Google Play confirms it.")
             is Billing.Event.Failed -> snackbar.showSnackbar(e.message)
             null -> return@LaunchedEffect
@@ -88,7 +88,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
     val trialAvailable = !pro && billing.trialAvailable
     val onTrial = pro && trialUntil != null && activePlan == null && !billing.grantedByOwner
 
-    ScreenScaffold(title ?: if (pro) "FITDECODED Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
+    ScreenScaffold(title ?: if (pro) "FitDecoded Pro" else "Go Pro", onBack, bottomPadding = 32.dp) {
         header?.invoke(this)
         if (billing.testMode) {
             FDBanner("Test payments", "Checkout is simulated for testing. No money is charged and no payment details are collected.", FDBannerTone.WARNING)
@@ -101,8 +101,8 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
                     Text(
                         when {
                             pro -> "You're on Pro"
-                            lockedFeature != null -> "${lockedFeature.title} is a Pro feature"
-                            else -> "Unlock everything FITDECODED does"
+                            lockedFeature != null -> "${lockedName ?: lockedFeature.title} is a Pro feature"
+                            else -> "Unlock everything FitDecoded does"
                         },
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     )
@@ -241,7 +241,7 @@ private fun TestCheckoutDialog(offer: Billing.Offer, onPay: () -> Unit, onDeclin
         title = { Text("Test checkout") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("FITDECODED Pro · ${offer.plan.label}", style = MaterialTheme.typography.titleSmall)
+                Text("FitDecoded Pro · ${offer.plan.label}", style = MaterialTheme.typography.titleSmall)
                 Text(offer.price, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = FD.Accent)
                 Text("Pay with", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { methods.forEach { m -> FDChip(m, method == m) { method = m } } }
@@ -291,8 +291,8 @@ fun ProStatusCard(onOpen: () -> Unit) {
     FDSettingRow(
         Icons.Default.WorkspacePremium,
         when {
-            pro && billing.trialUntil != null && activePlan == null -> "FITDECODED Pro · free trial"
-            pro -> "FITDECODED Pro · active"
+            pro && billing.trialUntil != null && activePlan == null -> "FitDecoded Pro · free trial"
+            pro -> "FitDecoded Pro · active"
             billing.trialAvailable -> "Try Pro free for ${ProPlans.TRIAL_DAYS} days"
             else -> "Go Pro · from ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)}/month"
         },

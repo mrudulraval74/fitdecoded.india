@@ -159,7 +159,7 @@ fun SleepScreen(back: () -> Unit) {
                 FDChip("Yesterday", wakeDay == Dates.today() - 1) { wakeDay = Dates.today() - 1 }
                 FDChip(Dates.fmtShort(wakeDay), wakeDay < Dates.today() - 1) { pickingWakeDate = true }
             }
-            Text("Duration: ${hours.fmt1()} h", style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Duration: ${Dates.fmtDuration((hours * 3_600_000).toLong())}", style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(vertical = 8.dp))
             RatingRow("Sleep quality", quality, { quality = it }, "Poor", "Great")
             TextInput(notes, { notes = it }, "Notes (optional)")
             Spacer(Modifier.height(8.dp))

@@ -22,7 +22,11 @@ import com.fitdecoded.india.ui.theme.FD
  */
 @Composable
 fun AiAllowanceCard(modifier: Modifier = Modifier) {
-    val allowance by LocalContext.current.container.owner.aiAllowance.collectAsStateWithLifecycle()
+    val c = LocalContext.current.container
+    val allowance by c.owner.aiAllowance.collectAsStateWithLifecycle()
+    val pro by c.billing.isPro.collectAsStateWithLifecycle()
+    // Every AI feature is Pro, so a free user's allowance is nothing they can spend: don't show it.
+    if (!pro) return
     val a = allowance ?: return
     FDCard(padding = 14.dp, modifier = modifier) {
         Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

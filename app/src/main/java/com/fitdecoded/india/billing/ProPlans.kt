@@ -115,7 +115,7 @@ object ProPlans {
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
         PHOTOS("Progress photos & compare", "Private before/after photos and side-by-side comparison"),
         WATCH("Watch & Health Connect sync", "Two-way sync with your watch: steps, HR, HRV, sleep, BP, glucose"),
-        WELLNESS("Labs, breathwork & cycle", "Blood labs, guided breathwork, supplements and cycle tracking"),
+        WELLNESS("Labs, supplements, breathwork & cycle", "Blood labs, supplement tracker with stock and reminders, guided breathwork and cycle tracking"),
         SYNC("Encrypted cloud sync", "Keep your data safe and in sync across phones"),
         HISTORY("Full history & muscle charts", "All your workouts (free shows the last $FREE_HISTORY_DAYS days), muscle charts, CSV import and share cards"),
         CUSTOM("Custom exercises & foods", "Create your own exercises and unlimited custom foods (free: $FREE_CUSTOM_FOODS foods)"),
@@ -163,4 +163,18 @@ object ProPlans {
     )
 
     fun featureFor(route: String?): Feature? = route?.let { proRoutes[it] }
+
+    /** The locked screen's own name for "… is a Pro feature", so the message names what the user tapped. */
+    private val screenNames: Map<String, String> = mapOf(
+        R.COACH_CHAT to "AI coach", R.FOOD_PHOTO to "Snap a meal", R.BARCODE to "Barcode scanning",
+        R.PLAN_BUILDER to "AI plan builder", R.TRANSFORMATION to "Transformation program", R.COACH_WORKOUT to "Coach pick",
+        R.MEAL_PLAN to "7-day meal plan", R.RECIPE_LIBRARY to "Recipe library", R.LIBRARY_RECIPE to "Recipe library",
+        R.RECIPE_AI to "AI recipe creator", R.SAVED_MEALS to "Saved combos", R.NUTRITION_INSIGHTS to "Nutrition insights",
+        R.REPORTS to "Reports", R.PHOTOS to "Progress photos", R.COMPARE to "Before & after", R.PHOTO to "Progress photos",
+        R.HEALTH to "Watch & Health Connect", R.BIOMARKERS to "Vitals & blood tests", R.BREATHWORK to "Breathing & stretching",
+        R.CYCLE to "Cycle tracker", R.SUPPLEMENTS to "Supplement tracker", R.SUPPLEMENT to "Supplement tracker",
+        R.EXERCISE_EDIT to "Custom exercises", R.MEASUREMENTS to "Body measurements",
+    )
+
+    fun screenName(route: String?): String? = route?.let { screenNames[it] }
 }

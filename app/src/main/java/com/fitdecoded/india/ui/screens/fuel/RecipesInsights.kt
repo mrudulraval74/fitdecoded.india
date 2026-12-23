@@ -36,7 +36,7 @@ fun RecipesScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Recipes", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = if (recipes.isEmpty()) "No recipes yet" else "${recipes.size} saved recipes",
+            title = if (recipes.isEmpty()) "No recipes yet" else "${recipes.size} saved ${if (recipes.size == 1) "recipe" else "recipes"}",
             subtitle = "Save home-cooked dishes once, then log them per serving",
             badge = "Your kitchen",
             height = 104.dp,

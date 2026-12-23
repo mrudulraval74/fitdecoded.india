@@ -282,18 +282,17 @@ fun PrivacyScreen(back: () -> Unit) {
         )
         SecondaryButton("Read the full privacy policy", { ctx.startActivity(android.content.Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Policy)
         FDCard {
-            Text("Your data stays on this device", style = MaterialTheme.typography.titleMedium)
+            Text("Where your data goes", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             listOf(
-                "No ads, no data selling and no third-party tracking or analytics SDKs.",
-                "All records live in a private database on this phone. Android cloud backup is disabled for app data.",
-                "Account & cloud sync is optional and encrypted on this device before upload.",
-                "Progress, meal and scale photos are stored in private app storage, never in your gallery. Location data is stripped on import.",
-                "Weight-scale and barcode reading run on-device.",
-                "Data leaves the device only when YOU trigger it: AI requests (through FitDecoded's server to Google Gemini, after consent); barcode lookups (only the number) on Open Food Facts after consent; files you export or share.",
-                "Health safety checks on workouts and meal plans run on this phone. Your conditions, medicines and vitals are never sent to our server.",
-                "Our server keeps only a record of the consents you give or withdraw (privacy policy, health data, AI, barcode lookups, usage analytics): yes/no, policy version and time.",
-                "API keys are encrypted with the Android Keystore.",
+                "No ads, no data selling and no advertising or tracking SDKs.",
+                "Your meals, workouts, body and health records live in a private database on this phone. Android cloud backup is off for app data.",
+                "Progress, meal and scale photos stay in private app storage, never in your gallery. Location is removed from photos.",
+                "Weight-scale reading, barcode reading and health safety checks run on this phone.",
+                "Sent automatically when online, with no health data: a random install ID, app version, phone model, Android version and language, so we can show updates, your Pro status and your AI allowance.",
+                "Sent only when you choose: AI requests (through our server to Google Gemini, after consent; not stored); barcode numbers to Open Food Facts (after consent); Google Drive backups (encrypted); issue reports you send; usage counts if you turn on analytics; files you export or share.",
+                "Account & cloud sync is optional, and your data is encrypted on this phone before upload.",
+                "Our server keeps: your sign-in email (if you sign in), install records, subscription status, AI usage amounts, the consents you give, reports you send and, if sync is on, your encrypted data. Full details are in the privacy policy.",
             ).forEach { Row(Modifier.padding(vertical = 3.dp)) { Text("•  ", color = FD.Accent); Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) } }
         }
         SectionTitle("Help improve FitDecoded")

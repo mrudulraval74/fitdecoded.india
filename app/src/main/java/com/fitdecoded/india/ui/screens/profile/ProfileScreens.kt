@@ -289,19 +289,19 @@ fun TargetsScreen(back: () -> Unit) {
     var kcal by remember(cur.updatedAt) { mutableStateOf("${cur.calories}") }; var p by remember(cur.updatedAt) { mutableStateOf("${cur.proteinG}") }
     var c by remember(cur.updatedAt) { mutableStateOf("${cur.carbsG}") }; var f by remember(cur.updatedAt) { mutableStateOf("${cur.fatG}") }
     var fi by remember(cur.updatedAt) { mutableStateOf("${cur.fibreG}") }
-    var w by remember(cur.updatedAt, unitSys) { mutableStateOf(com.fitdecoded.india.domain.Units.fmtWater(cur.waterMl, unitSys, withUnit = false)) }
+    var w by remember(cur.updatedAt, unitSys) { mutableStateOf(com.fitdecoded.india.domain.Units.fmtWater(cur.waterMl, unitSys, withUnit = false).replace(",", "")) }
     var explanation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cur.updatedAt) { repo.profileDao.get()?.let { explanation = repo.computeTargets(it).explanation } }
     ScreenScaffold("Nutrition targets", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "${cur.calories} kcal a day",
+            title = "%,d kcal a day".format(cur.calories),
             subtitle = "${cur.proteinG} g protein · " + (if (cur.isCustom) "your own numbers" else "set from your goal"),
             badge = "Targets",
             height = 100.dp,
         )
         FDCard {
-            KeyValue("Estimated maintenance", "${cur.maintenanceCalories} kcal")
+            KeyValue("Estimated maintenance", "%,d kcal".format(cur.maintenanceCalories))
             KeyValue("Target type", if (cur.isCustom) "Custom (set by you)" else "Calculated")
             explanation?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 6.dp)) }
         }
@@ -310,7 +310,7 @@ fun TargetsScreen(back: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(f, { f = it }, "Fat", Modifier.weight(1f), "g", decimal = false); NumberField(fi, { fi = it }, "Fibre", Modifier.weight(1f), "g", decimal = false) }
         NumberField(w, { w = it }, "Water", Modifier.fillMaxWidth(), waterUnit, decimal = com.fitdecoded.india.domain.Units.isImperial(unitSys))
         val macroKcal = (p.toIntOrNull() ?: 0) * 4 + (c.toIntOrNull() ?: 0) * 4 + (f.toIntOrNull() ?: 0) * 9
-        Text("Macros add up to $macroKcal kcal" + (kcal.toIntOrNull()?.let { if (kotlin.math.abs(it - macroKcal) > 100) " (differs from your calorie target by ${kotlin.math.abs(it - macroKcal)} kcal)" else "" } ?: ""),
+        Text("Macros add up to %,d kcal".format(macroKcal) + (kcal.toIntOrNull()?.let { if (kotlin.math.abs(it - macroKcal) > 100) " (differs from your calorie target by ${kotlin.math.abs(it - macroKcal)} kcal)" else "" } ?: ""),
             style = MaterialTheme.typography.bodySmall, color = if (kcal.toIntOrNull()?.let { kotlin.math.abs(it - macroKcal) > 100 } == true) FD.Warning else FD.TextMuted)
         PrimaryButton("Save custom targets", {
             val k = kcal.toIntOrNull() ?: 0
