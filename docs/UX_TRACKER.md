@@ -155,3 +155,17 @@ Real flows run on the phone, with all test data removed afterwards: food log →
 - Dose summary grammar: "Today's dose is logged ✔" for one dose.
 
 Not covered: sign-in/sync, Drive restore, camera/barcode, onboarding, reminders (notifications off on the test phone).
+
+## Sign-up, reset/restore, reminders, multiple accounts (23 Dec 2026, phone on v47)
+
+Passed: Drive backup → restore (identical data, 41 photos, still signed in); local encrypted file backup → app reset → sign-up flow (existing email handled: switches to Sign in) → onboarding (consent gate, validation, targets, home bodyweight plan, trial step, tour) → second account on the same phone keeps separate data across sign-out/in → real account restored from the file with identical data; reminder notifications deliver and open the right screen.
+
+Fixed:
+- Reminders fired early (1 h 49 min on the test phone): WorkManager UPDATE kept the old enqueue time. Now re-enqueued; water starts at the next slot.
+- After a restore or reset, reminder switches stayed on but nothing was queued. Missing reminder work is queued on app start.
+- Onboarding pre-selected Muscle gain, so a tap on General fitness also planned a surplus. New users now start with no goal and must pick one.
+- Starter plans ignored the chosen days per week (3-day template at 4 days). Template days now repeat to fill the week.
+- Free users' empty meal card opened the Pro photo paywall; it now opens food search.
+- Tips and guide pointed at header icons that moved into the ⋯ menu.
+
+Notes: an app reset also revokes the notification permission and forgets the Drive connection and backup password (expected; user reconnects Drive). Cloud sync not testable on a free account.
