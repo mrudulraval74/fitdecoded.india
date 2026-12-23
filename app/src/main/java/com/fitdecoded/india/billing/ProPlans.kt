@@ -109,10 +109,7 @@ object ProPlans {
     enum class Feature(val title: String, val blurb: String) {
         AI_COACH("AI coach chat", "Ask anything about your training and food, grounded in your own logs"),
         SNAP_MEAL("Snap a meal & barcode scan", "Log food from a photo, barcode or nutrition label"),
-        PLANS("AI plan builder & more plans", "Save as many workout plans as you like (free: $FREE_PLANS), custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
-        AI_FOOD("Unlimited AI food estimates", "Type any dish that isn't in the list and AI works out its calories (free: $FREE_AI_FOOD_PER_DAY a day)"),
-        GUIDED("Yoga & HYROX sessions", "Guided yoga and mobility flows and the HYROX race simulator with splits. The cool-down after a workout stays free"),
-        FASTING("Fasting tracker", "Fasting timer with stages, end-of-fast reminder, history and streaks"),
+        PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
         MEAL_PLAN("Meal plans", "7-day Indian meal plans with allergy filters"),
         RECIPES("Recipe library & AI recipes", "Full recipe library, AI recipe creator and saved meal combos"),
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
@@ -132,22 +129,9 @@ object ProPlans {
     /** Free users can save up to this many custom foods. */
     const val FREE_CUSTOM_FOODS = 10
 
-    /** Free users can keep this many workout plans (the starter plan from setup counts). */
-    const val FREE_PLANS = 1
-
-    /** Free users can ask AI to estimate this many typed foods a day. */
-    const val FREE_AI_FOOD_PER_DAY = 3
-
-    /** True when a free user with [planCount] saved plans may not add another. */
-    fun planLimitReached(planCount: Int, isPro: Boolean) = !isPro && planCount >= FREE_PLANS
-
-    /** AI food estimates a free user has left today, or null for Pro (no limit). */
-    fun aiFoodLeft(usedToday: Int, isPro: Boolean): Int? = if (isPro) null else (FREE_AI_FOOD_PER_DAY - usedToday).coerceAtLeast(0)
-
     /**
-     * Screens that need Pro. Everything else stays free: logging workouts (last 30 days of history, one saved plan),
-     * food (search and manual, up to 10 custom foods, 3 AI estimates a day), weight, water, sleep, soreness and
-     * activity. Standalone yoga is Pro too (gated in AppNav, because the same screen is the free post-workout cool-down). Some free screens lock a part
+     * Screens that need Pro. Everything else stays free: logging workouts (last 30 days of history), food (search
+     * and manual, up to 10 custom foods), weight, water, sleep, soreness and activity. Some free screens lock a part
      * of themselves instead (weight trend, readiness score, micronutrients, share and import). Safety features
      * (first aid, medical ID, medication reminders), local backups, account deletion and privacy settings are always free.
      */
@@ -176,8 +160,6 @@ object ProPlans {
         R.SUPPLEMENT to Feature.WELLNESS,
         R.EXERCISE_EDIT to Feature.CUSTOM,
         R.MEASUREMENTS to Feature.BODY,
-        R.HYROX to Feature.GUIDED,
-        R.FASTING to Feature.FASTING,
     )
 
     fun featureFor(route: String?): Feature? = route?.let { proRoutes[it] }
@@ -192,7 +174,6 @@ object ProPlans {
         R.HEALTH to "Watch & Health Connect", R.BIOMARKERS to "Vitals & blood tests", R.BREATHWORK to "Breathing & stretching",
         R.CYCLE to "Cycle tracker", R.SUPPLEMENTS to "Supplement tracker", R.SUPPLEMENT to "Supplement tracker",
         R.EXERCISE_EDIT to "Custom exercises", R.MEASUREMENTS to "Body measurements",
-        R.HYROX to "HYROX race sim", R.FASTING to "Fasting tracker",
     )
 
     fun screenName(route: String?): String? = route?.let { screenNames[it] }

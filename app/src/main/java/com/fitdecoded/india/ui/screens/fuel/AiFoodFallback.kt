@@ -30,13 +30,8 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserProfile?, nav: (String) -> Unit, onLogged: () -> Unit) {
-    val ctx = LocalContext.current
-    val c = ctx.container
+    val c = LocalContext.current.container
     val actions = rememberActions()
-    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
-    val quota = remember { com.fitdecoded.india.ai.AiFoodQuota(ctx) }
-    var used by remember { mutableIntStateOf(quota.usedToday()) }
-    val left = com.fitdecoded.india.billing.ProPlans.aiFoodLeft(used, guard.isPro)
     var availability by remember { mutableStateOf<AiService.Availability?>(null) }
     var guess by remember(query) { mutableStateOf<AiFoodGuess?>(null) }
     var busy by remember(query) { mutableStateOf(false) }
@@ -50,22 +45,14 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
             null -> Unit
             is AiService.Availability.Ready -> {
                 val g = guess
-                if (g == null && left == 0) {
-                    // Free limit reached for today: say so plainly, offer Pro, and remind that adding it by hand is free.
-                    Text("You've used today's ${com.fitdecoded.india.billing.ProPlans.FREE_AI_FOOD_PER_DAY} free AI estimates. More tomorrow, or get unlimited with Pro. You can also add the food yourself.",
-                        style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                    Spacer(Modifier.height(8.dp))
-                    PrimaryButton("Unlimited with Pro", { guard.run(com.fitdecoded.india.billing.ProPlans.Feature.AI_FOOD) {} }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
-                } else if (g == null) {
-                    Text("AI estimates the calories for \"$q\" and saves it as your own food, so next time it's in search." +
-                        (left?.let { " $it free left today." } ?: ""),
+                if (g == null) {
+                    Text("AI estimates the calories for \"$q\" and saves it as your own food, so next time it's in search.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(8.dp))
                     PrimaryButton(if (busy) "Estimating…" else "Estimate \"$q\"", {
                         busy = true
                         actions.run(guardKey = "ai_food_estimate", onFinally = { busy = false }) {
                             guess = ai.estimateTypedFood(q, diet.label)
-                            used = quota.recordUse()
                         }
                     }, Modifier.fillMaxWidth(), enabled = !busy && q.length >= 2, icon = Icons.Default.AutoAwesome)
                 } else {

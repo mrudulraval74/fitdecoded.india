@@ -72,36 +72,13 @@ class ProPlansTest {
     @Test fun coreLoggingAndSafetyStayFree() {
         listOf(R.HOME, R.TRAIN, R.FUEL, R.FOOD_ADD, R.SESSION, R.HISTORY, R.EXERCISES, R.WEIGHT, R.WEIGHT_ADD, R.WATER, R.SLEEP, R.RECOVERY,
             R.CARE, R.CARE_TOPIC, R.MEDICAL_PROFILE, R.MEDICATIONS, R.BACKUP, R.PRIVACY, R.ACCOUNT, R.AUTH, R.PAYWALL,
-            R.RECORDS, R.CHALLENGES)
+            R.RECORDS, R.FASTING, R.CHALLENGES)
             .forEach { assertNull("$it should be free", ProPlans.featureFor(it)) }
     }
 
     @Test fun premiumScreensAreLocked() {
         listOf(R.COACH_CHAT, R.FOOD_PHOTO, R.BARCODE, R.PLAN_BUILDER, R.MEAL_PLAN, R.RECIPE_AI, R.REPORTS, R.PHOTOS, R.HEALTH, R.BIOMARKERS,
-            R.EXERCISE_EDIT, R.MEASUREMENTS, R.HYROX, R.FASTING)
+            R.EXERCISE_EDIT, R.MEASUREMENTS)
             .forEach { assertTrue("$it should need Pro", ProPlans.featureFor(it) != null) }
-    }
-
-    @Test fun postWorkoutCooldownStaysFree() {
-        // Standalone yoga is gated in AppNav by sessionId; the route itself and the cool-down link must stay free.
-        assertNull(ProPlans.featureFor(R.YOGA))
-        assertNull(ProPlans.featureForPath(R.yoga(42, 1)))
-        assertEquals(ProPlans.Feature.FASTING, ProPlans.featureForPath(R.FASTING))
-        assertEquals(ProPlans.Feature.GUIDED, ProPlans.featureForPath(R.HYROX))
-    }
-
-    @Test fun freeKeepsOnePlan() {
-        assertTrue(!ProPlans.planLimitReached(0, isPro = false))
-        assertTrue(ProPlans.planLimitReached(1, isPro = false))
-        assertTrue(ProPlans.planLimitReached(3, isPro = false)) // plans restored from a backup are kept, but no more added
-        assertTrue(!ProPlans.planLimitReached(5, isPro = true))
-    }
-
-    @Test fun threeAiFoodEstimatesADay() {
-        assertEquals(3, ProPlans.aiFoodLeft(0, isPro = false))
-        assertEquals(1, ProPlans.aiFoodLeft(2, isPro = false))
-        assertEquals(0, ProPlans.aiFoodLeft(3, isPro = false))
-        assertEquals(0, ProPlans.aiFoodLeft(9, isPro = false))
-        assertNull(ProPlans.aiFoodLeft(50, isPro = true))
     }
 }
