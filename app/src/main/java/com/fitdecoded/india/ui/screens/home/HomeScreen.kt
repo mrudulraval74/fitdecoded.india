@@ -371,6 +371,13 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
             }
         }
+        // A running fast is time-critical, so it shows on Today until it is ended.
+        val fast by repo.fastingDao.observeActive().collectAsStateWithLifecycle(null)
+        fast?.let { f ->
+            val elapsed = System.currentTimeMillis() - f.startAt
+            NextRow(Icons.Default.Timer, "Fasting · ${Dates.fmtDuration(elapsed)} of ${f.targetHours}h",
+                if (elapsed >= f.targetHours * 3_600_000L) "Goal reached · tap to end your fast" else "Started ${Dates.fmtTime(f.startAt)} · tap to see or end it") { nav(R.FASTING) }
+        }
         // At most one more card after the workout: the most useful thing for today, never a Pro upsell first.
         val program = settings?.transformation
         val takenCount = dueDoses.count { it.takenAtMs != null }

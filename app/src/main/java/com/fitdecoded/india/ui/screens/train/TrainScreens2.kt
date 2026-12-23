@@ -516,7 +516,10 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
 private fun completedSetText(set: WorkoutSet, tracking: String, unitSys: String?): String = when (tracking) {
     "duration" -> "${set.durationSec ?: 0}s"
     "distance_duration" -> "${Units.kmToDisplay((set.distanceM ?: 0.0) / 1000, unitSys).trimmed()} ${Units.distanceUnit(unitSys)}/${(set.durationSec ?: 0) / 60} min"
-    else -> listOfNotNull(set.weightKg?.takeIf { it > 0 }?.let { "${Units.kgToDisplay(it, unitSys).trimmed()} ${Units.weightUnit(unitSys)}" }, set.reps?.let { "× $it" }).joinToString(" ")
+    else -> when (val w = set.weightKg?.takeIf { it > 0 }) {
+        null -> set.reps?.let { "$it ${if (it == 1) "rep" else "reps"}" } ?: "–"
+        else -> listOfNotNull("${Units.kgToDisplay(w, unitSys).trimmed()} ${Units.weightUnit(unitSys)}", set.reps?.let { "× $it" }).joinToString(" ")
+    }
 }
 
 /** Edits the values of one set in a finished workout, with the fields that fit the exercise's tracking type. */

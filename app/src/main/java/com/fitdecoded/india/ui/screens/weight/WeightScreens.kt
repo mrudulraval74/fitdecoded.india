@@ -226,7 +226,9 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
             ocrNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Warning) }
         }
         val parsedKg = value.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) } ?: 0.0
-        NumberField(value, { value = it }, "Weight", Modifier.fillMaxWidth(), wUnit, isError = value.isNotEmpty() && parsedKg !in 25.0..300.0)
+        // The keyboard covers the Save button, so its ✓ key saves too.
+        NumberField(value, { value = it }, "Weight", Modifier.fillMaxWidth(), wUnit, isError = value.isNotEmpty() && parsedKg !in 25.0..300.0,
+            onImeAction = { if (value.toDoubleOrNull() != null) save(false) })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton({ showDate = true }, Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(6.dp)); Text(Dates.relative(day), color = FD.Text) }
             OutlinedButton({ showTime = true }, Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.Default.Schedule, null); Spacer(Modifier.width(6.dp)); Text(time.toString(), color = FD.Text) }

@@ -169,7 +169,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search, e.g. water, creatine, BP")
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val f = food.matching(); val one = quick.matching(); val p = pages.matching()
-            if (f.isNotEmpty()) { SheetSection("Food"); TileGrid(f) { t -> t.route?.let(go) } }
+            if (f.isNotEmpty()) { SheetSection("Food"); TileGrid(f) { t -> if (t.label == "Search food") com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request(); t.route?.let(go) } }
             if (one.isNotEmpty()) { SheetSection("One tap"); TileGrid(one) { t -> t.quick?.invoke() } }
             if (p.isNotEmpty()) { SheetSection("Open to log"); TileGrid(p) { t -> t.route?.let(go) } }
             if (f.isEmpty() && one.isEmpty() && p.isEmpty()) {

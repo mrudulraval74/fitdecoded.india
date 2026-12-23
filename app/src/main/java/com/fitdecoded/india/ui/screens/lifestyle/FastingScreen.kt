@@ -69,7 +69,7 @@ fun FastingScreen(back: () -> Unit) {
                     badge = "INTERMITTENT FASTING", headline = headline,
                     rows = buildList {
                         add("Fasts completed" to "${done.size}")
-                        done.maxOfOrNull(hours)?.let { add("Longest" to "%.1f h".format(it)) }
+                        done.maxOfOrNull(hours)?.let { add("Longest" to "%.1f h".format(java.util.Locale.US, it)) }
                         val week = done.filter { it.endAt!! > System.currentTimeMillis() - 7 * 86_400_000L }
                         if (week.isNotEmpty()) add("This week" to "${week.size} fasts · avg %.1f h".format(week.map(hours).average()))
                         add("Goals hit" to "${done.count { hours(it) >= it.targetHours }} of ${done.size}")
@@ -141,8 +141,8 @@ fun FastingScreen(back: () -> Unit) {
             KpiRow(4) {
                 StatTile("Streak", "${Fasting.streak(done)}", Modifier, "days", sub = "goal met")
                 StatTile("Fasts", "${done.size}", Modifier, sub = "$hit hit the goal")
-                StatTile("Average", done.takeIf { it.isNotEmpty() }?.let { l -> "%.1f".format(l.map { (it.endAt!! - it.startAt) / 3_600_000.0 }.average()) } ?: "–", Modifier, "h")
-                StatTile("Longest", done.maxOfOrNull { (it.endAt!! - it.startAt) / 3_600_000.0 }?.let { "%.1f".format(it) } ?: "–", Modifier, "h")
+                StatTile("Average", done.takeIf { it.isNotEmpty() }?.let { l -> fastHours(l.map { it.endAt!! - it.startAt }.average().toLong()) } ?: "–", Modifier)
+                StatTile("Longest", done.maxOfOrNull { it.endAt!! - it.startAt }?.let { fastHours(it) } ?: "–", Modifier)
             }
             if (done.size >= 2) {
                 Spacer(Modifier.height(10.dp))
@@ -161,7 +161,7 @@ fun FastingScreen(back: () -> Unit) {
                         Text("${Dates.fmtDay(Dates.dayOf(f.startAt))} · ${Dates.fmtTime(f.startAt)} → ${Dates.fmtTime(f.endAt)}", style = MaterialTheme.typography.bodyMedium)
                         Text("Goal ${f.targetHours}h", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
-                    Text("%.1f h".format(h), style = MaterialTheme.typography.titleMedium, color = if (h >= f.targetHours) FD.Accent else FD.Warning)
+                    Text(Dates.fmtDuration(f.endAt - f.startAt), style = MaterialTheme.typography.titleMedium, color = if (h >= f.targetHours) FD.Accent else FD.Warning)
                     IconButton({ deleting = f }) {
                         Icon(Icons.Default.DeleteOutline, "Delete fast", tint = FD.TextFaint)
                     }
@@ -192,15 +192,18 @@ fun FastingScreen(back: () -> Unit) {
         }, onDismiss = { pickEnd = false })
     }
     if (ending) active?.let { a ->
-        val effectiveEnd = (customEndMs ?: now).coerceAtLeast(a.startAt + 60_000L).coerceAtMost(System.currentTimeMillis())
-        FDDialog("End fast?", { ending = false; customEndMs = null }, "End fast", onConfirm = {
-            actions.run("Fast saved", guardKey = "end_fast", onDone = { ending = false; customEndMs = null }) {
-                repo.fastingDao.update(a.copy(endAt = effectiveEnd))
+        val effectiveEnd = (customEndMs ?: now).coerceAtLeast(a.startAt).coerceAtMost(System.currentTimeMillis())
+        // A fast ended within minutes was almost always started by mistake: discard it instead of saving a 0 h fast.
+        val tooShort = effectiveEnd - a.startAt < 15 * 60_000L
+        FDDialog(if (tooShort) "Discard this fast?" else "End fast?", { ending = false; customEndMs = null }, if (tooShort) "Discard" else "End fast", onConfirm = {
+            actions.run(if (tooShort) "Fast discarded" else "Fast saved", guardKey = "end_fast", onDone = { ending = false; customEndMs = null }) {
+                if (tooShort) repo.fastingDao.delete(a) else repo.fastingDao.update(a.copy(endAt = effectiveEnd))
                 Alerts.cancel(ctx, Alerts.FAST)
             }
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("You've fasted ${Fasting.clock(effectiveEnd - a.startAt)} of ${a.targetHours}h.", color = FD.TextMuted)
+                Text(if (tooShort) "You've fasted ${Fasting.clock(effectiveEnd - a.startAt)}. Fasts under 15 minutes aren't saved to your history."
+                    else "You've fasted ${Dates.fmtDuration(effectiveEnd - a.startAt)} of ${a.targetHours}h.", color = FD.TextMuted)
                 TextButton({ pickEnd = true }) {
                     Icon(Icons.Default.Schedule, null, tint = FD.Accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -211,3 +214,7 @@ fun FastingScreen(back: () -> Unit) {
     }
     deleting?.let { f -> ConfirmDialog("Delete this fast?", "It will be removed from your history and stats.", "Delete", { actions.run("Deleted", onDone = { deleting = null }) { repo.fastingDao.delete(f) } }, { deleting = null }, destructive = true) }
 }
+
+/** Short hours for a narrow stat tile: "16.2h", or minutes under an hour. */
+private fun fastHours(ms: Long): String =
+    if (ms < 3_600_000L) "${ms / 60_000}m" else "%.1fh".format(java.util.Locale.US, ms / 3_600_000.0)

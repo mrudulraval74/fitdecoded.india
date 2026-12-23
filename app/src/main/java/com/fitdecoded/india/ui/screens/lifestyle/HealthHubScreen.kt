@@ -178,7 +178,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                                         val m = meds.count { it.isActive }; val sp = sups.count { it.isActive }
                                         if (m + sp == 0) "No medicines or supplements yet · tap to add" else "$m ${if (m == 1) "medicine" else "medicines"}, $sp ${if (sp == 1) "supplement" else "supplements"} · tap to add dose reminders"
                                     }
-                                    next == null -> "All ${dueDoses.size} scheduled doses logged today ✔"
+                                    next == null -> if (dueDoses.size == 1) "Today's dose is logged ✔" else "All ${dueDoses.size} doses for today logged ✔"
                                     else -> {
                                         // A dose whose time has passed is "due", not "next".
                                         val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }

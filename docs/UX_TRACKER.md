@@ -138,3 +138,20 @@ Taps = taps from the tab bar to do the main action. Pro = locked for free users 
 8. Hero height (A11), only if approved.
 
 Bottom bar stays Today · Food · + · Train · You. Hero images stay unchanged.
+
+## End-to-end flow pass on v47 (23 Dec 2026)
+
+Real flows run on the phone, with all test data removed afterwards: food log → edit count → delete; water; weight; blank workout → PR → summary; sleep; fasting; dose take/undo across Health, Today and Food; paywall → Play sheet (cancelled); report a problem; share today. All passed. Fixes for what they found:
+
+- Food search now opens with the keyboard focused (from Food and the + sheet).
+- Weight: the keyboard ✓ saves the weigh-in.
+- Activity log meal kcal rounds instead of truncating (883 → 884).
+- Back from a workout summary no longer reopens the cooldown.
+- Bodyweight sets read "12 reps", not "× 12".
+- Sleep header says "Last night" only for last night; older entries show their date.
+- Today shows a running fast (elapsed, goal, tap to end).
+- Ending a fast under 15 minutes discards it instead of saving "0.0 h".
+- Fasting stats show units ("16.2h"); history shows "16h 12m".
+- Dose summary grammar: "Today's dose is logged ✔" for one dose.
+
+Not covered: sign-in/sync, Drive restore, camera/barcode, onboarding, reminders (notifications off on the test phone).

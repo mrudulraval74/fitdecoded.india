@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import androidx.compose.ui.focus.focusRequester
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -186,7 +187,10 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
         val tabOrder = listOf(0, TAB_SUPPLEMENTS, 1, 2, 3, 4, 5)
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).then(if (query.isBlank()) Modifier.swipeTabs(tabOrder, tab) { tab = it; category = null } else Modifier)) {
             val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, recipes, combos (e.g. tofu, taak, batata)" else "Search foods, recipes, combos (e.g. paneer, suji, roti)"
-            FDSearchField(query, { query = it }, foodPlaceholder)
+            // Opened from a "Search food" box: put the cursor in the field so typing starts straight away.
+            val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { if (FoodSearchFocus.consume()) runCatching { searchFocus.requestFocus() } }
+            FDSearchField(query, { query = it }, foodPlaceholder, Modifier.focusRequester(searchFocus))
             if (query.isBlank()) {
                 Spacer(Modifier.height(6.dp))
                 FDHeroBanner(
@@ -532,3 +536,9 @@ fun NutritionDetails(f: FoodItem, grams: Double) {
     }
 }
 
+/** Set just before opening food search from a "Search food" box, so the search field gets the cursor. */
+object FoodSearchFocus {
+    @Volatile private var pending = false
+    fun request() { pending = true }
+    fun consume(): Boolean = pending.also { pending = false }
+}

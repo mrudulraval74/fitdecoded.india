@@ -140,7 +140,11 @@ fun SleepScreen(back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = entries.firstOrNull()?.let { e -> val m = ((e.sleepEnd - e.sleepStart) / 60_000).toInt(); "${m / 60}h ${m % 60}m · " + listOf("poor", "poor", "fair", "okay", "good", "great")[e.quality.coerceIn(0, 5)] } ?: "No sleep logged yet",
-            subtitle = if (entries.isEmpty()) "Log last night below" else "Last night · ${entries.size} nights logged",
+            subtitle = entries.firstOrNull()?.let { e ->
+                val ago = Dates.today() - Dates.dayOf(e.sleepEnd)
+                val whenTxt = if (ago <= 0L) "Last night" else "Latest: night to ${Dates.fmtShort(Dates.dayOf(e.sleepEnd))}"
+                "$whenTxt · ${entries.size} ${if (entries.size == 1) "night" else "nights"} logged"
+            } ?: "Log last night below",
             badge = "Sleep",
             height = 100.dp,
         )

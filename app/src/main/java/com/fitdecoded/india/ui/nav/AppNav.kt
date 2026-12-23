@@ -290,7 +290,13 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         screen(R.YOGA, listOf(
             navArgument("sessionId") { type = NavType.LongType; defaultValue = 0L },
             navArgument("prs") { type = NavType.IntType; defaultValue = 0 },
-        )) { e -> YogaScreen(go, back, e.arguments!!.getLong("sessionId"), e.arguments!!.getInt("prs")) }
+        )) { e ->
+            // After a workout's cooldown, the summary replaces the cooldown, so Back from the summary doesn't reopen it.
+            val goFromCooldown: (String) -> Unit = { r ->
+                if (r.startsWith("history/")) nav.navigate(r) { popUpTo(R.YOGA) { inclusive = true } } else go(r)
+            }
+            YogaScreen(goFromCooldown, back, e.arguments!!.getLong("sessionId"), e.arguments!!.getInt("prs"))
+        }
         gated(R.RECORDS) { RecordsScreen(go, back) }
 
         gated(R.MEASUREMENTS) { MeasurementsScreen(back) }

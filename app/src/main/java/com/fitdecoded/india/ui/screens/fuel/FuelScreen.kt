@@ -182,7 +182,7 @@ fun FuelScreen(nav: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // A real search box: tap opens food search; the mic inside opens "describe or speak your meal".
             Surface(
-                onClick = { nav(R.foodAdd(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) },
+                onClick = { FoodSearchFocus.request(); nav(R.foodAdd(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) },
                 shape = RoundedCornerShape(16.dp), color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border),
                 modifier = Modifier.weight(1f).height(52.dp),
             ) {

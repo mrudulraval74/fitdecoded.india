@@ -53,7 +53,7 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
             m.photoPath != null -> "With photo"
             else -> "Logged"
         }
-        out += LogEntry("m${m.id}", LogKind.FOOD, m.epochDay, m.timestamp, "$name · ${"%,d".format(kcal.toInt())} kcal", "$what · $how", R.FUEL)
+        out += LogEntry("m${m.id}", LogKind.FOOD, m.epochDay, m.timestamp, "$name · ${"%,d".format(kotlin.math.round(kcal).toInt())} kcal", "$what · $how", R.FUEL)
     }
 
     repo.sessionDao.completedInRange(from, to).forEach { s ->
