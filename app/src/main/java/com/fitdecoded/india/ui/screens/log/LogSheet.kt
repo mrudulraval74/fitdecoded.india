@@ -216,6 +216,11 @@ private fun Tile(t: LogTile, modifier: Modifier, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            // Same PRO pill as everywhere else, so a free user knows before tapping.
+            if (t.route != null && !com.fitdecoded.india.ui.screens.pro.rememberIsPro() &&
+                com.fitdecoded.india.billing.ProPlans.featureForPath(t.route) != null) {
+                Spacer(Modifier.height(3.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge()
+            }
         }
     }
 }

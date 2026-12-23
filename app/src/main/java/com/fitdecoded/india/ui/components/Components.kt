@@ -30,6 +30,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -554,10 +557,34 @@ fun <T> SegmentBar(
 /** App-wide report action supplied by AppNav and rendered at the end of each page header. */
 val LocalIssueReporter = compositionLocalOf<(() -> Unit)?> { null }
 
+/** One row of a page's ⋯ menu. */
+data class MenuEntry(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val onClick: () -> Unit)
+
+/**
+ * The page's ⋯ menu: less-used actions as labelled rows (so headers keep at most two icons),
+ * always ending with "Report a problem or send feedback".
+ */
 @Composable
-fun IssueReportAction() {
-    val reportIssue = LocalIssueReporter.current ?: return
-    IconButton(onClick = reportIssue) {
-        Icon(Icons.Default.Feedback, contentDescription = "Report a problem or send feedback", tint = LocalContentColor.current)
+fun MoreMenu(entries: List<MenuEntry> = emptyList(), onHero: Boolean = false, reportOption: Boolean = true) {
+    val reportIssue = LocalIssueReporter.current.takeIf { reportOption }
+    val all = entries + listOfNotNull(reportIssue?.let { MenuEntry("Report a problem or send feedback", Icons.Default.Feedback, it) })
+    if (all.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        if (onHero) HeroIconButton(Icons.Default.MoreVert, "More options") { open = true }
+        else IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = LocalContentColor.current) }
+        DropdownMenu(open, { open = false }, modifier = Modifier.background(FD.Panel)) {
+            all.forEach { e ->
+                DropdownMenuItem(
+                    text = { Text(e.label, color = FD.Text) },
+                    leadingIcon = { Icon(e.icon, null, tint = FD.Accent) },
+                    onClick = { open = false; e.onClick() },
+                )
+            }
+        }
     }
 }
+
+/** A page's ⋯ menu with nothing but "Report a problem or send feedback". */
+@Composable
+fun IssueReportAction() = MoreMenu()

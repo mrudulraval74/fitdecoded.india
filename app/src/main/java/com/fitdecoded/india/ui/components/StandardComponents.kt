@@ -239,6 +239,9 @@ fun FDHeroCoverCard(
  * actions on top, and [content] (eyebrow, big number, CTA...) anchored at the bottom over the scrim.
  * The photo fades into the screen background so the cards below continue seamlessly.
  */
+/** True where a parent header already shows the page title, so [FDHeroHeader] leaves it out. */
+val LocalHeroTitleHidden = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun FDHeroHeader(
     @DrawableRes imageRes: Int,
@@ -248,7 +251,8 @@ fun FDHeroHeader(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Box(modifier.fillMaxWidth().heightIn(min = height)) {
+    // Photos stay the same, shown ~30% shorter so a page's real content starts higher; text inside still sets the minimum.
+    Box(modifier.fillMaxWidth().heightIn(min = (height * 0.7f).coerceAtLeast(180.dp))) {
         Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
@@ -260,7 +264,9 @@ fun FDHeroHeader(
             Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = FDBrand.White,
+            // Inside You, the You header and its Progress / Health switch already name the page.
+            if (LocalHeroTitleHidden.current) Spacer(Modifier.weight(1f))
+            else Text(title, style = MaterialTheme.typography.headlineMedium, color = FDBrand.White,
                 modifier = Modifier.weight(1f).semantics { heading() })
             CompositionLocalProvider(LocalContentColor provides FDBrand.White) { actions() }
         }

@@ -126,15 +126,8 @@ fun FuelScreen(nav: (String) -> Unit) {
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
     val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
-        FDHeroHeader(
-            imageRes = AppR.drawable.hero_fuel_nutrition,
-            title = "Food",
-            height = 270.dp,
-            actions = {
-                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-                HeroIconButton(Icons.Default.Insights, "Nutrition insights") { nav(R.NUTRITION_INSIGHTS) }
-                HeroIconButton(Icons.AutoMirrored.Filled.MenuBook, "Recipes") { nav(R.RECIPES) }
-                com.fitdecoded.india.ui.components.HeroShareButton("Share my food day") {
+        var sharingFood by remember { mutableStateOf(false) }
+        if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food day", onDismiss = { sharingFood = false }) {
                     if (totals.kcal <= 0) null else com.fitdecoded.india.backup.ShareCardExporter.StatCard(
                         badge = "WHAT I ATE", headline = Dates.relative(day) + " · ${totals.kcal.toInt()} kcal", subline = Dates.fmtDow(day),
                         rows = buildList {
@@ -148,8 +141,18 @@ fun FuelScreen(nav: (String) -> Unit) {
                         caption = "${Dates.relative(day)}: ${totals.kcal.toInt()} kcal and ${totals.protein.toInt()} g protein from Indian food",
                         filePrefix = "fitdecoded_food",
                     )
-                }
-                com.fitdecoded.india.ui.components.IssueReportAction()
+        }
+        FDHeroHeader(
+            imageRes = AppR.drawable.hero_fuel_nutrition,
+            title = "Food",
+            height = 270.dp,
+            actions = {
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
+                com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                    com.fitdecoded.india.ui.components.MenuEntry("Nutrition insights", Icons.Default.Insights) { nav(R.NUTRITION_INSIGHTS) },
+                    com.fitdecoded.india.ui.components.MenuEntry("Recipes", Icons.AutoMirrored.Filled.MenuBook) { nav(R.RECIPES) },
+                    com.fitdecoded.india.ui.components.MenuEntry("Share my food day", Icons.Default.Share) { sharingFood = true },
+                ), onHero = true)
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,33 +177,44 @@ fun FuelScreen(nav: (String) -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Log bar: describe/voice, barcode, snap photo
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // A real search box: tap opens food search; the mic inside opens "describe or speak your meal".
             Surface(
-                onClick = { showQuickNl = !showQuickNl },
+                onClick = { nav(R.foodAdd(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) },
                 shape = RoundedCornerShape(16.dp), color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border),
                 modifier = Modifier.weight(1f).height(52.dp),
             ) {
-                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = FD.TextFaint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(if (showQuickNl || nlText.isNotBlank()) "Hide type / voice" else "2 roti, dal, bhindi…", color = FD.TextFaint,
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text("Search food", color = FD.TextFaint, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
+                    IconButton({ showQuickNl = !showQuickNl }) {
+                        Icon(Icons.Default.Mic, if (showQuickNl) "Hide describe your meal" else "Describe or speak your meal", tint = FD.Accent)
+                    }
                 }
             }
-            Surface(onClick = { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
-                color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(52.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
+            val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
+            Box {
+                Surface(onClick = { nav(R.barcode(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day)) }, shape = RoundedCornerShape(16.dp),
+                    color = FD.Card, border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(52.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
+                }
+                if (!proUser) com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopEnd))
             }
-            Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day, camera = true)) }, shape = RoundedCornerShape(16.dp),
-                color = FD.AccentFill, modifier = Modifier.size(52.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.PhotoCamera, "Snap meal photo", tint = FD.OnAccentFill) }
+            Box {
+                Surface(onClick = { nav(R.foodPhoto(com.fitdecoded.india.ui.screens.home.defaultMeal().name, day, camera = true)) }, shape = RoundedCornerShape(16.dp),
+                    color = FD.AccentFill, modifier = Modifier.size(52.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.PhotoCamera, "Snap meal photo", tint = FD.OnAccentFill) }
+                }
+                if (!proUser) com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopEnd))
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Daily actions first; everything else (recipes, fasting, insights…) is one tap away in More.
+            // Daily actions first; everything else (recipes, insights, targets…) is one tap away in More.
+            val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
             FDChip("Copy a day", false) { copyDayMenu = true }
-            FDChip("Combos", false) { nav(R.SAVED_MEALS) }
-            FDChip("Meal plan", false) { nav(R.MEAL_PLAN) }
-            FDChip("More food tools", false) { nav(R.features("FOOD")) }
+            FDChip(if (proUser) "Combos" else "Combos · PRO", false) { nav(R.SAVED_MEALS) }
+            FDChip(if (proUser) "Meal plan" else "Meal plan · PRO", false) { nav(R.MEAL_PLAN) }
+            FDChip("More", false) { nav(R.features("FOOD")) }
         }
 
         // The hero already shows calories left and P/C/F, so this card only adds progress against each target.
@@ -274,7 +288,9 @@ fun FuelScreen(nav: (String) -> Unit) {
         (MealType.entries.filter { it != MealType.CUSTOM }.map { it to "" } + customMeals.map { MealType.CUSTOM to it.customName }).forEach { (type, custom) ->
             val meal = meals.firstOrNull { it.mealType == type.name && it.customName == custom }
             val mealItems = meal?.let { itemsByMeal[it.id] }.orEmpty()
+        val firstWithFood = meals.firstOrNull { !itemsByMeal[it.id].isNullOrEmpty() }?.id
         MealCard(type, custom, meal, mealItems, nav, day, onEdit = { editItem = it }, onDeleteMeal = { deleteMeal = it },
+                showSwipeHint = meal != null && meal.id == firstWithFood,
                 onViewPhoto = { viewMealPhoto = it },
                 onQuickAdd = { quickAddKey = it },
                 onSaveCombo = { saveComboMeal = type to mealItems },
@@ -452,7 +468,8 @@ fun FuelScreen(nav: (String) -> Unit) {
 
 @Composable
 private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<MealItem>, nav: (String) -> Unit, day: Long, onEdit: (MealItem) -> Unit, onDeleteMeal: (Meal) -> Unit,
-                     onViewPhoto: (String) -> Unit, onQuickAdd: (String) -> Unit, onSaveCombo: () -> Unit, onCopyDate: (String) -> Unit, onCopyYesterday: () -> Unit) {
+                     onViewPhoto: (String) -> Unit, onQuickAdd: (String) -> Unit, onSaveCombo: () -> Unit, onCopyDate: (String) -> Unit, onCopyYesterday: () -> Unit,
+                     showSwipeHint: Boolean = false) {
     val mealKey = if (type == MealType.CUSTOM) "CUSTOM:$custom" else type.name
     var expanded by remember(mealKey, day, items.isNotEmpty()) { mutableStateOf(items.isNotEmpty()) }
     FDCard(padding = 12.dp) {
@@ -482,12 +499,25 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 else Text("Nothing logged yet · tap + to add", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
             }
             IconButton({ nav(R.foodAdd(mealKey, day)) }) { Icon(Icons.Default.AddCircle, "Add food to ${type.label}", tint = FD.Accent) }
-            IconButton({ expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "More options", tint = FD.TextFaint) }
+            // Everything else for this meal sits in one ⋯ menu instead of a row of buttons on every card.
+            val mealName = if (type == MealType.CUSTOM) custom else type.label
+            com.fitdecoded.india.ui.components.MoreMenu(buildList {
+                add(com.fitdecoded.india.ui.components.MenuEntry("Snap a photo", Icons.Default.PhotoCamera) { nav(R.foodPhoto(mealKey, day, camera = true)) })
+                add(com.fitdecoded.india.ui.components.MenuEntry("Scan a barcode", Icons.Default.QrCodeScanner) { nav(R.barcode(mealKey, day)) })
+                add(com.fitdecoded.india.ui.components.MenuEntry("Quick add calories", Icons.Default.Bolt) { onQuickAdd(mealKey) })
+                if (items.isEmpty()) {
+                    add(com.fitdecoded.india.ui.components.MenuEntry("Copy from yesterday", Icons.Default.ContentCopy, onCopyYesterday))
+                    add(com.fitdecoded.india.ui.components.MenuEntry("Copy from a date", Icons.Default.CalendarMonth) { onCopyDate(mealKey) })
+                } else {
+                    add(com.fitdecoded.india.ui.components.MenuEntry("Save as combo", Icons.Default.BookmarkAdd, onSaveCombo))
+                    if (meal != null) add(com.fitdecoded.india.ui.components.MenuEntry("Delete $mealName", Icons.Default.DeleteOutline) { onDeleteMeal(meal) })
+                }
+            }, reportOption = false)
         }
         if (expanded) {
             val itemActions = rememberActions()
             val repo = androidx.compose.ui.platform.LocalContext.current.container.repo
-            if (items.isNotEmpty()) Text("Swipe a food left to delete it", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp))
+            if (items.isNotEmpty() && showSwipeHint) Text("Tip: swipe a food left to delete it", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp))
             items.forEach { i -> key(i.id) {
                 HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 6.dp))
                 // Swipe left, confirm, and it's deleted; Undo puts the same food back in this meal.
@@ -506,19 +536,6 @@ private fun MealCard(type: MealType, custom: String, meal: Meal?, items: List<Me
                 }
                 }
             } }
-            // Wraps onto a second line instead of hiding buttons off the edge of narrow screens.
-            FlowRow(verticalArrangement = Arrangement.Center) {
-                TextButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Photo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
-                TextButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Barcode", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
-                TextButton({ onQuickAdd(mealKey) }) { Icon(Icons.Default.Bolt, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Quick add", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
-                if (items.isEmpty()) {
-                    TextButton(onCopyYesterday) { Icon(Icons.Default.ContentCopy, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Yesterday", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
-                    TextButton({ onCopyDate(mealKey) }) { Icon(Icons.Default.CalendarMonth, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp)); Text(" Date", color = FD.TextMuted, style = MaterialTheme.typography.labelMedium) }
-                } else {
-                    TextButton(onSaveCombo) { Icon(Icons.Default.BookmarkAdd, null, tint = FD.Accent, modifier = Modifier.size(16.dp)); Text(" Save combo", color = FD.Accent, style = MaterialTheme.typography.labelMedium) }
-                }
-                if (meal != null && items.isNotEmpty()) TextButton({ onDeleteMeal(meal) }) { Icon(Icons.Default.DeleteOutline, null, tint = FD.TextFaint, modifier = Modifier.size(16.dp)); Text(" Delete meal", color = FD.TextFaint, style = MaterialTheme.typography.labelMedium) }
-            }
         }
     }
 }

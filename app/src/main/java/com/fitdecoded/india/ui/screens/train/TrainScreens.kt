@@ -92,9 +92,11 @@ fun TrainScreen(nav: (String) -> Unit) {
             height = if (musclesTab) 190.dp else 300.dp,
             actions = {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-                HeroIconButton(Icons.Default.History, "Workout history") { nav(R.HISTORY) }
-                HeroIconButton(Icons.Default.EmojiEvents, "Personal records") { nav(R.RECORDS) }
-                com.fitdecoded.india.ui.components.IssueReportAction()
+                com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                    com.fitdecoded.india.ui.components.MenuEntry("Workout history", Icons.Default.History) { nav(R.HISTORY) },
+                    com.fitdecoded.india.ui.components.MenuEntry("Personal records", Icons.Default.EmojiEvents) { nav(R.RECORDS) },
+                    com.fitdecoded.india.ui.components.MenuEntry("Exercise library", Icons.AutoMirrored.Filled.List) { nav(R.EXERCISES) },
+                ), onHero = true)
             },
         ) {
             if (musclesTab) {
@@ -129,22 +131,24 @@ fun TrainScreen(nav: (String) -> Unit) {
         }
 
         if (section != "Muscles" && section != "Muscles & PRs") {
-                // One row of the most used extras; the AI plan builder sits in the plan section below and in All training tools.
-                // Coach pick only shows here when the hero button above isn't already Coach pick.
+                // One row of other ways to train; the exercise library, history and records are in the ⋯ menu above.
+                // Coach only shows here when the hero button above isn't already Coach pick.
                 val heroIsCoachPick = open == null && nextUp == null
+                val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!heroIsCoachPick) SecondaryButton("Coach", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
-                    SecondaryButton("Exercises", { nav(R.exercises()) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.List)
+                    if (!heroIsCoachPick) SecondaryButton(if (proUser) "Coach" else "Coach · PRO", { nav(R.COACH_WORKOUT) }, Modifier.weight(1.2f), icon = Icons.Default.AutoAwesome)
+                    SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
                     SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
-                    if (heroIsCoachPick) SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
                 }
-                if (!heroIsCoachPick) SecondaryButton("Yoga & mobility", { nav(R.yoga()) }, Modifier.fillMaxWidth(), icon = Icons.Default.SelfImprovement)
 
                 FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.RocketLaunch, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Transformation program", style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Transformation program", style = MaterialTheme.typography.titleSmall)
+                                if (!proUser) { Spacer(Modifier.width(6.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
+                            }
                             Text("30, 60, 90 or 100 days: workout plan, meal plan, phases and reminders", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
                         Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)

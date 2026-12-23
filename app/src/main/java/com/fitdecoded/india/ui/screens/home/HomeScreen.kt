@@ -126,7 +126,6 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
 
     var confirmSyncAction by remember { mutableStateOf<String?>(null) }
-    val slot = defaultMeal()
 
     // Long-press + on the Water tile: log a different amount.
     var waterPicker by remember { mutableStateOf(false) }
@@ -157,8 +156,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             pullScope.launch {
                 refreshing = true
                 try {
-                    if (!c.sync.enabled) actions.toast("Turn on cloud sync in Account to sync your devices")
-                    else {
+                    if (c.sync.enabled) {
                         val s = c.sync.syncNow()
                         actions.toast(if (s.state == com.fitdecoded.india.auth.CloudSync.State.ERROR) "Sync problem: ${s.message ?: "try again"}" else "Synced")
                     }
@@ -167,16 +165,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
-        // Header: photo, greeting and streak, with Jump to, the activity log and your profile on top.
-        FDHeroHeader(
-            imageRes = com.fitdecoded.india.R.drawable.hero_auth_welcome,
-            title = "Today",
-            height = 250.dp,
-            actions = {
-                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-                HeroIconButton(Icons.Default.History, "Activity log") { nav(R.ACTIVITY_LOG) }
-                com.fitdecoded.india.ui.components.HeroShareButton("Share today") {
+    var sharingDay by remember { mutableStateOf(false) }
+        if (sharingDay) com.fitdecoded.india.ui.components.ShareSheet("Share today", onDismiss = { sharingDay = false }) {
                     val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
                     val rows = buildList {
                         add("Calories" to (calTarget?.let { "%,d of %,d kcal".format(kotlin.math.round(nutrition.kcal).toInt(), it) } ?: "%,d kcal".format(kotlin.math.round(nutrition.kcal).toInt())))
@@ -190,10 +180,21 @@ fun HomeScreen(nav: (String) -> Unit) {
                     else com.fitdecoded.india.backup.ShareCardExporter.StatCard("MY DAY", "Today, on track", rows = rows,
                         caption = "My day: ${kotlin.math.round(nutrition.kcal).toInt()} kcal, ${nutrition.protein.toInt()} g protein" + (if (todaySessions.isNotEmpty()) ", trained ${todaySessions.first().name}" else ""),
                         filePrefix = "fitdecoded_day")
-                }
-                Spacer(Modifier.width(8.dp))
+        }
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
+        // Header: photo, greeting and streak; Jump to and your profile on top, the rest in the ⋯ menu.
+        FDHeroHeader(
+            imageRes = com.fitdecoded.india.R.drawable.hero_auth_welcome,
+            title = "Today",
+            height = 250.dp,
+            actions = {
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
+                Spacer(Modifier.width(4.dp))
                 ProfileAvatar(profile?.name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
-                com.fitdecoded.india.ui.components.IssueReportAction()
+                com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                    com.fitdecoded.india.ui.components.MenuEntry("Activity log", Icons.Default.History) { nav(R.ACTIVITY_LOG) },
+                    com.fitdecoded.india.ui.components.MenuEntry("Share today", Icons.Default.Share) { sharingDay = true },
+                ), onHero = true)
             },
         ) {
             HeroEyebrow(Dates.fmtDow(today))
@@ -216,8 +217,6 @@ fun HomeScreen(nav: (String) -> Unit) {
         WeekStrip(today, loggedDays) { d -> com.fitdecoded.india.ui.screens.fuel.FuelDiaryDay.requested.value = d; nav(R.FUEL) }
 
         com.fitdecoded.india.owner.OwnerNotices()
-
-        BackupReminder(nav)
 
         // Sync conflict / update: one-tap resolution, with a confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
@@ -302,27 +301,11 @@ fun HomeScreen(nav: (String) -> Unit) {
         // Calories left + macro rings
         CaloriesCard(nutrition, calTarget, targets, calTargetNote, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
 
-        // The main action, big and obvious, with the other ways to log beside it.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                onClick = { nav(R.SNAP) },
-                shape = RoundedCornerShape(FDRadius.Button),
-                color = FD.AccentFill,
-                modifier = Modifier.weight(1f).height(60.dp).semantics { contentDescription = "Snap a meal" },
-            ) {
-                Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Icon(Icons.Default.PhotoCamera, null, tint = FD.OnAccentFill, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Snap a meal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FD.OnAccentFill)
-                    if (!proGuard.isPro) { Spacer(Modifier.width(8.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
-                }
-            }
-            SquareAction(Icons.Default.Search, "Search food") { nav(R.foodAdd(slot.name, today)) }
-            SquareAction(Icons.Default.QrCodeScanner, "Scan barcode") { nav(R.barcode(slot.name, today)) }
-        }
-
         // What you've eaten today
         TodayMealsCard(meals, mealItems, onOpen = { nav(R.FUEL) }, onSnap = { nav(R.SNAP) })
+
+        // Shows only when nothing protects the data; "Not now" hides it for a week.
+        BackupReminder(nav)
 
         // Water / steps / readiness (the readiness score is Pro)
         val rd = readiness?.takeIf { proGuard.isPro }
@@ -356,7 +339,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         // Discover: one feature you haven't opened yet, so the rest of the app doesn't stay hidden.
         val used = settings?.usedTools.orEmpty()
         val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
-        if (settings != null && notTried.isNotEmpty()) {
+        // Only while someone is still finding their way around (under 10 features tried).
+        if (settings != null && notTried.isNotEmpty() && used.size < 10) {
             DiscoverCard(
                 tried = allTools.count { it.id in used },
                 total = allTools.size,
@@ -387,35 +371,30 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
             }
         }
+        // At most one more card after the workout: the most useful thing for today, never a Pro upsell first.
         val program = settings?.transformation
-        if (program == null) {
-            NextRow(Icons.Default.RocketLaunch, "Start a transformation", "30–100 days: workout plan, meal plan and reminders in one") { nav(R.TRANSFORMATION) }
-        } else if (today <= program.endEpochDay) {
-            val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
-            val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
-            NextRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) }
-        } else {
-            NextRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) }
+        val takenCount = dueDoses.count { it.takenAtMs != null }
+        val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
+        when {
+            nextDue != null -> NextRow(Icons.Default.Vaccines, "Next dose: ${nextDue.title}",
+                "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)}") { nav(R.MEDICATIONS) }
+            program != null && today <= program.endEpochDay -> {
+                val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
+                val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
+                NextRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) }
+            }
+            program != null && today <= program.endEpochDay + 7 ->
+                NextRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) }
+            (settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5 ->
+                NextRow(Icons.Default.Insights, "Weekly check-in ready", "Review your 7-day trend and calorie guidance") { nav(R.NUTRITION_INSIGHTS) }
+            proGuard.isPro -> NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
+            else -> NextRow(Icons.Default.RocketLaunch, "Start a transformation · PRO", "30–100 days: workout plan, meal plan and reminders in one") { nav(R.TRANSFORMATION) }
         }
-        if (dueDoses.isNotEmpty()) {
-            val takenCount = dueDoses.count { it.takenAtMs != null }
-            val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
-            NextRow(Icons.Default.Vaccines, if (nextDue == null) "All doses taken" else "Next dose: ${nextDue.title}",
-                if (nextDue == null) "${dueDoses.size} of ${dueDoses.size} logged today"
-                else "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)}") { nav(R.MEDICATIONS) }
-        }
-        if ((settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5) {
-            NextRow(Icons.Default.Insights, "Weekly check-in ready", "Review your 7-day trend and calorie guidance") { nav(R.NUTRITION_INSIGHTS) }
-        }
-        NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
 
         // Level, streak and badges; a pop-up celebrates anything newly earned.
         val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
         rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
         RewardsCelebration(rewards)
-
-        // Daily challenges and habits are free: they keep people opening the app every day.
-        DailyChallengeCard()
     }
     }
     }
@@ -616,14 +595,6 @@ private fun TodayMealsCard(
                 Text("${kotlin.math.round(its.sumOf { it.kcal }).toInt()} kcal", style = MaterialTheme.typography.labelLarge, color = FD.Text)
             }
         }
-    }
-}
-
-@Composable
-private fun SquareAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(FDRadius.Button), color = FD.Card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, FD.Border), modifier = Modifier.size(60.dp).semantics { contentDescription = label }) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent) }
     }
 }
 

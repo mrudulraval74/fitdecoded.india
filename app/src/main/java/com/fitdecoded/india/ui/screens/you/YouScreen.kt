@@ -69,9 +69,11 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS, 
         // The embedded screens draw full-bleed photo headers that pad for the status bar themselves;
         // our header already sits below it, so mark that inset as used.
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) {
-            when (section) {
-                YouSection.PROGRESS -> ProgressScreen(nav)
-                YouSection.HEALTH -> HealthHubScreen(nav)
+            androidx.compose.runtime.CompositionLocalProvider(com.fitdecoded.india.ui.components.LocalHeroTitleHidden provides showSwitch) {
+                when (section) {
+                    YouSection.PROGRESS -> ProgressScreen(nav)
+                    YouSection.HEALTH -> HealthHubScreen(nav)
+                }
             }
         }
     }

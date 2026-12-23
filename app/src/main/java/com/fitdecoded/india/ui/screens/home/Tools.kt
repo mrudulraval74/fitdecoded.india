@@ -96,7 +96,6 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("targets", F, "Calorie & macro targets", "Protein, carbs, fat & cycling", Icons.Default.Tune, R.TARGETS, "goal calories cycling"))
 
     val T = ToolGroup.TRAINING
-    add(Tool("train", T, "Train", "Your plan, today's workout & muscle map", Icons.Default.FitnessCenter, R.TRAIN, "gym workout start session"))
     add(Tool("coach_workout", T, "Coach pick", "A ready workout for today", Icons.Default.AutoAwesome, R.COACH_WORKOUT, "next workout suggestion"))
     add(Tool("exercises", T, "Exercise library", "Find by muscle, gear & level", Icons.AutoMirrored.Filled.List, R.exercises(), "exercise"))
     add(Tool("plans", T, "Workout plans", "Templates & your own splits", Icons.Default.CalendarMonth, R.PLANS, "routine split program"))
@@ -104,14 +103,14 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("plan_builder", T, "AI plan builder", "4, 6 or 8-week programs", Icons.Default.Psychology, R.PLAN_BUILDER, "mesocycle deload"))
     add(Tool("history", T, "Workout history", "Past workouts, edit & import", Icons.Default.History, R.HISTORY, "strong hevy csv import"))
     add(Tool("records", T, "Personal records", "Best lifts & estimated 1RM", Icons.Default.EmojiEvents, R.RECORDS, "pr 1rm"))
+    add(Tool("yoga", T, "Yoga & mobility", "Guided flows and stretches", Icons.Default.SelfImprovement, R.yoga(), "stretch flexibility"))
     add(Tool("hyrox", T, "HYROX race sim", "Runs + 8 stations with splits", Icons.Default.Timer, R.HYROX, "race"))
     add(Tool("activity", T, "Steps & cardio", "Daily steps and cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY, "walk run cycle activity"))
 
     val B = ToolGroup.BODY
     add(Tool("weight", B, "Weight", "Trend, goal date & scale photo", Icons.Default.MonitorWeight, R.WEIGHT, "scale bmi"))
     add(Tool("measurements", B, "Body measurements", "Waist, body fat estimate", Icons.Default.Straighten, R.MEASUREMENTS, "waist chest"))
-    add(Tool("photos", B, "Progress photos", "Private photo timeline", Icons.Default.PhotoLibrary, R.PHOTOS, "picture"))
-    add(Tool("compare", B, "Before & after", "Compare two photos", Icons.Default.Compare, R.COMPARE, "transformation"))
+    add(Tool("photos", B, "Progress photos", "Private timeline and before & after", Icons.Default.PhotoLibrary, R.PHOTOS, "picture compare before after transformation"))
     add(Tool("reports", B, "Reports", "Day-by-day PDF & CSV", Icons.Default.Assessment, R.REPORTS, "pdf export summary"))
     add(Tool("goals", B, "Fitness goals", "What you're working towards", Icons.Default.Flag, R.GOALS, "goal"))
 

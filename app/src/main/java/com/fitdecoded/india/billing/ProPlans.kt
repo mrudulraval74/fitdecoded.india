@@ -177,4 +177,13 @@ object ProPlans {
     )
 
     fun screenName(route: String?): String? = route?.let { screenNames[it] }
+
+    /** The Pro feature behind a link like "food/barcode?meal=LUNCH&day=20000" or "supplement/4", or null if it's free. */
+    fun featureForPath(path: String?): Feature? {
+        val segs = path?.substringBefore('?')?.split('/') ?: return null
+        return proRoutes.entries.firstOrNull { (route, _) ->
+            val r = route.substringBefore('?').split('/')
+            r.size == segs.size && r.indices.all { r[it].startsWith("{") || r[it] == segs[it] }
+        }?.value
+    }
 }

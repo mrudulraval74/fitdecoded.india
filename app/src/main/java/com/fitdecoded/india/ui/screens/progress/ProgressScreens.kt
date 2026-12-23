@@ -96,8 +96,9 @@ fun ProgressScreen(nav: (String) -> Unit) {
             title = "Your progress",
             height = 250.dp,
             actions = {
-                HeroIconButton(Icons.Default.PhotoLibrary, "Progress photos") { nav(R.PHOTOS) }
-                com.fitdecoded.india.ui.components.IssueReportAction()
+                com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                    com.fitdecoded.india.ui.components.MenuEntry("Progress photos", Icons.Default.PhotoLibrary) { nav(R.PHOTOS) },
+                ), onHero = true)
             },
         ) {
             val now = weights.maxByOrNull { it.timestamp }
@@ -127,8 +128,8 @@ fun ProgressScreen(nav: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
             QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
-            QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f)) { nav(R.MEASUREMENTS) }
-            QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f)) { nav(R.REPORTS) }
+            QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f), pro = true) { nav(R.MEASUREMENTS) }
+            QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f), pro = true) { nav(R.REPORTS) }
         }
 
         SegmentBar(listOf("Overview", "Body & Photos", "Performance"), progressTab, { it }, { progressTab = it })
@@ -392,7 +393,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
 
 /** Glass shortcut tile with a raised accent-gradient icon badge. */
 @Composable
-private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, pro: Boolean = false, onClick: () -> Unit) {
     Column(modifier.glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(40.dp).shadow(10.dp, CircleShape, ambientColor = FD.Accent, spotColor = FD.Accent).clip(CircleShape).background(AccentBrush), contentAlignment = Alignment.Center) {
@@ -400,6 +401,7 @@ private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         }
         Spacer(Modifier.height(6.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = FD.Text, maxLines = 1)
+        if (pro && !com.fitdecoded.india.ui.screens.pro.rememberIsPro()) { Spacer(Modifier.height(3.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
     }
 }
 

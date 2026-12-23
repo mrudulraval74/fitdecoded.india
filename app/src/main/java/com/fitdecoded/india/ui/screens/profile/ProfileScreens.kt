@@ -80,10 +80,11 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             if (onBack != null) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             }
-            Text("PROFILE", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Profile", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             com.fitdecoded.india.ui.screens.log.JumpButton(nav)
-            IconButton({ nav(R.features()) }) { Icon(Icons.Default.Apps, "All tools", tint = FD.Accent) }
-            IssueReportAction()
+            com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                com.fitdecoded.india.ui.components.MenuEntry("All tools", Icons.Default.Apps) { nav(R.features()) },
+            ))
         }
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
 

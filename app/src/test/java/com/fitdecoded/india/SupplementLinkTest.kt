@@ -32,3 +32,14 @@ class SupplementLinkTest {
         assertEquals("2,650 ml", Units.fmtWater(2650, "metric").replace('\u00a0', ' '))
     }
 }
+
+class ProPathTest {
+    @Test fun linksWithArgumentsFindTheirFeature() {
+        val P = com.fitdecoded.india.billing.ProPlans
+        assertEquals(com.fitdecoded.india.billing.ProPlans.Feature.SNAP_MEAL, P.featureForPath("food/barcode?meal=LUNCH&day=20000"))
+        assertEquals(com.fitdecoded.india.billing.ProPlans.Feature.WELLNESS, P.featureForPath("supplement/4"))
+        assertEquals(com.fitdecoded.india.billing.ProPlans.Feature.RECIPES, P.featureForPath("food/saved"))
+        assertEquals(null, P.featureForPath("weight"))
+        assertEquals(null, P.featureForPath("food/add?meal=LUNCH&day=1"))
+    }
+}
