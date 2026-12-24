@@ -63,12 +63,16 @@ fun WaterScreen(back: () -> Unit) {
                         Text("of ${Units.fmtWater(target, unitSys)}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                     }
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
                 val quickPresets = if (imperial) listOf(237 to "+8 oz", 355 to "+12 oz", 473 to "+16 oz", 710 to "+24 oz")
                     else listOf(150 to "+150", 250 to "+250", 500 to "+500", 750 to "+750")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.take(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }) } }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.drop(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }) } }
+                // The buttons share the space left by the ring, so all four stay readable on narrow phones.
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quickPresets.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -158,7 +162,7 @@ fun SleepScreen(back: () -> Unit) {
                 OutlinedButton({ picking = "bed" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Slept", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$bed", color = FD.Text) } }
                 OutlinedButton({ picking = "wake" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Woke", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$wake", color = FD.Text) } }
             }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FDChip("Today", wakeDay == Dates.today()) { wakeDay = Dates.today() }
                 FDChip("Yesterday", wakeDay == Dates.today() - 1) { wakeDay = Dates.today() - 1 }
                 FDChip(Dates.fmtShort(wakeDay), wakeDay < Dates.today() - 1) { pickingWakeDate = true }

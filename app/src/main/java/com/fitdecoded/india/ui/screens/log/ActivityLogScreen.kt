@@ -67,7 +67,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
             )
         }
         item {
-            ChoiceChips(listOf<LogKind?>(null) + LogKind.entries, filter, { it?.label ?: "All" }, { filter = it }, scrollable = true)
+            ChoiceChips(listOf<LogKind?>(null) + LogKind.entries, filter, { it?.label ?: "All" }, { filter = it })
         }
         when {
             entries == null -> item { InlineLoader("Loading your log…") }

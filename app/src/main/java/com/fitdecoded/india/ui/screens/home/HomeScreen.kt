@@ -312,17 +312,20 @@ fun HomeScreen(nav: (String) -> Unit) {
         val rd = readiness?.takeIf { proGuard.isPro }
         val stepGoal = settings?.stepGoal ?: 8000
         val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val wGoal = targets?.waterMl ?: 3000
-            val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
-            HomeTile(Icons.Default.WaterDrop, FD.Accent, Units.fmtWater(water, unitSys),
-                "of ${Units.fmtWater(wGoal, unitSys)}", Modifier.weight(1f), onClick = { nav(R.WATER) },
-                action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
-                onLongAction = { waterPicker = true })
-            HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
-                "of %,d steps".format(stepGoal), Modifier.weight(1f), onClick = { nav(R.ACTIVITY) })
-            HomeTile(Icons.Default.Bolt, FD.Accent, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", Modifier.weight(1f),
-                onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
+        val wGoal = targets?.waterMl ?: 3000
+        val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
+        // Three across on most phones; two plus one on small phones with large text, so nothing is cut mid-word.
+        FitRow(3, minItemWidth = 100.dp) { i, m ->
+            when (i) {
+                0 -> HomeTile(Icons.Default.WaterDrop, FD.Accent, Units.fmtWater(water, unitSys),
+                    "of ${Units.fmtWater(wGoal, unitSys)}", m, onClick = { nav(R.WATER) },
+                    action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
+                    onLongAction = { waterPicker = true })
+                1 -> HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
+                    "of %,d steps".format(stepGoal), m, onClick = { nav(R.ACTIVITY) })
+                else -> HomeTile(Icons.Default.Bolt, FD.Accent, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", m,
+                    onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
+            }
         }
 
         // Your shortcuts: the few tools you use most (pinned from All tools), so the other 40+ stay

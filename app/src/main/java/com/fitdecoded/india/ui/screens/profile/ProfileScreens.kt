@@ -205,7 +205,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 FDSettingRow(Icons.Default.RestartAlt, "Reset app", "Erase all local data and start fresh", iconTint = FD.Error) { resetting = true }
                 if (resetting) ResetAppDialog { resetting = false }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-                    TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
+                    com.fitdecoded.india.ui.screens.onboarding.DeveloperCredit { openUrl(ctx, Brand.DEVELOPER_URL) }
                 }
             }
         }

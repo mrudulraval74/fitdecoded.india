@@ -3,6 +3,7 @@
 package com.fitdecoded.india.ui.components
 
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.tr
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -211,7 +213,9 @@ private val LocalKpiWidth = compositionLocalOf<Dp?> { null }
  */
 @Composable
 fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, content: @Composable RowScope.() -> Unit) {
-    val effectiveMin = if (count == 3 && minTile == 140.dp) 96.dp else minTile
+    // Tiles need more room when the phone's font size is larger, so fewer go on a line.
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    val effectiveMin = (if (count == 3 && minTile == 140.dp) 96.dp else minTile) * fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val gap = 10.dp
         val cols = ((maxWidth + gap) / (effectiveMin + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
@@ -297,19 +301,54 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val shape = RoundedCornerShape(FDRadius.Button)
     // Solid brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
     val look = if (enabled) Modifier.background(FD.AccentFill, shape) else Modifier.background(FD.Border, shape)
-    Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
+    Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape, contentPadding = ButtonPadding,
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccentFill, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ButtonLabel(text, FontWeight.Bold)
     }
 }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
     OutlinedButton(onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = RoundedCornerShape(FDRadius.Button), border = BorderStroke(1.dp, FD.Border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
+        contentPadding = ButtonPadding, colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ButtonLabel(text, FontWeight.SemiBold)
+    }
+}
+
+/** Less side padding than Material's 24 dp, so labels fit when buttons share a row on narrow phones. */
+private val ButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** A button label: bold or semibold, centred, and never cut off (see [FitText]). */
+@Composable
+private fun ButtonLabel(text: String, weight: FontWeight) =
+    FitText(text, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontWeight = weight, textAlign = TextAlign.Center)))
+
+/**
+ * Text that fits any screen: it shrinks a little (to 85%, at least 12 sp) to stay on one line, and if it still
+ * doesn't fit (narrow phone, large font setting, long translation) it wraps onto two lines instead of ending in "…".
+ */
+@Composable
+fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    val max = if (style.fontSize.isSp) style.fontSize else 14.sp
+    val min = (max.value * 0.85f).coerceAtLeast(12f).coerceAtMost(max.value).sp
+    val label = com.fitdecoded.india.ui.i18n.Translator.lookup(text)
+    val ink = if (color != Color.Unspecified) color else style.color.takeOrElse { androidx.compose.material3.LocalContentColor.current }
+    val st = style.copy(color = ink)
+    // A single word is never split across lines: it may shrink a little more instead.
+    val oneWord = label.trim().none { it.isWhitespace() }
+    var wrap by remember(label) { mutableStateOf(false) }
+    if (oneWord) {
+        androidx.compose.foundation.text.BasicText(label, modifier, style = st, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = (max.value * 0.7f).coerceAtLeast(10f).coerceAtMost(max.value).sp, maxFontSize = max, stepSize = 0.5.sp))
+    } else if (wrap) {
+        androidx.compose.foundation.text.BasicText(label, modifier, style = st.copy(lineHeight = max * 1.15f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = 0.5.sp))
+    } else {
+        androidx.compose.foundation.text.BasicText(label, modifier, style = st, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = 0.5.sp),
+            onTextLayout = { if (it.hasVisualOverflow) wrap = true })
     }
 }
 
@@ -401,7 +440,7 @@ fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onT
 
 @Composable
 fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 44.dp),
+    FilterChip(selected, onClick, label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.heightIn(min = 44.dp),
         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.AccentFill, selectedLabelColor = FD.OnAccentFill, containerColor = FD.BgSecondary, labelColor = FD.Text),
         shape = RoundedCornerShape(FDRadius.Field),
         border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.AccentFill))
@@ -455,7 +494,7 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        title = { FitText(title, MaterialTheme.typography.titleLarge) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         actions = {
             actions()
@@ -508,8 +547,9 @@ fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit, low: String = 
 @Composable
 fun KeyValue(k: String, v: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        // A gap between label and value, and each gets up to half the row, so neither squeezes the other.
         Text(k, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
     }
 }
 
@@ -529,11 +569,14 @@ fun <T> SegmentBar(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        options.forEach { opt ->
+        // Widths follow each option's longest word, so a long single word ("Performance") gets the room it
+        // needs and multi-word labels ("Body & Photos") wrap instead.
+        val weights = options.map { o -> tr(label(o)).split(' ').maxOf { it.length }.coerceAtLeast(5).toFloat() }
+        options.forEachIndexed { i, opt ->
             val active = opt == selected
             Box(
                 Modifier
-                    .weight(1f)
+                    .weight(weights[i])
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(FDRadius.Field))
                     .then(if (active) Modifier.background(AccentFillBrush) else Modifier)
@@ -542,13 +585,12 @@ fun <T> SegmentBar(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                // Shrinks, then wraps onto two lines, so "Body & Photos" never ends up as "Body & Ph…".
+                FitText(
                     label(opt),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    MaterialTheme.typography.labelMedium.merge(androidx.compose.ui.text.TextStyle(
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center)),
                     color = if (active) FD.OnAccentFill else FD.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -588,3 +630,23 @@ fun MoreMenu(entries: List<MenuEntry> = emptyList(), onHero: Boolean = false, re
 /** A page's ⋯ menu with nothing but "Report a problem or send feedback". */
 @Composable
 fun IssueReportAction() = MoreMenu()
+
+
+/**
+ * A row of [count] equal items that never squeezes them: as many go on a line as fit at [minItemWidth] (scaled with
+ * the phone's font size), and the rest wrap to the next line. Three tiles on a big phone, two plus one on a small
+ * phone with large text.
+ */
+@Composable
+fun FitRow(count: Int, minItemWidth: Dp, modifier: Modifier = Modifier, spacing: Dp = 10.dp, item: @Composable (index: Int, modifier: Modifier) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val min = minItemWidth * scale
+        val cols = ((maxWidth + spacing) / (min + spacing)).toInt().coerceIn(1, count.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            (0 until count).chunked(cols).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) { line.forEach { i -> item(i, Modifier.weight(1f)) } }
+            }
+        }
+    }
+}

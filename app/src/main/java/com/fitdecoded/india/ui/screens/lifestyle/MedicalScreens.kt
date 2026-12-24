@@ -266,7 +266,7 @@ fun MedicalProfileScreen(back: () -> Unit) {
         FDCard {
             Text("Blood group", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             Spacer(Modifier.height(6.dp))
-            ChoiceChips(BLOOD_GROUPS, bloodGroup.takeIf { it.isNotBlank() }, { it }, { bloodGroup = it }, scrollable = true)
+            ChoiceChips(BLOOD_GROUPS, bloodGroup.takeIf { it.isNotBlank() }, { it }, { bloodGroup = it })
             Spacer(Modifier.height(10.dp))
             TextInput(conditions, { conditions = it }, "Medical conditions (e.g. Asthma, Hypothyroidism)", singleLine = false, minLines = 2)
             Spacer(Modifier.height(8.dp))

@@ -173,14 +173,19 @@ private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (
 fun ShortcutStrip(tools: List<Tool>, onOpen: (Tool) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable (Modifier) -> Unit)? = null) {
     // Each cell is a tool, or null for the trailing button.
     val cells: List<Tool?> = tools.take(MAX_PINNED_TOOLS) + if (trailing != null) listOf(null) else emptyList()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        cells.chunked(SHORTCUT_COLUMNS).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { t ->
-                    if (t != null) ShortcutButton(t.icon, t.title, Modifier.weight(1f)) { onOpen(t) }
-                    else trailing?.invoke(Modifier.weight(1f))
+    // Five across normally; four or three on small phones or with large text, so labels stay readable.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val cols = (maxWidth / (66.dp * scale)).toInt().coerceIn(3, SHORTCUT_COLUMNS)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            cells.chunked(cols).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { t ->
+                        if (t != null) ShortcutButton(t.icon, t.title, Modifier.weight(1f)) { onOpen(t) }
+                        else trailing?.invoke(Modifier.weight(1f))
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(SHORTCUT_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

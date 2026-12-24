@@ -135,10 +135,15 @@ fun TrainScreen(nav: (String) -> Unit) {
                 // Coach only shows here when the hero button above isn't already Coach pick.
                 val heroIsCoachPick = open == null && nextUp == null
                 val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!heroIsCoachPick) SecondaryButton(if (proUser) "Coach" else "Coach · PRO", { nav(R.COACH_WORKOUT) }, Modifier.weight(1.2f), icon = Icons.Default.AutoAwesome)
-                    SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
-                    SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
+                // Three across on most phones; on small phones with large text they wrap instead of cutting "HYROX".
+                val quick = buildList {
+                    if (!heroIsCoachPick) add(Triple(if (proUser) "Coach" else "Coach · PRO", Icons.Default.AutoAwesome, R.COACH_WORKOUT))
+                    add(Triple("Yoga", Icons.Default.SelfImprovement, R.yoga()))
+                    add(Triple("HYROX", Icons.Default.Timer, R.HYROX))
+                }
+                FitRow(quick.size, minItemWidth = 104.dp, spacing = 8.dp) { i, m ->
+                    val (label, icon, route) = quick[i]
+                    SecondaryButton(label, { nav(route) }, m, icon = icon)
                 }
 
                 FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
@@ -146,7 +151,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                         Icon(Icons.Default.RocketLaunch, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Transformation program", style = MaterialTheme.typography.titleSmall)
+                                Text("Transformation program", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
                                 if (!proUser) { Spacer(Modifier.width(6.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
                             }
                             Text("30, 60, 90 or 100 days: workout plan, meal plan, phases and reminders", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)

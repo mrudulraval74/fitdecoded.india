@@ -19,7 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -46,12 +48,22 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /** Photo scrim used by every hero: clear at the top, deepening to charcoal where text sits. */
-private fun heroScrim(fadeTo: Color = FDBrand.Charcoal) = Brush.verticalGradient(
-    0.0f to FDBrand.Charcoal.copy(alpha = 0.35f),
-    0.28f to Color.Transparent,
-    0.55f to FDBrand.Charcoal.copy(alpha = 0.55f),
-    1.0f to fadeTo.copy(alpha = 0.96f),
-)
+private fun heroScrim(fadeTo: Color = FDBrand.Charcoal): Brush {
+    // On a light card the text is dark, so the photo must fade to light behind it; a dark middle band made titles
+    // unreadable when large fonts or narrow screens push the text up into it.
+    val light = fadeTo.luminance() > 0.5f
+    return if (light) Brush.verticalGradient(
+        0.0f to FDBrand.Charcoal.copy(alpha = 0.2f),
+        0.18f to Color.Transparent,
+        0.38f to fadeTo.copy(alpha = 0.78f),
+        1.0f to fadeTo.copy(alpha = 0.96f),
+    ) else Brush.verticalGradient(
+        0.0f to FDBrand.Charcoal.copy(alpha = 0.35f),
+        0.28f to Color.Transparent,
+        0.55f to FDBrand.Charcoal.copy(alpha = 0.55f),
+        1.0f to fadeTo.copy(alpha = 0.96f),
+    )
+}
 
 @Composable
 private fun HeroBadge(text: String) {
@@ -121,7 +133,8 @@ fun FDHeroBanner(
             modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
         )
         // Fade the photo into the page: from the left (where the text sits), the top (under the top bar) and the bottom.
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.92f), 0.45f to bg.copy(alpha = 0.55f), 0.8f to Color.Transparent)))
+        // Wide enough fade that text stays readable when it runs across most of a narrow phone or wraps with large fonts.
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.94f), 0.55f to bg.copy(alpha = 0.78f), 0.85f to bg.copy(alpha = 0.3f), 1f to Color.Transparent)))
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to bg.copy(alpha = 0.85f), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to bg)))
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -209,7 +222,7 @@ fun FDHeroCoverCard(
                 Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(heroScrim(FD.Card)))
                 Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().then(lightTextBacking(FD.Card)).padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (!badge.isNullOrBlank()) HeroEyebrow(badge)
@@ -256,10 +269,18 @@ fun FDHeroHeader(
     val titleHidden = LocalHeroTitleHidden.current
     Box(modifier.fillMaxWidth().heightIn(min = if (titleHidden) 150.dp else (height * 0.7f).coerceAtLeast(180.dp))) {
         Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+        // In the light theme the text below is dark, so the photo fades to light sooner: large fonts and small
+        // screens make the header taller and push the text up into the middle of the photo.
+        Box(Modifier.matchParentSize().background(if (FD.isDark) Brush.verticalGradient(
             0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
             0.30f to Color.Transparent,
             0.62f to FD.Bg.copy(alpha = 0.72f),
+            1.0f to FD.Bg,
+        ) else Brush.verticalGradient(
+            0.0f to FDBrand.Charcoal.copy(alpha = 0.55f),
+            0.26f to Color.Transparent,
+            0.42f to FD.Bg.copy(alpha = 0.7f),
+            0.62f to FD.Bg.copy(alpha = 0.9f),
             1.0f to FD.Bg,
         )))
         Row(
@@ -276,7 +297,21 @@ fun FDHeroHeader(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = if (titleHidden) 56.dp else 96.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+            // Light theme: a soft light backing right behind the text, so dark text stays readable whatever the
+            // photo shows there (large fonts and small screens push the text up into the photo).
+            val backing = FD.Bg
+            val textBacking = if (FD.isDark) Modifier else Modifier.drawBehind {
+                val lead = 28.dp.toPx(); val side = 20.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(0f to backing.copy(alpha = 0f), lead / (size.height + lead) to backing.copy(alpha = 0.8f), 1f to backing.copy(alpha = 0.95f),
+                        startY = -lead, endY = size.height),
+                    topLeft = androidx.compose.ui.geometry.Offset(-side, -lead),
+                    size = androidx.compose.ui.geometry.Size(size.width + side * 2, size.height + lead + 12.dp.toPx()),
+                )
+            }
+            Column(textBacking, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+            }
         }
     }
 }
@@ -699,7 +734,21 @@ fun FDBrandHero(
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+            // Light theme: a soft light backing right behind the text, so dark text stays readable whatever the
+            // photo shows there (large fonts and small screens push the text up into the photo).
+            val backing = FD.Bg
+            val textBacking = if (FD.isDark) Modifier else Modifier.drawBehind {
+                val lead = 28.dp.toPx(); val side = 20.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(0f to backing.copy(alpha = 0f), lead / (size.height + lead) to backing.copy(alpha = 0.8f), 1f to backing.copy(alpha = 0.95f),
+                        startY = -lead, endY = size.height),
+                    topLeft = androidx.compose.ui.geometry.Offset(-side, -lead),
+                    size = androidx.compose.ui.geometry.Size(size.width + side * 2, size.height + lead + 12.dp.toPx()),
+                )
+            }
+            Column(textBacking, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompositionLocalProvider(LocalContentColor provides if (FD.isDark) FDBrand.White else FD.Text) { content() }
+            }
         }
     }
 }
@@ -753,4 +802,20 @@ fun HeroStat(value: String, caption: String, modifier: Modifier = Modifier) {
         Text(value, style = MaterialTheme.typography.titleLarge, color = FD.Text)
         Text(caption, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     }
+}
+
+
+/**
+ * Light theme only: a soft light backing behind hero text, fading in just above it, so dark text stays readable
+ * over any photo however tall the text gets (large fonts, small screens, long translations).
+ */
+@Composable
+private fun lightTextBacking(color: Color): Modifier = if (FD.isDark) Modifier else Modifier.drawBehind {
+    val lead = 24.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(0f to color.copy(alpha = 0f), lead / (size.height + lead) to color.copy(alpha = 0.82f), 1f to color.copy(alpha = 0.96f),
+            startY = -lead, endY = size.height),
+        topLeft = androidx.compose.ui.geometry.Offset(0f, -lead),
+        size = androidx.compose.ui.geometry.Size(size.width, size.height + lead),
+    )
 }

@@ -1,6 +1,9 @@
 package com.fitdecoded.india.ui.i18n
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,12 +41,28 @@ fun Text(
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
-) = androidx.compose.material3.Text(
-    text = Translator.lookup(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
-    fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
-    textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
-    minLines = minLines, onTextLayout = onTextLayout, style = style,
-)
+) {
+    val shown = Translator.lookup(text)
+    if (maxLines == 1 && overflow == TextOverflow.Ellipsis) {
+        // One-line labels (names, titles next to a chip or button) shrink a little to fit narrow phones and large
+        // font settings, and only then end in "…".
+        val merged = style.merge(TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, fontStyle = fontStyle,
+            fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
+            textAlign = textAlign ?: TextAlign.Unspecified, lineHeight = lineHeight))
+        val full = if (merged.fontSize.isSp) merged.fontSize else 14.sp
+        val smallest = (full.value * 0.8f).coerceAtLeast(11f).coerceAtMost(full.value).sp
+        androidx.compose.foundation.text.BasicText(
+            shown, modifier, style = merged.copy(color = merged.color.takeOrElse { LocalContentColor.current }),
+            onTextLayout = onTextLayout, overflow = TextOverflow.Ellipsis, softWrap = softWrap, maxLines = 1, minLines = minLines,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = full, stepSize = 0.5.sp),
+        )
+    } else androidx.compose.material3.Text(
+        text = shown, modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+        fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
+        textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
+        minLines = minLines, onTextLayout = onTextLayout, style = style,
+    )
+}
 
 /** Translate a string for places that aren't a Text (content descriptions, chip labels built elsewhere). */
 @Composable

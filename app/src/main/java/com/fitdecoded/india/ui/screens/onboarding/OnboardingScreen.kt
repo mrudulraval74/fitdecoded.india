@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
@@ -284,7 +285,8 @@ private fun Welcome(onStart: () -> Unit) {
             Text(if (com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED) "Private by design. Your data stays on this phone, and optional cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device." else "Private by design. Your data stays on this phone: no account needed, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        // Wraps onto two lines on narrow phones or large font sizes instead of squeezing the developer name.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
             TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
                 Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
             }
@@ -295,9 +297,13 @@ private fun Welcome(onStart: () -> Unit) {
 
 @Composable
 fun DeveloperCredit(onClick: () -> Unit) {
+    // One piece of text, so it wraps as a sentence rather than squeezing the name into a narrow column.
+    val prefix = com.fitdecoded.india.ui.i18n.tr("Developed by ")
     TextButton(onClick) {
-        Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold)
+        androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.TextFaint)) { append(prefix) }
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent, fontWeight = FontWeight.Bold)) { append(Brand.DEVELOPER) }
+        }, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
