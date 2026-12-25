@@ -1,15 +1,12 @@
 package com.fitdecoded.india
 
 import com.fitdecoded.india.data.db.FastingSession
-import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.seed.FoodSeed
 import com.fitdecoded.india.data.seed.FoodSeedExtra
 import com.fitdecoded.india.domain.BodyCalculator
 import com.fitdecoded.india.domain.BodyTrends
 import com.fitdecoded.india.domain.BodyTrends.Point
 import com.fitdecoded.india.domain.Fasting
-import com.fitdecoded.india.domain.MealPlanner
-import com.fitdecoded.india.domain.MealType
 import com.fitdecoded.india.domain.TrainingMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -97,13 +94,7 @@ class NewFeaturesTest {
         assertNull(BodyCalculator.relativeFatMass(175.0, 85.0, null))
     }
 
-    // ---------- Food database & meal plans ----------
-    private fun allFoods(): Map<String, FoodItem> = (FoodSeed.foods + FoodSeedExtra.foods).mapIndexed { i, f ->
-        FoodItem(id = i + 1L, name = f.name, categoryId = null, kcalPer100 = f.kcal, proteinPer100 = f.protein, carbsPer100 = f.carbs,
-            fatPer100 = f.fat, fibrePer100 = f.fibre, servingName = f.serving, servingGrams = f.servingGrams,
-            isVegetarian = f.veg, isVegan = f.vegan, containsEgg = f.egg, source = f.source)
-    }.associateBy { it.name.lowercase() }
-
+    // ---------- Food database ----------
     @Test fun seedFoodsAreUniqueAndPlausible() {
         val all = FoodSeed.foods + FoodSeedExtra.foods
         assertEquals("duplicate names", all.size, all.map { it.name.lowercase() }.toSet().size)
@@ -116,26 +107,5 @@ class NewFeaturesTest {
             assertTrue(f.name, !f.vegan || f.veg)
         }
         assertTrue(all.size >= 250)
-    }
-
-    @Test fun everyTemplateFoodExists() {
-        val foods = allFoods()
-        MealPlanner.TEMPLATES.values.flatten().flatten().forEach { (name, _) -> assertNotNull(name, foods[name.lowercase()]) }
-    }
-
-    @Test fun planHitsCalorieTargetForEachDiet() {
-        val foods = allFoods()
-        val diets = mapOf<String, (FoodItem) -> Boolean>(
-            "vegan" to { it.isVegan }, "vegetarian" to { it.isVegetarian && !it.containsEgg }, "any" to { true })
-        diets.forEach { (diet, fits) ->
-            repeat(10) { seed ->
-                val plan = MealPlanner.plan(foods, fits, 2200, seed)
-                assertEquals("$diet has all meals", 5, plan.size)
-                plan.flatMap { it.items }.forEach { assertTrue("$diet: ${it.food.name}", fits(it.food)) }
-                val kcal = plan.sumOf { it.kcal }
-                assertTrue("$diet seed $seed: $kcal", kcal in 2200 * 0.85..2200 * 1.15)
-            }
-        }
-        assertTrue(MealPlanner.plan(foods, { true }, 2200, 1).any { it.type == MealType.LUNCH })
     }
 }

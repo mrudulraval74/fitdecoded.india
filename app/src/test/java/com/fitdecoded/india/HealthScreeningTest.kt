@@ -1,10 +1,7 @@
 package com.fitdecoded.india
 
-import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.domain.HealthScreening
 import com.fitdecoded.india.domain.HealthScreening.Input
-import com.fitdecoded.india.domain.MealPlanner
-import com.fitdecoded.india.domain.MealType
 import com.fitdecoded.india.domain.PlanBuilder
 import com.fitdecoded.india.domain.Goal
 import org.junit.Assert.assertEquals
@@ -98,19 +95,6 @@ class HealthScreeningTest {
     @Test fun lowHemoglobinAddsIronAdviceAndVeryLowStops() {
         assertTrue(screen(Input(vitals = mapOf("hemoglobin" to (11.0 to null)))).mealNotes.any { "iron" in it })
         assertTrue(screen(Input(vitals = mapOf("hemoglobin" to (7.5 to null)))).stopToday.isNotEmpty())
-    }
-
-    @Test fun mealPlannerAppliesSwapsAndHealthFilter() {
-        fun food(id: Long, name: String, kcal: Double) = FoodItem(id = id, name = name, categoryId = null, kcalPer100 = kcal, proteinPer100 = 3.0, carbsPer100 = 20.0, fatPer100 = 2.0, fibrePer100 = 1.0, source = "test")
-        val foods = listOf(
-            food(1, "Rajma curry", 120.0), food(2, "Rice, white (cooked)", 130.0), food(3, "Rice, brown (cooked)", 112.0),
-            food(4, "Green salad (cucumber, tomato, onion)", 20.0),
-        ).associateBy { it.name.lowercase() }
-        val r = screen(Input(conditions = "type 2 diabetes"))
-        val opts = MealPlanner.options(MealType.LUNCH, foods, { r.foodOk(it) }, r.foodSwaps)
-        assertEquals(1, opts.size)
-        assertTrue(opts.first().any { it.food.name == "Rice, brown (cooked)" })
-        assertTrue(opts.first().none { it.food.name == "Rice, white (cooked)" })
     }
 
     private fun ex(id: Long, name: String, equipment: String) = com.fitdecoded.india.data.db.Exercise(

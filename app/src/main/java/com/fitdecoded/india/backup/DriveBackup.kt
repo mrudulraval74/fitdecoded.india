@@ -85,7 +85,7 @@ object DriveBackup {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    data class CarriedPrefs(val dismissedTips: Set<String> = emptySet(), val tourSeen: Boolean = false, val pinnedTools: List<String>? = null)
+    data class CarriedPrefs(val dismissedTips: Set<String> = emptySet(), val tourSeen: Boolean = false, val pinnedTools: List<String>? = null, val mealPlan: String? = null)
 
     /** `drive.json`: which format this is, when it was made, and whose it is. */
     @Serializable
@@ -182,7 +182,7 @@ object DriveBackup {
         val pass = password(context) ?: throw BackupException("Set a backup password first.")
         val owner = currentOwner(context) ?: throw BackupException("Sign in to FitDecoded first.")
         val s = c.settings.settings.first()
-        val prefs = json.encodeToString(CarriedPrefs.serializer(), CarriedPrefs(s.dismissedTips, s.tourSeen, s.pinnedTools)).toByteArray()
+        val prefs = json.encodeToString(CarriedPrefs.serializer(), CarriedPrefs(s.dismissedTips, s.tourSeen, s.pinnedTools, s.mealPlan)).toByteArray()
         val meta = json.encodeToString(DriveMeta.serializer(), DriveMeta(backupVersion = FORMAT_VERSION, createdAt = System.currentTimeMillis(), ownerHash = owner)).toByteArray()
         // The extra files go straight into the snapshot, and the plain ZIP is let go once encrypted, so the phone
         // holds at most two full copies of the backup at a time.
@@ -247,6 +247,7 @@ object DriveBackup {
         p.dismissedTips.forEach { st.dismissTip(it) }
         if (p.tourSeen) st.setTourSeen(true)
         p.pinnedTools?.let { st.setPinnedTools(it) }
+        p.mealPlan?.let { st.setMealPlan(it) }
     }
 
     // ── Drive REST calls ─────────────────────────────────────────────────────────────────

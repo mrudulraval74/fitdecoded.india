@@ -133,29 +133,6 @@ class MarketGapV4Test {
         assertTrue(res.matched.any { it.food.name.contains("Paneer", ignoreCase = true) && kotlin.math.abs(it.grams - 100.0) < 1.0 })
     }
 
-    // ---------- Meal Planner Preferences & Weekly Grocery ----------
-    @Test fun allergyFilteringExcludesDairyAndGluten() {
-        val foods = testFoods().associateBy { it.name.lowercase() }
-        val strict = MealPlanner.plan(
-            foods = foods,
-            fits = { f -> f.isVegetarian && !f.containsEgg && MealPlanner.fitsPreferences(f, allergies = "dairy, gluten") },
-            targetKcal = 1800,
-            seed = 0,
-            targetProteinG = 90,
-        )
-        val allNames = strict.flatMap { it.items }.map { it.food.name.lowercase() }
-        assertTrue(allNames.none { "paneer" in it || "curd" in it || "milk" in it || "roti" in it || "bread" in it })
-    }
-
-    @Test fun weeklyPlanAggregatesGroceryList() {
-        val foods = testFoods().associateBy { it.name.lowercase() }
-        val week = MealPlanner.planWeek(foods, { f -> f.isVegetarian }, 2000, startSeed = 1)
-        assertEquals(7, week.size)
-        val grocery = MealPlanner.groceryList(week)
-        assertTrue(grocery.isNotEmpty())
-        assertTrue(grocery.all { it.grams > 0 })
-    }
-
     @Test fun regionalAliasesHouseholdUnitsAndMicronutrientLabelsWork() {
         val foods = testFoods()
         val queries = MealTextParser.expandSearchQueries("suji")

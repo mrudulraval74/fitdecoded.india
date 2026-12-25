@@ -676,7 +676,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }, Modifier.fillMaxWidth(), enabled = openSession == null, icon = Icons.Default.Edit)
         } else {
-            SecondaryButton("Train anyway (empty workout)", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
+            SecondaryButton("Train anyway with your exercises", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
             SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
         }
         TextButton({ actions.run("Suggestion dismissed", onDone = back) { recordChoice(r, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }

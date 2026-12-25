@@ -110,7 +110,7 @@ object ProPlans {
         AI_COACH("AI coach chat", "Ask anything about your training and food, grounded in your own logs"),
         SNAP_MEAL("Snap a meal & barcode scan", "Log food from a photo, barcode or nutrition label"),
         PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
-        MEAL_PLAN("Meal plans", "7-day Indian meal plans with allergy filters"),
+        MEAL_PLAN("AI meal plans", "7-day Indian meal plans made with AI for your diet, allergies and targets"),
         RECIPES("Recipe library & AI recipes", "Full recipe library, AI recipe creator and saved meal combos"),
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
         PHOTOS("Progress photos & compare", "Private before/after photos and side-by-side comparison"),
@@ -141,6 +141,7 @@ object ProPlans {
         R.BARCODE to Feature.SNAP_MEAL,
         R.PLAN_BUILDER to Feature.PLANS,
         R.TRANSFORMATION to Feature.PLANS,
+        R.CHALLENGE_PLANS to Feature.PLANS,
         R.COACH_WORKOUT to Feature.PLANS,
         R.MEAL_PLAN to Feature.MEAL_PLAN,
         R.RECIPE_LIBRARY to Feature.RECIPES,
@@ -167,7 +168,7 @@ object ProPlans {
     /** The locked screen's own name for "… is a Pro feature", so the message names what the user tapped. */
     private val screenNames: Map<String, String> = mapOf(
         R.COACH_CHAT to "AI coach", R.FOOD_PHOTO to "Snap a meal", R.BARCODE to "Barcode scanning",
-        R.PLAN_BUILDER to "AI plan builder", R.TRANSFORMATION to "Transformation program", R.COACH_WORKOUT to "Coach pick",
+        R.PLAN_BUILDER to "AI plan builder", R.TRANSFORMATION to "Transformation program", R.CHALLENGE_PLANS to "AI challenge plans", R.COACH_WORKOUT to "Coach pick",
         R.MEAL_PLAN to "7-day meal plan", R.RECIPE_LIBRARY to "Recipe library", R.LIBRARY_RECIPE to "Recipe library",
         R.RECIPE_AI to "AI recipe creator", R.SAVED_MEALS to "Saved combos", R.NUTRITION_INSIGHTS to "Nutrition insights",
         R.REPORTS to "Reports", R.PHOTOS to "Progress photos", R.COMPARE to "Before & after", R.PHOTO to "Progress photos",

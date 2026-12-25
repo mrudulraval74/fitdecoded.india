@@ -89,7 +89,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("snap", F, "Snap a meal", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true), "camera photo ocr label"))
     add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
     add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))
-    add(Tool("meal_plan", F, "7-day meal plan", "Weekly plan for your diet", Icons.Default.RestaurantMenu, R.MEAL_PLAN, "diet planner allergy"))
+    add(Tool("meal_plan", F, "7-day meal plan", "Made with AI for your diet", Icons.Default.RestaurantMenu, R.MEAL_PLAN, "diet planner allergy"))
     add(Tool("recipes", F, "Recipe library", "100+ Indian fitness recipes", Icons.AutoMirrored.Filled.MenuBook, R.RECIPE_LIBRARY, "cook"))
     add(Tool("my_recipes", F, "My recipes", "Your own home recipes", Icons.Default.Restaurant, R.RECIPES, "custom"))
     add(Tool("ai_recipe", F, "AI recipe creator", "Recipes made for your goals", Icons.Default.AutoAwesome, R.RECIPE_AI, "ai"))
