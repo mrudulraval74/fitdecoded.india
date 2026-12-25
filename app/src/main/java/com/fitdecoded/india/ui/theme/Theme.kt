@@ -40,8 +40,8 @@ data class Palette(
     val cardTop: Color, val cardBottom: Color, val tileTop: Color, val tileBottom: Color, val edge: Color, val shadow: Color,
     /** Selected chips and segments and full-width buttons: charcoal on light pages, lime on dark ones. */
     val strong: Color, val onStrong: Color,
-    /** The charcoal card in a card grid, and the fill of thin progress bars. */
-    val strongCard: Color, val bar: Color,
+    /** The mint card in a card grid, and the fill of thin progress bars. */
+    val mintCard: Color, val bar: Color,
 )
 
 /** Standard FitDecoded design tokens: Charcoal `#101719`, Neon Lime `#B8F36B`, White `#FFFFFF`. */
@@ -73,7 +73,7 @@ val DarkPalette = Palette(
     carbs = Color(0xFF6BC5F3), fat = Color(0xFFF4BD50), fibre = Color(0xFFC08BF3), water = Color(0xFF58B9EC),
     cardTop = Color(0xFF172226), cardBottom = Color(0xFF151F22), tileTop = Color(0xFF1E2B2F), tileBottom = Color(0xFF1B272B),
     edge = FDBrand.White, shadow = Color.Black,
-    strong = FDBrand.NeonLime, onStrong = FDBrand.Charcoal, strongCard = Color(0xFF26363B), bar = Color(0xFF8FD43F),
+    strong = FDBrand.NeonLime, onStrong = FDBrand.Charcoal, mintCard = Color(0xFF14483B), bar = Color(0xFF8FD43F),
 )
 
 /** Light mode: high-contrast `#101719` Charcoal text/buttons + `#B8F36B` Neon Lime fills + accessible `#2F6B00` readable green accents on `#FFFFFF`. */
@@ -88,7 +88,7 @@ val LightPalette = Palette(
     carbs = Color(0xFF11679A), fat = Color(0xFF8D5700), fibre = Color(0xFF6B3AA8), water = Color(0xFF0E6BA3),
     cardTop = FDBrand.White, cardBottom = FDBrand.White, tileTop = Color(0xFFF1F5F3), tileBottom = Color(0xFFF1F5F3),
     edge = FDBrand.Charcoal, shadow = Color(0xFF859690),
-    strong = FDBrand.Charcoal, onStrong = FDBrand.White, strongCard = FDBrand.Charcoal, bar = Color(0xFF6DB51E),
+    strong = FDBrand.Charcoal, onStrong = FDBrand.White, mintCard = Color(0xFFCBEEDF), bar = Color(0xFF6DB51E),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
@@ -119,7 +119,7 @@ object FD {
     val Text get() = palette.text
     val Strong get() = palette.strong
     val OnStrong get() = palette.onStrong
-    val StrongCard get() = palette.strongCard
+    val MintCard get() = palette.mintCard
     val Bar get() = palette.bar
     val TextMuted get() = palette.textMuted
     val TextFaint get() = palette.textFaint

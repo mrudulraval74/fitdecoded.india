@@ -42,14 +42,16 @@ import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FDBrand
 
 /*
- * The card layout shared by the main tabs: one big lime card for the page's main action, smaller white and
- * charcoal cards beside and under it, then grids of round icons and lists inside a single card.
+ * The card layout shared by the main tabs: one big soft green card for the page's main action, smaller white and
+ * mint cards beside and under it, then grids of round icons and lists inside a single card.
  */
 
 private val TileShape = RoundedCornerShape(22.dp)
 /** Gap between cards in a card grid. */
 val BentoGap = 10.dp
-private val LimeCard = Brush.linearGradient(listOf(Color(0xFFA5E852), Color(0xFFCBFA8B)))
+/** The big card is the same soft green, with dark ink and logo-green marks, in both themes. */
+private val SoftGreenCard = Brush.linearGradient(listOf(Color(0xFFD0EDAA), Color(0xFFE6F7CE)))
+private val LogoGreen = Color(0xFF2F6B00)
 
 /** Small label in a card's corner. With [onClick] it is a button ("+250 ml"); [onLongClick] offers a choice of amounts. */
 class TilePill(
@@ -60,68 +62,67 @@ class TilePill(
     val description: String? = null,
 )
 
-/** The page's main action: a big lime card with a round arrow and the action's icon faded into the corner. */
+/** The page's main action: a big soft green card with a round arrow and the action's icon faded into the corner. */
 @Composable
 fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier = Modifier, pro: Boolean = false, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Box(
-        modifier.cardEnter().pressScale(press).clip(TileShape).background(LimeCard)
+        modifier.cardEnter().pressScale(press).clip(TileShape).background(SoftGreenCard)
             .clickable(press, ripple(), role = Role.Button, onClick = onClick),
     ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.28f),
+        Icon(icon, null, tint = LogoGreen.copy(alpha = 0.12f),
             modifier = Modifier.align(Alignment.CenterEnd).size(118.dp).graphicsLayer { translationX = 26.dp.toPx(); translationY = -8.dp.toPx() })
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = FDBrand.Charcoal, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = LogoGreen, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 if (pro) { com.fitdecoded.india.ui.screens.pro.ProBadge(); Spacer(Modifier.width(6.dp)) }
-                Box(Modifier.size(34.dp).clip(CircleShape).background(FDBrand.Charcoal), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.CallMade, null, tint = FDBrand.NeonLime, modifier = Modifier.size(16.dp))
+                Box(Modifier.size(34.dp).clip(CircleShape).background(LogoGreen), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.CallMade, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
             Column(Modifier.padding(top = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = FDBrand.Charcoal, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xFF24400F), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xFF35511D), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/** A small card: icon and optional [pill] on top, title and one line under it. [strong] is the charcoal version. */
+/** A small card: icon and optional [pill] on top, title and one line under it. [strong] is the mint version. */
 @Composable
 fun SmallTile(
     icon: ImageVector, title: String, sub: String, modifier: Modifier = Modifier,
     pill: TilePill? = null, strong: Boolean = false, pro: Boolean = false, onClick: () -> Unit,
 ) {
     val press = remember { MutableInteractionSource() }
-    val ink = if (strong) FDBrand.White else FD.Text
     Column(
         modifier.cardEnter().pressScale(press).heightIn(min = 92.dp).clip(TileShape)
-            .background(if (strong) FD.StrongCard else FD.Card)
+            .background(if (strong) FD.MintCard else FD.Card)
             .clickable(press, ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(if (strong) Color.White.copy(alpha = 0.10f) else FD.Accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (strong) FDBrand.NeonLime else FD.Accent, modifier = Modifier.size(17.dp))
+            Box(Modifier.size(30.dp).clip(CircleShape).background(FD.Accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(17.dp))
             }
             Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
             if (pro) com.fitdecoded.india.ui.screens.pro.ProBadge()
-            pill?.let { Pill(it, strong) }
+            pill?.let { Pill(it) }
         }
         Column(Modifier.padding(top = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) Color(0xFFB9C6C4) else FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = FD.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) FD.TextMuted else FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Pill(p: TilePill, strong: Boolean) {
+private fun Pill(p: TilePill) {
     val shape = RoundedCornerShape(50)
     val tap = p.onClick
     Box(
@@ -133,13 +134,12 @@ private fun Pill(p: TilePill, strong: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.clip(shape).background(if (strong) Color.White.copy(alpha = 0.12f) else FD.AccentFill.copy(alpha = if (FD.isDark) 0.20f else 0.45f))
+            Modifier.clip(shape).background(FD.AccentFill.copy(alpha = if (FD.isDark) 0.20f else 0.45f))
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (strong) { Box(Modifier.size(6.dp).clip(CircleShape).background(FDBrand.NeonLime)); Spacer(Modifier.width(5.dp)) }
             Text(p.text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (strong) FDBrand.White else FD.Accent)
+                color = FD.Accent)
         }
     }
 }

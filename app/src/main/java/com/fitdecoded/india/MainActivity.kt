@@ -101,6 +101,9 @@ class MainActivity : FragmentActivity() {
                 // foldables and phones turned sideways; the background still fills the screen.
                 AppBackground {
                 if (darkHeader) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(com.fitdecoded.india.ui.theme.FDBrand.Header))
+                // The bottom bar reaches the screen's edge, behind the system's own navigation.
+                if (com.fitdecoded.india.ui.nav.tabBarShown.value) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(FD.Panel))
                 Box(
                     Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
