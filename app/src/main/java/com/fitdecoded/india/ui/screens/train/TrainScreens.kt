@@ -100,7 +100,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                 fun pro(route: String) = !proUser && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
                 val tip = coachTip
                 val session = open
-                // With no plan the app suggests nothing: the two cards are a blank workout and a plan made with AI.
+                // With no plan the app suggests nothing: the two cards are the user's own exercises and a plan made with AI.
                 val nothingPlanned = session == null && nextUp == null
                 BentoTop(
                     big = { m ->
@@ -109,7 +109,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                                 session.name + if (session.status == "paused") " · paused" else " · in progress", m) { nav(resumeRoute) }
                             nextUp != null -> BigTile(Icons.Default.FitnessCenter, "Start ${nextUp.name}",
                                 "${dayExCounts[nextUp.id] ?: 0} exercises · " + if (todayDay != null) "scheduled today" else "next in plan", m) { start(nextUp.name, nextUp.id) }
-                            else -> BigTile(Icons.Default.Add, "Blank workout", "Add exercises as you go", m) { start("Workout", null) }
+                            else -> BigTile(Icons.Default.Add, "Your exercises", "Pick your own and start", m) { start("Workout", null) }
                         }
                     },
                     top = { m ->
@@ -135,14 +135,14 @@ fun TrainScreen(nav: (String) -> Unit) {
                     GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
                     GridItem(Icons.Default.SelfImprovement, "Yoga") { nav(R.yoga()) },
                     GridItem(Icons.Default.Timer, "HYROX") { nav(R.HYROX) },
-                    // The big card is already Blank workout when nothing is planned, so Coach pick keeps its place here.
+                    // The big card is already Your exercises when nothing is planned, so Coach pick keeps its place here.
                     if (nothingPlanned) GridItem(Icons.Default.AutoAwesome, "Coach pick", pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
-                    else GridItem(Icons.Default.Add, "Blank workout") { start("Workout", null) },
+                    else GridItem(Icons.Default.Add, "Your exercises") { start("Workout", null) },
                 ))
 
                 SectionTitle(plan?.let { it.name } ?: "Workout plan", action = if (plan == null) "See plans" else "Manage", onAction = { nav(R.PLANS) })
                 if (plan == null) {
-                    FDCard { EmptyState(Icons.Default.CalendarMonth, "No workout plan yet", "Generate one with AI, or just start a blank workout.", action = "Generate with AI") { nav(R.PLAN_BUILDER) } }
+                    FDCard { EmptyState(Icons.Default.CalendarMonth, "No workout plan yet", "Generate one with AI, or pick your own exercises.", action = "Generate with AI") { nav(R.PLAN_BUILDER) } }
                 } else if (trainingDays.isEmpty()) {
                     FDCard(padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

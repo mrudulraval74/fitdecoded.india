@@ -66,7 +66,7 @@ Taps = taps from the tab bar to do the main action. Pro = locked for free users 
 | Feature | Where | Pro | Taps | Issue | Fix | Status |
 |---|---|---|---|---|---|---|
 | Start today's workout | Train, Today | | 2 | OK | – | ☑ |
-| Blank workout | Train | | 2 | Was "Empty" (fixed, unreleased) | – | ☑ |
+| Your exercises | Train | | 2 | Was "Empty", then "Blank workout" (fixed, unreleased) | – | ☑ |
 | Coach pick | Train | Pro | 2 | Label cut off as "Coach pi…" (fixed to "Coach", unreleased) | – | ☑ |
 | Exercise library | Train | | 2 | OK | A10 | ☐ |
 | Workout plans | Train › Manage | | 2 | OK after walkthrough fixes | – | ☑ |

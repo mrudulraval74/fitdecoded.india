@@ -31,7 +31,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | A-12 | Restore card shown when the account has a cloud backup | "Welcome back" + restore / skip | Manual | PENDING |
 | A-13 | Onboarding: profile form keeps values on rotate/back | Values kept | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
 | A-14 | Onboarding: metric ↔ imperial switch converts entries | Height/weight converted | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
-| A-15 | Onboarding: finishing setup creates no workout plan | Train shows Blank workout and Generate with AI | Manual | Not run on a device |
+| A-15 | Onboarding: finishing setup creates no workout plan | Train shows Your exercises and Generate with AI | Manual | Not run on a device |
 | A-16 | Onboarding: required field missing | Snackbar validation message | Manual | PENDING |
 | A-17 | Privacy policy consent shown before use | Must accept to continue | Manual | PENDING |
 | A-18 | Biometric app lock on start | Lock screen; unlock opens app | Manual | PENDING |
