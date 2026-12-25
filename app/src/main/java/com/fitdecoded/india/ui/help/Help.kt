@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 val PageTips: Map<String, String> = mapOf(
     R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the ⋯ menu has your Activity log of everything you logged.",
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
-    R.TRAIN to "Tap the big green card to begin today's workout. Tap a day under your plan to see its exercises, and Muscle map to see what you've trained and your best lifts.",
+    R.TRAIN to "Tap the big green card to begin today's workout, or a blank one if you have no plan. Tap a day under your plan to see its exercises, and Muscle map to see what you've trained and your best lifts.",
     R.FUEL to "Log food your way: Snap a meal, Search food, Barcode or Speak a meal. In the diary, tap a meal to add food to it, swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",
     R.HEALTH_HUB to "You › Health: the big card is your readiness from sleep, soreness and stress. Tap Take to log a dose. Medicines, Medical ID, fasting, breathing and more are in the icons below.",
     R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with + Add on the Photos card, and see or compare them side by side in Body & Photos.",
@@ -291,7 +291,7 @@ private val guide = listOf(
         "Cards show water and steps. Tap +250 ml on Water to log a glass, or hold it to pick another amount. Tap Edit next to Your shortcuts to choose your tools.",
     ), R.HOME),
     GuideSection(Icons.Default.FitnessCenter, "Training", listOf(
-        "On Train, tap the big green card (Start or Resume) to begin the next workout in your plan.",
+        "On Train, tap the big green card (Start or Resume) to begin the next workout in your plan. With no plan yet, it starts a blank workout, or tap Generate with AI.",
         "In a workout, enter weight and reps for each set and tick it. The rest timer starts automatically.",
         "Swap an exercise from its menu (⋮) if the equipment is busy.",
         "Build a plan with the AI plan builder (4/6/8 weeks with deloads) or pick a template in Workout plans.",

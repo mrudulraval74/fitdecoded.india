@@ -52,16 +52,18 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         require(p.workoutDaysPerWeek in 0..7, "Workout days must be 0–7")
     }
 
-    /** Onboarding: saves profile, first goal, computed targets and the starting weight in one transaction. */
     private fun goalRow(goals: Set<Goal>): FitnessGoal {
         if (goals.isEmpty()) throw ValidationException("Pick at least one goal")
         return FitnessGoal(primaryGoal = GoalMix.planGoal(goals).name, secondaryGoal = GoalMix.encode(goals), startEpochDay = Dates.today())
     }
 
+    /**
+     * Onboarding: saves profile, first goal, computed targets and the starting weight in one transaction.
+     * No workout plan is created here: a plan exists only once the user makes or picks one.
+     */
     suspend fun completeOnboarding(
         p: UserProfile,
         goals: Set<Goal>,
-        createStarterPlan: Boolean = true,
         createStarterChallenge: Boolean = true,
     ) = db.withTransaction {
         validateProfile(p)
@@ -72,11 +74,6 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         if (weightDao.latest() == null) {
             val now = System.currentTimeMillis()
             weightDao.insert(WeightEntry(weightKg = p.startWeightKg, epochDay = Dates.today(), timestamp = now, notes = "Starting weight"))
-        }
-        if (createStarterPlan && planDao.active() == null) {
-            val key = starterPlanKey(p.trainingLocation, p.workoutDaysPerWeek, p.equipment, goals)
-            val tpl = PlanTemplates.all.firstOrNull { it.key == key } ?: PlanTemplates.all.first()
-            createPlanFromTemplate(tpl, p.workoutDaysPerWeek)
         }
         if (createStarterChallenge && habitDao.activeChallenges().isEmpty()) {
             habitDao.insertChallenge(
@@ -838,23 +835,6 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         habitDao.insertChallenge(c)
     }
 
-    companion object {
-        private val FITNESS_ONLY = setOf(Goal.GENERAL_FITNESS, Goal.MAINTENANCE)
-        private val HOME_WEIGHTS = listOf("dumbbell", "kettlebell", "barbell", "full gym")
-
-        /**
-         * Starter plan for a new profile. Users who only want to stay fit (no weight or muscle goal) get a
-         * fitness & health plan; home users without weights get a bodyweight-only plan.
-         */
-        internal fun starterPlanKey(location: String, daysPerWeek: Int, equipment: String = "", goals: Set<Goal> = emptySet()): String = when {
-            goals.isNotEmpty() && goals.all { it in FITNESS_ONLY } -> "fitness"
-            location.equals("home", ignoreCase = true) ->
-                if (HOME_WEIGHTS.any { equipment.lowercase().contains(it) }) "home" else "home_bodyweight"
-            daysPerWeek <= 3 -> "full_body"
-            daysPerWeek == 4 -> "upper_lower"
-            else -> "ppl"
-        }
-    }
     suspend fun setHabit(day: Long, habit: String, done: Boolean) = habitDao.upsertLog(HabitLog(epochDay = day, habit = habit, done = done))
 }
 

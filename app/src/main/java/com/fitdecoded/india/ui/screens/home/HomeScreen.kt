@@ -121,7 +121,8 @@ fun HomeScreen(nav: (String) -> Unit) {
                     repo.planDao.dayExercises(it.id).isNotEmpty()
             }
         }
-        tip = runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()
+        // No plan, no suggestion: Today only proposes a workout once the user has a plan of their own.
+        tip = if (repo.planDao.active() == null) null else runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()
         readiness = repo.computeReadinessToday(today)
     }
 
@@ -324,7 +325,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     todaySessions.isNotEmpty() -> SmallTile(Icons.Default.FitnessCenter, todaySessions.first().name, "Nice work, recover well", m,
                         pill = TilePill("Done"), strong = true) { nav(R.HISTORY) }
                     sd != null -> SmallTile(Icons.Default.FitnessCenter, sd.name, "In your plan, tap to start", m, pill = TilePill("Today"), strong = true) { startToday() }
-                    t == null -> SmallTile(Icons.Default.CalendarMonth, "Build your plan", "For your goal and gear", m, strong = true) { nav(R.PLAN_BUILDER) }
+                    t == null -> SmallTile(Icons.Default.FitnessCenter, "Workout", "Blank or made with AI", m, strong = true) { nav(R.TRAIN) }
                     t.isRestDay -> SmallTile(Icons.Default.Spa, "Rest day", "Or light cardio", m, pill = TilePill("Today"), strong = true) { nav(R.COACH_WORKOUT) }
                     else -> SmallTile(Icons.Default.FitnessCenter, t.title, t.focus.takeIf { it.isNotEmpty() }?.joinToString() ?: "Suggested by your coach", m,
                         pill = TilePill("Today"), strong = true) { nav(R.COACH_WORKOUT) }

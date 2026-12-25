@@ -144,7 +144,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val form = rememberSaveable(saver = ProfileForm.Saver) { ProfileForm() }
     val health = rememberSaveable(saver = HealthForm.Saver) { HealthForm() }
     val actions = rememberActions()
-    var createStarterPlan by rememberSaveable { mutableStateOf(true) }
     var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
     var enableEveningReminder by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = step > 0) { step-- }
@@ -168,7 +167,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
             repo.completeOnboarding(
                 form.toProfile(),
                 form.goals,
-                createStarterPlan = createStarterPlan,
                 createStarterChallenge = createStarterChallenge,
             )
             health.save(repo)
@@ -225,7 +223,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
                     3 -> Triple(AppR.drawable.hero_health_wellness, "Step 3 · Health check", "Conditions, medicines & vitals")
                     4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Fuel", "Diet, allergies & staples")
-                    5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
+                    5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & habits")
                     else -> Triple(AppR.drawable.hero_coach_ai, "Step 6 · Try Pro", "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days of Pro, free")
                 }
                 FDHeroHeader(imageRes = heroImg, title = heroTitle, subtitle = heroBadge, modifier = Modifier.bleed(20.dp), height = 118.dp)
@@ -241,8 +239,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 4 -> NutritionStep(form)
                 5 -> TargetsStep(
                     form = form,
-                    createStarterPlan = createStarterPlan,
-                    onStarterPlanChange = { createStarterPlan = it },
                     createStarterChallenge = createStarterChallenge,
                     onStarterChallengeChange = { createStarterChallenge = it },
                     enableEveningReminder = enableEveningReminder,
@@ -410,8 +406,6 @@ fun NutritionStep(form: ProfileForm) {
 @Composable
 private fun TargetsStep(
     form: ProfileForm,
-    createStarterPlan: Boolean,
-    onStarterPlanChange: (Boolean) -> Unit,
     createStarterChallenge: Boolean,
     onStarterChallengeChange: (Boolean) -> Unit,
     enableEveningReminder: Boolean,
@@ -436,12 +430,6 @@ private fun TargetsStep(
     FDCard {
         Text("Ready on day one", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
         Spacer(Modifier.height(6.dp))
-        FDSwitchRow(
-            title = "Create ${form.days}-day starter workout plan",
-            subtitle = "Matched to your equipment & training days",
-            checked = createStarterPlan,
-            onCheckedChange = onStarterPlanChange,
-        )
         FDSwitchRow(
             title = "Start 30-day consistency challenge",
             subtitle = "Track workouts, nutrition & water streaks",

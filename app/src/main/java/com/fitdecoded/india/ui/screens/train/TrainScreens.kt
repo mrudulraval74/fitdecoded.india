@@ -100,8 +100,8 @@ fun TrainScreen(nav: (String) -> Unit) {
                 fun pro(route: String) = !proUser && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
                 val tip = coachTip
                 val session = open
-                // With no plan and nothing open, the big card is Coach pick, so the small one offers a plan instead.
-                val bigIsCoachPick = session == null && nextUp == null
+                // With no plan the app suggests nothing: the two cards are a blank workout and a plan made with AI.
+                val nothingPlanned = session == null && nextUp == null
                 BentoTop(
                     big = { m ->
                         when {
@@ -109,18 +109,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                                 session.name + if (session.status == "paused") " · paused" else " · in progress", m) { nav(resumeRoute) }
                             nextUp != null -> BigTile(Icons.Default.FitnessCenter, "Start ${nextUp.name}",
                                 "${dayExCounts[nextUp.id] ?: 0} exercises · " + if (todayDay != null) "scheduled today" else "next in plan", m) { start(nextUp.name, nextUp.id) }
-                            else -> BigTile(Icons.Default.AutoAwesome, if (tip?.isRestDay == true) "Recovery day" else "Coach pick",
-                                tip?.let { if (it.isRestDay) it.explanation else it.title } ?: "A ready workout for today", m, pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
+                            else -> BigTile(Icons.Default.Add, "Blank workout", "Add exercises as you go", m) { start("Workout", null) }
                         }
                     },
                     top = { m ->
-                        if (bigIsCoachPick) SmallTile(Icons.Default.Psychology, "Build my plan", "4, 6 or 8 weeks", m, pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) }
+                        if (nothingPlanned) SmallTile(Icons.Default.AutoAwesome, "Generate with AI", "A 4, 6 or 8-week plan", m, pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) }
                         else SmallTile(Icons.Default.AutoAwesome, "Coach pick", tip?.takeIf { !it.isRestDay }?.title ?: "Ready for today", m, pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
                     },
                     bottom = { m -> SmallTile(Icons.Default.Accessibility, "Muscle map", "Muscles and best lifts", m, pill = TilePill("This week"), strong = true) { section = "Muscles & PRs" } },
                 )
                 BentoRow(
-                    left = { m -> SmallTile(Icons.Default.CalendarMonth, "Workout plans", plan?.name ?: "Ready-made plans", m,
+                    left = { m -> SmallTile(Icons.Default.CalendarMonth, "Workout plans", plan?.name ?: "None yet", m,
                         pill = if (plan != null) TilePill("Active") else null) { nav(R.PLANS) } },
                     right = { m ->
                         val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(stepsToday)
@@ -136,12 +135,14 @@ fun TrainScreen(nav: (String) -> Unit) {
                     GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
                     GridItem(Icons.Default.SelfImprovement, "Yoga") { nav(R.yoga()) },
                     GridItem(Icons.Default.Timer, "HYROX") { nav(R.HYROX) },
-                    GridItem(Icons.Default.Add, "Blank workout") { start("Workout", null) },
+                    // The big card is already Blank workout when nothing is planned, so Coach pick keeps its place here.
+                    if (nothingPlanned) GridItem(Icons.Default.AutoAwesome, "Coach pick", pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
+                    else GridItem(Icons.Default.Add, "Blank workout") { start("Workout", null) },
                 ))
 
-                SectionTitle(plan?.let { it.name } ?: "Workout plan", action = if (plan == null) "Ready-made plans" else "Manage", onAction = { nav(R.PLANS) })
+                SectionTitle(plan?.let { it.name } ?: "Workout plan", action = if (plan == null) "See plans" else "Manage", onAction = { nav(R.PLANS) })
                 if (plan == null) {
-                    FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
+                    FDCard { EmptyState(Icons.Default.CalendarMonth, "No workout plan yet", "Generate one with AI, or just start a blank workout.", action = "Generate with AI") { nav(R.PLAN_BUILDER) } }
                 } else if (trainingDays.isEmpty()) {
                     FDCard(padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
