@@ -218,7 +218,7 @@ fun HealthHubScreen(nav: (String) -> Unit) {
                         Modifier.weight(1f),
                     ) { nav(R.MEDICATIONS) }
                     FeatureTile(
-                        "Supplements",
+                        "Supplement tracker",
                         if (supIntakeToday.isEmpty()) "Stock & reminders" else "${supIntakeToday.size} taken today",
                         Icons.Default.Medication,
                         Modifier.weight(1f),

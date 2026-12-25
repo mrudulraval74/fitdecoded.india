@@ -218,8 +218,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         fun screen(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
             composable(route, arguments) { e -> PageEnter { com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } } }
         fun page(route: String, content: @Composable () -> Unit) = composable(route) { PageEnter(content) }
-        fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
-            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back, com.fitdecoded.india.billing.ProPlans.screenName(route)) { content(e) } }
+        fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), free: com.fitdecoded.india.ui.screens.pro.FreeAlternative? = null, content: @Composable (NavBackStackEntry) -> Unit) =
+            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back, com.fitdecoded.india.billing.ProPlans.screenName(route), free) { content(e) } }
         page(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
         page(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
         page(R.HOME) { HomeScreen(go) }
@@ -311,8 +311,12 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         screen(R.SLEEP) { SleepScreen(back) }
         screen(R.RECOVERY) { RecoveryScreen(back) }
         screen(R.ACTIVITY) { ActivityScreen(back) }
-        gated(R.SUPPLEMENTS) { SupplementsScreen(go, back) }
-        gated(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType })) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
+        // The tracker is Pro, but logging a supplement in the food diary is free: say so instead of looking like a dead end.
+        val freeSupplements = com.fitdecoded.india.ui.screens.pro.FreeAlternative(
+            "Just want to log a supplement?", "Add creatine, whey and more to your food diary for free. Calories and protein count towards your day.", "Log in Food (free)",
+        ) { go(R.foodAdd("CUSTOM:" + com.fitdecoded.india.ui.screens.fuel.SUPPLEMENTS_MEAL, com.fitdecoded.india.util.Dates.today())) }
+        gated(R.SUPPLEMENTS, free = freeSupplements) { SupplementsScreen(go, back) }
+        gated(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType }), freeSupplements) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
         screen(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
         screen(R.MEDICATIONS) { MedicationsScreen(go, back) }
         screen(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }

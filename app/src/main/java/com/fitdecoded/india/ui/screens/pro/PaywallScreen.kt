@@ -39,18 +39,21 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** What a free user can do instead of a locked screen, offered on its paywall. */
+class FreeAlternative(val title: String, val text: String, val button: String, val onClick: () -> Unit)
+
 /** Shows [content] when the user has Pro; otherwise the paywall, explaining which [feature] is locked. */
 @Composable
-fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, lockedName: String? = null, content: @Composable () -> Unit) {
+fun ProGate(feature: ProPlans.Feature?, onBack: () -> Unit, lockedName: String? = null, free: FreeAlternative? = null, content: @Composable () -> Unit) {
     if (feature == null) { content(); return }
     val billing = LocalContext.current.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
-    if (pro) content() else PaywallScreen(onBack, lockedFeature = feature, lockedName = lockedName)
+    if (pro) content() else PaywallScreen(onBack, lockedFeature = feature, lockedName = lockedName, free = free)
 }
 
 /** FITDECODED Pro plans: weekly ₹30, monthly ₹100, 3 months, 6 months and yearly, bought through Google Play. */
 @Composable
-fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, title: String? = null, lockedName: String? = null, header: (@Composable ColumnScope.() -> Unit)? = null) {
+fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, title: String? = null, lockedName: String? = null, free: FreeAlternative? = null, header: (@Composable ColumnScope.() -> Unit)? = null) {
     val ctx = LocalContext.current
     val billing = ctx.container.billing
     val pro by billing.isPro.collectAsStateWithLifecycle()
@@ -117,6 +120,13 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
             }
         }
 
+        if (free != null && !pro) FDCard(padding = 14.dp) {
+            Text(free.title, style = MaterialTheme.typography.titleSmall)
+            Text(free.text, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(free.button, free.onClick, Modifier.fillMaxWidth())
+        }
+
         // How much AI this account has left (Pro, trial and free all have an allowance; the server keeps it).
         AiAllowanceCard()
 
@@ -135,7 +145,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
         }
         Text(allowancePerk(ownerState.config),
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-        Text("Always free: workout, food, weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
+        Text("Always free: workout, food (including supplements), weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
         if (trialAvailable) {

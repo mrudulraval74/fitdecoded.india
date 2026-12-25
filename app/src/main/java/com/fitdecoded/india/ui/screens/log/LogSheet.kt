@@ -140,7 +140,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
 
     val food = listOf(
         LogTile("Snap a meal", Icons.Default.PhotoCamera, FD.Accent, R.foodPhoto(slot, today, camera = true), keywords = "photo camera ai label food"),
-        LogTile("Search food", Icons.Default.Search, FD.Accent, R.foodAdd(slot, today), keywords = "add meal diary"),
+        LogTile("Search food", Icons.Default.Search, FD.Accent, R.foodAdd(slot, today), keywords = "add meal diary supplements creatine whey"),
         LogTile("Barcode", Icons.Default.QrCodeScanner, FD.Accent, R.barcode(slot, today), keywords = "scan packet"),
         LogTile("Saved combo", Icons.Default.Bookmark, FD.Accent, R.SAVED_MEALS, keywords = "repeat meal"),
     )
@@ -155,7 +155,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         LogTile("Progress photo", Icons.Default.PhotoLibrary, FD.Warning, R.PHOTOS, keywords = "picture"),
         LogTile("Vitals & labs", Icons.Default.MonitorHeart, FD.Error, R.BIOMARKERS, keywords = "blood pressure sugar hba1c"),
         LogTile("Medicines", Icons.Default.Vaccines, FD.Error, R.MEDICATIONS, keywords = "medication pills"),
-        LogTile("Supplements", Icons.Default.Medication, FD.Accent2, R.SUPPLEMENTS, keywords = "creatine whey"),
+        LogTile("Supplement tracker", Icons.Default.Medication, FD.Accent2, R.SUPPLEMENTS, keywords = "supplements creatine whey"),
         LogTile("Cycle", Icons.Default.CalendarMonth, FD.Error, R.CYCLE, keywords = "period symptoms"),
         LogTile("HYROX", Icons.Default.Timer, FD.Accent, R.HYROX, keywords = "race"),
         LogTile("Breathing", Icons.Default.SelfImprovement, FD.Accent2, R.BREATHWORK, keywords = "stretch mobility"),
