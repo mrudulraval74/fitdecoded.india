@@ -35,6 +35,7 @@ import com.fitdecoded.india.domain.ReadinessEngine
 import com.fitdecoded.india.domain.Units
 import com.fitdecoded.india.domain.WorkoutRecommender
 import com.fitdecoded.india.ui.components.*
+import com.fitdecoded.india.ui.help.coachTarget
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FDBrand
@@ -110,7 +111,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     var scheduledTodayDay by remember { mutableStateOf<com.fitdecoded.india.data.db.PlanDay?>(null) }
     var readiness by remember { mutableStateOf<ReadinessEngine.Readiness?>(null) }
     LaunchedEffect(todaySessions.size, openSession?.id, sleep?.id, recovery?.id, activity.size, meals.size) {
-        val mealDays = repo.mealDao.dailyTotals(today - 30, today).map { it.epochDay }
+        val mealDays = repo.mealDao.dailyTotals(today - 90, today).map { it.epochDay }
         loggedDays = mealDays.toSet()
         nutritionDays = mealDays.count { it > today - 7 }
         activeStreak = computeActiveStreak(today, repo.activeDays(today))
@@ -453,17 +454,27 @@ private fun StreakChip(days: Int, onClick: () -> Unit) {
 
 /**
  * A week, Monday to Sunday. A filled dot marks days with food logged; today is highlighted.
- * Tap a day to open its Fuel diary; swipe right for earlier weeks (the last 4), left to come back.
+ * Tap a day to open its Fuel diary; swipe right for earlier weeks (the last 12), left to come back. The strip follows
+ * the finger and each week slides in, with the dates and "Back to this week" shown while looking at an earlier one.
  */
 @Composable
 private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> Unit) {
     var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val monday = today - (Dates.date(today).dayOfWeek.value - 1) + 7L * weekOffset
+    Column(Modifier.fillMaxWidth().coachTarget("week")) {
+    androidx.compose.animation.AnimatedVisibility(weekOffset != 0) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (weekOffset == -1) "Last week · ${Dates.fmtShort(monday)} – ${Dates.fmtShort(monday + 6)}" else "${Dates.fmtShort(monday)} – ${Dates.fmtShort(monday + 6)}",
+                style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton({ weekOffset = 0 }) { Text("Back to this week", color = FD.Accent) }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().swipeSideways(
-            onPrevious = { if (weekOffset > -4) weekOffset-- },
-            onNext = { if (weekOffset < 0) weekOffset++ },
-        ),
+            onPrevious = if (weekOffset > -12) ({ weekOffset-- }) else null,
+            onNext = if (weekOffset < 0) ({ weekOffset++ }) else null,
+            follow = true,
+        ).slideOnChange(weekOffset.toLong()),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         (0 until 7).forEach { i ->
@@ -497,6 +508,7 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> U
             }
         }
     }
+}
 }
 
 fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {

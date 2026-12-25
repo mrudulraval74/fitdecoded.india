@@ -36,25 +36,66 @@ import kotlinx.coroutines.launch
 /**
  * Swipe sideways on this area: right for [onPrevious], left for [onNext] (pass null to disable a direction).
  * Used for days, report periods, tabs and photos. Rows that scroll sideways themselves keep their own swipes.
+ * With [follow], the area moves with the finger (and only stretches a little where there's nothing more), then
+ * springs back, so it's clear a swipe is being taken.
  */
-fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?): Modifier = composed {
+fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, follow: Boolean = false): Modifier = composed {
     val prev by rememberUpdatedState(onPrevious)
     val next by rememberUpdatedState(onNext)
     val haptics = LocalHapticFeedback.current
-    val threshold = with(LocalDensity.current) { 80.dp.toPx() }
+    val maxThreshold = with(LocalDensity.current) { 80.dp.toPx() }
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    fun settle() { if (follow) scope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f)) } }
     pointerInput(Unit) {
         var dragged = 0f
         detectHorizontalDragGestures(
             onDragStart = { dragged = 0f },
+            onDragCancel = { settle() },
             onDragEnd = {
+                // A narrow strip needs less travel than a whole page.
+                val threshold = minOf(maxThreshold, size.width * 0.18f)
                 val action = when {
                     dragged > threshold -> prev
                     dragged < -threshold -> next
                     else -> null
                 }
                 if (action != null) { action(); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                settle()
             },
-        ) { change, dx -> dragged += dx; change.consume() }
+        ) { change, dx ->
+            dragged += dx; change.consume()
+            if (follow) {
+                val open = if (dragged > 0) prev != null else next != null
+                scope.launch { offset.snapTo(dragged * if (open) 0.45f else 0.12f) }
+            }
+        }
+    }.then(if (follow) Modifier.graphicsLayer { translationX = offset.value } else Modifier)
+}
+
+/**
+ * Slides the content in when [key] changes: from the right for a later key (next day or week), from the left for
+ * an earlier one, with a short fade, so a change made by a swipe or an arrow is easy to see.
+ */
+fun Modifier.slideOnChange(key: Long): Modifier = composed {
+    val current by rememberUpdatedState(key)
+    var shown by remember { mutableLongStateOf(key) }
+    var dir by remember { mutableFloatStateOf(0f) }
+    val shift = remember { androidx.compose.animation.core.Animatable(0f) }
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val px = with(LocalDensity.current) { 64.dp.toPx() }
+    LaunchedEffect(key) {
+        if (key == shown) return@LaunchedEffect
+        dir = if (key > shown) 1f else -1f
+        shift.snapTo(dir * px); fade.snapTo(0.2f)
+        shown = key
+        launch { fade.animateTo(1f, androidx.compose.animation.core.tween(240)) }
+        shift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 420f))
+    }
+    graphicsLayer {
+        // Until the animation starts, keep the new content off to the side, so it never flashes in place first.
+        if (current != shown) { translationX = (if (current > shown) 1f else -1f) * px; alpha = 0.2f }
+        else { translationX = shift.value; alpha = fade.value }
     }
 }
 

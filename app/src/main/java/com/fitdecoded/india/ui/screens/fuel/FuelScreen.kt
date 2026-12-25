@@ -129,7 +129,9 @@ fun FuelScreen(nav: (String) -> Unit) {
     val askedDay by FuelDiaryDay.requested
     LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
-    val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
+    // The page follows the finger and the new day slides in from the side it came from.
+    val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = if (day < Dates.today()) ({ day++ }) else null, follow = true)
+        .slideOnChange(day)
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 16.dp)) {
         var sharingFood by remember { mutableStateOf(false) }
         if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food day", onDismiss = { sharingFood = false }) {
