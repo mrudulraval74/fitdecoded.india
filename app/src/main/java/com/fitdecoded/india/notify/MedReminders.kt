@@ -1,5 +1,6 @@
 package com.fitdecoded.india.notify
 
+import com.fitdecoded.india.data.repo.RepeatDoseException
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -209,6 +210,10 @@ object MedReminders {
 }
 
 class MedReminderReceiver : BroadcastReceiver() {
+    private suspend fun alreadyLogged(context: Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+        android.widget.Toast.makeText(context, com.fitdecoded.india.ui.i18n.Translator.translate("This dose is already logged"), android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val scheduleId = intent.getLongExtra("schedule_id", 0L)
         val itemType = intent.getStringExtra("item_type").orEmpty()
@@ -230,10 +235,17 @@ class MedReminderReceiver : BroadcastReceiver() {
                     try {
                         val repo = context.container.repo
                         if (itemType == "medication") {
-                            repo.logMedicationIntake(itemId, "taken", scheduleId, Dates.today())
+                            // A dose already taken in the app, or a second press, isn't logged twice.
+                            try { repo.logMedicationIntake(itemId, "taken", scheduleId, Dates.today()) } catch (e: RepeatDoseException) { alreadyLogged(context) }
                         } else if (itemType == "supplement") {
                             repo.supplementDao.get(itemId)?.let { sup ->
-                                repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = Dates.today(), amount = sup.servingSize))
+                                // Supplement doses don't carry their reminder, so count them: the 2nd reminder needs 2 doses to be done.
+                                val today = Dates.today()
+                                val dow = Dates.date(today).dayOfWeek.value
+                                val slot = repo.medicalDao.enabledSchedules().filter { it.itemType == "supplement" && it.itemId == itemId && dow in MedReminders.parseDaysMask(it.daysMask) }.indexOfFirst { it.id == scheduleId }
+                                val taken = repo.supplementDao.intakeRange(today, today).count { it.supplementId == itemId }
+                                if (slot in 0 until taken) alreadyLogged(context)
+                                else try { repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = today, amount = sup.servingSize)) } catch (e: RepeatDoseException) { alreadyLogged(context) }
                             }
                         }
                     } finally {

@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.train
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,7 +166,8 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     var addingToDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(id, refresh) { plan = repo.planDao.get(id) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, refresh) { plan = repo.planDao.get(id); missing = plan == null }
     LaunchedEffect(pickedExercise) {
         val dayId = addingToDay
         if (pickedExercise != null && dayId != null) {
@@ -184,7 +186,7 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
             addingToDay = null; consumePick()
         }
     }
-    val p = plan ?: return
+    val p = plan ?: run { if (missing) MissingItemScreen("Plan", back); return }
     ScreenScaffold(p.name, back, actions = { IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete plan") } }) {
         var name by remember(p.id) { mutableStateOf(p.name) }
         OutlinedTextField(name, { name = it; if (it.isNotBlank()) actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(name = it)) } }, Modifier.fillMaxWidth(), label = { Text("Plan name") }, colors = fieldColors())
@@ -408,14 +410,16 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     var blocks by remember { mutableStateOf<List<Triple<WorkoutExercise, Exercise?, List<WorkoutSet>>>>(emptyList()) }
     var editingSet by remember { mutableStateOf<Triple<WorkoutExercise, String, WorkoutSet>?>(null) }
     var removingExercise by remember { mutableStateOf<Pair<WorkoutExercise, String>?>(null) }
+    var missing by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id, reload) {
         session = repo.sessionDao.get(id)
+        missing = session == null
         sets = repo.sessionDao.sessionSets(id)
         blocks = repo.sessionDao.exercises(id)
             .map { we -> Triple(we, repo.exerciseDao.get(we.exerciseId), repo.sessionDao.sets(we.id).filter { it.completed }) }
             .filter { it.third.isNotEmpty() }
     }
-    val s = session ?: return
+    val s = session ?: run { if (missing) MissingItemScreen("Workout", back); return }
     fun launchShare(style: ShareCardExporter.CardStyle) {
         actions.run { ShareCardExporter(ctx).shareSession(s, sets, style = style, prCount = celebratePrs).getOrThrow() }
     }
@@ -530,10 +534,14 @@ private fun completedSetText(set: WorkoutSet, tracking: String, unitSys: String?
 /** Edits the values of one set in a finished workout, with the fields that fit the exercise's tracking type. */
 @Composable
 private fun EditCompletedSetDialog(set: WorkoutSet, tracking: String, unitSys: String?, onDismiss: () -> Unit, onSave: (WorkoutSet) -> Unit, onDelete: () -> Unit) {
-    var w by remember(set.id) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
+    // A field the user didn't touch keeps the saved value: showing it rounded must not change it.
+    val w0 = set.weightKg?.let { Units.kgToDisplay(it, unitSys).exact() } ?: ""
+    val mins0 = set.durationSec?.let { if (tracking == "distance_duration") (it / 60).toString() else it.toString() } ?: ""
+    val dist0 = set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).exact() } ?: ""
+    var w by remember(set.id) { mutableStateOf(w0) }
     var reps by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
-    var mins by remember(set.id) { mutableStateOf(set.durationSec?.let { if (tracking == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
-    var dist by remember(set.id) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
+    var mins by remember(set.id) { mutableStateOf(mins0) }
+    var dist by remember(set.id) { mutableStateOf(dist0) }
     var confirmDelete by remember(set.id) { mutableStateOf(false) }
     if (confirmDelete) {
         ConfirmDialog("Delete set?", "This set will be removed from the workout and personal records recalculated.", "Delete", onDelete, { confirmDelete = false }, destructive = true)
@@ -560,8 +568,11 @@ private fun EditCompletedSetDialog(set: WorkoutSet, tracking: String, unitSys: S
         TextButton({
             onSave(when (tracking) {
                 "duration" -> set.copy(durationSec = mins.toIntOrNull())
-                "distance_duration" -> set.copy(distanceM = dist.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 }, durationSec = mins.toIntOrNull()?.let { it * 60 })
-                else -> set.copy(weightKg = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = reps.toIntOrNull())
+                "distance_duration" -> set.copy(
+                    distanceM = if (dist == dist0) set.distanceM else dist.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 },
+                    durationSec = if (mins == mins0) set.durationSec else mins.toIntOrNull()?.let { it * 60 },
+                )
+                else -> set.copy(weightKg = if (w == w0) set.weightKg else w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = reps.toIntOrNull())
             })
         }) { Text("Save", color = FD.Accent) }
     }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })

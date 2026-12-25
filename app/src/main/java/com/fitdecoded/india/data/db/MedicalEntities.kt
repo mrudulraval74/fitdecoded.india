@@ -92,6 +92,7 @@ interface MedicalDao {
 
     @Query("SELECT * FROM medications ORDER BY isActive DESC, name") fun observeMedications(): Flow<List<Medication>>
     @Query("SELECT * FROM medications WHERE isActive = 1 ORDER BY name") suspend fun activeMedications(): List<Medication>
+    @Query("SELECT * FROM medications ORDER BY isActive DESC, name") suspend fun allMedications(): List<Medication>
     @Query("SELECT * FROM medications WHERE id = :id") suspend fun getMedication(id: Long): Medication?
     @Insert suspend fun insertMedication(m: Medication): Long
     @Update suspend fun updateMedication(m: Medication)

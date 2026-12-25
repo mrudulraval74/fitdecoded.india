@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.log
 
+import com.fitdecoded.india.data.repo.RepeatDoseException
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +61,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     val slot = remember { defaultMeal().name }
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val units = settings?.unitSystem
@@ -77,7 +78,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                 val undo = save()
                 UsageReport.logged(ctx, tool)
                 actions.undoable(message) { undo() }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (r: RepeatDoseException) { actions.askRepeat(r) } catch (t: Throwable) {
                 actions.toast(friendlyMessage(t))
             }
         }
@@ -87,7 +88,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val quick = buildList {
         add(LogTile("Water $waterLabel", Icons.Default.WaterDrop, FD.Water, keywords = "drink hydration", quick = {
             oneTap("water", "Water $waterLabel logged") {
-                val id = repo.lifestyleDao.insertWater(WaterEntry(epochDay = today, amountMl = waterMl))
+                val id = repo.addWater(waterMl, today, units)
                 return@oneTap { repo.lifestyleDao.deleteWater(WaterEntry(id = id, epochDay = today, amountMl = waterMl)) }
             }
         }))
@@ -120,7 +121,6 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         meds.filter { it.isActive && !it.isAsNeeded }.take(4).forEach { m ->
             add(LogTile("Took ${m.name}", Icons.Default.Vaccines, FD.Error, keywords = "medicine medication dose pill", quick = {
                 oneTap("medications", "${m.name} marked taken") {
-                    val before = repo.medicalDao.getMedication(m.id)
                     // Tie the dose to today's first not-yet-logged scheduled time, so Health and Medications show it as taken too.
                     val dow = Dates.date(today).dayOfWeek.value
                     val loggedScheduleIds = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id }.mapNotNull { it.scheduleId }.toSet()
@@ -129,10 +129,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                         .minByOrNull { it.hour * 60 + it.minute }?.id
                     repo.logMedicationIntake(m.id, scheduleId = scheduleId)
                     val intake = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id && it.status == "taken" }.maxByOrNull { it.timestamp }
-                    return@oneTap {
-                        intake?.let { repo.medicalDao.deleteIntake(it) }
-                        before?.let { repo.medicalDao.updateMedication(it) }
-                    }
+                    return@oneTap { intake?.let { repo.deleteMedicationIntake(it) } }
                 }
             }))
         }

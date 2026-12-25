@@ -428,8 +428,9 @@ fun ExerciseDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     val ex by remember(repo, id) { repo.exerciseDao.observe(id) }.collectAsStateWithLifecycle(null)
     var history by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var prs by remember { mutableStateOf<List<PersonalRecord>>(emptyList()) }
-    LaunchedEffect(id) { history = repo.sessionDao.exerciseHistory(id); prs = repo.sessionDao.records(id) }
-    val e = ex ?: return
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) { missing = repo.exerciseDao.get(id) == null; history = repo.sessionDao.exerciseHistory(id); prs = repo.sessionDao.records(id) }
+    val e = ex ?: run { if (missing) MissingItemScreen("Exercise", back); return }
     ScreenScaffold(e.name, back, actions = { IconButton({ nav(R.exerciseEdit(e.id)) }) { Icon(Icons.Default.Edit, "Edit exercise") } }) {
         FDHeroCoverCard(
             imageRes = AppR.drawable.hero_train_workout,

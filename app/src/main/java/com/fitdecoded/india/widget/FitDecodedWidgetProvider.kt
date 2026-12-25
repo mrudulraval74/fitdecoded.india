@@ -9,11 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.Toast
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.R
 import com.fitdecoded.india.container
 import com.fitdecoded.india.domain.AdaptiveCoach
 import com.fitdecoded.india.domain.Units
+import com.fitdecoded.india.ui.components.friendlyMessage
+import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.ui.screens.home.activeDays
 import com.fitdecoded.india.ui.screens.home.computeActiveStreak
 import com.fitdecoded.india.ui.screens.home.defaultMeal
@@ -21,6 +24,7 @@ import com.fitdecoded.india.util.Dates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Adaptive Light/Dark Android home-screen widget showing today's calories remaining, protein,
@@ -186,7 +190,8 @@ class WidgetWaterReceiver : BroadcastReceiver() {
             try {
                 val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
                 val ml = if (Units.isImperial(unitSys)) 237 else 250
-                runCatching { appCtx.container.repo.addWater(ml, Dates.today()) }
+                runCatching { appCtx.container.repo.addWater(ml, Dates.today(), unitSys) }
+                    .onFailure { t -> withContext(Dispatchers.Main) { Toast.makeText(appCtx, Translator.translate(friendlyMessage(t)), Toast.LENGTH_SHORT).show() } }
                 FitDecodedWidgetProvider.refreshAll(appCtx)
             } finally {
                 pending.finish()

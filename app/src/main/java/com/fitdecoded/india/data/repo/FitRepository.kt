@@ -1,5 +1,7 @@
 package com.fitdecoded.india.data.repo
 
+import com.fitdecoded.india.domain.Biomarkers
+import com.fitdecoded.india.util.exact
 import androidx.room.withTransaction
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.ActivityLevel
@@ -15,6 +17,7 @@ import com.fitdecoded.india.domain.SupplementLink
 import com.fitdecoded.india.data.seed.FoodSeedSupplements
 import com.fitdecoded.india.ui.screens.fuel.SUPPLEMENTS_MEAL
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.domain.WaterLimit
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.ImageStore
 import com.fitdecoded.india.util.trimmed
@@ -23,6 +26,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 
 class ValidationException(message: String) : Exception(message)
+
+/** A dose that looks like a double tap. [logAnyway] saves it when the user confirms it's a real extra dose. */
+class RepeatDoseException(name: String, val logAnyway: suspend () -> Unit) : Exception("$name is already logged. Log another dose?")
+
+/** Doses closer together than this are treated as a double tap. */
+private const val REPEAT_DOSE_MS = 10 * 60_000L
+private fun isRecentDose(at: Long) = kotlin.math.abs(System.currentTimeMillis() - at) < REPEAT_DOSE_MS
 
 private fun require(cond: Boolean, msg: String) { if (!cond) throw ValidationException(msg) }
 
@@ -119,7 +129,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun saveCustomTargets(t: NutritionTargets) {
         require(t.calories in 800..6000, "Calories must be between 800 and 6000")
         require(t.proteinG in 0..400 && t.carbsG in 0..800 && t.fatG in 0..300, "Macro targets look out of range")
-        require(t.waterMl in 500..8000, "Water target must be 500–8000 ml")
+        require(t.waterMl in 500..WaterLimit.DAILY_ML, "Water target must be 500–${WaterLimit.DAILY_ML} ml")
         profileDao.upsertTargets(t.copy(isCustom = true, updatedAt = System.currentTimeMillis()))
     }
 
@@ -140,17 +150,27 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     // ---------- Weight ----------
-    sealed interface SaveResult { data class Saved(val id: Long) : SaveResult; data class PossibleDuplicate(val existing: WeightEntry) : SaveResult }
+    sealed interface SaveResult { data class Saved(val id: Long) : SaveResult; data class PossibleDuplicate(val existing: WeightEntry) : SaveResult
+        /** More than 10% away from the nearest weigh-in within a month: likely a typing mistake. */
+        data class BigChange(val existing: WeightEntry) : SaveResult }
 
-    /** Accidental double-submits (same value within 2 minutes) are flagged; the user may confirm to save anyway. */
+    /** Accidental double-submits (same value within 2 minutes) and big jumps are flagged; the user may confirm to save anyway ([allowDuplicate]). */
     suspend fun addWeight(e: WeightEntry, allowDuplicate: Boolean = false): SaveResult {
         require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg")
         require(e.epochDay <= Dates.today(), "Weight cannot be recorded for a future date")
-        if (!allowDuplicate) weightDao.findNear(e.weightKg, e.timestamp, 120_000)?.let { return SaveResult.PossibleDuplicate(it) }
+        if (!allowDuplicate) {
+            weightDao.findNear(e.weightKg, e.timestamp, 120_000)?.let { return SaveResult.PossibleDuplicate(it) }
+            bigChange(e)?.let { return SaveResult.BigChange(it) }
+        }
         val id = weightDao.insert(e)
         recalculateTargets(force = false)
         return SaveResult.Saved(id)
     }
+    /** The nearest other weigh-in within a month, when [e] is more than 10% away from it. */
+    suspend fun bigChange(e: WeightEntry): WeightEntry? =
+        weightDao.range(e.epochDay - 30, e.epochDay + 30).filter { it.id != e.id }.minByOrNull { kotlin.math.abs(it.timestamp - e.timestamp) }
+            ?.takeIf { kotlin.math.abs(it.weightKg - e.weightKg) > it.weightKg * 0.1 }
+
     // Targets follow the latest weight, so editing or deleting a weigh-in recalculates them too (custom targets are kept).
     suspend fun updateWeight(e: WeightEntry) { require(e.weightKg in 25.0..300.0, "Weight must be between 25 and 300 kg"); weightDao.update(e); recalculateTargets(force = false) }
     suspend fun deleteWeight(e: WeightEntry) { weightDao.delete(e); images.delete(e.photoPath); recalculateTargets(force = false) }
@@ -200,7 +220,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     /** Adds items to the day's meal of the given type (creating it if needed) in one transaction. */
     suspend fun addToMeal(day: Long, type: String, customName: String, items: List<MealItem>, photoPath: String? = null, aiEstimated: Boolean = false): Long = db.withTransaction {
         require(items.isNotEmpty(), "Add at least one food")
-        items.forEach { require(it.grams > 0 && it.kcal >= 0, "Each item needs a positive amount") }
+        items.forEach { require(it.grams > 0 && it.kcal >= 0, "Each item needs a positive amount"); requireSaneAmount(it) }
         val existing = mealDao.find(day, type, customName)
         val mealId = existing?.id ?: mealDao.insertMeal(Meal(epochDay = day, mealType = type, customName = customName, photoPath = photoPath, isAiEstimated = aiEstimated))
         if (existing != null && (photoPath != null || aiEstimated)) mealDao.updateMeal(existing.copy(photoPath = photoPath ?: existing.photoPath, isAiEstimated = existing.isAiEstimated || aiEstimated))
@@ -240,8 +260,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         val g = SupplementLink.gramsFor(i.amount, s.servingUnit, food.servingGrams)
         if (g <= 0) return
         val f = g / 100.0
-        val serving = if (s.servingUnit.equals("g", true) || s.servingUnit.equals("ml", true)) "${i.amount.trimmed()} ${s.servingUnit}"
-            else "${i.amount.trimmed()} × ${food.servingName}"
+        val serving = if (s.servingUnit.equals("g", true) || s.servingUnit.equals("ml", true)) "${i.amount.exact()} ${s.servingUnit}"
+            else "${i.amount.exact()} × ${food.servingName}"
         linkingSupplement = true
         try {
             addToMeal(i.epochDay, MealType.CUSTOM.name, SUPPLEMENTS_MEAL, listOf(MealItem(mealId = 0, foodId = food.id, name = s.name, grams = g,
@@ -338,7 +358,14 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         }
     }
 
-    suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); mealDao.updateItem(i) }
+    suspend fun updateMealItem(i: MealItem) { require(i.grams > 0, "Amount must be greater than 0"); requireSaneAmount(i); mealDao.updateItem(i) }
+
+    /** Largest amount of one food in one entry; more is a typing mistake that would spoil the day's totals. */
+    private fun requireSaneAmount(i: MealItem) {
+        require(i.grams <= 5000.0, "${i.name}: the amount must be 5,000 g or less")
+        require(i.kcal in 0.0..5000.0, "${i.name}: one item can have up to 5,000 kcal")
+        if (i.foodId == null) require(listOf(i.protein, i.carbs, i.fat).all { it in 0.0..500.0 }, "Macros must be 0–500 g")
+    }
     suspend fun deleteMealItem(i: MealItem) = db.withTransaction {
         val meal = mealDao.meal(i.mealId)
         mealDao.deleteItem(i); mealDao.deleteIfEmpty(i.mealId)
@@ -470,11 +497,16 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         sessionDao.insertSet(WorkoutSet(workoutExerciseId = weId, setIndex = sets.size, weightKg = prev?.weightKg, reps = prev?.reps, durationSec = prev?.durationSec, distanceM = prev?.distanceM))
     }
 
-    suspend fun updateSet(s: WorkoutSet) {
+    /** Limits for one set, the same during a workout and when a finished one is edited. */
+    private fun requireValidSet(s: WorkoutSet) {
         s.weightKg?.let { require(it in 0.0..1000.0, "Weight must be 0–1000 kg") }
         s.reps?.let { require(it in 0..1000, "Reps must be 0–1000") }
         s.durationSec?.let { require(it in 0..86_400, "Duration looks out of range") }
         s.distanceM?.let { require(it in 0.0..500_000.0, "Distance looks out of range") }
+    }
+
+    suspend fun updateSet(s: WorkoutSet) {
+        requireValidSet(s)
         sessionDao.updateSet(s)
     }
 
@@ -597,8 +629,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     /** Edits one set of a finished workout and recalculates that exercise's personal records. */
     suspend fun updateCompletedSet(we: WorkoutExercise, set: WorkoutSet) = db.withTransaction {
-        if (set.reps != null && set.reps < 0) throw ValidationException("Reps can't be negative")
-        if (set.weightKg != null && set.weightKg < 0) throw ValidationException("Weight can't be negative")
+        requireValidSet(set)
         sessionDao.updateSet(set.copy(completed = true, completedAt = set.completedAt ?: System.currentTimeMillis()))
         refreshRecords(we.exerciseId)
     }
@@ -639,6 +670,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         require(clean.name.isNotBlank(), "Exercise name is required")
         require(clean.repRangeMin in 1..clean.repRangeMax.coerceAtLeast(1), "Rep range minimum must be ≤ maximum")
         require(clean.defaultSets in 1..20, "Sets must be 1–20")
+        if (clean.trackingType in setOf("duration", "distance_duration")) require(clean.repRangeMax <= 14_400, "Time must be 14,400 or less")
+        else require(clean.repRangeMax <= 1000, "Reps must be 1,000 or less")
+        require(clean.restSeconds in 0..900, "Rest must be 0–900 seconds (15 minutes)")
         return if (clean.id == 0L) {
             if (exerciseDao.byName(clean.name) != null) throw ValidationException("An exercise with this name already exists")
             exerciseDao.insert(clean).also { require(it != -1L, "An exercise with this name already exists") }
@@ -666,24 +700,38 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun deletePhoto(p: ProgressPhoto) { bodyDao.deletePhoto(p); images.delete(p.filePath) }
 
     // ---------- Lifestyle ----------
-    suspend fun addWater(ml: Int, day: Long = Dates.today()) { require(ml in 1..5000, "Amount must be 1–5000 ml"); lifestyleDao.insertWater(WaterEntry(epochDay = day, amountMl = ml)) }
+    /** Logs [ml] of water and returns the entry's id. Refuses it, in the user's [units], when the day would pass [WaterLimit.DAILY_ML]. */
+    suspend fun addWater(ml: Int, day: Long = Dates.today(), units: String? = null): Long {
+        require(ml in 1..5000, "Amount must be 1–5000 ml")
+        // One transaction, so quick taps can't all read the old total and slip past the limit together.
+        return db.withTransaction {
+            WaterLimit.refusal(lifestyleDao.waterTotal(day), ml, units)?.let { throw ValidationException(it) }
+            lifestyleDao.insertWater(WaterEntry(epochDay = day, amountMl = ml))
+        }
+    }
 
     suspend fun saveSleep(s: SleepEntry) {
         require(s.sleepEnd > s.sleepStart, "Wake-up time must be after sleep time")
         require(s.sleepEnd - s.sleepStart <= 20 * 3_600_000L, "Sleep longer than 20 hours looks like an error")
         require(s.quality in 1..5, "Quality must be 1–5")
+        require(s.sleepEnd <= System.currentTimeMillis() + 60_000L, "That wake-up time hasn't happened yet")
+        val sameDay = lifestyleDao.sleepRange(s.epochDay, s.epochDay)
         if (s.id == 0L) {
-            val existing = lifestyleDao.sleepRange(s.epochDay, s.epochDay).firstOrNull()
+            val existing = sameDay.firstOrNull()
             if (existing != null) lifestyleDao.updateSleep(s.copy(id = existing.id))
             else lifestyleDao.insertSleep(s)
         } else {
+            // Only a move to another day is refused, so days that already have two entries can still be corrected.
+            require(sameDay.isEmpty() || sameDay.any { it.id == s.id }, "Sleep is already logged for that day. Edit or delete that entry instead")
             lifestyleDao.updateSleep(s)
         }
     }
 
     suspend fun saveRecovery(r: RecoveryEntry) {
         require(listOf(r.soreness, r.fatigue, r.energy, r.motivation, r.overall).all { it in 1..5 }, "Ratings must be 1–5")
-        lifestyleDao.insertRecovery(r)
+        // One check-in a day: saving again updates it.
+        val today = lifestyleDao.recoveryRange(r.epochDay, r.epochDay).maxByOrNull { it.timestamp }
+        if (r.id == 0L && today != null) lifestyleDao.updateRecovery(r.copy(id = today.id)) else lifestyleDao.insertRecovery(r)
     }
 
     suspend fun saveActivity(a: ActivityEntry) {
@@ -691,6 +739,10 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         a.steps?.let { require(it in 0..150_000, "Steps must be 0–150,000") }
         a.durationMin?.let { require(it in 0..1440, "Duration must be 0–1440 minutes") }
         a.distanceKm?.let { require(it in 0.0..500.0, "Distance must be 0–500 km") }
+        a.activeKcal?.let { require(it in 0.0..10_000.0, "Active calories must be 0–10,000") }
+        val logged = lifestyleDao.activityRange(a.epochDay, a.epochDay).filter { it.source == "manual" }
+        require(a.steps == null || logged.sumOf { it.steps ?: 0 } + a.steps <= 150_000, "That would pass 150,000 steps for the day")
+        require(a.durationMin == null || logged.sumOf { it.durationMin ?: 0 } + a.durationMin <= 1440, "That would pass 24 hours of activity for the day")
         lifestyleDao.insertActivity(a)
     }
 
@@ -706,9 +758,16 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         p.expiryEpochDay?.let { require(it >= p.purchaseEpochDay, "Expiry must be after the purchase date") }
         supplementDao.insertPurchase(p)
     }
-    /** Logs a dose and adds it to the diary's Supplements meal. Returns the dose with its ID, for Undo. */
-    suspend fun logIntake(i: SupplementIntake): SupplementIntake = db.withTransaction {
+    /**
+     * Logs a dose and adds it to the diary's Supplements meal. Returns the dose with its ID, for Undo.
+     * Throws [RepeatDoseException] when one was logged minutes ago, unless the user asked for it [again].
+     */
+    suspend fun logIntake(i: SupplementIntake, again: Boolean = false): SupplementIntake = db.withTransaction {
         require(i.amount > 0, "Amount must be greater than 0")
+        if (!again) {
+            val last = supplementDao.intakeRange(i.epochDay, i.epochDay).filter { it.supplementId == i.supplementId }.maxOfOrNull { it.timestamp }
+            if (last != null && isRecentDose(last)) throw RepeatDoseException(supplementDao.get(i.supplementId)?.name ?: "Supplement") { logIntake(i, again = true) }
+        }
         val saved = i.copy(id = supplementDao.insertIntake(i))
         addSupplementFood(saved)
         saved
@@ -769,16 +828,28 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         medicalDao.deleteMedication(m)
     }
 
+    /**
+     * Logs a dose as taken or skipped and takes it off the stock. Throws [RepeatDoseException] when this scheduled dose is
+     * already taken, or any dose was logged minutes ago, unless the user asked for it [again].
+     */
     suspend fun logMedicationIntake(
         medicationId: Long,
         status: String = "taken",
         scheduleId: Long? = null,
         epochDay: Long = Dates.today(),
-    ) = db.withTransaction {
+        again: Boolean = false,
+    ): Unit = db.withTransaction {
         val med = medicalDao.getMedication(medicationId) ?: return@withTransaction
+        if (status == "taken" && !again) {
+            val taken = medicalDao.intakeRange(epochDay, epochDay).filter { it.medicationId == medicationId && it.status == "taken" }
+            val sameSlot = scheduleId != null && taken.any { it.scheduleId == scheduleId }
+            // Two different scheduled doses may be ticked one after the other, for example when catching up in the evening.
+            val justTaken = taken.any { isRecentDose(it.timestamp) && (scheduleId == null || it.scheduleId == null) }
+            if (sameSlot || justTaken) throw RepeatDoseException(med.name) { logMedicationIntake(medicationId, status, scheduleId, epochDay, again = true) }
+        }
         val doseDesc = listOfNotNull(
             med.dosage.takeIf { it.isNotBlank() },
-            "${med.dosePerTake.trimmed()} ${med.unitLabel}",
+            "${med.dosePerTake.exact()} ${med.unitLabel}",
         ).joinToString(" · ")
         medicalDao.insertIntake(
             MedicationIntake(
@@ -792,6 +863,24 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         if (status == "taken" && med.stockCount != null) {
             medicalDao.updateMedication(med.copy(stockCount = (med.stockCount - med.dosePerTake).coerceAtLeast(0.0)))
         }
+    }
+
+    /** Removes a dose and, if it was taken, puts it back in the stock. */
+    suspend fun deleteMedicationIntake(i: MedicationIntake) = db.withTransaction { medicalDao.deleteIntake(i); moveStock(i, +1) }
+
+    /** Undo for [deleteMedicationIntake]. */
+    suspend fun restoreMedicationIntake(i: MedicationIntake) = db.withTransaction { medicalDao.insertIntake(i); moveStock(i, -1) }
+
+    private suspend fun moveStock(i: MedicationIntake, sign: Int) {
+        val med = medicalDao.getMedication(i.medicationId) ?: return
+        val stock = med.stockCount ?: return
+        if (i.status == "taken") medicalDao.updateMedication(med.copy(stockCount = (stock + sign * med.dosePerTake).coerceAtLeast(0.0)))
+    }
+
+    /** Saves lab results or vitals typed or scanned by the user: all of them, or none if one can't be right. */
+    suspend fun saveBiomarkers(list: List<BiomarkerEntry>) = db.withTransaction {
+        list.forEach { b -> Biomarkers.problem(b.type, b.value, b.secondaryValue)?.let { throw ValidationException(it) } }
+        list.forEach { habitDao.upsertBiomarker(it) }
     }
 
     suspend fun saveItemSchedule(s: ItemSchedule): Long {

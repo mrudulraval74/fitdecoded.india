@@ -135,10 +135,15 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     editing?.let { e ->
         var value by remember(e.id, unitSys) { mutableStateOf(Units.fmtWeight(e.weightKg, unitSys, withUnit = false)) }
         var notes by remember(e.id) { mutableStateOf(e.notes) }
+        var bigJump by remember(e.id) { mutableStateOf<com.fitdecoded.india.data.db.WeightEntry?>(null) }
+        val shown0 = Units.fmtWeight(e.weightKg, unitSys, withUnit = false)
+        fun update(kg: Double) = actions.run("Updated", onDone = { editing = null }) { repo.updateWeight(e.copy(weightKg = kg, notes = notes)) }
+        fun typedKg() = if (value == shown0) e.weightKg else value.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }
         AlertDialog(onDismissRequest = { editing = null }, containerColor = FD.Panel, title = { Text("Edit entry") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(value, { value = it }, "Weight", suffix = wUnit); TextInput(notes, { notes = it }, "Notes") } },
-            confirmButton = { TextButton({ val v = value.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }; if (v != null) actions.run("Updated", onDone = { editing = null }) { repo.updateWeight(e.copy(weightKg = v, notes = notes)) } }) { Text("Save", color = FD.Accent) } },
+            confirmButton = { TextButton({ typedKg()?.let { v -> actions.run { val far = repo.bigChange(e.copy(weightKg = v)).takeIf { v != e.weightKg }; if (far != null) bigJump = far else update(v) } } }) { Text("Save", color = FD.Accent) } },
             dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
+        bigJump?.let { d -> BigWeightChangeDialog(d, unitSys, { typedKg()?.let { update(it) } }, { bigJump = null }) }
     }
     deleting?.let { e -> ConfirmDialog("Delete entry?", "${Units.fmtWeight(e.weightKg, unitSys)} on ${Dates.fmtDay(e.epochDay)} will be permanently deleted.", "Delete", { actions.run("Deleted") { repo.deleteWeight(e) } }, { deleting = null }, destructive = true) }
 }
@@ -160,6 +165,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     var ocrNote by remember { mutableStateOf<String?>(null) }
     var duplicate by remember { mutableStateOf<WeightEntry?>(null) }
+    var bigChange by remember { mutableStateOf<com.fitdecoded.india.data.db.WeightEntry?>(null) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
 
@@ -188,6 +194,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
             val ts = Dates.date(day).atTime(time).atZone(Dates.zone).toInstant().toEpochMilli()
             when (val r = repo.addWeight(WeightEntry(weightKg = kg, epochDay = day, timestamp = ts, notes = notes.trim(), photoPath = path, source = if (reading != null) "ocr" else "manual"), allowDup)) {
                 is FitRepository.SaveResult.PossibleDuplicate -> { images.delete(path); duplicate = r.existing }
+                is FitRepository.SaveResult.BigChange -> { images.delete(path); bigChange = r.existing }
                 is FitRepository.SaveResult.Saved -> { images.clearCaptures(); back() }
             }
         }
@@ -245,10 +252,15 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
         val st = rememberTimePickerState(time.hour, time.minute, true)
         AlertDialog({ showTime = false }, containerColor = FD.Panel, confirmButton = { TextButton({ time = LocalTime.of(st.hour, st.minute); showTime = false }) { Text("OK", color = FD.Accent) } }, text = { TimePicker(st) })
     }
+    bigChange?.let { d -> BigWeightChangeDialog(d, unitSys, { save(true) }, { bigChange = null }) }
     duplicate?.let { d ->
         ConfirmDialog("Possible duplicate", "You recorded ${Units.fmtWeight(d.weightKg, unitSys)} at ${Dates.fmtTime(d.timestamp)}, less than 2 minutes ago. Save another measurement anyway?", "Save anyway", { save(true) }, { duplicate = null })
     }
 }
+
+@Composable
+private fun BigWeightChangeDialog(near: com.fitdecoded.india.data.db.WeightEntry, unitSys: String?, onSave: () -> Unit, onDismiss: () -> Unit) =
+    ConfirmDialog("Is this weight right?", "It's a big change from ${Units.fmtWeight(near.weightKg, unitSys)} on ${Dates.fmtDay(near.epochDay)}.", "Save anyway", onSave, onDismiss)
 
 private fun fmtScaleWeight(v: Double): String {
     val hundredths = kotlin.math.round(v * 100.0).toLong()

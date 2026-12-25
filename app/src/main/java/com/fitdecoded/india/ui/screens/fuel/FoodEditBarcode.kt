@@ -363,6 +363,7 @@ private fun LiveBarcodeViewfinder(onDetected: (String) -> Unit, modifier: Modifi
     DisposableEffect(Unit) {
         onDispose {
             controller.clearImageAnalysisAnalyzer()
+            controller.unbind() // Pausing or finding a code removes only this view, so without this the camera stayed on.
             executor.shutdown()
             scanner.close()
         }

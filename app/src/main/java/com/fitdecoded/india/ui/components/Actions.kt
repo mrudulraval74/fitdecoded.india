@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.components
 
+import com.fitdecoded.india.data.repo.RepeatDoseException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,7 +44,10 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
                 loader.cancel()
                 onDone()
                 success?.let { toast(it) }
-            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) {
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (r: RepeatDoseException) {
+                loader.cancel()
+                askRepeat(r)
+            } catch (t: Throwable) {
                 loader.cancel()
                 toast(friendlyMessage(t))
             } finally {
@@ -53,6 +57,16 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
             }
         }
     }
+    /** A second dose within minutes is usually a double tap, so it's saved only if the user says so. */
+    fun askRepeat(r: RepeatDoseException) {
+        toastScope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val tr = com.fitdecoded.india.ui.i18n.Translator
+            val answer = snackbar.showSnackbar(tr.translate(r.message.orEmpty()), actionLabel = tr.translate("Log again"), duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) toast(runCatching { r.logAnyway() }.fold({ "Dose logged" }, { friendlyMessage(it) }))
+        }
+    }
+
     fun toast(msg: String) {
         toastScope.launch { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(msg)) }
     }

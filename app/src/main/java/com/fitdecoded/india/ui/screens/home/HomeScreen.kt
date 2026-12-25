@@ -135,7 +135,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         var custom by remember { mutableStateOf("") }
         fun log(ml: Int) {
             waterPicker = false
-            actions.run("Logged ${Units.fmtWater(ml, unitSys)}") { repo.addWater(ml) }
+            actions.run("Logged ${Units.fmtWater(ml, unitSys)}") { repo.addWater(ml, units = unitSys) }
         }
         FDDialog("Log water", { waterPicker = false }, "Log", confirmEnabled = (custom.toIntOrNull() ?: 0) > 0,
             onConfirm = { custom.toIntOrNull()?.let { log(if (imperial) (it * 29.5735).toInt() else it) } }) {
@@ -342,7 +342,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         BentoRow(
             left = { m ->
                 SmallTile(Icons.Default.WaterDrop, "Water", "${Units.fmtWater(water, unitSys)} of ${Units.fmtWater(wGoal, unitSys)}", m,
-                    pill = TilePill(wAdd.second, onClick = { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
+                    pill = TilePill(wAdd.second, onClick = { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first, units = unitSys) } },
                         onLongClick = { waterPicker = true }, longClickLabel = "Choose amount", description = "Add ${wAdd.second}")) { nav(R.WATER) }
             },
             right = { m ->
