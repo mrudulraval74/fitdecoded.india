@@ -426,8 +426,8 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Badge(if (d.itemType == "medication") "Med" else "Supp", if (d.itemType == "medication") FD.Accent2 else FD.Accent)
                             }
                             val detail = listOfNotNull(d.dosage.takeIf { it.isNotBlank() }, d.subtitle.takeIf { it.isNotBlank() }).joinToString(" · ")

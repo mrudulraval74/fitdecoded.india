@@ -85,7 +85,7 @@ fun HealthHubScreen(
                     !isPro -> BigTile(Icons.Default.Bolt, "Daily readiness", "One score from sleep, soreness and training", m, pro = true) {
                         readinessGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) {}
                     }
-                    rd?.score != null -> BigTile(Icons.Default.Bolt, "Readiness ${rd.score}", "${rd.band} · ${rd.advice}", m) { nav(R.RECOVERY) }
+                    rd?.score != null -> BigTile(Icons.Default.Bolt, "Readiness ${rd.score}", "${rd.band} · ${rd.advice.substringBefore(". ").removeSuffix(".")}", m) { nav(R.RECOVERY) }
                     else -> BigTile(Icons.Default.Bolt, "Check in", rd?.advice ?: "Get today's readiness score", m) { nav(R.RECOVERY) }
                 }
             },

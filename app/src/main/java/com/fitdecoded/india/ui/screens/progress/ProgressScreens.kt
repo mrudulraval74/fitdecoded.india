@@ -173,7 +173,7 @@ fun ProgressScreen(
                                 Text("$wUnit now", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                             }
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             KeyValue("Start", Units.fmtWeight(startKg, unitSys))
                             KeyValue("Target", target?.let { Units.fmtWeight(it, unitSys) } ?: "Not set")
@@ -784,8 +784,8 @@ private fun DayLogCard(day: DailyLog.Day, unitSys: String?, initiallyOpen: Boole
                 if (w.totalVolumeKg > 0) Text("${w.totalSets} working sets · volume ${Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 w.exercises.forEach { e ->
-                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
-                        Text("• ${e.name}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                    FlowRow(Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("• ${e.name}  ", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         Text(DailyLog.exerciseSummary(e, fmtW), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                 }

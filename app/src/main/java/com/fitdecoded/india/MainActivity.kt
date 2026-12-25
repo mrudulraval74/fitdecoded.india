@@ -109,7 +109,7 @@ class MainActivity : FragmentActivity() {
                         .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                         .imePadding()
                         .wrapContentWidth(Alignment.CenterHorizontally)
-                        .widthIn(max = 720.dp)
+                        .widthIn(max = 840.dp)
                         .fillMaxWidth(),
                 ) {
                     com.fitdecoded.india.owner.ForceUpdateDialog()

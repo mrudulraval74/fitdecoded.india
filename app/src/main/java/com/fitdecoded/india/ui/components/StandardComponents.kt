@@ -110,7 +110,7 @@ private fun HeaderText(title: String, subtitle: String?, modifier: Modifier = Mo
         Text(title, color = FDBrand.White, style = MaterialTheme.typography.headlineMedium, fontSize = 25.sp, lineHeight = 29.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
         if (!subtitle.isNullOrBlank()) Text(subtitle, color = OnPhotoMuted, style = MaterialTheme.typography.bodySmall, fontSize = 14.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -196,7 +196,7 @@ private fun ClassicHeroBanner(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle, color = Color(0xFFD6E0DE), style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                        Text(subtitle, color = Color(0xFFD6E0DE), style = MaterialTheme.typography.bodySmall, maxLines = 3,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     } else Spacer(Modifier.weight(1f))
                     if (!ctaLabel.isNullOrBlank() && onCta != null) {

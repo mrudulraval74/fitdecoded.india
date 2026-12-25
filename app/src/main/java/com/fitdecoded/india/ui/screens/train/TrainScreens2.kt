@@ -253,9 +253,11 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
         }
         if (!d.isRestDay) {
             if (items.isEmpty()) Text("No exercises yet — tap Add exercise below before starting this day.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(vertical = 4.dp))
+            val nameRoom = 130.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
             items.forEachIndexed { i, pe ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                // The buttons move under the name when there is no room for both on one line.
+                FlowRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.widthIn(min = nameRoom).weight(1f)) {
                         Text(names[pe.exerciseId] ?: "", style = MaterialTheme.typography.bodyMedium)
                         val stretch = isStretch(pe)
                         Text(when {
@@ -265,10 +267,12 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                         },
                             style = MaterialTheme.typography.bodySmall, color = if (stretch) FD.Accent2 else FD.TextMuted)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i > 0) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i - 1)); repo.planDao.updateDayExercise(items[i - 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowUpward, "Move up", tint = FD.TextFaint) }
                     if (i < items.lastIndex) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i + 1)); repo.planDao.updateDayExercise(items[i + 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowDownward, "Move down", tint = FD.TextFaint) }
                     IconButton({ editing = pe }) { Icon(Icons.Default.Tune, "Edit sets and reps", tint = FD.TextFaint) }
                     ConfirmDeleteButton("this exercise from the day", { actions.run { repo.planDao.deleteDayExercise(pe) } }, icon = Icons.Default.Close, description = "Remove")
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

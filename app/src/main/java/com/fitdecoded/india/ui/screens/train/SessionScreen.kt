@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
@@ -349,7 +350,7 @@ private fun ExerciseBlock(
         val wHdrMod = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Switch kg and lb for this exercise") { toggleUnits() }
         val dHdr = Units.distanceUnit(unitSys).uppercase()
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("SET", Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            com.fitdecoded.india.ui.i18n.FitText("SET", 12.sp, Modifier.width(34.dp).padding(end = 4.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Text("PREV", Modifier.weight(1.0f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             when (type) {
                 "weight_reps" -> { Text(wHdr, Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }

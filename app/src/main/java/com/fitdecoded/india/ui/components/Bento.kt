@@ -84,12 +84,27 @@ fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier = 
                 }
             }
             Column(Modifier.padding(top = 16.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = FDBrand.Charcoal, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xFF35511D), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontSize = wordFit(title, 22f, tileRoom()), color = FDBrand.Charcoal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xFF35511D), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
+
+/**
+ * [base] sp, or less when the longest word would not fit in [room]: keeps "FitDecoded" whole on a small phone or
+ * with large text. Worked out from the text itself, because cards that share a height cannot measure it first.
+ */
+@Composable
+private fun wordFit(text: String, base: Float, room: Dp): androidx.compose.ui.unit.TextUnit {
+    val longest = com.fitdecoded.india.ui.i18n.tr(text).split(' ').maxOf { it.length }.coerceAtLeast(1)
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return (room.value / (longest * 0.6f) / scale).coerceIn(base * 0.6f, base).sp
+}
+
+/** Room for text in one of two cards side by side, after page margins, the gap and the card's own padding. */
+@Composable
+private fun tileRoom(): Dp = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtMost(840) - 42) / 2 - 28).dp
 
 /** A small card: icon and optional [pill] on top, title and one line under it. [strong] is the mint version. */
 @Composable
@@ -111,11 +126,12 @@ fun SmallTile(
             }
             Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
             if (pro) com.fitdecoded.india.ui.screens.pro.ProBadge()
+            if (pro && pill != null) Spacer(Modifier.width(5.dp))
             pill?.let { Pill(it) }
         }
         Column(Modifier.padding(top = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = FD.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) FD.TextMuted else FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom()), color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) FD.TextMuted else FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -138,7 +154,7 @@ private fun Pill(p: TilePill) {
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(p.text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(p.text, style = MaterialTheme.typography.labelSmall, fontSize = (12f / (androidx.compose.ui.platform.LocalDensity.current.fontScale / 1.2f).coerceAtLeast(1f)).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = FD.Accent)
         }
     }
@@ -181,24 +197,28 @@ class GridItem(
     val pro: Boolean = false, val description: String? = null, val onClick: () -> Unit,
 )
 
-/** Round icons with labels, [columns] to a row, inside one white card. */
+/** Round icons with labels, up to [columns] to a row, inside one white card. */
 @Composable
 fun IconGrid(items: List<GridItem>, modifier: Modifier = Modifier, columns: Int = 4) {
-    Column(
-        modifier.cardEnter().fillMaxWidth().clip(TileShape).background(FD.Card).padding(horizontal = 6.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEach { IconCell(it, Modifier.weight(1f)) }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    BoxWithConstraints(modifier.cardEnter().fillMaxWidth().clip(TileShape).background(FD.Card).padding(horizontal = 6.dp, vertical = 8.dp)) {
+        // Fewer to a row when a label like "Supplements" would not fit its cell.
+        val cell = 68.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val fit = (maxWidth / cell).toInt().coerceIn(2, columns.coerceAtLeast(2))
+        val perRow = if (fit < columns && items.size == fit + 1) (items.size + 1) / 2 else fit
+        val room = maxWidth / perRow - 4.dp
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.chunked(perRow).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { IconCell(it, room, Modifier.weight(1f)) }
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun IconCell(item: GridItem, modifier: Modifier) {
+private fun IconCell(item: GridItem, room: Dp, modifier: Modifier) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = item.onClick)
             .then(item.description?.let { d -> Modifier.semantics { contentDescription = d } } ?: Modifier)
@@ -210,10 +230,10 @@ private fun IconCell(item: GridItem, modifier: Modifier) {
             if (item.pro) com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopEnd))
         }
         Spacer(Modifier.height(5.dp))
-        Text(item.label, style = MaterialTheme.typography.labelSmall, fontSize = 11.5.sp, letterSpacing = 0.sp, color = FD.Text,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(item.label, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(item.label, 11.5f, room), letterSpacing = 0.sp, color = FD.Text,
+            maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         item.note?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, fontSize = 11.5.sp, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(it, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(it, 11.5f, room), letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (item.noteAccent) FD.Accent else FD.TextFaint, fontWeight = if (item.noteAccent) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
@@ -279,8 +299,14 @@ fun MacroStrip(items: List<Triple<String, Double, Double?>>, modifier: Modifier 
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 11.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items.forEach { (label, value, target) -> MacroBar(label, value, target, Modifier.weight(1f)) }
+        // Two to a row with large text, four otherwise.
+        val perRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 4
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.chunked(perRow).forEach { part ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    part.forEach { (label, value, target) -> MacroBar(label, value, target, Modifier.weight(1f)) }
+                }
+            }
         }
         if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.bodySmall, color = noteColor, modifier = Modifier.padding(top = 8.dp))
     }

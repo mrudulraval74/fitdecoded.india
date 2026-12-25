@@ -245,18 +245,20 @@ fun AppTour(onDone: () -> Unit) {
 
 @Composable
 private fun TourPageView(p: TourPage) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val photo = (maxHeight * 0.42f).coerceAtLeast(170.dp)
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        Box(Modifier.fillMaxWidth().height(photo)) {
             Image(painterResource(p.image), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to FDBrand.Charcoal.copy(alpha = 0.4f), 0.3f to Color.Transparent, 0.75f to FD.Bg.copy(alpha = 0.85f), 1f to FD.Bg)))
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroPill(p.eyebrow)
-                Text(p.title, style = MaterialTheme.typography.displaySmall, color = if (FD.isDark) FDBrand.White else FD.Text,
+                0f to FDBrand.Header.copy(alpha = 0.4f), 0.3f to Color.Transparent, 1f to FDBrand.Header.copy(alpha = 0.92f))))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompositionLocalProvider(LocalOnPhoto provides true) { HeroPill(p.eyebrow) }
+                Text(p.title, style = MaterialTheme.typography.headlineMedium, color = FDBrand.White,
                     modifier = Modifier.semantics { heading() })
             }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).padding(bottom = 116.dp).verticalScrollSafe().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(p.body, style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
             p.points.forEach { (icon, text) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +270,7 @@ private fun TourPageView(p: TourPage) {
                 }
             }
         }
+    }
     }
 }
 
@@ -360,7 +363,7 @@ fun UserGuideScreen(go: (String) -> Unit, back: () -> Unit, onReplayTour: () -> 
                     Spacer(Modifier.height(12.dp))
                     sec.steps.forEachIndexed { n, step ->
                         Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(22.dp).clip(CircleShape).background(FD.CardRaised), contentAlignment = Alignment.Center) {
+                            Box(Modifier.sizeIn(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(FD.CardRaised), contentAlignment = Alignment.Center) {
                                 Text("${n + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FD.Accent)
                             }
                             Spacer(Modifier.width(10.dp))

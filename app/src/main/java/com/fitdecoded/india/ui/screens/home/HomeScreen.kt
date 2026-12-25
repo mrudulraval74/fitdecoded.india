@@ -421,7 +421,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             // One feature you haven't opened yet, only while someone is still finding their way around (under 10 tried).
             if (settings != null && notTried.isNotEmpty() && used.size < 10) {
                 val s = notTried[(today % notTried.size).toInt()]
-                add { ListRow(s.icon, s.title, "New to you · you've tried ${allTools.count { it.id in used }} of ${allTools.size} features",
+                add { ListRow(s.icon, s.title, "New to you · ${allTools.count { it.id in used }} of ${allTools.size} tried",
                     trailing = { LimeButton("Try", { nav(s.route) }) }) { nav(s.route) } }
             }
         })

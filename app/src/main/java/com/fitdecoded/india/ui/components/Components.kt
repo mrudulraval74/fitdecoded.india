@@ -2,6 +2,7 @@
 
 package com.fitdecoded.india.ui.components
 
+import com.fitdecoded.india.ui.i18n.FitText
 import com.fitdecoded.india.ui.i18n.Text
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloatAsState
@@ -212,8 +213,8 @@ private val LocalKpiWidth = compositionLocalOf<Dp?> { null }
  */
 @Composable
 fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, content: @Composable RowScope.() -> Unit) {
-    val effectiveMin = if (count == 3 && minTile == 140.dp) 96.dp else minTile
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        val effectiveMin = if (minTile != 140.dp) minTile else if (count == 3) 96.dp else if (maxWidth < 290.dp) 110.dp else 140.dp
         val gap = 10.dp
         val cols = ((maxWidth + gap) / (effectiveMin + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
         val w = ((maxWidth - gap * (cols - 1) - 1.dp) / cols).coerceAtLeast(1.dp)
@@ -246,7 +247,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: 
     val tileWidth = LocalKpiWidth.current
     val m = if (tileWidth != null) modifier.width(tileWidth).heightIn(min = 78.dp).glass(RoundedCornerShape(18.dp), strong = true).padding(horizontal = 12.dp, vertical = 10.dp) else modifier
     Column(m.semantics(mergeDescendants = true) {}) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(bottom = 3.dp))
@@ -297,24 +298,26 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
     }
 }
 
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val shape = RoundedCornerShape(FDRadius.Button)
     // Charcoal with white text on light pages, Neon Lime with charcoal text on dark ones.
     val look = if (enabled) Modifier.background(FD.Strong, shape) else Modifier.background(FD.Border, shape)
     Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnStrong, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnStrong, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint), contentPadding = ButtonPadding) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text, 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
     OutlinedButton(onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = RoundedCornerShape(FDRadius.Button), border = BorderStroke(1.dp, FD.Border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color), contentPadding = ButtonPadding) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text, 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -465,7 +468,7 @@ val LocalPageTitle = staticCompositionLocalOf { "" }
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     val ink = com.fitdecoded.india.ui.theme.FDBrand.White
     TopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { FitText(title, 20.sp, style = MaterialTheme.typography.titleLarge, minSize = 15f) },
         navigationIcon = {
             if (onBack != null) IconButton(onClick = onBack) {
                 Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
@@ -528,10 +531,11 @@ fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit, low: String = 
 
 @Composable
 fun KeyValue(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    // Up to 60% for the value, so a long one wraps instead of squeezing the label to a letter per line.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { val valueMax = maxWidth * 0.6f; Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(k, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
-    }
+        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = valueMax))
+    } }
 }
 
 /** Compact full-width segmented pill bar to split long screens into focused views without scrolling. */
@@ -560,16 +564,14 @@ fun <T> SegmentBar(
                     .then(if (active) Modifier.background(FD.Strong) else Modifier)
                     .clickable { onSelect(opt) }
                     .semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = active }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label(opt),
-                    style = MaterialTheme.typography.labelLarge, fontSize = 14.sp, letterSpacing = 0.sp,
+                FitText(
+                    label(opt), 14.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     color = if (active) FD.OnStrong else FD.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -109,9 +109,9 @@ private fun LogRow(e: LogEntry, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${Dates.fmtTime(e.time)} · ${e.detail}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (onDelete != null) ConfirmDeleteButton(e.title, onDelete)
         }
