@@ -89,8 +89,8 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
   }
   const until = proUntil(dev);
   // The AI allowance ("₹X AI left this month"), shown in Pro and Settings. Never fails the sync.
-  const allowance = await allowanceFor(db, config, deviceId, { user_id: user?.id ?? dev?.user_id ?? null, device_hash: hash ?? dev?.device_hash ?? null })
-    .then((a) => summary(a.window, a.decision)).catch((e) => { console.error("allowance", e); return null; });
+  const allowance = await allowanceFor(db, config, deviceId, { user_id: user?.id ?? dev?.user_id ?? null, device_hash: hash ?? dev?.device_hash ?? null }, Date.now(), true)
+    .then((a) => summary(a.window, a.decision, a.usage)).catch((e) => { console.error("allowance", e); return null; });
   const gym = (dev as { gyms?: { name: string; referral_code: string } | null } | null)?.gyms ?? null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const { data: rr } = await db.from("refund_requests").select("status,owner_note,created_at,decided_at")

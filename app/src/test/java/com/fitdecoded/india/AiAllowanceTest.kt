@@ -6,6 +6,8 @@ import com.fitdecoded.india.ui.screens.pro.TrialRecap
 import com.fitdecoded.india.ui.screens.pro.allowanceAmounts
 import com.fitdecoded.india.ui.screens.pro.allowanceNote
 import com.fitdecoded.india.ui.screens.pro.allowancePerk
+import com.fitdecoded.india.ui.screens.pro.usageLine
+import com.fitdecoded.india.owner.OwnerSync
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -66,5 +68,25 @@ class AiAllowanceTest {
         assertEquals("You logged 1 meal and asked the coach 0 questions", TrialRecap(1, 0).line)
         val w = TrialRecap.window(10L * 24 * 60 * 60 * 1000)
         assertEquals(7L * 24 * 60 * 60 * 1000, w.first)
+    }
+
+    @Test fun showsTokensAndCostUsedSoFar() {
+        val a = AiAllowance.from(obj("""{"tier":"trial","period":"trial","limit_inr":3,"left_inr":1.76,"spent_inr":1.24,"requests":12,"input_tokens":15000,"output_tokens":3400}"""))!!
+        assertEquals(18_400L, a.tokens)
+        assertEquals("Used so far: ₹1.24 · 12 AI answers · 18,400 tokens", usageLine(a))
+        // An older server sends no totals: no line rather than a made-up one.
+        assertNull(usageLine(AiAllowance.from(obj("""{"tier":"paid","limit_inr":40,"left_inr":40}"""))!!))
+    }
+
+    @Test fun anAnswerAddsItsTokensToTheTotals() {
+        val synced = AiAllowance.from(obj("""{"tier":"paid","period":"month","limit_inr":40,"left_inr":39,"spent_inr":1,"requests":2,"input_tokens":900,"output_tokens":100,"resets_at":"2027-01-01T00:00:00+05:30"}"""))!!
+        val answer = AiAllowance.from(obj("""{"tier":"paid","period":"month","limit_inr":40,"left_inr":38.9,"spent_inr":1.1,"resets_at":"2027-01-01T00:00:00+05:30"}"""))!!
+        val next = OwnerSync.withCallUsage(synced, answer, obj("""{"input_tokens":400,"output_tokens":100,"cost_inr":0.1}"""))
+        assertEquals(3, next.requests)
+        assertEquals(1_500L, next.tokens)
+        assertEquals(1.1, next.spentInr!!, 0.0)
+        // After a refill (new window) the count starts again from this answer.
+        val refilled = answer.copy(resetsAt = answer.resetsAt!! + 1)
+        assertEquals(500L, OwnerSync.withCallUsage(synced, refilled, obj("""{"input_tokens":400,"output_tokens":100}""")).tokens)
     }
 }

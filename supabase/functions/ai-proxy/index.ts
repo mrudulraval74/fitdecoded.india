@@ -223,8 +223,11 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
             if (Math.random() < 0.02) await db.from("ai_cache").delete().lt("created_at", new Date(now - num(cfg["ai.cache_ttl_hours"], 720) * 3_600_000).toISOString());
           }
           const left = Math.max(0, Math.round((decision.leftInr - inr) * 100) / 100);
+          // This answer's tokens and cost, so the app's "used so far" line moves without waiting for the next sync.
           return json({ text: answer, model, used_today: usedToday + 1, limit,
-            allowance: { ...allowanceInfo, left_inr: left, cheap_mode: allowanceInfo.cheap_mode || (isPaid && left <= 0) } });
+            usage: { input_tokens: inTok, output_tokens: outTok, cost_inr: inr },
+            allowance: { ...allowanceInfo, left_inr: left, spent_inr: Math.round(((decision.spentInr ?? 0) + inr) * 100) / 100,
+              cheap_mode: allowanceInfo.cheap_mode || (isPaid && left <= 0) } });
         }
         if (resp.status === 404) { lastErr = `Model ${model} isn't available.`; break; }
         if (resp.status === 402) {

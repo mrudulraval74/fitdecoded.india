@@ -4,7 +4,7 @@
 //   * otherwise just this install.
 // Spending is added up in the database (ai_account_spend) from the real cost ai-proxy logs for each call.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { amountsFrom, decide, windowFor, type AccountState, type Decision, type Window } from "./allowance.ts";
+import { amountsFrom, decide, windowFor, type AccountState, type Decision, type Usage, type Window } from "./allowance.ts";
 
 export const TRIAL_DAYS = 3;
 const MAX_INSTALLS = 50;
@@ -59,15 +59,31 @@ export async function accountSpend(db: SupabaseClient, rows: Row[], userId: stri
   return (list ?? []).reduce((s, r) => s + Number((r as { cost_inr?: number }).cost_inr ?? 0), 0);
 }
 
-export interface Allowance { window: Window; decision: Decision; state: AccountState }
+/** The account's AI answers and tokens since [since] (cached answers cost nothing and aren't counted). */
+export async function accountUsage(db: SupabaseClient, rows: Row[], since: number): Promise<Usage | null> {
+  const ids = rows.map((r) => r.id);
+  if (!ids.length) return { requests: 0, inputTokens: 0, outputTokens: 0 };
+  const { data, error } = await db.from("ai_usage").select("input_tokens,output_tokens")
+    .in("device_id", ids).eq("ok", true).eq("cached", false).gte("created_at", new Date(since).toISOString()).limit(5000);
+  if (error) return null;
+  const list = (data ?? []) as { input_tokens?: number; output_tokens?: number }[];
+  return {
+    requests: list.length,
+    inputTokens: list.reduce((s, r) => s + Number(r.input_tokens ?? 0), 0),
+    outputTokens: list.reduce((s, r) => s + Number(r.output_tokens ?? 0), 0),
+  };
+}
+
+export interface Allowance { window: Window; decision: Decision; state: AccountState; usage?: Usage | null }
 
 /** The account's allowance right now: its tier, window, what's left and what to do with the next call. */
-export async function allowanceFor(db: SupabaseClient, cfg: Record<string, unknown>, deviceId: string, dev: Dev, now = Date.now()): Promise<Allowance> {
+export async function allowanceFor(db: SupabaseClient, cfg: Record<string, unknown>, deviceId: string, dev: Dev, now = Date.now(), withUsage = false): Promise<Allowance> {
   const rows = await accountRows(db, deviceId, dev);
   const state = await accountState(db, rows, dev);
   const window = windowFor(state, amountsFrom(cfg["ai.allowance_inr"]), now);
   const spent = await accountSpend(db, rows, dev.user_id ?? null, window.since);
-  return { window, decision: decide(window, spent), state };
+  const usage = withUsage ? await accountUsage(db, rows, window.since).catch(() => null) : undefined;
+  return { window, decision: decide(window, spent), state, usage };
 }
 
 /** This month's AI spend by all trial and free accounts together (for the shared ceiling). */

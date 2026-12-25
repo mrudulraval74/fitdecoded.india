@@ -49,8 +49,8 @@ test("windows: trial counts from trial start without reset; paid and free monthl
 
 test("running out: paid users go cheap, trial and free users stop", () => {
   const paid = windowFor({ ...none, paidUntil: NOW + DAY, paidPlan: "monthly" }, DEFAULT_AMOUNTS, NOW);
-  assert.deepEqual(decide(paid, 12.5), { action: "full", leftInr: 27.5 });
-  assert.deepEqual(decide(paid, 40), { action: "cheap", leftInr: 0 });
+  assert.deepEqual(decide(paid, 12.5), { action: "full", leftInr: 27.5, spentInr: 12.5 });
+  assert.deepEqual(decide(paid, 40), { action: "cheap", leftInr: 0, spentInr: 40 });
   assert.equal(decide(windowFor({ ...none, paidUntil: NOW + DAY, paidPlan: "weekly" }, DEFAULT_AMOUNTS, NOW), 11).action, "cheap");
   assert.equal(decide(windowFor(none, DEFAULT_AMOUNTS, NOW), 5.01).action, "stop");
   assert.equal(decide(windowFor({ ...none, trialUntil: NOW + DAY }, DEFAULT_AMOUNTS, NOW), 3).action, "stop");
@@ -81,4 +81,7 @@ test("messages and summary for the app", () => {
   assert.match(stopMessage(windowFor({ ...none, trialUntil: NOW + DAY }, DEFAULT_AMOUNTS, NOW)), /free trial/);
   const s = summary(free, decide(free, 1.234));
   assert.equal(s.left_inr, 3.77); assert.equal(s.tier, "free"); assert.equal(s.period, "month"); assert.equal(s.cheap_mode, false);
+  assert.equal(s.spent_inr, 1.23);
+  const u = summary(free, decide(free, 1.234), { requests: 4, inputTokens: 1200, outputTokens: 300 });
+  assert.equal(u.requests, 4); assert.equal(u.input_tokens, 1200); assert.equal(u.output_tokens, 300);
 });

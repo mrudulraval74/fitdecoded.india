@@ -88,7 +88,10 @@ export function windowFor(s: AccountState, amounts: Amounts, now: number): Windo
 
 export type Action = "full" | "cheap" | "stop";
 
-export interface Decision { action: Action; leftInr: number }
+export interface Decision { action: Action; leftInr: number; spentInr?: number }
+
+/** What the account's AI calls in its window added up to, for the app's "used so far" line. */
+export interface Usage { requests: number; inputTokens: number; outputTokens: number }
 
 /**
  * What to do with the next AI call, given what the account has spent in its window:
@@ -98,8 +101,9 @@ export interface Decision { action: Action; leftInr: number }
  */
 export function decide(w: Window, spentInr: number): Decision {
   const leftInr = Math.max(0, round2(w.limitInr - spentInr));
-  if (leftInr > 0) return { action: "full", leftInr };
-  return { action: w.tier === "paid" || w.tier === "weekly" ? "cheap" : "stop", leftInr: 0 };
+  const spent = round2(Math.max(0, spentInr));
+  if (leftInr > 0) return { action: "full", leftInr, spentInr: spent };
+  return { action: w.tier === "paid" || w.tier === "weekly" ? "cheap" : "stop", leftInr: 0, spentInr: spent };
 }
 
 /** Paid accounts get the premium model for the listed features while they have allowance left. */
@@ -121,8 +125,10 @@ export function stopMessage(w: Window): string {
 }
 
 /** The allowance as sent to the app: shown as "₹X AI left this month" in Pro and Settings. */
-export function summary(w: Window, d: Decision) {
+export function summary(w: Window, d: Decision, usage?: Usage | null) {
   return {
+    ...(d.spentInr != null ? { spent_inr: d.spentInr } : {}),
+    ...(usage ? { requests: usage.requests, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens } : {}),
     tier: w.tier,
     period: w.period,
     limit_inr: w.limitInr,

@@ -39,7 +39,21 @@ fun AiAllowanceCard(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(allowanceNote(a), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        usageLine(a)?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        }
     }
+}
+
+/** "Used so far: ₹1.24 · 12 AI answers · 18,400 tokens", or null before the server has sent the totals. */
+internal fun usageLine(a: OwnerSync.AiAllowance): String? {
+    val spent = a.spentInr ?: return null
+    val cost = "₹" + String.format(java.util.Locale.US, "%.2f", spent)
+    val parts = mutableListOf("Used so far: $cost")
+    a.requests?.let { parts += if (it == 1) "1 AI answer" else "$it AI answers" }
+    a.tokens?.let { parts += java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(it) + " tokens" }
+    return parts.joinToString(" · ")
 }
 
 /** The line under the bar: what happens when it runs out, and when it refills. */
