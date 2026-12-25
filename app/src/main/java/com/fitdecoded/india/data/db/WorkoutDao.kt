@@ -73,6 +73,8 @@ interface PlanDao {
     @Update suspend fun updateDayExercise(e: PlanDayExercise)
     @Delete suspend fun deleteDayExercise(e: PlanDayExercise)
     @Query("UPDATE workout_plans SET isActive = (id = :id)") suspend fun activate(id: Long)
+    /** One plan at a time: removes every other plan (their days and exercises go with them; finished workouts stay). */
+    @Query("DELETE FROM workout_plans WHERE id != :keep") suspend fun deleteAllExcept(keep: Long)
 }
 
 @Dao

@@ -84,6 +84,8 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
 
 @Composable
 fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val replacePlan = rememberReplacePlanGuard()
+    val settingsStore = LocalContext.current.container.settings
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val plans by remember(repo) { repo.planDao.observePlans() }.collectAsStateWithLifecycle(emptyList())
@@ -118,7 +120,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     t.days.forEach { (dayName, _) -> WorkoutFocusTag(dayName) }
                 }
-                TextButton({ actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); nav(R.plan(id)) } }) { Text("Use template", color = FD.Accent) }
+                TextButton({ replacePlan { actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); settingsStore.moveProgramTo(id); nav(R.plan(id)) } } }) { Text("Use template", color = FD.Accent) }
             }
         }
         SecondaryButton("Build a custom plan", { custom = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
@@ -132,7 +134,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
         var name by remember { mutableStateOf("") }; var days by remember { mutableStateOf("4") }
         AlertDialog({ custom = false }, containerColor = FD.Panel, title = { Text("Custom plan") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { TextInput(name, { name = it }, "Plan name"); NumberField(days, { days = it }, "Training days per week", decimal = false) }
-        }, confirmButton = { TextButton({ actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); nav(R.plan(id)) } }) { Text("Create", color = FD.Accent) } },
+        }, confirmButton = { TextButton({ replacePlan { actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); settingsStore.moveProgramTo(id); nav(R.plan(id)) } } }) { Text("Create", color = FD.Accent) } },
             dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
     }
 }
@@ -171,18 +173,7 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     LaunchedEffect(pickedExercise) {
         val dayId = addingToDay
         if (pickedExercise != null && dayId != null) {
-            actions.run("Exercise added to day") {
-                val ex = repo.exerciseDao.get(pickedExercise)!!
-                repo.planDao.insertDayExercise(PlanDayExercise(
-                    planDayId = dayId,
-                    exerciseId = ex.id,
-                    orderIndex = repo.planDao.dayExercises(dayId).size,
-                    sets = ex.defaultSets.coerceAtLeast(1),
-                    repMin = ex.repRangeMin.coerceAtLeast(1),
-                    repMax = ex.repRangeMax.coerceAtLeast(ex.repRangeMin.coerceAtLeast(1)),
-                    restSeconds = ex.restSeconds.coerceAtLeast(0),
-                ))
-            }
+            actions.run("Exercise added to day") { repo.addExerciseToPlanDay(dayId, pickedExercise) }
             addingToDay = null; consumePick()
         }
     }

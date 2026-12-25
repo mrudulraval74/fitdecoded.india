@@ -77,6 +77,7 @@ fun ChallengePlansScreen(days: Int, challengeId: Long, name: String, habits: Str
 /** The setup form. With [fixedDays] and [challenge] the length and habits were already chosen on the Challenges page. */
 @Composable
 private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChallenge? = null, nav: (String) -> Unit, started: () -> Unit = {}) {
+    val replacePlan = rememberReplacePlanGuard()
     val c = LocalContext.current.container
     val ctx = LocalContext.current
     val actions = rememberActions()
@@ -174,8 +175,8 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
         PrimaryButton("Allow AI features", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         return
     }
-    PrimaryButton("Make my plans with AI", {
-        val p = profile ?: return@PrimaryButton
+    PrimaryButton("Make my plans with AI", { replacePlan {
+        val p = profile ?: return@replacePlan
         val choices = PlanBuilder.Choices(
             goals = goals, experience = p.experience.ifBlank { "beginner" }, daysPerWeek = days, minutes = minutes,
             location = location, equipment = p.equipment.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
@@ -185,7 +186,7 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
             startTransformation(length, goals, choices, p.targetWeightKg.takeIf { it > 0 }, reminders, hour, minute, challenge, mealRequest,
                 workoutPlan?.takeIf { it.first == choices }?.second) { workoutPlan = choices to it }
         }
-    }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && profile != null, icon = Icons.Default.AutoAwesome)
+    } }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && profile != null, icon = Icons.Default.AutoAwesome)
     Disclaimer("AI-made plans can be wrong, so review them before you start. General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor first.")
 }
 

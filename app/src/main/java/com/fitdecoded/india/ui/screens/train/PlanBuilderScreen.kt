@@ -29,6 +29,7 @@ import com.fitdecoded.india.ui.theme.FD
  */
 @Composable
 fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val replacePlan = rememberReplacePlanGuard()
     val c = LocalContext.current.container
     val actions = rememberActions()
     val profile by c.repo.profile.collectAsStateWithLifecycle(null)
@@ -154,11 +155,14 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
                     d.days.joinToString("\n") { day -> day.name + ": " + day.items.joinToString { "${it.exercise.name} ${it.sets}x${it.repMin}-${it.repMax}" } })
             }
             PrimaryButton("Save & make it my plan", {
-                actions.run("Plan saved and set as active", guardKey = "save_gen_plan") {
-                    val id = repo.saveGeneratedPlan(d)
-                    c.settings.setPlanMesocycleWeeks(id, mesoWeeks)
-                    draft = null
-                    nav(R.plan(id))
+                replacePlan {
+                    actions.run("Plan saved as your plan", guardKey = "save_gen_plan") {
+                        val id = repo.saveGeneratedPlan(d)
+                        c.settings.setPlanMesocycleWeeks(id, mesoWeeks)
+                        c.settings.moveProgramTo(id)
+                        draft = null
+                        nav(R.plan(id))
+                    }
                 }
             }, Modifier.fillMaxWidth(), icon = Icons.Default.Check)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

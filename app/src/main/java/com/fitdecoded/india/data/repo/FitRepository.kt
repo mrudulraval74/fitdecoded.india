@@ -443,9 +443,23 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     suspend fun addExerciseToSession(sid: Long, exerciseId: Long) = db.withTransaction {
         val ex = exerciseDao.get(exerciseId) ?: throw ValidationException("Exercise not found")
-        val order = sessionDao.exercises(sid).size
+        val current = sessionDao.exercises(sid)
+        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "workout")?.let { throw ValidationException(it) }
+        val order = current.size
         val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = exerciseId, orderIndex = order, restSeconds = ex.restSeconds))
         prefillSets(weId, exerciseId, ex.defaultSets)
+    }
+
+    /** Adds an exercise or stretch to a plan day by hand: never twice, and at most [com.fitdecoded.india.domain.ExerciseLimits.MAX_ITEMS]. */
+    suspend fun addExerciseToPlanDay(dayId: Long, exerciseId: Long) = db.withTransaction {
+        val ex = exerciseDao.get(exerciseId) ?: throw ValidationException("Exercise not found")
+        val current = planDao.dayExercises(dayId)
+        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "day")?.let { throw ValidationException(it) }
+        planDao.insertDayExercise(com.fitdecoded.india.data.db.PlanDayExercise(
+            planDayId = dayId, exerciseId = ex.id, orderIndex = current.size,
+            sets = ex.defaultSets.coerceAtLeast(1), repMin = ex.repRangeMin.coerceAtLeast(1),
+            repMax = ex.repRangeMax.coerceAtLeast(ex.repRangeMin.coerceAtLeast(1)), restSeconds = ex.restSeconds.coerceAtLeast(0),
+        ))
     }
 
     suspend fun moveExercise(sid: Long, weId: Long, delta: Int) = db.withTransaction {

@@ -108,15 +108,21 @@ suspend fun FitRepository.createPlanFromTemplate(t: PlanTemplates.Template, days
             planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = e.id, orderIndex = j, sets = e.defaultSets, repMin = e.repRangeMin, repMax = e.repRangeMax, restSeconds = e.restSeconds))
         }
     }
-    if (planDao.active() == null) planDao.activate(planId)
+    makeOnlyPlan(planId)
     planId
+}
+
+/** There's one workout plan at a time: [planId] becomes it and any other plan is removed (the UI warns first). */
+internal suspend fun FitRepository.makeOnlyPlan(planId: Long) {
+    planDao.deleteAllExcept(planId)
+    planDao.activate(planId)
 }
 
 suspend fun FitRepository.createEmptyPlan(name: String, daysPerWeek: Int): Long = db.withTransaction {
     if (name.isBlank()) throw ValidationException("Plan name is required")
     val id = planDao.insertPlan(WorkoutPlan(name = name.trim(), splitType = "custom", daysPerWeek = daysPerWeek))
     planDao.insertDay(PlanDay(planId = id, name = "Day 1", orderIndex = 0))
-    if (planDao.active() == null) planDao.activate(id)
+    makeOnlyPlan(id)
     id
 }
 
@@ -137,7 +143,7 @@ suspend fun FitRepository.startFromRecommendation(r: WorkoutRecommender.Recommen
     sid
 }
 
-/** Saves a generated plan (fully editable afterwards) and makes it the active plan. */
+/** Saves a generated plan (fully editable afterwards) as the one plan, replacing any other. */
 suspend fun FitRepository.saveGeneratedPlan(d: com.fitdecoded.india.domain.PlanBuilder.Draft): Long = db.withTransaction {
     val planId = planDao.insertPlan(WorkoutPlan(name = d.name, splitType = d.splitType, daysPerWeek = d.days.size))
     d.days.forEachIndexed { i, day ->
@@ -146,7 +152,7 @@ suspend fun FitRepository.saveGeneratedPlan(d: com.fitdecoded.india.domain.PlanB
             planDao.insertDayExercise(PlanDayExercise(planDayId = dayId, exerciseId = it.exercise.id, orderIndex = j, sets = it.sets, repMin = it.repMin, repMax = it.repMax, restSeconds = it.restSeconds))
         }
     }
-    planDao.activate(planId)
+    makeOnlyPlan(planId)
     planId
 }
 
