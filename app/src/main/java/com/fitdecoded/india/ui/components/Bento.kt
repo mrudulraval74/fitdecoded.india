@@ -84,7 +84,7 @@ fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier = 
                 }
             }
             Column(Modifier.padding(top = 16.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontSize = wordFit(title, 22f, tileRoom()), color = FDBrand.Charcoal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontSize = wordFit(title, 22f, tileRoom(), MaterialTheme.typography.headlineSmall), color = FDBrand.Charcoal, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = Color(0xFF35511D), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -96,10 +96,16 @@ fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier = 
  * with large text. Worked out from the text itself, because cards that share a height cannot measure it first.
  */
 @Composable
-private fun wordFit(text: String, base: Float, room: Dp): androidx.compose.ui.unit.TextUnit {
-    val longest = com.fitdecoded.india.ui.i18n.tr(text).split(' ').maxOf { it.length }.coerceAtLeast(1)
-    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    return (room.value / (longest * 0.6f) / scale).coerceIn(base * 0.6f, base).sp
+private fun wordFit(text: String, base: Float, room: Dp, textStyle: androidx.compose.ui.text.TextStyle): androidx.compose.ui.unit.TextUnit {
+    // Measure the longest word as it will really be drawn (font, weight, phone font size), so a word like
+    // "Measurements" gets a size that fits rather than breaking across lines.
+    val longest = com.fitdecoded.india.ui.i18n.tr(text).split(' ').maxByOrNull { it.length }.orEmpty()
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = textStyle.copy(fontSize = base.sp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val width = remember(longest, base, density.fontScale) { measurer.measure(longest, style, softWrap = false, maxLines = 1).size.width }
+    val roomPx = with(density) { room.toPx() } * 0.92f
+    return if (width <= 0 || width <= roomPx) base.sp else (base * roomPx / width).coerceAtLeast(base * 0.6f).sp
 }
 
 /** Room for text in one of two cards side by side, after page margins, the gap and the card's own padding. */
@@ -130,7 +136,7 @@ fun SmallTile(
             pill?.let { Pill(it) }
         }
         Column(Modifier.padding(top = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom()), color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall), color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) FD.TextMuted else FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -230,10 +236,10 @@ private fun IconCell(item: GridItem, room: Dp, modifier: Modifier) {
             if (item.pro) com.fitdecoded.india.ui.screens.pro.ProBadge(Modifier.align(Alignment.TopEnd))
         }
         Spacer(Modifier.height(5.dp))
-        Text(item.label, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(item.label, 11.5f, room), letterSpacing = 0.sp, color = FD.Text,
+        Text(item.label, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(item.label, 11.5f, room, MaterialTheme.typography.labelSmall), letterSpacing = 0.sp, color = FD.Text,
             maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         item.note?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(it, 11.5f, room), letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(it, style = MaterialTheme.typography.labelSmall, fontSize = wordFit(it, 11.5f, room, MaterialTheme.typography.labelSmall), letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (item.noteAccent) FD.Accent else FD.TextFaint, fontWeight = if (item.noteAccent) FontWeight.SemiBold else FontWeight.Medium)
         }
     }

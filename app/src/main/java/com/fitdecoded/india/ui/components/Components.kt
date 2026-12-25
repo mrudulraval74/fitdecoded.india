@@ -572,12 +572,13 @@ fun <T> SegmentBar(
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                FitText(
-                    label(opt), 14.sp,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    color = if (active) FD.OnStrong else FD.TextMuted,
-                )
+                val ink = if (active) FD.OnStrong else FD.TextMuted
+                val weight = if (active) FontWeight.Bold else FontWeight.Medium
+                if (label(opt).trim().contains(' ')) {
+                    // Several words: wrap onto two centred lines rather than shrinking to a tiny size.
+                    Text(label(opt), style = MaterialTheme.typography.labelLarge, fontWeight = weight, color = ink,
+                        textAlign = TextAlign.Center, maxLines = 2, lineHeight = 16.sp, overflow = TextOverflow.Ellipsis)
+                } else FitText(label(opt), 14.sp, style = MaterialTheme.typography.labelLarge, fontWeight = weight, color = ink)
             }
         }
     }
