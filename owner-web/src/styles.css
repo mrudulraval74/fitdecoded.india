@@ -549,3 +549,36 @@ a.tap { display: inline-block; padding: 6px 0; min-height: 24px; }
 details.advanced > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 8px 0; }
 a.button { display: inline-block; font-weight: 600; padding: 6px 12px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; font-size: 13px; }
 a.button:hover { filter: brightness(1.08); text-decoration: none; }
+
+/* ---------- AI credit dropdown under the logo (in the top bar on phones) ---------- */
+@media (min-width: 861px) { .side { z-index: 5; } .brand { flex-wrap: wrap; } }
+.ai-credit { position: relative; width: 100%; }
+.ai-credit-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.ai-credit-label { color: var(--muted); }
+.ai-credit-btn b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ai-credit .good { color: var(--good); } .ai-credit .warn { color: var(--warn); } .ai-credit .bad { color: var(--bad); }
+.ai-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; width: 330px; max-height: calc(100vh - 110px); overflow: auto; z-index: 30;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
+}
+.ai-pop-block { display: grid; gap: 7px; }
+.ai-pop-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ai-pop-line strong { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 22px; }
+.ai-meter { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.ai-meter i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+.ai-pop-table th, .ai-pop-table td { padding: 7px 0 7px 8px; font-size: 12.5px; background: transparent; position: static; }
+.ai-pop-table th:first-child, .ai-pop-table td:first-child { padding-left: 0; }
+.brand .ai-pop b, .brand .ai-credit-btn b { font-family: inherit; font-size: inherit; letter-spacing: 0; }
+.brand .ai-credit span { display: inline; font-size: inherit; }
+.brand .ai-pop .field { display: flex; }
+.side .ai-pop a { display: inline; padding: 4px 0; color: var(--accent); }
+.side .ai-pop a:hover { background: none; text-decoration: underline; }
+@media (max-width: 860px) {
+  .ai-credit { position: static; width: auto; margin-left: auto; }
+  .ai-credit-btn { padding: 5px 10px; font-size: 12px; }
+  .brand .ai-credit-word { display: none; }
+  .ai-credit + .menu-btn { margin-left: 0; }
+  .ai-pop { left: 12px; right: 12px; width: auto; }
+}
+@media (max-width: 359px) { .brand .ai-credit-label { display: none; } }

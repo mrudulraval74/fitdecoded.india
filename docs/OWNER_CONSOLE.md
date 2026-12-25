@@ -9,6 +9,7 @@ A private website, for the owner only, to watch and run FitDecoded:
 - **Income**: every payment (test, Google Play or manual). Mark refunds and add manual income.
 - **Expenses**: hosting, Play Console, marketing and so on. AI cost is added automatically.
 - **AI usage & config**: requests, tokens and cost by feature, model and install. Turn AI on or off, switch single features, choose the model, set daily limits for free and Pro users, a global daily cap and a monthly ₹ budget.
+- **AI credit (dropdown under the logo)**: AI balance left, and the cost, tokens and questions for today, this month and in total. Google has no API for the prepaid balance, so enter it once from [AI Studio billing](https://aistudio.google.com/billing) (saved as the private setting `ai.credit`) and again after each top-up; the console subtracts the AI cost logged since then.
 - **App settings**: payment mode (test or Google Play), plan prices and visibility, gym referrals on or off, the home-screen announcement, the minimum and latest app versions, and a raw JSON editor for every setting.
 
 ## How it fits together
