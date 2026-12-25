@@ -313,7 +313,7 @@ class AiService(
     /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
         val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Profile › Settings › AI features to create new recipes. The recipe library works offline.")
-        val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
+        val allowed = RecipeAi.offered(RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet), request)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 60_000L
         for (attempt in 0..1) {
