@@ -244,6 +244,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | F-22 | Transformation: expected weight follows safe rate | Stops at target | Unit | PASS (`TransformationTest.expectedWeightFollowsSafeRateAndStopsAtTarget`) |
 | F-23 | Transformation: weekly check-in milestones | Correct | Unit | PASS (`TransformationTest.weeklyCheckInMilestones`) |
 | F-24 | Deload reminder says go lighter | Shown | Unit | PASS (`TransformationTest.deloadReminderSaysGoLighter`) |
+| F-24a | Days left in a running challenge | Counts today, 0 when over | Unit | PASS (`TransformationTest.daysLeftInAChallengeCountToday`) |
+| F-24b | Phases for any challenge length (7–365 days) | Every day covered | Unit | PASS (`TransformationTest.phasesCoverAnyChallengeLength`) |
+| F-24c | Challenge with AI plans: AI off or fails | Nothing starts, current plans and goal stay | Device | NOT RUN (passed on a simulated phone with a stand-in AI) |
 | F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
 
 ## G. Body, weight & progress

@@ -22,6 +22,7 @@ import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.MealItem
 import com.fitdecoded.india.data.db.UserProfile
 import com.fitdecoded.india.data.seed.FoodSeedSupplements
+import com.fitdecoded.india.data.repo.fitsDiet
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -34,14 +35,6 @@ import kotlinx.coroutines.flow.flowOf
 
 /** Chip value for the Supplements tab (kept after the older tabs so their numbers don't change). */
 private const val TAB_SUPPLEMENTS = 6
-
-/** True if this food fits the user's diet (strict vegetarian never sees meat/fish/egg). */
-fun FoodItem.fitsDiet(p: UserProfile?): Boolean = when (DietType.of(p?.dietType)) {
-    DietType.VEGAN -> isVegan
-    DietType.VEGETARIAN -> isVegetarian && !containsEgg
-    DietType.EGGETARIAN -> isVegetarian || containsEgg
-    else -> true
-}
 
 @Composable
 fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, onLogged: () -> Unit = back) {

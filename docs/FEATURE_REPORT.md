@@ -19,7 +19,7 @@ Status key:
 | 10 | Water, sleep, recovery | ✅ 🧪 | Quick-add water (plus Home-Screen Widget `+250 ml` button), sleep logs, recovery check-ins, and unified Readiness / ACWR engine. |
 | 11 | Supplements & Wellbeing | ✅ 🧪 | Supplement stock/intake, guided Breathwork & mobility timer with haptics, Vitals & Blood Labs (`BiomarkerEntry` for 13 clinical tests), and opt-in Menstrual Cycle & phase tracker (`CycleTracker`). |
 | 12 | Activity / Health Connect | ⚠️ 🧪 | Reads steps, distance, active kcal, workouts, HR, resting HR, HRV, SpO₂, sleep, weight, Blood Pressure, and Blood Glucose; writes weight, workouts, water, and meals back (hardware required to test live sync). |
-| 13 | Challenges and habits | ✅ | Automatic daily habit ticks + 30/60/100-day challenges with grid visualization. |
+| 13 | Challenges and habits | ✅ | Automatic daily habit ticks + 30/60/100-day challenges with grid visualization. Pro users can have the AI write a workout and meal plan for any challenge of 7 days or more, new or already running. |
 | 14 | AI assistant & Coach Chat | ⚠️ 🧪 | Persistent multi-turn chat (`coach_messages`) with voice input, Care/First-Aid triage (`CareGuide`), and structured one-tap Confirm quick-log actions (`AiService.CoachAction`). Gemini/Ollama optional; offline engine always works. |
 | 15 | Reports & Widget | ✅ 🧪 | Interactive `LineChart`/`BarChart` tooltips & EWMA overlay, PDF & CSV export, Workout/PR/Compare/Streak PNG Share Cards, and Light/Dark adaptive Home-Screen Widget (`FitDecodedWidgetProvider`) with calories remaining, streak, `+Water`, `Snap meal`, and `Train` shortcuts. |
 | 16 | Backup and restore | ✅ 🧪 | Encrypted ZIP backups with SHA-256 verification and safety backups. |

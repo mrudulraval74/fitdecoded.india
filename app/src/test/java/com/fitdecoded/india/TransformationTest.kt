@@ -142,4 +142,21 @@ class TransformationTest {
         assertTrue(Transformation.milestones(100, 100, ph).any { "Final day" in it })
         assertTrue(Transformation.milestones(3, 100, ph).isEmpty())
     }
+
+    @Test fun daysLeftInAChallengeCountToday() {
+        assertEquals(100, Transformation.daysLeft(1000, 100, 1000))
+        assertEquals(61, Transformation.daysLeft(1000, 100, 1039))
+        assertEquals(1, Transformation.daysLeft(1000, 100, 1099))
+        assertEquals(0, Transformation.daysLeft(1000, 100, 1100))
+        assertEquals(0, Transformation.daysLeft(1000, 100, 5000))
+        assertEquals("a challenge that starts later has all its days", 30, Transformation.daysLeft(1010, 30, 1000))
+    }
+
+    @Test fun phasesCoverAnyChallengeLength() {
+        (Transformation.MIN_DAYS..365).forEach { n ->
+            val ph = Transformation.phases(n)
+            assertEquals(1, ph.first().firstDay); assertEquals(n, ph.last().lastDay)
+            ph.zipWithNext().forEach { (a, b) -> assertEquals(a.lastDay + 1, b.firstDay) }
+        }
+    }
 }

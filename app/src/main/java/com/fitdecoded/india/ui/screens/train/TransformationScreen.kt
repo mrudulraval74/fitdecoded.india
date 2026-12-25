@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
+import com.fitdecoded.india.data.repo.ProgramChallenge
 import com.fitdecoded.india.data.repo.endTransformation
 import com.fitdecoded.india.data.repo.goals
 import com.fitdecoded.india.data.repo.programPlanDays
@@ -44,13 +46,37 @@ fun TransformationScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Transformation program", back) {
         if (s == null) { InlineLoader(); return@ScreenScaffold }
         val program = s.transformation
-        if (program == null) TransformationSetup()
-        else TransformationRoadmap(program, s.unitSystem, nav)
+        if (program == null) TransformationSetup(nav = nav)
+        else TransformationRoadmap(program, s.unitSystem, s.mealPlan != null, nav)
     }
 }
 
+/**
+ * AI workout and meal plan for a challenge from the Challenges page: a new one ([days], [name], [habits]) or, when
+ * [challengeId] is set, one that is already running, which gets plans for the days it has left.
+ */
 @Composable
-private fun TransformationSetup() {
+fun ChallengePlansScreen(days: Int, challengeId: Long, name: String, habits: String, nav: (String) -> Unit, started: () -> Unit, back: () -> Unit) {
+    val c = LocalContext.current.container
+    val today = Dates.today()
+    val fixed by produceState<Pair<Int, ProgramChallenge>?>(null, challengeId) {
+        value = if (challengeId > 0) {
+            c.repo.habitDao.activeChallenges().firstOrNull { it.id == challengeId }
+                ?.let { Transformation.daysLeft(it.startEpochDay, it.durationDays, today) to ProgramChallenge(it.name, it.habits, it) }
+                ?: (0 to ProgramChallenge("", ""))
+        } else days to ProgramChallenge(name, habits)
+    }
+    ScreenScaffold("AI challenge plans", back) {
+        val f = fixed ?: run { InlineLoader(); return@ScreenScaffold }
+        if (f.first !in Transformation.MIN_DAYS..365) {
+            EmptyState(Icons.Default.EmojiEvents, "This challenge is almost over", "Start a new challenge to get a workout and meal plan made with AI.", action = "Go back") { back() }
+        } else TransformationSetup(f.first, f.second, nav, started)
+    }
+}
+
+/** The setup form. With [fixedDays] and [challenge] the length and habits were already chosen on the Challenges page. */
+@Composable
+private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChallenge? = null, nav: (String) -> Unit, started: () -> Unit = {}) {
     val c = LocalContext.current.container
     val ctx = LocalContext.current
     val actions = rememberActions()
@@ -58,7 +84,7 @@ private fun TransformationSetup() {
     val goalRow by c.repo.goal.collectAsStateWithLifecycle(null)
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
 
-    var length by remember { mutableIntStateOf(100) }
+    var length by remember { mutableIntStateOf(fixedDays ?: 100) }
     var goals by remember { mutableStateOf(setOf<Goal>()) }
     var days by remember { mutableIntStateOf(4) }
     var minutes by remember { mutableIntStateOf(60) }
@@ -67,6 +93,10 @@ private fun TransformationSetup() {
     var hour by remember { mutableIntStateOf(18) }
     var minute by remember { mutableIntStateOf(0) }
     var pickTime by remember { mutableStateOf(false) }
+    var mealRequest by rememberSaveable { mutableStateOf("") }
+    // Kept if only the meal plan failed, so trying again doesn't pay for the same workout plan twice.
+    var workoutPlan by remember { mutableStateOf<Pair<PlanBuilder.Choices, PlanBuilder.Draft>?>(null) }
+    val needsConsent by produceState(false, settings?.cloudAiConsent) { value = c.ai.availability() is com.fitdecoded.india.ai.AiService.Availability.NeedsConsent }
     var prefilled by remember { mutableStateOf(false) }
     val health by produceState<com.fitdecoded.india.domain.HealthScreening.Result?>(null) {
         value = runCatching { com.fitdecoded.india.domain.HealthScreening.load(c.repo) }.getOrNull()
@@ -85,16 +115,19 @@ private fun TransformationSetup() {
 
     FDHeroCoverCard(
         imageRes = AppR.drawable.hero_progress_transform,
-        title = "Transform in $length days",
-        subtitle = "One plan for training, food, habits and reminders",
+        title = challenge?.name ?: "Transform in $length days",
+        subtitle = "Your workouts and meals, made with AI",
         badge = "$length days",
         coverHeight = 108.dp,
     ) {
-        Text("We build your workout plan, start a habit challenge and remind you on training days. Every part stays editable.",
+        Text(if (challenge?.existing != null) "The AI writes a workout week and a 7-day meal plan for the $length days left. Both repeat every week, and you can change them any time."
+            else "The AI writes your workout week and a 7-day meal plan. Both repeat through your $length days, and you can change them any time.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     }
-    SectionTitle("How long?")
-    ChoiceChips(Transformation.LENGTHS, length, { "$it days" }, { length = it })
+    if (fixedDays == null) {
+        SectionTitle("How long?")
+        ChoiceChips(Transformation.LENGTHS, length, { "$it days" }, { length = it })
+    }
     SectionTitle("Goal")
     MultiChips(Goal.entries.toList(), goals, { it.label }, { g -> goals = if (g in goals) goals - g else goals + g })
     SectionTitle("Training days per week")
@@ -104,27 +137,16 @@ private fun TransformationSetup() {
     SectionTitle("Where do you train?")
     ChoiceChips(listOf("gym", "home"), location, { if (it == "gym") "Gym" else "Home" }, { location = it })
 
-    SectionTitle("Your phases")
-    FDCard {
-        Transformation.phases(length).forEach { ph ->
-            Row(Modifier.padding(vertical = 4.dp)) {
-                Text("Days ${ph.firstDay}–${ph.lastDay}", style = MaterialTheme.typography.labelMedium, color = FD.Accent, modifier = Modifier.width(96.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(ph.name, style = MaterialTheme.typography.titleSmall)
-                    Text(ph.focus, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-            }
-        }
-        Text("Each phase but the last ends with a lighter deload week so you recover and keep progressing.",
-            style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
-    }
+    SectionTitle("Meals (optional)")
+    TextInput(mealRequest, { mealRequest = it }, "Anything you'd like? e.g. Gujarati food, quick breakfasts", singleLine = false)
+    Text("Your diet, allergies, health details and calorie target are always used.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
 
     SectionTitle("Reminders")
     FDCard {
         FDSwitchRow("Remind me", reminders, { v ->
             reminders = v
             if (v && !canNotify && Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }, subtitle = "Workout on training days, meals, morning weigh-in, weekly check-in and evening habits")
+        }, subtitle = "Workouts, meals, weigh-ins and habits")
         if (reminders) {
             FDSettingRow(Icons.Default.Schedule, "Workout reminder", "%02d:%02d on training days".format(hour, minute), onClick = { pickTime = true })
             if (!canNotify) Text("Notifications are off for FitDecoded, so reminders can't show until you allow them.",
@@ -141,24 +163,36 @@ private fun TransformationSetup() {
         }
     }
 
-    PrimaryButton("Start my $length-day transformation", {
+    val replaces = buildList {
+        if (settings?.transformation != null) add("your running program")
+        if (settings?.mealPlan != null) add("your current meal plan")
+    }
+    if (replaces.isNotEmpty()) Text("Starting this replaces ${replaces.joinToString(" and ")}. If the AI can't finish, nothing changes.",
+        style = MaterialTheme.typography.bodySmall, color = FD.Warning)
+    if (needsConsent) {
+        Text("Allow AI features first. Your training, food and health details are sent to the AI to make the plans.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        PrimaryButton("Allow AI features", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+        return
+    }
+    PrimaryButton("Make my plans with AI", {
         val p = profile ?: return@PrimaryButton
         val choices = PlanBuilder.Choices(
             goals = goals, experience = p.experience.ifBlank { "beginner" }, daysPerWeek = days, minutes = minutes,
             location = location, equipment = p.equipment.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
             notes = p.trainingPreferences, healthAvoid = health?.exerciseAvoid.orEmpty(),
         )
-        actions.run("Your $length-day transformation has started", guardKey = "start_transformation") {
-            startTransformation(length, goals, choices, p.targetWeightKg.takeIf { it > 0 }, reminders, hour, minute)
+        actions.run("Your workout and meal plans are ready", guardKey = "start_transformation", onDone = started) {
+            startTransformation(length, goals, choices, p.targetWeightKg.takeIf { it > 0 }, reminders, hour, minute, challenge, mealRequest,
+                workoutPlan?.takeIf { it.first == choices }?.second) { workoutPlan = choices to it }
         }
-    }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && profile != null, icon = Icons.Default.RocketLaunch)
-    if (settings?.transformation == null) Disclaimer("General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor first.")
+    }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && profile != null, icon = Icons.Default.AutoAwesome)
+    Disclaimer("AI-made plans can be wrong, so review them before you start. General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor first.")
 }
 
 private data class Stats(val planDays: List<Transformation.PlanDayInfo>, val planned: Int, val done: Int, val recentKg: Double?)
 
 @Composable
-private fun TransformationRoadmap(p: Transformation.Program, units: String?, nav: (String) -> Unit) {
+private fun TransformationRoadmap(p: Transformation.Program, units: String?, hasMeals: Boolean, nav: (String) -> Unit) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     val targets by c.repo.targets.collectAsStateWithLifecycle(null)
@@ -238,24 +272,21 @@ private fun TransformationRoadmap(p: Transformation.Program, units: String?, nav
     }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
 
     SectionTitle("Phases")
-    phases.forEach { ph ->
-        val current = ph.contains(day.dayNumber) && day.status == Transformation.Status.ACTIVE
-        FDCard(padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("DAYS ${ph.firstDay}–${ph.lastDay} · ${Dates.fmtShort(p.startEpochDay + ph.firstDay - 1)} – ${Dates.fmtShort(p.startEpochDay + ph.lastDay - 1)}",
-                        style = MaterialTheme.typography.labelSmall, color = if (current) FD.Accent else FD.TextFaint)
-                    Text(ph.name, style = MaterialTheme.typography.titleMedium)
-                }
+    FDCard(padding = 14.dp) {
+        phases.forEach { ph ->
+            val current = ph.contains(day.dayNumber) && day.status == Transformation.Status.ACTIVE
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Days ${ph.firstDay}–${ph.lastDay}", style = MaterialTheme.typography.labelMedium, color = if (current) FD.Accent else FD.TextFaint, modifier = Modifier.width(96.dp))
+                Text(ph.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 when {
                     current -> Badge("Now")
                     day.dayNumber > ph.lastDay || day.status == Transformation.Status.FINISHED -> Icon(Icons.Default.CheckCircle, "Done", tint = FD.Accent)
                     else -> {}
                 }
             }
-            Text(ph.focus, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp))
-            Text(ph.training, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 2.dp))
-            ph.deloadFromDay?.let { Text("Deload: days $it–${ph.lastDay}", style = MaterialTheme.typography.labelSmall, color = FD.Accent2, modifier = Modifier.padding(top = 4.dp)) }
+            // Only the phase the user is in is spelled out, so the page stays short.
+            if (current) Text(ph.focus + (ph.deloadFromDay?.let { " Lighter week: days $it–${ph.lastDay}." } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 
@@ -263,14 +294,11 @@ private fun TransformationRoadmap(p: Transformation.Program, units: String?, nav
     FDSettingRow(Icons.Default.FitnessCenter, "Workout plan", st.planDays.filter { it.weekdays.isNotEmpty() }.joinToString { d ->
         d.weekdays.sorted().joinToString("/") { java.time.DayOfWeek.of(it).name.take(3).lowercase().replaceFirstChar(Char::uppercase) } + " " + d.name
     }.ifEmpty { "Open your plan" }, onClick = { nav(R.plan(p.planId)) })
-    FDSettingRow(Icons.Default.RestaurantMenu, "Meal plan", "Generate one with AI for your targets", onClick = { nav(R.MEAL_PLAN) })
+    FDSettingRow(Icons.Default.RestaurantMenu, "Meal plan", if (hasMeals) "Your 7-day plan, made with AI" else "Generate one with AI for your targets", onClick = { nav(R.MEAL_PLAN) })
     FDSettingRow(Icons.Default.Insights, "Weekly check-in", "Adjust calories from your weight trend", onClick = { nav(R.NUTRITION_INSIGHTS) })
-    FDSettingRow(Icons.Default.PhotoCamera, "Progress photos", "Before, halfway and after", onClick = { nav(R.PHOTOS) })
-    FDSettingRow(Icons.Default.EmojiEvents, "Habit challenge", "Log food and hit your water every day", onClick = { nav(R.CHALLENGES) })
-    FDSettingRow(Icons.Default.Notifications, "Reminders", "Change times or turn them off", onClick = { nav(R.REMINDERS) })
     if (day.status != Transformation.Status.FINISHED) SecondaryButton("End program", { ending = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Close, color = FD.TextMuted)
     if (ending) ConfirmDialog(
-        "End this program?", "Your workout plan, logs and reminders stay. The program's roadmap and challenge stop.", "End program",
+        "End this program?", "Your workout plan, meal plan, logs and reminders stay. The program's roadmap and challenge stop.", "End program",
         onConfirm = { ending = false; actions.run("Program ended") { endTransformation() } }, onDismiss = { ending = false }, destructive = true,
     )
 }

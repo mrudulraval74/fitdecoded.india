@@ -314,7 +314,17 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         screen(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
         screen(R.MEDICATIONS) { MedicationsScreen(go, back) }
         screen(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
-        gated(R.CHALLENGES) { ChallengesScreen(back) }
+        gated(R.CHALLENGES) { ChallengesScreen(go, back) }
+        gated(R.CHALLENGE_PLANS, listOf(
+            navArgument("days") { type = NavType.IntType; defaultValue = 0 },
+            navArgument("challenge") { type = NavType.LongType; defaultValue = 0L },
+            navArgument("name") { type = NavType.StringType; defaultValue = "" },
+            navArgument("habits") { type = NavType.StringType; defaultValue = "" },
+        )) { e ->
+            val a = e.arguments!!
+            com.fitdecoded.india.ui.screens.train.ChallengePlansScreen(a.getInt("days"), a.getLong("challenge"), a.getString("name").orEmpty(), a.getString("habits").orEmpty(),
+                nav = go, started = { nav.popBackStack(); go(R.TRANSFORMATION) }, back = back)
+        }
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         screen(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }

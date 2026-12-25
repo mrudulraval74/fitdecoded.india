@@ -14,10 +14,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.ai.AiService
-import com.fitdecoded.india.ai.MealPlanAi
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.FoodItem
-import com.fitdecoded.india.domain.DietType
+import com.fitdecoded.india.data.repo.aiMealPlan
+import com.fitdecoded.india.data.repo.fitsDiet
 import com.fitdecoded.india.domain.MealPlanner
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -55,14 +55,9 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
         health?.foodOk(f) != false
 
     fun generate() {
-        val t = targets ?: return
+        if (targets == null) return
         actions.run("Your meal plan is ready", guardKey = "gen_meal_plan", onDone = { replacing = false }) {
-            // Read again here so a plan is never made before the health check has loaded.
-            val h = com.fitdecoded.india.domain.HealthScreening.load(repo)
-            val allowed = MealPlanAi.candidates(foods.values, { fits(it) && h.foodOk(it) })
-            val plan = ai.generateMealPlan(request, DietType.of(profile?.dietType), allowed, t.calories,
-                if (h.noProteinBoost) null else t.proteinG, h.mealNotes)
-            this.settings.setMealPlan(plan.encode())
+            this.settings.setMealPlan(aiMealPlan(request).encode())
         }
     }
 

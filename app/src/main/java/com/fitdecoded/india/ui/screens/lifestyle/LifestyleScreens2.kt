@@ -31,6 +31,7 @@ import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.MealTextParser
+import com.fitdecoded.india.domain.Transformation
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.screens.train.horizontalScrollSafe
 import com.fitdecoded.india.ui.nav.R
@@ -226,7 +227,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
 }
 
 @Composable
-fun ChallengesScreen(back: () -> Unit) {
+fun ChallengesScreen(nav: (String) -> Unit, back: () -> Unit) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     val challenges by c.repo.habitDao.observeChallenges().collectAsStateWithLifecycle(emptyList())
@@ -235,6 +236,8 @@ fun ChallengesScreen(back: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Challenge?>(null) }
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
     LaunchedEffect(challenges, refresh) {
         val a = Analytics(c.repo)
         progress = challenges.associate { it.id to a.challengeProgress(it) }
@@ -249,22 +252,6 @@ fun ChallengesScreen(back: () -> Unit) {
             height = 100.dp,
         )
         PrimaryButton("New challenge", { creating = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
-        com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
-        com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
-        SectionTitle("Today's habits")
-        FDCard {
-            HabitType.entries.forEach { h ->
-                val done = todayHabits[h] == true
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (done) FD.Accent else FD.TextFaint)
-                    Spacer(Modifier.width(10.dp)); Text(h.label, Modifier.weight(1f))
-                    if (h == HabitType.WORKOUT || h == HabitType.MEASUREMENT) TextButton({ actions.run(onDone = { refresh++ }) { repo.setHabit(Dates.today(), h.name, !done) } }) { Text(if (done) "Undo" else "Mark", color = FD.Accent) }
-                    else Text("auto", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-                }
-            }
-            Text("Most habits tick automatically from what you log. Missed days never erase past progress.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        }
-        SectionTitle("Challenges")
         if (challenges.isEmpty()) EmptyState(Icons.Default.EmojiEvents, "No challenges", "Start a 30, 60 or 100-day transformation challenge.")
         challenges.forEach { ch ->
             val p = progress[ch.id]
@@ -288,15 +275,47 @@ fun ChallengesScreen(back: () -> Unit) {
                         }
                     }
                 }
+                val s = settings
+                if (s != null && ch.isActive) {
+                    val linked = s.transformation?.challengeId == ch.id
+                    val daysLeft = Transformation.daysLeft(ch.startEpochDay, ch.durationDays, Dates.today())
+                    if (linked || daysLeft >= Transformation.MIN_DAYS) {
+                        Spacer(Modifier.height(10.dp))
+                        if (linked) SecondaryButton("Workout & meal plan", { nav(R.TRANSFORMATION) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+                        else SecondaryButton("Make workout & meal plan with AI" + if (isPro) "" else " · PRO", { nav(R.challengePlans(ch.id)) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+                    }
+                }
             }
+        }
+        com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
+        com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
+        SectionTitle("Today's habits")
+        FDCard {
+            HabitType.entries.forEach { h ->
+                val done = todayHabits[h] == true
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (done) FD.Accent else FD.TextFaint)
+                    Spacer(Modifier.width(10.dp)); Text(h.label, Modifier.weight(1f))
+                    if (h == HabitType.WORKOUT || h == HabitType.MEASUREMENT) TextButton({ actions.run(onDone = { refresh++ }) { repo.setHabit(Dates.today(), h.name, !done) } }) { Text(if (done) "Undo" else "Mark", color = FD.Accent) }
+                    else Text("auto", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                }
+            }
+            Text("Most habits tick automatically from what you log. Missed days never erase past progress.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         }
     }
     if (creating) {
         var name by remember { mutableStateOf("30-day challenge") }; var daysStr by remember { mutableStateOf("30") }
-        var habits by remember { mutableStateOf(setOf(HabitType.WORKOUT, HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET)) }
+        // On by default for Pro. Off for free users, who can still run any challenge with their own plans.
+        var withAi by remember { mutableStateOf(isPro) }
+        // An AI plan has rest days, so a daily workout habit would mark them as missed.
+        var habits by remember { mutableStateOf(setOf(HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET) + if (isPro) emptySet() else setOf(HabitType.WORKOUT)) }
         val daysVal = daysStr.toIntOrNull() ?: 0
-        FDDialog("New challenge", { creating = false }, "Start", confirmEnabled = name.isNotBlank() && daysVal in 1..365 && habits.isNotEmpty(), onConfirm = {
-            actions.run("Challenge started", guardKey = "start_challenge", onDone = { creating = false }) {
+        FDDialog("New challenge", { creating = false }, if (withAi) "Next" else "Start",
+            confirmEnabled = name.isNotBlank() && daysVal in (if (withAi) Transformation.MIN_DAYS else 1)..365 && habits.isNotEmpty(), onConfirm = {
+            if (withAi) {
+                creating = false
+                nav(R.newChallengePlans(daysVal, name.trim(), habits.joinToString(",") { it.name }))
+            } else actions.run("Challenge started", guardKey = "start_challenge", onDone = { creating = false }) {
                 repo.startChallenge(Challenge(name = name.trim(), durationDays = daysVal, startEpochDay = Dates.today(), habits = habits.joinToString(",") { it.name }))
             }
         }) {
@@ -304,7 +323,11 @@ fun ChallengesScreen(back: () -> Unit) {
                 daysStr = "$it"; name = "$it-day ${if (it == 100) "transformation" else "challenge"}"
             })
             TextInput(name, { name = it }, "Name")
-            NumberField(daysStr, { daysStr = it }, "Custom length (1–365 days)", decimal = false)
+            NumberField(daysStr, { daysStr = it }, "Custom length (${if (withAi) Transformation.MIN_DAYS else 1}–365 days)", decimal = false)
+            FDSwitchRow("Workout & meal plan made with AI" + if (isPro) "" else " · PRO", withAi, { on ->
+                withAi = on
+                habits = if (on) habits - HabitType.WORKOUT else habits + HabitType.WORKOUT
+            }, subtitle = if (withAi) "Next, choose your goal and training days" else "Off: the challenge only tracks your habits")
             Text("Daily habits to complete", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             MultiChips(HabitType.entries, habits, { it.label }, { h -> habits = if (h in habits) habits - h else habits + h })
         }
