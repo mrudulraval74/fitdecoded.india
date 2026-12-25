@@ -3,9 +3,11 @@ package com.fitdecoded.india
 import com.fitdecoded.india.notify.TrialReminder
 import com.fitdecoded.india.owner.OwnerSync.AiAllowance
 import com.fitdecoded.india.ui.screens.pro.TrialRecap
+import com.fitdecoded.india.ui.screens.pro.aiUseNote
 import com.fitdecoded.india.ui.screens.pro.allowanceAmounts
 import com.fitdecoded.india.ui.screens.pro.allowanceNote
 import com.fitdecoded.india.ui.screens.pro.allowancePerk
+import com.fitdecoded.india.ui.screens.pro.planName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -66,5 +68,17 @@ class AiAllowanceTest {
         assertEquals("You logged 1 meal and asked the coach 0 questions", TrialRecap(1, 0).line)
         val w = TrialRecap.window(10L * 24 * 60 * 60 * 1000)
         assertEquals(7L * 24 * 60 * 60 * 1000, w.first)
+    }
+
+    @Test fun usedIsTheLimitMinusWhatsLeft() {
+        assertEquals(27.5, AiAllowance("paid", "month", 40.0, 12.5, null, false).usedInr, 0.001)
+        assertEquals(0.0, AiAllowance("free", "month", 5.0, 9.0, null, false).usedInr, 0.0)
+    }
+
+    @Test fun everyPlanHasANameAndOnlyFreeExplainsWhatItCanUse() {
+        fun a(tier: String) = AiAllowance(tier, "month", 5.0, 5.0, null, false)
+        assertEquals(listOf("Free", "Free trial", "Pro (weekly)", "Pro"), listOf("free", "trial", "weekly", "paid").map { planName(a(it)) })
+        assertTrue(aiUseNote(a("free")) != null)
+        assertNull(aiUseNote(a("trial")))
     }
 }

@@ -397,6 +397,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                     height = 104.dp,
                 )
             }
+            item { com.fitdecoded.india.ui.screens.pro.AiCreditDropdown(nav) }
             item {
                 val note = when (val a = availability) {
                     is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data and recent chat."
