@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.util.exact
 import androidx.compose.ui.focus.focusRequester
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
@@ -446,7 +447,7 @@ fun PortionDialog(
     val repo = LocalContext.current.container.repo
     var byGrams by remember { mutableStateOf(false) }
     var servings by remember { mutableStateOf("1") }
-    var grams by remember { mutableStateOf(f.servingGrams.trimmed()) }
+    var grams by remember { mutableStateOf(f.servingGrams.exact()) }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
     val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
     FDDialog(f.name, onDismiss, confirmLabel, confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {

@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import com.fitdecoded.india.util.exact
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -76,11 +77,11 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name + if (s.brand.isNotBlank()) " · ${s.brand}" else "", style = MaterialTheme.typography.titleSmall)
                         Text(SUPP_CATEGORIES.toMap()[s.category] ?: s.category, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        Text("Remaining: " + (remaining?.let { "${it.trimmed()} ${s.servingUnit}" } ?: "add a purchase") + " · today: ${takenToday.trimmed()} ${s.servingUnit}", style = MaterialTheme.typography.bodySmall,
+                        Text("Remaining: " + (remaining?.let { "${it.exact()} ${s.servingUnit}" } ?: "add a purchase") + " · today: ${takenToday.exact()} ${s.servingUnit}", style = MaterialTheme.typography.bodySmall,
                             color = if (remaining != null && remaining <= s.reorderThreshold) FD.Warning else FD.TextMuted)
                         Text(if (remTimes.isNotBlank()) "Reminders: $remTimes" else "No dose reminders · tap to schedule", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
-                    PrimaryButton("Log", { actions.run("Logged ${s.servingSize.trimmed()} ${s.servingUnit}") { repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = Dates.today(), amount = s.servingSize)) } })
+                    PrimaryButton("Log", { actions.run("Logged ${s.servingSize.exact()} ${s.servingUnit}") { repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = Dates.today(), amount = s.servingSize)) } })
                 }
                 if (remaining != null && remaining <= s.reorderThreshold) Badge("Reorder soon", FD.Warning)
             }
@@ -92,9 +93,9 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
 @Composable
 fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supplement) -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }; var brand by remember { mutableStateOf(existing?.brand ?: "") }
-    var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.trimmed() ?: "1") }
+    var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.exact() ?: "1") }
     var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
-    var reorder by remember { mutableStateOf(existing?.reorderThreshold?.trimmed() ?: "5") }
+    var reorder by remember { mutableStateOf(existing?.reorderThreshold?.exact() ?: "5") }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     val ctx = LocalContext.current
     val actions = rememberActions()
@@ -108,9 +109,9 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
                     actions.run(guardKey = "scan_supplement", onFinally = { scanning = false }) {
                         val r = com.fitdecoded.india.ai.DocumentScan.readSupplementLabel(ctx.container.ai, uri)
                         name = r.name; if (r.brand.isNotBlank()) brand = r.brand; cat = r.category
-                        r.servingSize?.let { serving = it.trimmed() }; unit = r.servingUnit
+                        r.servingSize?.let { serving = it.exact() }; unit = r.servingUnit
                         if (r.directions.isNotBlank()) dose = "Label: " + r.directions
-                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.trimmed()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
+                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.exact()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
                     }
                 }, busyLabel = "Reading label…")
                 scannedNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent) }
@@ -145,18 +146,19 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
     val currency = if (com.fitdecoded.india.domain.Units.isImperial(settings?.unitSystem)) "$" else "₹"
     var s by remember { mutableStateOf<Supplement?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(id, refresh) { s = repo.supplementDao.get(id) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, refresh) { s = repo.supplementDao.get(id); missing = s == null }
     val purchases by repo.supplementDao.observePurchases(id).collectAsStateWithLifecycle(emptyList())
     val intake by repo.supplementDao.observeIntake(id).collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf(false) }; var buying by remember { mutableStateOf(false) }; var deleting by remember { mutableStateOf(false) }
-    val sup = s ?: return
+    val sup = s ?: run { if (missing) MissingItemScreen("Supplement", back); return }
     val remaining = purchases.sumOf { it.quantity } - intake.sumOf { it.amount }
     ScreenScaffold(sup.name, back, actions = {
         IconButton({ editing = true }) { Icon(Icons.Default.Edit, "Edit") }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete") }
     }) {
         FDCard {
-            KpiRow(2) { StatTile("Remaining", remaining.trimmed(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.trimmed(), Modifier, sup.servingUnit) }
+            KpiRow(2) { StatTile("Remaining", remaining.exact(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.exact(), Modifier, sup.servingUnit) }
             if (!sup.isActive) Badge("Paused", FD.TextMuted)
             if (sup.userDirectedDose.isNotBlank()) Text("Directed intake: ${sup.userDirectedDose}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
             purchases.mapNotNull { it.expiryEpochDay }.minOrNull()?.let { exp ->
@@ -181,7 +183,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Dates.fmtDay(p.purchaseEpochDay), style = MaterialTheme.typography.bodyMedium)
-                    Text("${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text("${p.quantity.exact()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 ConfirmDeleteButton("this purchase", { actions.run("Purchase removed") { repo.supplementDao.deletePurchase(p) } }, icon = Icons.Default.Close)
             }
@@ -189,8 +191,8 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         SectionTitle("Recent intake")
         intake.take(20).forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.trimmed()} ${sup.servingUnit}")
-                ConfirmDeleteButton("this dose", { actions.run { repo.deleteIntake(i) }; actions.undoable("Dose removed") { repo.logIntake(i.copy(id = 0)) } }, icon = Icons.Default.Close)
+                Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.exact()} ${sup.servingUnit}")
+                ConfirmDeleteButton("this dose", { actions.run { repo.deleteIntake(i) }; actions.undoable("Dose removed") { repo.logIntake(i.copy(id = 0), again = true) } }, icon = Icons.Default.Close)
             }
         }
     }
@@ -433,6 +435,10 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                                 "water" -> repo.addWater(action.amount.toInt())
                                                 "weight" -> {
                                                     val res = repo.addWeight(WeightEntry(weightKg = action.amount, epochDay = Dates.today(), timestamp = System.currentTimeMillis(), source = "manual", notes = "Via AI Coach"))
+                                                    if (res is FitRepository.SaveResult.BigChange) {
+                                                        actions.toast("That's a big change from your last weigh-in. Add it in the Weight log to confirm it")
+                                                        return@run
+                                                    }
                                                     if (res is FitRepository.SaveResult.PossibleDuplicate) {
                                                         actions.toast("Close weigh-in already exists today; update it in Weight log")
                                                         return@run

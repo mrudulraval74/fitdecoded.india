@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import com.fitdecoded.india.util.exact
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -212,7 +213,7 @@ fun BiomarkersScreen(back: () -> Unit) {
                     else {
                         scanDay = found.firstNotNullOfOrNull { it.epochDay } ?: Dates.today()
                         scanLab = found.first().labName
-                        scanned = found.map { ScanRow(it.type, it.value.trimmed(), it.secondary?.trimmed().orEmpty()) }
+                        scanned = found.map { ScanRow(it.type, it.value.exact(), it.secondary?.exact().orEmpty()) }
                     }
                 }
             }, busyLabel = "Reading report…")
@@ -267,9 +268,9 @@ fun BiomarkersScreen(back: () -> Unit) {
             val status = spec?.let { Biomarkers.status(it, b.value, b.secondaryValue) } ?: ""
             val inRange = status.contains("typical range", ignoreCase = true)
             val valStr = if (b.type == "blood_pressure" && b.secondaryValue != null) {
-                "${b.value.trimmed()}/${b.secondaryValue.trimmed()} ${b.unit}"
+                "${b.value.exact()}/${b.secondaryValue.exact()} ${b.unit}"
             } else {
-                "${b.value.trimmed()} ${b.unit}"
+                "${b.value.exact()} ${b.unit}"
             }
             FDCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -298,12 +299,12 @@ fun BiomarkersScreen(back: () -> Unit) {
     scanned?.let { rows ->
         ScannedReportSheet(rows, scanDay, scanLab, { scanDay = it }, { scanned = null }) { chosen ->
             actions.run("Saved ${chosen.size} result(s)", guardKey = "save_scanned", onDone = { scanned = null }) {
-                chosen.forEach { r ->
-                    val spec = Biomarkers.byKey(r.type) ?: return@forEach
-                    repo.habitDao.upsertBiomarker(BiomarkerEntry(epochDay = scanDay, type = spec.key, value = r.value.toDouble(),
+                repo.saveBiomarkers(chosen.mapNotNull { r ->
+                    val spec = Biomarkers.byKey(r.type) ?: return@mapNotNull null
+                    BiomarkerEntry(epochDay = scanDay, type = spec.key, value = r.value.toDouble(),
                         secondaryValue = if (spec.key == "blood_pressure") r.secondary.toDoubleOrNull() else null, unit = spec.unit,
-                        source = "manual", notes = listOf("From photo", scanLab).filter { it.isNotBlank() }.joinToString(" · ")))
-                }
+                        source = "manual", notes = listOf("From photo", scanLab).filter { it.isNotBlank() }.joinToString(" · "))
+                })
             }
         }
     }
@@ -321,7 +322,7 @@ fun BiomarkersScreen(back: () -> Unit) {
         FDDialog("Log biomarker", { adding = false }, "Save", confirmEnabled = valid, onConfirm = {
             val pVal = primary ?: return@FDDialog
             actions.run("Saved ${spec.label}", guardKey = "save_biomarker", onDone = { adding = false }) {
-                repo.habitDao.upsertBiomarker(
+                repo.saveBiomarkers(listOf(
                     BiomarkerEntry(
                         epochDay = labDay,
                         type = spec.key,
@@ -331,7 +332,7 @@ fun BiomarkersScreen(back: () -> Unit) {
                         source = "manual",
                         notes = notes.trim(),
                     ),
-                )
+                ))
             }
         }) {
             ChoiceChips(Biomarkers.TYPES, spec, { it.label }, { spec = it; valStr = ""; secStr = "" }, scrollable = true)
@@ -360,8 +361,8 @@ fun CycleScreen(back: () -> Unit) {
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val logs by repo.habitDao.observeCycleLogs().collectAsStateWithLifecycle(emptyList())
     val enabled = settings?.cycleTrackingEnabled == true
-    val today = remember { Dates.today() }
-    var selectedDay by remember { mutableLongStateOf(today) }
+    val today = rememberToday()
+    var selectedDay by remember(today) { mutableLongStateOf(today) }
     var pickingCycleDate by remember { mutableStateOf(false) }
     val existingForDay = logs.firstOrNull { it.epochDay == selectedDay }
 

@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.home
 
+import com.fitdecoded.india.ui.components.rememberToday
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -77,7 +78,7 @@ private val routeToTool: Map<String, String> by lazy {
 @Composable
 fun rememberTools(): List<Tool> {
     val c = LocalContext.current.container
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     val slot = remember { defaultMeal().name }
     return remember(today, slot, c.auth.configured) { buildTools(today, slot, c.auth.configured) }
 }

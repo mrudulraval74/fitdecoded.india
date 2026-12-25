@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -107,7 +108,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
                 FDCard(padding = 10.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(ing.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        var g by remember(ing.foodId, ing.name) { mutableStateOf(ing.grams.trimmed()) }
+                        var g by remember(ing.foodId, ing.name) { mutableStateOf(ing.grams.exact()) }
                         NumberField(g, { g = it; it.toDoubleOrNull()?.let { v -> ingredients[i] = ing.copy(grams = v) } }, "g", Modifier.width(96.dp))
                         IconButton({ ingredients.removeAt(i) }) { Icon(Icons.Default.Close, "Remove ${ing.name}", tint = FD.TextFaint) }
                     }

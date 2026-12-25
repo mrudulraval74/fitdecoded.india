@@ -51,14 +51,18 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     /** Writes a backup to [target] (a SAF document Uri). Returns the manifest. */
     suspend fun createBackup(target: Uri, password: String?): BackupManifest = withContext(Dispatchers.IO) {
         if (password != null) require(password.length >= 8) { "Password must be at least 8 characters" }
-        val zipBytes = buildZip()
-        val out = if (password.isNullOrEmpty()) zipBytes.first else encrypt(zipBytes.first, password)
-        context.contentResolver.openOutputStream(target, "w")?.use { it.write(out) } ?: throw BackupException("Can't write to the chosen location")
-        zipBytes.second
+        withTempZip { zip, manifest ->
+            // Encrypting needs the whole ZIP in memory once; without a password it's copied straight from the file.
+            val sealed = if (password.isNullOrEmpty()) null else encrypt(zip.readBytes(), password)
+            context.contentResolver.openOutputStream(target, "w")?.use { out ->
+                if (sealed != null) out.write(sealed) else zip.inputStream().use { it.copyTo(out) }
+            } ?: throw BackupException("Can't write to the chosen location")
+            manifest
+        }
     }
 
     /** Unencrypted backup ZIP in memory (cloud sync encrypts it before upload). */
-    suspend fun snapshotBytes(extraEntries: Map<String, ByteArray> = emptyMap()): ByteArray = withContext(Dispatchers.IO) { buildZip(extraEntries).first }
+    suspend fun snapshotBytes(extraEntries: Map<String, ByteArray> = emptyMap()): ByteArray = withContext(Dispatchers.IO) { withTempZip(extraEntries) { zip, _ -> zip.readBytes() } }
 
     /** Just the database file, consistent (WAL flushed): cheaper than [snapshotBytes] when photos aren't needed. */
     suspend fun dbSnapshotBytes(): ByteArray = withContext(Dispatchers.IO) {
@@ -70,10 +74,11 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     suspend fun createSafetyBackup(): File = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, safetyFolder).apply { mkdirs() }
         dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(2)?.forEach { it.delete() } // keep last 3
-        File(dir, "before_restore_${System.currentTimeMillis()}.fdbackup").apply { writeBytes(buildZip().first) }
+        File(dir, "before_restore_${System.currentTimeMillis()}.fdbackup").also { out -> withTempZip { zip, _ -> zip.copyTo(out, overwrite = true) } }
     }
 
-    private fun buildZip(extraEntries: Map<String, ByteArray> = emptyMap()): Pair<ByteArray, BackupManifest> {
+    /** Builds the backup ZIP in a temporary file, hands it to [use] and deletes it. Kept on disk so photos don't fill the memory. */
+    private fun <T> withTempZip(extraEntries: Map<String, ByteArray> = emptyMap(), use: (File, BackupManifest) -> T): T {
         // Flush WAL into the main db file so a single-file copy is consistent.
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
         val dbFile = context.getDatabasePath(databaseName)
@@ -96,7 +101,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
             }
             extraEntries.forEach { (name, bytes) -> zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
         }
-        return tmp.readBytes() to manifest
+        return use(tmp, manifest)
         } finally {
             tmp.delete()
         }
@@ -106,8 +111,12 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
 
     /** Reads and validates a backup without changing anything. */
     suspend fun inspect(source: Uri, password: String?): Inspected = withContext(Dispatchers.IO) {
-        val raw = context.contentResolver.openInputStream(source)?.use { it.readBytes() } ?: throw BackupException("Can't open the backup file")
-        inspectBytes(raw, password)
+        // Through a file, so its size is known: reading a stream of unknown length takes up to three times its size in memory.
+        val tmp = File.createTempFile("restore", ".tmp", context.cacheDir)
+        try {
+            context.contentResolver.openInputStream(source)?.use { i -> tmp.outputStream().use { i.copyTo(it) } } ?: throw BackupException("Can't open the backup file")
+            inspectBytes(tmp.readBytes(), password)
+        } finally { tmp.delete() }
     }
 
     fun isEncrypted(raw: ByteArray) = raw.size > magic.size && raw.copyOfRange(0, magic.size).contentEquals(magic)

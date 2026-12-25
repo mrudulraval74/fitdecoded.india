@@ -36,7 +36,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val units = settings?.unitSystem
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     var days by rememberSaveable { mutableIntStateOf(7) }
     var filter by rememberSaveable { mutableStateOf<LogKind?>(null) }
     var refresh by remember { mutableIntStateOf(0) }

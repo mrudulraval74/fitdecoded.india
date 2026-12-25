@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.nav
 
+import kotlinx.coroutines.flow.first
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.animation.*
@@ -99,6 +100,10 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect
+        // Opened from a notification, the widget or a shortcut: this runs before the pages exist, and moving to one
+        // then crashed the app. Wait for the first page to be there and drawn.
+        nav.currentBackStackEntryFlow.first()
+        repeat(2) { withFrameNanos { } }
         if (target.isNotBlank() && target != route) {
             if (isTabRoot(target)) {
                 nav.switchTab(target)

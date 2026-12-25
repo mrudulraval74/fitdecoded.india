@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.ui.i18n.Text
 import android.app.Activity
 import android.content.Intent
@@ -311,11 +312,11 @@ fun FuelScreen(nav: (String) -> Unit) {
     editItem?.let { item ->
         val isQuickAdd = item.servingLabel == "Quick add"
         var qName by remember(item.id) { mutableStateOf(item.name) }
-        var grams by remember(item.id) { mutableStateOf(item.grams.trimmed()) }
-        var qKcal by remember(item.id) { mutableStateOf(item.kcal.trimmed()) }
-        var qPro by remember(item.id) { mutableStateOf(item.protein.trimmed()) }
-        var qCarb by remember(item.id) { mutableStateOf(item.carbs.trimmed()) }
-        var qFat by remember(item.id) { mutableStateOf(item.fat.trimmed()) }
+        var grams by remember(item.id) { mutableStateOf(item.grams.exact()) }
+        var qKcal by remember(item.id) { mutableStateOf(item.kcal.exact()) }
+        var qPro by remember(item.id) { mutableStateOf(item.protein.exact()) }
+        var qCarb by remember(item.id) { mutableStateOf(item.carbs.exact()) }
+        var qFat by remember(item.id) { mutableStateOf(item.fat.exact()) }
         // The food's own unit (1 roti, 1 katori, 1 scoop…) so the amount can be changed as a count, not only grams.
         val food by produceState<com.fitdecoded.india.data.db.FoodItem?>(null, item.foodId) { value = item.foodId?.let { repo.foodDao.get(it) } }
         val unit = remember(item, food) { servingUnitFor(item, food) }
@@ -338,16 +339,16 @@ fun FuelScreen(nav: (String) -> Unit) {
                     // How many: − 2 + in whole units of the food (1 roti → 2 → 3); ½ is a chip.
                     Text("Servings · ${unit.label} each", style = MaterialTheme.typography.labelLarge, color = FD.TextMuted)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalIconButton({ grams = (stepServings(count, -1) * unit.grams).trimmed() },
+                        FilledTonalIconButton({ grams = (stepServings(count, -1) * unit.grams).exact() },
                             enabled = count > 0.5) { Icon(Icons.Default.Remove, "One less") }
                         Text(if (count > 0) count.trimmed() else "–", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f).semantics { contentDescription = "${count.trimmed()} ${unit.label}" })
-                        FilledTonalIconButton({ grams = (stepServings(count, +1) * unit.grams).trimmed() }) {
+                        FilledTonalIconButton({ grams = (stepServings(count, +1) * unit.grams).exact() }) {
                             Icon(Icons.Default.Add, "One more")
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0.5, 1.0, 2.0, 3.0, 4.0).forEach { n -> FDChip(if (n == 0.5) "½" else n.trimmed(), kotlin.math.abs(count - n) < 0.01) { grams = (n * unit.grams).trimmed() } }
+                        listOf(0.5, 1.0, 2.0, 3.0, 4.0).forEach { n -> FDChip(if (n == 0.5) "½" else n.trimmed(), kotlin.math.abs(count - n) < 0.01) { grams = (n * unit.grams).exact() } }
                     }
                     NumberField(grams, { grams = it }, "Or exact amount", suffix = "g")
                     Text("${(item.kcal * f).fmt0()} kcal · P ${(item.protein * f).fmt1()} g · C ${(item.carbs * f).fmt1()} g · F ${(item.fat * f).fmt1()} g", color = FD.TextMuted)

@@ -31,7 +31,7 @@ fun HealthHubScreen(
     val c = LocalContext.current.container
     val repo = c.repo
     val actions = rememberActions()
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     val dow = remember(today) { Dates.date(today).dayOfWeek.value }
 
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
