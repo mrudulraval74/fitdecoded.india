@@ -3,11 +3,14 @@ package com.fitdecoded.india
 import com.fitdecoded.india.notify.TrialReminder
 import com.fitdecoded.india.owner.OwnerSync.AiAllowance
 import com.fitdecoded.india.ui.screens.pro.TrialRecap
+import com.fitdecoded.india.ui.screens.pro.aiUseNote
 import com.fitdecoded.india.ui.screens.pro.allowanceAmounts
 import com.fitdecoded.india.ui.screens.pro.allowanceNote
 import com.fitdecoded.india.ui.screens.pro.allowancePerk
 import com.fitdecoded.india.ui.screens.pro.usageLine
 import com.fitdecoded.india.owner.OwnerSync
+import com.fitdecoded.india.ui.screens.pro.creditNote
+import com.fitdecoded.india.ui.screens.pro.planName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -88,5 +91,25 @@ class AiAllowanceTest {
         // After a refill (new window) the count starts again from this answer.
         val refilled = answer.copy(resetsAt = answer.resetsAt!! + 1)
         assertEquals(500L, OwnerSync.withCallUsage(synced, refilled, obj("""{"input_tokens":400,"output_tokens":100}""")).tokens)
+    }
+
+    @Test fun usedIsTheLimitMinusWhatsLeft() {
+        assertEquals(27.5, AiAllowance("paid", "month", 40.0, 12.5, null, false).usedInr, 0.001)
+        assertEquals(0.0, AiAllowance("free", "month", 5.0, 9.0, null, false).usedInr, 0.0)
+    }
+
+    @Test fun everyPlanHasANameAndOnlyFreeExplainsWhatItCanUse() {
+        fun a(tier: String) = AiAllowance(tier, "month", 5.0, 5.0, null, false)
+        assertEquals(listOf("Free", "Free trial", "Pro (weekly)", "Pro"), listOf("free", "trial", "weekly", "paid").map { planName(a(it)) })
+        assertTrue(aiUseNote(a("free")) != null)
+        assertNull(aiUseNote(a("trial")))
+    }
+
+    @Test fun thePopUpsShortLineSaysWhatHappensNext() {
+        assertEquals("Refills every week", creditNote(AiAllowance("weekly", "week", 10.0, 6.0, null, false)))
+        assertEquals("For your whole trial", creditNote(AiAllowance("trial", "trial", 3.0, 1.0, null, false)))
+        assertEquals("Used up. Pick a plan", creditNote(AiAllowance("trial", "trial", 3.0, 0.0, null, false)))
+        assertEquals("Used up. Back next month", creditNote(AiAllowance("free", "month", 5.0, 0.0, null, false)))
+        assertEquals("On a lighter model", creditNote(AiAllowance("paid", "month", 40.0, 0.0, null, true)))
     }
 }

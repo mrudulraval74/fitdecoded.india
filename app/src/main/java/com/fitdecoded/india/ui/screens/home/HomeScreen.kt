@@ -219,6 +219,8 @@ fun HomeScreen(nav: (String) -> Unit) {
 
         com.fitdecoded.india.owner.OwnerNotices()
 
+        com.fitdecoded.india.ui.screens.pro.AiCreditChip(nav, Modifier.align(Alignment.End))
+
         // Sync conflict / update: one-tap resolution, with a confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
         val ctx = LocalContext.current

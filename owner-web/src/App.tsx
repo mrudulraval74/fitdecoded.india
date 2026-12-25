@@ -5,6 +5,7 @@ import { Icon, type IconName } from "./ui";
 import type { Portal } from "./pages/GymPortal";
 import { GymFilterProvider, GymFilterSelect } from "./gymFilter";
 import { loadAttention, type Badges } from "./attention";
+import { AiCredit } from "./AiCredit";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Installs = lazy(() => import("./pages/Installs"));
@@ -113,6 +114,7 @@ function Console({ session, page, menuOpen, setMenuOpen, badges, setBadges, show
       <nav className={"side" + (menuOpen ? " open" : "")}>
         <div className="brand">
           <div className="wordmark"><b>Fit<em>Decoded</em></b><span>Owner console</span></div>
+          <AiCredit page={page} />
           <button className="ghost small menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>{menuOpen ? "Close" : "Menu"}</button>
         </div>
         <GymFilterSelect />

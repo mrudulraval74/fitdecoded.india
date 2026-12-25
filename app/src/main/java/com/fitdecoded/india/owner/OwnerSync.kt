@@ -60,6 +60,9 @@ class OwnerSync(
         /** Share left, 0..1, for a progress bar. */
         val fractionLeft: Float get() = if (limitInr <= 0) 0f else (leftInr / limitInr).toFloat().coerceIn(0f, 1f)
 
+        /** What this period's AI has cost so far. */
+        val usedInr: Double get() = spentInr ?: (limitInr - leftInr).coerceAtLeast(0.0)
+
         /** "₹3.40 AI left this month", "₹8 AI left this week", "₹2 AI left in your trial". */
         val label: String get() {
             val amount = if (leftInr == Math.floor(leftInr)) "₹${leftInr.toLong()}" else "₹" + String.format(java.util.Locale.US, "%.2f", leftInr)
