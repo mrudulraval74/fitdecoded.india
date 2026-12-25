@@ -1,7 +1,10 @@
 package com.fitdecoded.india.ui.screens.log
 
 import com.fitdecoded.india.data.repo.RepeatDoseException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -183,22 +186,41 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                 if (hits.isEmpty()) Text("Nothing called \"$q\" to log here.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
                 IconGrid(hits.map { cell(it) } + links)
             } else {
-                val snap = food.first(); val water = quick[0]; val fast = quick[1]
-                BentoTop(
-                    big = { m -> BigTile(snap.icon, snap.label, "Photo or packet label", m, pro = pro(snap)) { tap(snap) } },
-                    top = { m -> SmallTile(water.icon, "Water $waterLabel", "Saves at once", m) { tap(water) } },
-                    bottom = { m -> SmallTile(fast.icon, fast.label, if (activeFast == null) "Uses your last length" else "Started ${Dates.fmtTime(activeFast!!.startAt)}", m, pill = TilePill("One tap"), strong = true) { tap(fast) } },
-                )
-                // Active supplements and medicines, two to a row; each one saves with a tap.
-                quick.drop(2).chunked(2).forEach { pair ->
-                    BentoRow(
-                        left = { m -> SmallTile(pair[0].icon, pair[0].label, "Saves at once", m) { tap(pair[0]) } },
-                        right = { m -> if (pair.size > 1) SmallTile(pair[1].icon, pair[1].label, "Saves at once", m) { tap(pair[1]) } else Spacer(m) },
-                    )
+                // One-tap logs as slim rows in one card: water, fasting, and each active supplement or medicine.
+                val water = quick[0]; val fast = quick[1]
+                SectionTitle("One tap")
+                FDCard(padding = 4.dp) {
+                    QuickRow(water.icon, "Water $waterLabel", "Saves at once") { tap(water) }
+                    QuickRow(fast.icon, fast.label, if (activeFast == null) "Uses your last length" else "Started ${Dates.fmtTime(activeFast!!.startAt)}") { tap(fast) }
+                    quick.drop(2).forEach { t -> QuickRow(t.icon, t.label, "Saves at once") { tap(t) } }
                 }
                 SectionTitle("Everything else")
-                IconGrid((food.drop(1) + pages).map { cell(it) } + links, columns = 5)
+                IconGrid((food + pages).map { cell(it) } + links, columns = 5)
             }
+        }
+    }
+}
+
+/** One slim row in "One tap": icon, name and what a tap does, with a small Log button; the whole row is the button. */
+@Composable
+private fun QuickRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.BgSecondary), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(FD.Strong).padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text("Log", style = MaterialTheme.typography.labelLarge, color = FD.OnStrong)
         }
     }
 }
