@@ -7,6 +7,7 @@ import com.fitdecoded.india.ui.screens.pro.aiUseNote
 import com.fitdecoded.india.ui.screens.pro.allowanceAmounts
 import com.fitdecoded.india.ui.screens.pro.allowanceNote
 import com.fitdecoded.india.ui.screens.pro.allowancePerk
+import com.fitdecoded.india.ui.screens.pro.creditNote
 import com.fitdecoded.india.ui.screens.pro.planName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -80,5 +81,13 @@ class AiAllowanceTest {
         assertEquals(listOf("Free", "Free trial", "Pro (weekly)", "Pro"), listOf("free", "trial", "weekly", "paid").map { planName(a(it)) })
         assertTrue(aiUseNote(a("free")) != null)
         assertNull(aiUseNote(a("trial")))
+    }
+
+    @Test fun thePopUpsShortLineSaysWhatHappensNext() {
+        assertEquals("Refills every week", creditNote(AiAllowance("weekly", "week", 10.0, 6.0, null, false)))
+        assertEquals("For your whole trial", creditNote(AiAllowance("trial", "trial", 3.0, 1.0, null, false)))
+        assertEquals("Used up. Pick a plan", creditNote(AiAllowance("trial", "trial", 3.0, 0.0, null, false)))
+        assertEquals("Used up. Back next month", creditNote(AiAllowance("free", "month", 5.0, 0.0, null, false)))
+        assertEquals("On a lighter model", creditNote(AiAllowance("paid", "month", 40.0, 0.0, null, true)))
     }
 }

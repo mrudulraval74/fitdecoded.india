@@ -1,24 +1,26 @@
 package com.fitdecoded.india.ui.screens.pro
 
 import com.fitdecoded.india.ui.i18n.Text
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -29,9 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.owner.OwnerSync
 import com.fitdecoded.india.ui.components.FDCard
-import com.fitdecoded.india.ui.components.KeyValue
-import com.fitdecoded.india.ui.components.SecondaryButton
-import com.fitdecoded.india.ui.components.glass
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
 
@@ -55,62 +54,68 @@ fun AiAllowanceCard(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(allowanceNote(a), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        aiUseNote(a)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 
 /**
- * "AI credit · ₹32.50 left ▾": one slim row that opens to show what's left, what's used and when it refills, for free,
- * trial and Pro accounts alike. Free accounts have their own allowance, for the AI outside Pro (see [aiUseNote]).
- * Hidden while the owner has AI switched off.
+ * Small "₹32.50 left ▾" button that opens a small pop-up with what's used, what's left and when it refills, for free,
+ * trial and Pro accounts alike. Hidden while the owner has AI switched off, and until the server has said.
  */
 @Composable
-fun AiCreditDropdown(nav: (String) -> Unit, modifier: Modifier = Modifier) {
+fun AiCreditChip(nav: (String) -> Unit, modifier: Modifier = Modifier) {
     val owner = LocalContext.current.container.owner
     val allowance by owner.aiAllowance.collectAsStateWithLifecycle()
     val remote by owner.state.collectAsStateWithLifecycle()
     if (!owner.configured || !remote.aiEnabled || remote.blocked) return
-    AiCreditPanel(allowance, onPlans = { nav(R.PAYWALL) }, modifier = modifier)
+    allowance?.let { AiCreditMenu(it, onPlans = { nav(R.PAYWALL) }, modifier = modifier) }
 }
 
 @Composable
-internal fun AiCreditPanel(a: OwnerSync.AiAllowance?, onPlans: () -> Unit, modifier: Modifier = Modifier, startOpen: Boolean = false) {
-    var open by rememberSaveable { mutableStateOf(startOpen) }
-    val tone = if (a == null || a.fractionLeft > 0.2f) FD.Accent else FD.Warning
-    Column(modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).animateContentSize()) {
+internal fun AiCreditMenu(a: OwnerSync.AiAllowance, onPlans: () -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val tone = if (a.fractionLeft > 0.2f) FD.Accent else FD.Warning
+    val small = MaterialTheme.typography.labelMedium
+    Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClickLabel = if (open) "Hide AI credit" else "Show AI credit") { open = !open }
+            Modifier.clip(CircleShape).background(FD.BgSecondary)
+                .clickable(role = Role.Button, onClickLabel = "Show AI credit") { open = true }
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .heightIn(min = 32.dp).padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.AutoAwesome, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("AI credit", style = MaterialTheme.typography.titleSmall, color = FD.Text, modifier = Modifier.weight(1f))
-            if (a != null) Text("${rupees(a.leftInr)} left", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = tone)
-            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = FD.TextMuted, modifier = Modifier.padding(start = 4.dp).size(22.dp))
+            Icon(Icons.Default.AutoAwesome, "AI credit", tint = FD.Accent, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("${rupees(a.leftInr)} left", style = small, fontWeight = FontWeight.Bold, color = tone)
+            Icon(Icons.Default.ExpandMore, null, tint = FD.TextMuted, modifier = Modifier.size(16.dp))
         }
-        if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
-            if (a == null) {
-                Text("Your AI credit shows here once the app has connected to the internet.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                return@Column
-            }
-            LinearProgressIndicator(progress = { a.fractionLeft }, modifier = Modifier.fillMaxWidth().height(8.dp), color = tone, trackColor = FD.Border)
-            Spacer(Modifier.height(8.dp))
-            KeyValue("Plan", planName(a))
-            KeyValue("Total credit", rupees(a.limitInr) + when (a.period) { "week" -> " a week"; "trial" -> " for the trial"; else -> " a month" })
-            KeyValue("Used so far", rupees(a.usedInr))
-            KeyValue("Left", rupees(a.leftInr))
-            Spacer(Modifier.height(6.dp))
-            Text(allowanceNote(a), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            aiUseNote(a)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 4.dp)) }
-            if (a.tier == "free" || a.tier == "trial") {
-                Spacer(Modifier.height(10.dp))
-                SecondaryButton("See Pro plans", onPlans, Modifier.fillMaxWidth())
+        DropdownMenu(open, { open = false }, containerColor = FD.Panel, shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.width(190.dp).padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("AI credit · ${planName(a)}", style = small, fontWeight = FontWeight.Bold, color = FD.Text)
+                LinearProgressIndicator(progress = { a.fractionLeft }, modifier = Modifier.fillMaxWidth().height(4.dp), color = tone, trackColor = FD.Border)
+                Text("${rupees(a.usedInr)} used of ${rupees(a.limitInr)}", style = small, color = FD.TextMuted)
+                Text(creditNote(a), style = small, color = FD.TextMuted)
+                if (a.tier == "free" || a.tier == "trial") Text("See Pro plans", style = small, fontWeight = FontWeight.Bold, color = FD.Accent,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { open = false; onPlans() }.padding(vertical = 8.dp))
             }
         }
     }
 }
+
+/** One short line for the pop-up: when the credit refills, or what happens now it's used up. */
+internal fun creditNote(a: OwnerSync.AiAllowance): String {
+    val on = refillDay(a)
+    return when {
+        a.cheapMode -> "On a lighter model" + (on?.let { " until $it" } ?: "")
+        a.leftInr <= 0 && a.tier == "trial" -> "Used up. Pick a plan"
+        a.leftInr <= 0 -> "Used up. Back " + (on?.let { "on $it" } ?: "next month")
+        a.tier == "trial" -> "For your whole trial"
+        else -> "Refills " + (on?.let { "on $it" } ?: "every ${a.period}")
+    }
+}
+
+private fun refillDay(a: OwnerSync.AiAllowance): String? =
+    a.resetsAt?.let { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) }
 
 internal fun planName(a: OwnerSync.AiAllowance): String = when (a.tier) { "trial" -> "Free trial"; "weekly" -> "Pro (weekly)"; "paid" -> "Pro"; else -> "Free" }
 
@@ -122,7 +127,7 @@ private fun rupees(v: Double) = if (v == Math.floor(v)) "₹${v.toLong()}" else 
 
 /** The line under the bar: what happens when it runs out, and when it refills. */
 internal fun allowanceNote(a: OwnerSync.AiAllowance): String {
-    val resets = a.resetsAt?.let { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) }
+    val resets = refillDay(a)
     val paid = a.tier == "paid" || a.tier == "weekly"
     return when {
         a.cheapMode -> "Used up, so AI is on a lighter model" + (resets?.let { " until it refills on $it." } ?: ".")
