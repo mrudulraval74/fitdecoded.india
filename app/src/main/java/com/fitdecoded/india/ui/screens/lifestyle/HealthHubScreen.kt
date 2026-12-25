@@ -120,7 +120,7 @@ fun HealthHubScreen(
             left = { m ->
                 val add = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
                 SmallTile(Icons.Default.WaterDrop, "Water", Units.fmtWater(water, unitSys) + (targets?.let { " of ${Units.fmtWater(it.waterMl, unitSys)}" } ?: ""), m,
-                    pill = TilePill(add.second, onClick = { actions.run("Logged ${add.second}", guardKey = "health_water_${add.first}") { repo.addWater(add.first) } },
+                    pill = TilePill(add.second, onClick = { actions.run("Logged ${add.second}", guardKey = "health_water_${add.first}") { repo.addWater(add.first, units = unitSys) } },
                         description = "Add ${add.second}")) { nav(R.WATER) }
             },
             right = { m ->

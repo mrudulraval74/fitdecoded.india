@@ -87,7 +87,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val quick = buildList {
         add(LogTile("Water $waterLabel", Icons.Default.WaterDrop, FD.Water, keywords = "drink hydration", quick = {
             oneTap("water", "Water $waterLabel logged") {
-                val id = repo.lifestyleDao.insertWater(WaterEntry(epochDay = today, amountMl = waterMl))
+                val id = repo.addWater(waterMl, today, units)
                 return@oneTap { repo.lifestyleDao.deleteWater(WaterEntry(id = id, epochDay = today, amountMl = waterMl)) }
             }
         }))

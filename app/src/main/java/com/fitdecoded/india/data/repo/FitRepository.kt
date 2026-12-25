@@ -15,6 +15,7 @@ import com.fitdecoded.india.domain.SupplementLink
 import com.fitdecoded.india.data.seed.FoodSeedSupplements
 import com.fitdecoded.india.ui.screens.fuel.SUPPLEMENTS_MEAL
 import com.fitdecoded.india.domain.TrainingMath
+import com.fitdecoded.india.domain.WaterLimit
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.ImageStore
 import com.fitdecoded.india.util.trimmed
@@ -119,7 +120,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun saveCustomTargets(t: NutritionTargets) {
         require(t.calories in 800..6000, "Calories must be between 800 and 6000")
         require(t.proteinG in 0..400 && t.carbsG in 0..800 && t.fatG in 0..300, "Macro targets look out of range")
-        require(t.waterMl in 500..8000, "Water target must be 500–8000 ml")
+        require(t.waterMl in 500..WaterLimit.DAILY_ML, "Water target must be 500–${WaterLimit.DAILY_ML} ml")
         profileDao.upsertTargets(t.copy(isCustom = true, updatedAt = System.currentTimeMillis()))
     }
 
@@ -666,7 +667,15 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun deletePhoto(p: ProgressPhoto) { bodyDao.deletePhoto(p); images.delete(p.filePath) }
 
     // ---------- Lifestyle ----------
-    suspend fun addWater(ml: Int, day: Long = Dates.today()) { require(ml in 1..5000, "Amount must be 1–5000 ml"); lifestyleDao.insertWater(WaterEntry(epochDay = day, amountMl = ml)) }
+    /** Logs [ml] of water and returns the entry's id. Refuses it, in the user's [units], when the day would pass [WaterLimit.DAILY_ML]. */
+    suspend fun addWater(ml: Int, day: Long = Dates.today(), units: String? = null): Long {
+        require(ml in 1..5000, "Amount must be 1–5000 ml")
+        // One transaction, so quick taps can't all read the old total and slip past the limit together.
+        return db.withTransaction {
+            WaterLimit.refusal(lifestyleDao.waterTotal(day), ml, units)?.let { throw ValidationException(it) }
+            lifestyleDao.insertWater(WaterEntry(epochDay = day, amountMl = ml))
+        }
+    }
 
     suspend fun saveSleep(s: SleepEntry) {
         require(s.sleepEnd > s.sleepStart, "Wake-up time must be after sleep time")

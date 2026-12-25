@@ -22,6 +22,7 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
 import com.fitdecoded.india.domain.MUSCLE_GROUPS
 import com.fitdecoded.india.domain.Units
+import com.fitdecoded.india.domain.WaterLimit
 import com.fitdecoded.india.health.HealthConnectSync
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.theme.FD
@@ -48,6 +49,9 @@ fun WaterScreen(back: () -> Unit) {
     LaunchedEffect(total) { history = repo.lifestyleDao.waterByDay(today - 13, today) }
     ScreenScaffold("Water", back) {
         val target = targets?.waterMl ?: 2500
+        val room = WaterLimit.roomMl(total)
+        val quickPresets = if (imperial) listOf(237 to "+8 oz", 355 to "+12 oz", 473 to "+16 oz", 710 to "+24 oz")
+            else listOf(150 to "+150", 250 to "+250", 500 to "+500", 750 to "+750")
         FDHeroCoverCard(
             imageRes = AppR.drawable.hero_fasting_habits,
             title = "${Units.fmtWater(total, unitSys)} of ${Units.fmtWater(target, unitSys)}",
@@ -64,11 +68,9 @@ fun WaterScreen(back: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.width(16.dp))
-                val quickPresets = if (imperial) listOf(237 to "+8 oz", 355 to "+12 oz", 473 to "+16 oz", 710 to "+24 oz")
-                    else listOf(150 to "+150", 250 to "+250", 500 to "+500", 750 to "+750")
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.take(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) } }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.drop(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.take(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml, units = unitSys) } }, Modifier.weight(1f), enabled = ml <= room) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.drop(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml, units = unitSys) } }, Modifier.weight(1f), enabled = ml <= room) } }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -77,9 +79,18 @@ fun WaterScreen(back: () -> Unit) {
                 SecondaryButton("Add", {
                     custom.toDoubleOrNull()?.let { v ->
                         val ml = Units.displayToMl(v, unitSys).roundToInt()
-                        if (ml > 0) actions.run(onDone = { custom = "" }) { repo.addWater(ml) }
+                        if (ml > 0) actions.run(onDone = { custom = "" }) { repo.addWater(ml, units = unitSys) }
                     }
-                })
+                }, enabled = room > 0)
+            }
+            if (room < quickPresets.maxOf { it.first }) {
+                Spacer(Modifier.height(8.dp))
+                val limit = Units.fmtWater(WaterLimit.DAILY_ML, unitSys)
+                Text(
+                    if (room == 0) "Daily limit of $limit reached. Remove an entry below if you logged too much."
+                    else "Daily limit is $limit. You can add ${Units.fmtWater(room, unitSys)} more today.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
+                )
             }
         }
         SectionTitle("Last 14 days")

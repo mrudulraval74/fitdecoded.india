@@ -29,6 +29,7 @@ interface BodyDao {
 interface LifestyleDao {
     @Query("SELECT * FROM water_entries WHERE epochDay = :day ORDER BY timestamp DESC") fun observeWater(day: Long): Flow<List<WaterEntry>>
     @Query("SELECT COALESCE(SUM(amountMl),0) FROM water_entries WHERE epochDay = :day") fun observeWaterTotal(day: Long): Flow<Int>
+    @Query("SELECT COALESCE(SUM(amountMl),0) FROM water_entries WHERE epochDay = :day") suspend fun waterTotal(day: Long): Int
     @Query("SELECT epochDay, SUM(amountMl) amount FROM water_entries WHERE epochDay BETWEEN :from AND :to GROUP BY epochDay ORDER BY epochDay")
     suspend fun waterByDay(from: Long, to: Long): List<DayAmount>
     @Query("SELECT * FROM water_entries WHERE epochDay BETWEEN :from AND :to ORDER BY timestamp DESC") suspend fun waterRange(from: Long, to: Long): List<WaterEntry>
