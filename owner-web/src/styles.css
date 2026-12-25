@@ -577,8 +577,8 @@ a.button:hover { filter: brightness(1.08); text-decoration: none; }
 @media (max-width: 860px) {
   .ai-credit { position: static; width: auto; margin-left: auto; }
   .ai-credit-btn { padding: 5px 10px; font-size: 12px; }
-  .brand .ai-credit-word { display: none; }
+  .brand .ai-credit .ai-credit-word { display: none; }
   .ai-credit + .menu-btn { margin-left: 0; }
   .ai-pop { left: 12px; right: 12px; width: auto; }
 }
-@media (max-width: 359px) { .brand .ai-credit-label { display: none; } }
+@media (max-width: 359px) { .brand .ai-credit .ai-credit-label { display: none; } }
