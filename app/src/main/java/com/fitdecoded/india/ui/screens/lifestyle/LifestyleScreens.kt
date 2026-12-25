@@ -66,13 +66,9 @@ fun WaterScreen(back: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 val quickPresets = if (imperial) listOf(237 to "+8 oz", 355 to "+12 oz", 473 to "+16 oz", 710 to "+24 oz")
                     else listOf(150 to "+150", 250 to "+250", 500 to "+500", 750 to "+750")
-                // The buttons share the space left by the ring, so all four stay readable on narrow phones.
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    quickPresets.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) }
-                        }
-                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.take(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickPresets.drop(2).forEach { (ml, lbl) -> PrimaryButton(lbl, { actions.run { repo.addWater(ml) } }, Modifier.weight(1f)) } }
                 }
             }
             Spacer(Modifier.height(10.dp))

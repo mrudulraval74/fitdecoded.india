@@ -53,7 +53,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
     ScreenScaffold("Supplements", back, actions = {
-        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
+        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = com.fitdecoded.india.ui.theme.FDBrand.NeonLime) }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
@@ -366,9 +366,9 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
         topBar = {
             FDTopBar("AI coach", back) {
                 if (savedMsgs.isNotEmpty()) {
-                    IconButton({ confirmingClear = true }) { Icon(Icons.Default.DeleteSweep, "Clear chat", tint = FD.TextMuted) }
+                    IconButton({ confirmingClear = true }) { Icon(Icons.Default.DeleteSweep, "Clear chat") }
                 }
-                IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid", tint = FD.Error) }
+                IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid") }
                 IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") }
             }
         },

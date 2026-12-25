@@ -25,7 +25,7 @@ import com.fitdecoded.india.ui.theme.FD
 @Composable
 fun ShareButton(description: String, build: suspend AppContainer.() -> ShareCardExporter.StatCard?) {
     var open by remember { mutableStateOf(false) }
-    IconButton({ open = true }) { Icon(Icons.Default.Share, description, tint = FD.Accent) }
+    IconButton({ open = true }) { Icon(Icons.Default.Share, description) }
     if (open) ShareSheet(description, onDismiss = { open = false }, build = build)
 }
 

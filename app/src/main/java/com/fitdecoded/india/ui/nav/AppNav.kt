@@ -9,14 +9,12 @@ import com.fitdecoded.india.container
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import com.fitdecoded.india.ui.components.AccentFillBrush
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -94,7 +92,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    // The floating tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
+    // The tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeOpen = WindowInsets.isImeVisible
     val showBar = showsBar(route) && !imeOpen
@@ -128,7 +126,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) GlassTabBar(route, onLog = { showLog = true }) { t -> nav.switchTab(t) }
+                if (showBar) TabBar(route, onLog = { showLog = true }) { t -> nav.switchTab(t) }
             }) { pad ->
                 Box(Modifier.fillMaxSize()) {
                     Graph(nav, Modifier.padding(pad))
@@ -332,21 +330,19 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
     }
 }
 
+/** True while the tab bar shows, so the strip behind the system navigation can take the bar's colour. */
+val tabBarShown = mutableStateOf(false)
+
 /**
- * Bottom bar: three tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
- * icon-only), and the selected one gets a lime pill behind its icon.
+ * Bottom bar: fixed to the bottom edge at full width, with two tabs, the + button and two tabs. Every tab keeps
+ * its label (easier to learn than icon-only), and the current one is green.
  */
 @Composable
-private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().height(68.dp)
-                .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
-                .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
-                .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+private fun TabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
+    DisposableEffect(Unit) { tabBarShown.value = true; onDispose { tabBarShown.value = false } }
+    Column(Modifier.fillMaxWidth().background(FD.Panel).navigationBarsPadding()) {
+        HorizontalDivider(color = FD.Border)
+        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
             tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
             LogButton(onLog, Modifier.weight(1f))
             tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
@@ -356,51 +352,44 @@ private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) ->
 
 @Composable
 private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val fill by androidx.compose.animation.animateColorAsState(if (sel) FD.Accent.copy(alpha = 0.16f) else FD.Accent.copy(alpha = 0f), label = "tabPill")
+    val ink = if (sel) FD.Accent else FD.TextFaint
     Column(
-        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+        modifier.fillMaxHeight()
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = sel; contentDescription = t.label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val pillWidth by animateDpAsState(if (sel) 46.dp else 34.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
-        Box(
-            Modifier.height(30.dp).width(pillWidth).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
-                .then(if (sel) Modifier.background(FD.AccentFill) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(width = 52.dp, height = 30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            Icon(t.icon, null, tint = ink, modifier = Modifier.size(22.dp))
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-            color = if (sel) FD.Text else FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+            color = ink, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
 
 /**
- * The one thing people do most: log something. Big, central and always one tap away. It opens
- * "Log anything", where Snap a meal is the first tile and water, doses and fasting take one tap.
+ * The one thing people do most: log something. Central and always one tap away. It opens
+ * "Log anything", where Snap a meal is the first card and water, doses and fasting take one tap.
  */
 @Composable
 private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(
-            Modifier.size(44.dp)
-                .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(AccentFillBrush)
-                .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
-                .semantics { contentDescription = "Log anything" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
+    Column(
+        modifier.fillMaxHeight()
+            .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
+            .semantics { contentDescription = "Log anything" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Accent), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Add, null, tint = FD.OnAccent, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(2.dp))
-        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-            color = FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+            color = FD.Text, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
-
 
 /** Between bottom-bar tabs: a soft cross-fade with a slight zoom. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =

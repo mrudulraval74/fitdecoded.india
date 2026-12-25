@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.i18n
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.graphics.takeOrElse
@@ -15,7 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 
 /**
  * The app's Text: same as Material 3's, but shows [text] in the chosen app language. UI files import
@@ -61,6 +64,24 @@ fun Text(
         fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
         textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
         minLines = minLines, onTextLayout = onTextLayout, style = style,
+    )
+}
+
+/**
+ * A one-line label that gets smaller when it does not fit (small phones, large text, long translations), so a
+ * button or tab never shows "Disc…". [fontSize] is the normal size; below [minSize] the text is cut with dots. Not for use inside a row or column whose
+ * height comes from IntrinsicSize.
+ */
+@Composable
+fun FitText(
+    text: String, fontSize: TextUnit, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null, style: TextStyle = LocalTextStyle.current, minSize: Float = 10f,
+) {
+    val smallest = (minSize / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp
+    androidx.compose.material3.Text(
+        text = Translator.lookup(text), modifier = modifier, color = color, fontWeight = fontWeight, style = style, letterSpacing = 0.sp,
+        autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = fontSize, stepSize = 0.5.sp),
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
 }
 

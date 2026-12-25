@@ -37,15 +37,15 @@ import com.fitdecoded.india.domain.WorkoutRecommender
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.theme.FD
-import com.fitdecoded.india.ui.theme.FDRadius
+import com.fitdecoded.india.ui.theme.FDBrand
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 
 /**
  * Today: one screen that answers "how am I doing and what do I do next?".
- * Top to bottom: who/streak, this week's logging strip, calories left with three macro rings, the
- * one-tap Snap button, today's meals, water/steps/readiness, and what's up next. Everything else
- * (trends, health, progress) lives under the You tab so this page stays calm.
+ * Top to bottom: who/streak, this week's logging strip, a card grid (what to do now, calories, workout,
+ * water, steps), macros, your shortcuts and what's up next. Meals live on Food; trends, health and
+ * progress live under the You tab, so this page stays calm.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,37 +182,38 @@ fun HomeScreen(nav: (String) -> Unit) {
                         filePrefix = "fitdecoded_day")
         }
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
-        // Header: photo, greeting and streak; Jump to and your profile on top, the rest in the ⋯ menu.
+        // Header: photo, greeting and today's status; your profile, search and streak on top, the rest in the ⋯ menu.
+        val firstName = profile?.name?.split(" ")?.firstOrNull().orEmpty()
+        // Re-checked every minute so the greeting changes while the app stays open.
+        val hour by produceState(java.time.LocalTime.now().hour) {
+            while (true) { kotlinx.coroutines.delay(60_000); value = java.time.LocalTime.now().hour }
+        }
+        val hello = greeting(hour)
+        val kcalLeft = calTarget?.let { (it - nutrition.kcal).toInt() }
         FDHeroHeader(
             imageRes = com.fitdecoded.india.R.drawable.hero_auth_welcome,
-            title = "Today",
-            height = 250.dp,
+            title = if (firstName.isBlank()) hello else "$hello, $firstName",
+            subtitle = when {
+                kcalLeft == null -> Dates.fmtDow(today)
+                kcalLeft >= 0 -> "%,d kcal left today".format(kcalLeft)
+                else -> "%,d kcal over your target today".format(-kcalLeft)
+            },
+            leading = {
+                ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
+            },
             actions = {
+                StreakChip(activeStreak) { nav(R.CHALLENGES) }
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-                Spacer(Modifier.width(4.dp))
-                ProfileAvatar(profile?.name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
                 com.fitdecoded.india.ui.components.MoreMenu(listOf(
                     com.fitdecoded.india.ui.components.MenuEntry("Activity log", Icons.Default.History) { nav(R.ACTIVITY_LOG) },
                     com.fitdecoded.india.ui.components.MenuEntry("Share today", Icons.Default.Share) { sharingDay = true },
                 ), onHero = true)
             },
         ) {
-            HeroEyebrow(Dates.fmtDow(today))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val first = profile?.name?.split(" ")?.firstOrNull().orEmpty()
-                // Re-checked every minute so the greeting changes while the app stays open.
-                val hour by produceState(java.time.LocalTime.now().hour) {
-                    while (true) { kotlinx.coroutines.delay(60_000); value = java.time.LocalTime.now().hour }
-                }
-                val hello = greeting(hour)
-                Text(if (first.isBlank()) hello else "$hello, $first", style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                StreakChip(activeStreak) { nav(R.CHALLENGES) }
-            }
             if (c.auth.configured) com.fitdecoded.india.ui.screens.account.SyncStatusLine(compact = true,
                 modifier = Modifier.heightIn(min = 28.dp).clickable(role = Role.Button) { nav(R.ACCOUNT) })
         }
-    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
 
         WeekStrip(today, loggedDays) { d -> com.fitdecoded.india.ui.screens.fuel.FuelDiaryDay.requested.value = d; nav(R.FUEL) }
 
@@ -262,71 +263,104 @@ fun HomeScreen(nav: (String) -> Unit) {
             )
         }
 
-        // Resume an in-progress workout: always first, it's time-sensitive.
-        openSession?.let { s ->
-            FDCard(onClick = { nav(R.SESSION) }, padding = 14.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(36.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (s.status == "paused") "Workout paused" else "Workout in progress", style = MaterialTheme.typography.titleMedium)
-                        Text("${s.name} · tap to resume", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        // The big card is the one thing to do now: resume an open workout (time-sensitive), else what fits the time of
+        // day (breakfast in the morning, the workout in the evening, the daily report at night), else log food.
+        val session = openSession
+        val sd = scheduledTodayDay
+        val t = tip
+        val now = if (session == null) rightNow(
+            hour = hour,
+            loggedMeals = meals.map { MealType.of(it.mealType) }.toSet(),
+            workoutDone = todaySessions.isNotEmpty(),
+            workoutName = sd?.name ?: t?.takeIf { !it.isRestDay }?.title,
+        ) else null
+        fun startToday() {
+            if (sd != null) actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
+            else nav(R.COACH_WORKOUT)
+        }
+        val logSlot = defaultMeal()
+        BentoTop(
+            big = { m ->
+                when {
+                    session != null -> BigTile(Icons.Default.PlayArrow, "Resume workout",
+                        session.name + if (session.status == "paused") " · paused" else " · in progress", m) {
+                        nav(if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(session.name)) R.HYROX else R.SESSION)
+                    }
+                    now != null -> BigTile(
+                        when (now.kind) {
+                            RightNow.Kind.MEAL -> Icons.Default.Restaurant
+                            RightNow.Kind.WORKOUT -> Icons.Default.FitnessCenter
+                            RightNow.Kind.REPORT -> Icons.Default.Insights
+                        },
+                        if (now.kind == RightNow.Kind.WORKOUT) now.title else now.button,
+                        when (now.kind) {
+                            RightNow.Kind.MEAL -> "Snap, scan or search"
+                            RightNow.Kind.WORKOUT -> now.sub
+                            RightNow.Kind.REPORT -> "Food, workout and steps"
+                        }, m, pro = now.kind == RightNow.Kind.REPORT && !proGuard.isPro,
+                    ) {
+                        when (now.kind) {
+                            RightNow.Kind.MEAL -> nav(R.foodAdd(now.meal!!.name, today))
+                            RightNow.Kind.WORKOUT -> startToday()
+                            RightNow.Kind.REPORT -> nav(R.REPORTS)
+                        }
+                    }
+                    proGuard.isPro -> BigTile(Icons.Default.PhotoCamera, "Snap a meal", "Photo or packet label", m) { nav(R.SNAP) }
+                    else -> BigTile(Icons.Default.Restaurant, "Log food", "1 lakh+ foods, or just speak", m) {
+                        com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request(); nav(R.foodAdd(logSlot.name, today))
                     }
                 }
-            }
-        }
-
-        // Right now: the one thing to do at this time of day (breakfast in the morning, the workout in the
-        // evening, the daily report at night). Everything else stays on this page below; only the top card changes.
-        if (openSession == null) {
-            val now = rightNow(
-                hour = java.time.LocalTime.now().hour,
-                loggedMeals = meals.map { MealType.of(it.mealType) }.toSet(),
-                workoutDone = todaySessions.isNotEmpty(),
-                workoutName = scheduledTodayDay?.name ?: tip?.takeIf { !it.isRestDay }?.title,
-            )
-            now?.let { n ->
-                RightNowCard(n) {
-                    when (n.kind) {
-                        RightNow.Kind.MEAL -> nav(R.foodAdd(n.meal!!.name, today))
-                        RightNow.Kind.WORKOUT -> scheduledTodayDay?.let { sd ->
-                            actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
-                        } ?: nav(R.COACH_WORKOUT)
-                        RightNow.Kind.REPORT -> nav(R.REPORTS)
-                    }
+            },
+            top = { m ->
+                val eaten = kotlin.math.round(nutrition.kcal).toInt()
+                SmallTile(Icons.Default.LocalFireDepartment, "%,d kcal eaten".format(eaten),
+                    calTarget?.let { "of %,d today".format(it) } ?: "Open your food diary", m,
+                    pill = calTarget?.takeIf { it > 0 }?.let { TilePill("${eaten * 100 / it}%") }) { nav(R.FUEL) }
+            },
+            bottom = { m ->
+                val bigIsWorkout = session != null || now?.kind == RightNow.Kind.WORKOUT
+                when {
+                    bigIsWorkout -> SmallTile(Icons.Default.Restaurant, "Log ${logSlot.label.lowercase()}", "Snap, scan or search", m, strong = true) { nav(R.foodAdd(logSlot.name, today)) }
+                    todaySessions.isNotEmpty() -> SmallTile(Icons.Default.FitnessCenter, todaySessions.first().name, "Nice work, recover well", m,
+                        pill = TilePill("Done"), strong = true) { nav(R.HISTORY) }
+                    sd != null -> SmallTile(Icons.Default.FitnessCenter, sd.name, "In your plan, tap to start", m, pill = TilePill("Today"), strong = true) { startToday() }
+                    t == null -> SmallTile(Icons.Default.CalendarMonth, "Build your plan", "For your goal and gear", m, strong = true) { nav(R.PLAN_BUILDER) }
+                    t.isRestDay -> SmallTile(Icons.Default.Spa, "Rest day", "Or light cardio", m, pill = TilePill("Today"), strong = true) { nav(R.COACH_WORKOUT) }
+                    else -> SmallTile(Icons.Default.FitnessCenter, t.title, t.focus.takeIf { it.isNotEmpty() }?.joinToString() ?: "Suggested by your coach", m,
+                        pill = TilePill("Today"), strong = true) { nav(R.COACH_WORKOUT) }
                 }
-            }
-        }
+            },
+        )
 
-        // Calories left + macro rings
-        CaloriesCard(nutrition, calTarget, targets, calTargetNote, onOpen = { nav(R.FUEL) }, onSetTargets = { nav(R.TARGETS) })
-
-        // What you've eaten today
-        TodayMealsCard(meals, mealItems, onOpen = { nav(R.FUEL) }, pro = proGuard.isPro,
-            onSnap = { if (proGuard.isPro) nav(R.SNAP) else { com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request(); nav(R.foodAdd(defaultMeal().name, today)) } })
-
-        // Shows only when nothing protects the data; "Not now" hides it for a week.
-        BackupReminder(nav)
-
-        // Water / steps / readiness (the readiness score is Pro)
-        val rd = readiness?.takeIf { proGuard.isPro }
+        // Water and steps
         val stepGoal = settings?.stepGoal ?: 8000
         val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
         val wGoal = targets?.waterMl ?: 3000
         val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
-        // Three across on most phones; two plus one on small phones with large text, so nothing is cut mid-word.
-        FitRow(3, minItemWidth = 100.dp) { i, m ->
-            when (i) {
-                0 -> HomeTile(Icons.Default.WaterDrop, FD.Accent, Units.fmtWater(water, unitSys),
-                    "of ${Units.fmtWater(wGoal, unitSys)}", m, onClick = { nav(R.WATER) },
-                    action = wAdd.second to { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
-                    onLongAction = { waterPicker = true })
-                1 -> HomeTile(Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, steps?.let { "%,d".format(it) } ?: "–",
-                    "of %,d steps".format(stepGoal), m, onClick = { nav(R.ACTIVITY) })
-                else -> HomeTile(Icons.Default.Bolt, FD.Accent, if (!proGuard.isPro) "PRO" else rd?.score?.let { "$it%" } ?: "–", rd?.band?.let { "readiness · $it" } ?: "readiness", m,
-                    onClick = { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } })
-            }
-        }
+        BentoRow(
+            left = { m ->
+                SmallTile(Icons.Default.WaterDrop, "Water", "${Units.fmtWater(water, unitSys)} of ${Units.fmtWater(wGoal, unitSys)}", m,
+                    pill = TilePill(wAdd.second, onClick = { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first) } },
+                        onLongClick = { waterPicker = true }, longClickLabel = "Choose amount", description = "Add ${wAdd.second}")) { nav(R.WATER) }
+            },
+            right = { m ->
+                SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", (steps?.let { "%,d".format(it) } ?: "–") + " of %,d".format(stepGoal), m,
+                    pill = steps?.takeIf { stepGoal > 0 }?.let { TilePill("${it * 100 / stepGoal}%") }) { nav(R.ACTIVITY) }
+            },
+        )
+
+        // Protein, carbs, fat and fibre against today's targets
+        val tg = targets
+        if (tg == null) ListCard(listOf {
+            ListRow(Icons.Default.Tune, "Set your daily targets", "Track protein, carbs and fat against a goal") { nav(R.TARGETS) }
+        }) else MacroStrip(listOf(
+            Triple("Protein", nutrition.protein, tg.proteinG.toDouble()), Triple("Carbs", nutrition.carbs, tg.carbsG.toDouble()),
+            Triple("Fat", nutrition.fat, tg.fatG.toDouble()), Triple("Fibre", nutrition.fibre, tg.fibreG.toDouble()),
+        // Why today's target moved (training day, watch activity), so a changing number never looks random.
+        ), note = calTargetNote) { nav(R.FUEL) }
+
+        // Shows only when nothing protects the data; "Not now" hides it for a week.
+        BackupReminder(nav)
 
         // Your shortcuts: the few tools you use most (pinned from All tools), so the other 40+ stay
         // out of the way until you need them.
@@ -335,72 +369,62 @@ fun HomeScreen(nav: (String) -> Unit) {
             val byId = allTools.associateBy { it.id }
             (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
         }
-        SectionTitle(if (settings?.pinnedTools == null && goal != null) "Your top tools" else "Shortcuts", action = "Edit", onAction = { nav(R.features()) })
-        // The "All tools" button fills the last cell while there's room; with all 10 pinned, "Edit" above still opens it.
-        ShortcutStrip(pinnedTools, onOpen = { nav(it.route) }, modifier = Modifier.offset(y = (-8).dp),
-            trailing = if (pinnedTools.size < MAX_PINNED_TOOLS) { m -> ShortcutButton(Icons.Default.Apps, "All tools", m) { nav(R.features()) } } else null)
+        SectionTitle("Your shortcuts", action = "Edit", onAction = { nav(R.features(EDIT_SHORTCUTS)) })
+        ShortcutGrid(pinnedTools, onOpen = { nav(it.route) }, onAll = { nav(R.features()) })
 
-        // Discover: one feature you haven't opened yet, so the rest of the app doesn't stay hidden.
-        val used = settings?.usedTools.orEmpty()
-        val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
-        // Only while someone is still finding their way around (under 10 features tried).
-        if (settings != null && notTried.isNotEmpty() && used.size < 10) {
-            DiscoverCard(
-                tried = allTools.count { it.id in used },
-                total = allTools.size,
-                suggestion = notTried[(today % notTried.size).toInt()],
-                onTry = { t -> nav(t.route) },
-                onSeeAll = { nav(R.features()) },
-            )
-        }
-
-        // Up next: one clear suggestion instead of a wall of coach lines.
-        SectionTitle("Up next")
-        val sd = scheduledTodayDay
-        val t = tip
-        if (openSession == null) {
-            val (title, sub) = when {
-                todaySessions.isNotEmpty() -> "Workout done today" to "Nice work. Recover well and hit your protein."
-                sd != null -> "Today: ${sd.name}" to "Scheduled in your plan · tap to start"
-                t == null -> "Build your training plan" to "A plan made for your goal, gear and days"
-                t.isRestDay -> "Rest or light cardio" to t.explanation.take(90)
-                else -> "Today: ${t.title}" to (t.focus.takeIf { it.isNotEmpty() }?.joinToString() ?: "Suggested by your coach")
-            }
-            NextRow(Icons.Default.FitnessCenter, title, sub) {
-                when {
-                    todaySessions.isEmpty() && sd != null -> actions.run(onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
-                    t == null && todaySessions.isEmpty() -> nav(R.PLAN_BUILDER)
-                    todaySessions.isNotEmpty() -> nav(R.HISTORY)
-                    else -> nav(R.COACH_WORKOUT)
-                }
-            }
-        }
-        // A running fast is time-critical, so it shows on Today until it is ended.
-        val fast by repo.fastingDao.observeActive().collectAsStateWithLifecycle(null)
-        fast?.let { f ->
-            val elapsed = System.currentTimeMillis() - f.startAt
-            NextRow(Icons.Default.Timer, "Fasting · ${Dates.fmtDuration(elapsed)} of ${f.targetHours}h",
-                if (elapsed >= f.targetHours * 3_600_000L) "Goal reached · tap to end your fast" else "Started ${Dates.fmtTime(f.startAt)} · tap to see or end it") { nav(R.FASTING) }
-        }
-        // At most one more card after the workout: the most useful thing for today, never a Pro upsell first.
+        // Up next: what is due now, one row each.
+        val fast by remember(repo) { repo.fastingDao.observeActive() }.collectAsStateWithLifecycle(null)
         val program = settings?.transformation
         val takenCount = dueDoses.count { it.takenAtMs != null }
         val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
-        when {
-            nextDue != null -> NextRow(Icons.Default.Vaccines, "Next dose: ${nextDue.title}",
-                "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)}") { nav(R.MEDICATIONS) }
-            program != null && today <= program.endEpochDay -> {
-                val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
-                val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
-                NextRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) }
+        val used = settings?.usedTools.orEmpty()
+        val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
+        ListCard(buildList {
+            // A running fast is time-critical, so it shows on Today until it is ended.
+            fast?.let { f ->
+                val elapsed = System.currentTimeMillis() - f.startAt
+                add { ListRow(Icons.Default.Timer, "Fasting · ${Dates.fmtDuration(elapsed)} of ${f.targetHours}h",
+                    if (elapsed >= f.targetHours * 3_600_000L) "Goal reached · tap to end your fast" else "Started ${Dates.fmtTime(f.startAt)} · tap to see or end it") { nav(R.FASTING) } }
             }
-            program != null && today <= program.endEpochDay + 7 ->
-                NextRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) }
-            (settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5 ->
-                NextRow(Icons.Default.Insights, "Weekly check-in ready", "Review your 7-day trend and calorie guidance") { nav(R.NUTRITION_INSIGHTS) }
-            proGuard.isPro -> NextRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions, answered from your data") { nav(R.coachChat()) }
-            else -> NextRow(Icons.Default.RocketLaunch, "Start a transformation · PRO", "30–100 days: workout plan, meal plan and reminders in one") { nav(R.TRANSFORMATION) }
-        }
+            // At most one more row: the most useful thing for today, never a Pro upsell first.
+            when {
+                nextDue != null -> add { ListRow(Icons.Default.Vaccines, "Next dose: ${nextDue.title}",
+                    "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)}",
+                    trailing = {
+                        LimeButton("Take", {
+                            actions.run("Logged ${nextDue.title}", guardKey = "home_dose_${nextDue.schedule.id}") {
+                                com.fitdecoded.india.ui.screens.lifestyle.takeDose(repo, nextDue, sups, today)
+                            }
+                        })
+                    }) { nav(R.MEDICATIONS) } }
+                program != null && today <= program.endEpochDay -> {
+                    val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
+                    val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
+                    add { ListRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) } }
+                }
+                program != null && today <= program.endEpochDay + 7 ->
+                    add { ListRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) } }
+                (settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5 ->
+                    add { ListRow(Icons.Default.Insights, "Weekly check-in ready", "Review your 7-day trend and calorie guidance") { nav(R.NUTRITION_INSIGHTS) } }
+                proGuard.isPro -> add { ListRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions") { nav(R.coachChat()) } }
+                else -> add { ListRow(Icons.Default.RocketLaunch, "Start a transformation · PRO", "30–100 days: workouts, meals and reminders") { nav(R.TRANSFORMATION) } }
+            }
+            // Readiness from sleep, soreness and training load (Pro)
+            add {
+                val rd = readiness?.takeIf { proGuard.isPro }
+                ListRow(Icons.Default.Bolt, "Readiness" + (rd?.score?.let { " $it%" } ?: ""), rd?.band ?: "One score from sleep, soreness and training",
+                    trailing = {
+                        if (!proGuard.isPro) com.fitdecoded.india.ui.screens.pro.ProBadge()
+                        else Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
+                    }) { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } }
+            }
+            // One feature you haven't opened yet, only while someone is still finding their way around (under 10 tried).
+            if (settings != null && notTried.isNotEmpty() && used.size < 10) {
+                val s = notTried[(today % notTried.size).toInt()]
+                add { ListRow(s.icon, s.title, "New to you · ${allTools.count { it.id in used }} of ${allTools.size} tried",
+                    trailing = { LimeButton("Try", { nav(s.route) }) }) { nav(s.route) } }
+            }
+        })
 
         // Level, streak and badges; a pop-up celebrates anything newly earned.
         val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
@@ -411,48 +435,15 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
 }
 
-/** "You've tried 18 of 52 features" with one you haven't opened yet and a Try button. */
-@Composable
-private fun DiscoverCard(tried: Int, total: Int, suggestion: Tool, onTry: (Tool) -> Unit, onSeeAll: () -> Unit) {
-    FDCard(padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(if (total == 0) 0f else tried.toFloat() / total, size = 46.dp, stroke = 5.dp, color = FD.Accent2) {
-                Text("$tried", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                HeroEyebrow("Discover", FD.Accent2)
-                Text("You've tried $tried of $total features", style = MaterialTheme.typography.titleSmall)
-            }
-            TextButton(onSeeAll) { Text("See all", color = FD.Accent) }
-        }
-        Spacer(Modifier.height(10.dp))
-        Surface(onClick = { onTry(suggestion) }, shape = RoundedCornerShape(FDRadius.Button), color = FD.CardRaised, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(suggestion.icon, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(suggestion.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(suggestion.subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.width(8.dp))
-                Surface(color = FD.AccentFill, shape = RoundedCornerShape(12.dp)) {
-                    Text("Try", color = FD.OnAccentFill, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                }
-            }
-        }
-    }
-}
-
 /** 🔥 streak: days in a row with a meal or workout logged (shields cover a missed day). Shown from day 0 so starting one feels like a goal. */
 @Composable
 private fun StreakChip(days: Int, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = if (days > 0) FD.Warning.copy(alpha = 0.16f) else FD.BgSecondary,
-        modifier = Modifier.semantics { contentDescription = "$days day streak" }) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.LocalFireDepartment, null, tint = if (days > 0) FD.Warning else FD.TextFaint, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(3.dp))
-            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = FD.Text)
+    Surface(onClick = onClick, shape = CircleShape, color = androidx.compose.ui.graphics.Color(0xFF2A3335).copy(alpha = 0.72f),
+        modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "$days day streak" }) {
+        Row(Modifier.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.LocalFireDepartment, null, tint = if (days > 0) FDBrand.NeonLime else FDBrand.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = FDBrand.White)
         }
     }
 }
@@ -480,148 +471,27 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> U
             val date = Dates.date(d)
             Column(
                 Modifier.width(42.dp).clip(RoundedCornerShape(16.dp))
-                    .then(if (isToday) Modifier.background(FD.AccentFill) else Modifier)
+                    .then(if (isToday) Modifier.background(FD.Strong) else Modifier)
                     .then(if (!future) Modifier.clickable(onClickLabel = "Open food diary") { onOpenDay(d) } else Modifier)
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 5.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) +
                             if (logged) ", food logged" else if (future) "" else ", nothing logged"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val ink = if (isToday) FD.OnAccentFill else if (future) FD.TextFaint else FD.TextMuted
+                val ink = if (isToday) FD.OnStrong else if (future) FD.TextFaint else FD.TextMuted
                 Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall, color = ink)
                 Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    color = if (isToday) FD.OnAccentFill else if (future) FD.TextFaint else FD.Text)
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.size(6.dp).clip(CircleShape).background(when {
-                    logged && isToday -> FD.OnAccentFill
+                    color = if (isToday) FD.OnStrong else if (future) FD.TextFaint else FD.Text)
+                Spacer(Modifier.height(2.dp))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(when {
+                    logged && isToday -> if (FD.isDark) FD.OnStrong else FD.AccentFill
                     logged -> FD.Accent
                     else -> androidx.compose.ui.graphics.Color.Transparent
                 }))
             }
-        }
-    }
-}
-
-/** One big "kcal left" number, with protein, carbs and fat as three rings underneath. */
-@Composable
-private fun CaloriesCard(
-    n: DailyNutrition, calTarget: Int?, targets: com.fitdecoded.india.data.db.NutritionTargets?, targetNote: String?,
-    onOpen: () -> Unit, onSetTargets: () -> Unit,
-) {
-    FDCard(onClick = onOpen, padding = 18.dp) {
-        val rem = calTarget?.let { (it - n.kcal).toInt() }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("%,d".format(if (rem == null) n.kcal.toInt() else kotlin.math.abs(rem)),
-                    style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
-                    color = if (rem != null && rem < 0) FD.Warning else FD.Text)
-                Text(when {
-                    rem == null -> "kcal eaten today"
-                    rem >= 0 -> "kcal left of %,d".format(calTarget)
-                    else -> "kcal over your %,d target".format(calTarget)
-                }, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
-                // Why today's target moved (training day, watch activity), so a changing number never looks random.
-                targetNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint) }
-            }
-            ProgressRing(if (calTarget != null && calTarget > 0) (n.kcal / calTarget).toFloat() else 0f, size = 72.dp, stroke = 9.dp) {
-                Icon(Icons.Default.LocalFireDepartment, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        if (targets == null) {
-            Text("Set your daily targets to track protein, carbs and fat.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            TextButton(onSetTargets, contentPadding = PaddingValues(0.dp)) { Text("Set targets", color = FD.Accent) }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                MacroRing("Protein", n.protein, targets.proteinG.toDouble(), FD.Accent2)
-                MacroRing("Carbs", n.carbs, targets.carbsG.toDouble(), FD.Carbs)
-                MacroRing("Fat", n.fat, targets.fatG.toDouble(), FD.Fat)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MacroRing(label: String, value: Double, target: Double, color: androidx.compose.ui.graphics.Color) {
-    val left = (target - value).toInt()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) {
-        contentDescription = "$label ${value.toInt()} of ${target.toInt()} grams"
-    }) {
-        ProgressRing(if (target > 0) (value / target).toFloat() else 0f, size = 76.dp, stroke = 8.dp, color = color) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${kotlin.math.abs(left)}g", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    color = if (left < 0) FD.Warning else FD.Text)
-                Text(if (left >= 0) "left" else "over", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-    }
-}
-
-/** Today's meals in one compact card: slot, calories and what was in it. */
-@Composable
-private fun TodayMealsCard(
-    meals: List<com.fitdecoded.india.data.db.Meal>, items: List<com.fitdecoded.india.data.db.MealItem>,
-    onOpen: () -> Unit, pro: Boolean, onSnap: () -> Unit,
-) {
-    SectionTitle("Today's meals", action = if (meals.isNotEmpty()) "Diary" else null, onAction = onOpen)
-    val byMeal = items.groupBy { it.mealId }
-    val logged = meals.filter { byMeal[it.id].orEmpty().isNotEmpty() }
-    if (logged.isEmpty()) {
-        FDCard(onClick = onSnap, padding = 16.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Restaurant, null, tint = FD.TextFaint, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Nothing logged yet", style = MaterialTheme.typography.titleSmall)
-                    Text(if (pro) "Snap your plate and the calories fill in for you." else "Search or speak what you ate, e.g. \"2 roti and dal\".", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                }
-            }
-        }
-        return
-    }
-    FDCard(onClick = onOpen, padding = 6.dp) {
-        logged.forEach { m ->
-            val its = byMeal[m.id].orEmpty()
-            val label = if (MealType.of(m.mealType) == MealType.CUSTOM && m.customName.isNotBlank()) m.customName else MealType.of(m.mealType).label
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (m.photoPath != null) {
-                    coil.compose.AsyncImage(java.io.File(m.photoPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                } else {
-                    Surface(shape = RoundedCornerShape(12.dp), color = FD.BgSecondary, modifier = Modifier.size(44.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Restaurant, null, tint = FD.TextFaint, modifier = Modifier.size(20.dp)) }
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.titleSmall)
-                    Text(its.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("${kotlin.math.round(its.sumOf { it.kcal }).toInt()} kcal", style = MaterialTheme.typography.labelLarge, color = FD.Text)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NextRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
-    FDCard(onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = FD.Accent.copy(alpha = 0.14f), modifier = Modifier.size(40.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(20.dp)) }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
         }
     }
 }
@@ -639,50 +509,7 @@ internal fun formatRemainingMacrosSummary(pLeft: Int, cLeft: Int, fLeft: Int): S
     return listOf(fmt("P", pLeft), fmt("C", cLeft), fmt("F", fLeft)).joinToString(" · ")
 }
 
-/** Compact metric tile from the redesign: tinted icon, big number, caption, optional quick-add chip. */
-@Composable
-private fun HomeTile(
-    icon: ImageVector, tint: androidx.compose.ui.graphics.Color, value: String, caption: String, modifier: Modifier = Modifier,
-    onClick: () -> Unit, action: Pair<String, () -> Unit>? = null, onLongAction: (() -> Unit)? = null,
-) {
-    FDCard(modifier, onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.weight(1f))
-            if (action != null) {
-                // Tap: the quick amount. Long-press (if offered): pick another amount.
-                Box(
-                    Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.16f))
-                        .combinedClickable(onClick = action.second, onLongClick = onLongAction, onLongClickLabel = if (onLongAction != null) "Choose amount" else null)
-                        .semantics { contentDescription = "Add ${action.first}" }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Add, null, tint = tint, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Text(caption, style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, maxLines = 2)
-    }
-}
-
-
-@Composable
-fun MiniCard(title: String, value: String, sub: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FDCard(modifier, onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-            Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** The card at the top of Today: what to do right now. */
+/** The big card at the top of Today: what to do right now. */
 internal data class RightNow(val kind: Kind, val title: String, val sub: String, val button: String, val meal: MealType? = null) {
     enum class Kind { MEAL, WORKOUT, REPORT }
 }
@@ -701,31 +528,6 @@ internal fun rightNow(hour: Int, loggedMeals: Set<MealType>, workoutDone: Boolea
         hour in 19..22 && MealType.DINNER !in loggedMeals -> meal(MealType.DINNER)
         hour >= 21 || hour < 2 -> RightNow(RightNow.Kind.REPORT, "Your day in review", "Calories, protein, workout and steps for today", "Open daily report")
         else -> null
-    }
-}
-
-@Composable
-private fun RightNowCard(n: RightNow, onClick: () -> Unit) {
-    val icon = when (n.kind) {
-        RightNow.Kind.MEAL -> Icons.Default.Restaurant
-        RightNow.Kind.WORKOUT -> Icons.Default.FitnessCenter
-        RightNow.Kind.REPORT -> Icons.Default.Insights
-    }
-    FDCard(padding = 14.dp) {
-        Text("RIGHT NOW", style = MaterialTheme.typography.labelSmall, color = FD.Accent, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(FD.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(24.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(n.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(n.sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        PrimaryButton(n.button, onClick, Modifier.fillMaxWidth())
     }
 }
 
