@@ -71,6 +71,12 @@ class AiAllowanceTest {
         assertEquals(7L * 24 * 60 * 60 * 1000, w.first)
     }
 
+    @Test fun proOrTrialCreditIsNotShownOnceProHasEnded() {
+        fun a(tier: String) = AiAllowance(tier, "month", 40.0, 34.1, null, false)
+        listOf("paid", "weekly", "trial").forEach { assertNull(it, a(it).forPro(false)); assertEquals(a(it), a(it).forPro(true)) }
+        assertEquals(a("free"), a("free").forPro(false))
+    }
+
     @Test fun usedIsTheLimitMinusWhatsLeft() {
         assertEquals(27.5, AiAllowance("paid", "month", 40.0, 12.5, null, false).usedInr, 0.001)
         assertEquals(0.0, AiAllowance("free", "month", 5.0, 9.0, null, false).usedInr, 0.0)

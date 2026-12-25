@@ -56,6 +56,13 @@ class OwnerSync(
         /** Share left, 0..1, for a progress bar. */
         val fractionLeft: Float get() = if (limitInr <= 0) 0f else (leftInr / limitInr).toFloat().coerceIn(0f, 1f)
 
+        /**
+         * This allowance if it matches what the app has unlocked, else null. The server's answer can be for Pro or a
+         * trial that has ended here (not synced yet, or Pro is on another install of the account), and Pro credit must
+         * not show next to locked Pro features.
+         */
+        fun forPro(isPro: Boolean): AiAllowance? = takeIf { isPro || tier == "free" }
+
         /** What this period's AI has cost so far. */
         val usedInr: Double get() = (limitInr - leftInr).coerceAtLeast(0.0)
 
