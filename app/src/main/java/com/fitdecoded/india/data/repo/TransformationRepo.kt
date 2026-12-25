@@ -17,7 +17,7 @@ internal val PROGRAM_REMINDERS = listOf("workout", "meals", "weight", "measureme
 /**
  * Starts a transformation program: builds and activates a workout plan with fixed training weekdays, starts a
  * habit challenge for the same number of days, saves the program and (optionally) turns on its reminders.
- * The meal plan needs no setup: it is always sized to the current nutrition targets.
+ * No meal plan is made here: the user generates one with AI on the Meal plan page.
  */
 suspend fun AppContainer.startTransformation(
     lengthDays: Int,

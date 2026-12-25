@@ -110,7 +110,7 @@ object ProPlans {
         AI_COACH("AI coach chat", "Ask anything about your training and food, grounded in your own logs"),
         SNAP_MEAL("Snap a meal & barcode scan", "Log food from a photo, barcode or nutrition label"),
         PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
-        MEAL_PLAN("Meal plans", "7-day Indian meal plans with allergy filters"),
+        MEAL_PLAN("AI meal plans", "7-day Indian meal plans made with AI for your diet, allergies and targets"),
         RECIPES("Recipe library & AI recipes", "Full recipe library, AI recipe creator and saved meal combos"),
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
         PHOTOS("Progress photos & compare", "Private before/after photos and side-by-side comparison"),

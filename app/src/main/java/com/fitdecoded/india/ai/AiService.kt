@@ -325,6 +325,30 @@ class AiService(
         throw AiException("The AI couldn't make a recipe that fits your diet this time. Try again or reword your request.")
     }
 
+    // ---------------- Meal plan ----------------
+    /**
+     * Writes a 7-day meal plan from [foods] (already filtered to what suits the user). There is no offline version on
+     * purpose: a plan exists only when the AI made one. Tries twice; throws a friendly message if AI is off or fails.
+     */
+    suspend fun generateMealPlan(
+        request: String, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>,
+        kcal: Int, proteinG: Int?, healthNotes: List<String>,
+    ): com.fitdecoded.india.domain.MealPlanner.SavedPlan {
+        // Counted under "recipes" on the server, whose answer limit is long enough for a full week.
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Meal plans are made with AI, which is off right now. Allow AI features in Profile › Settings › AI features.")
+        val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
+        val deadline = System.currentTimeMillis() + 90_000L
+        for (attempt in 0..1) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining < 10_000L) break
+            val raw = kotlinx.coroutines.withTimeoutOrNull(remaining) {
+                c.generate(MealPlanAi.system(diet) + " " + HealthContext.RULES, health + "\n" + MealPlanAi.prompt(request, kcal, proteinG, healthNotes, foods), json = true)
+            } ?: break
+            MealPlanAi.parse(raw, foods, kcal, com.fitdecoded.india.util.Dates.today(), request)?.let { return it }
+        }
+        throw AiException("The AI couldn't finish your meal plan this time. Please try again.")
+    }
+
     // ---------------- Coach ----------------
     @Serializable
     data class CoachAction(

@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 
 /**
  * A guided transformation program: a fixed number of days (30, 60, 90 or 100) that ties together a workout
- * plan, the meal plan, a habit challenge and reminders, and splits the time into training phases.
+ * plan, a habit challenge and reminders, and splits the time into training phases.
  *
  * Pure Kotlin (unit tested). The program itself is small, so it is kept in settings ([encode] / [decode]) and
  * points at the workout plan and challenge it created; everything else is worked out from the start day.

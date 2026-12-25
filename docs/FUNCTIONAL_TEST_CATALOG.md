@@ -150,12 +150,12 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | D-15 | AI recipe: outside-list foods dropped | Dropped | Unit | PASS (`RecipeAiTest.foodsOutsideTheAllowedListAreDropped`) |
 | D-16 | AI recipe: unusable answers rejected | Error | Unit | PASS (`RecipeAiTest.unusableAnswersAreRejected`) |
 | D-17 | AI recipe: good answer parsed | Recipe built | Unit | PASS (`RecipeAiTest.parsesAGoodRecipe`) |
-| D-18 | 7-day meal plan screen | Week shown | Device | PASS (`meal-plan`) |
-| D-19 | Meal plan hits calorie target for each diet | Within tolerance | Unit | PASS (`NewFeaturesTest.planHitsCalorieTargetForEachDiet`) |
-| D-20 | Every template food exists | Found | Unit | PASS (`NewFeaturesTest.everyTemplateFoodExists`) |
-| D-21 | Allergy filter excludes dairy and gluten | Excluded | Unit | PASS (`MarketGapV4Test.allergyFilteringExcludesDairyAndGluten`) |
-| D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MarketGapV4Test.weeklyPlanAggregatesGroceryList`) |
-| D-23 | Meal planner applies health swaps | Swaps applied | Unit | PASS (`HealthScreeningTest.mealPlannerAppliesSwapsAndHealthFilter`) |
+| D-18 | Meal plan page with no plan | Empty page with Generate with AI and Add your own food | Manual | Not run on a device |
+| D-19 | AI meal plan day is sized to the calorie target | Within tolerance | Unit | PASS (`MealPlanAiTest.portionsAreSizedToTheTarget`) |
+| D-20 | AI meal plan: unusable answers rejected, nothing made in their place | No plan | Unit | PASS (`MealPlanAiTest.unusableAnswersAreRejected`) |
+| D-21 | Allergy added after the plan was made | Food left out and named | Unit | PASS (`MealPlanAiTest.savedPlanDropsFoodsThatNoLongerFit`) |
+| D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MealPlanAiTest.weekAggregatesIntoAGroceryList`) |
+| D-23 | AI meal plan only uses foods that fit diet and health | Others never used | Unit | PASS (`MealPlanAiTest.onlyAllowedFoodsGetIntoThePlan`) |
 | D-24 | Log a meal-plan day | Diary filled | Manual | PENDING |
 
 ## E. Training & workout session
