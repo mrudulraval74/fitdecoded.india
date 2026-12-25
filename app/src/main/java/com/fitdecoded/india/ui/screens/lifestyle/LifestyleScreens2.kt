@@ -52,14 +52,14 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val todayIntake by repo.supplementDao.observeIntakeOn(Dates.today()).collectAsStateWithLifecycle(emptyList())
     val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
-    ScreenScaffold("Supplements", back, actions = {
+    ScreenScaffold("Supplement tracker", back, actions = {
         TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = com.fitdecoded.india.ui.theme.FDBrand.NeonLime) }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = if (list.isEmpty()) "No supplements yet" else "${list.size} in your stack",
             subtitle = "Doses, stock and reminders in one place",
-            badge = "Supplements",
+            badge = "Supplement tracker",
             height = 100.dp,
         )
         PrimaryButton("Add supplement", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)

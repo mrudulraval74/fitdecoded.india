@@ -84,7 +84,7 @@ fun rememberTools(): List<Tool> {
 
 private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool> = buildList {
     val F = ToolGroup.FOOD
-    add(Tool("food_search", F, "Search & log food", "1 lakh+ foods, including Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary"))
+    add(Tool("food_search", F, "Search & log food", "1 lakh+ foods, including Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary supplements creatine whey"))
     add(Tool("snap", F, "Snap a meal", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true), "camera photo ocr label"))
     add(Tool("barcode", F, "Barcode scanner", "Scan packaged food", Icons.Default.QrCodeScanner, R.barcode(slot, today), "scan"))
     add(Tool("combos", F, "Saved combos", "One tap for repeat meals", Icons.Default.Bookmark, R.SAVED_MEALS, "saved meals"))
@@ -117,7 +117,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     val H = ToolGroup.HEALTH
     add(Tool("water", H, "Water", "Daily water & quick add", Icons.Default.WaterDrop, R.WATER, "hydration"))
     add(Tool("sleep", H, "Sleep", "Hours, quality & trend", Icons.Default.Bedtime, R.SLEEP, "rest"))
-    add(Tool("supplements", H, "Supplements", "Creatine, whey, stock & reminders", Icons.Default.Medication, R.SUPPLEMENTS, "protein creatine mass gainer"))
+    add(Tool("supplements", H, "Supplement tracker", "Daily doses, stock & reminders", Icons.Default.Medication, R.SUPPLEMENTS, "supplements protein creatine whey mass gainer"))
     add(Tool("medications", H, "Medicines", "Doses, refills & reminders", Icons.Default.Vaccines, R.MEDICATIONS, "medication pills"))
     add(Tool("recovery", H, "Recovery & readiness", "Soreness, energy & today's score", Icons.Default.Spa, R.RECOVERY, "readiness strain"))
     add(Tool("fasting", H, "Fasting", "12–20 h timer & streaks", Icons.Default.Timer, R.FASTING, "intermittent"))

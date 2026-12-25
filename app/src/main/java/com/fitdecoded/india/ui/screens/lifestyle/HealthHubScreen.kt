@@ -130,7 +130,7 @@ fun HealthHubScreen(
         SectionTitle("More health tools", action = "See all", onAction = { nav(R.features("HEALTH")) })
         val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
         IconGrid(listOf(
-            GridItem(Icons.Default.Medication, "Supplements", pro = pro(R.SUPPLEMENTS)) { nav(R.SUPPLEMENTS) },
+            GridItem(Icons.Default.Medication, "Supplement tracker", pro = pro(R.SUPPLEMENTS)) { nav(R.SUPPLEMENTS) },
             GridItem(Icons.Default.Vaccines, "Medicines") { nav(R.MEDICATIONS) },
             GridItem(Icons.Default.MonitorHeart, "Vitals & labs", pro = pro(R.BIOMARKERS)) { nav(R.BIOMARKERS) },
             GridItem(Icons.Default.Badge, "Medical ID") { nav(R.MEDICAL_PROFILE) },
