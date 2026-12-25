@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.nav
 
+import com.fitdecoded.india.ui.help.coachTarget
 import kotlinx.coroutines.flow.first
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
@@ -181,8 +182,20 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         AnimatedVisibility(s != null && !s.policyCurrent, enter = fadeIn(), exit = fadeOut()) {
             com.fitdecoded.india.ui.components.PolicyUpdateScreen()
         }
-        AnimatedVisibility(s != null && s.policyCurrent && !s.tourSeen, enter = fadeIn(), exit = fadeOut()) {
-            com.fitdecoded.india.ui.help.AppTour(onDone = { scope.launch { appCtx.container.settings.setTourSeen(true) } })
+        // First visit, or "Replay tour" in the App guide: the guided tour on Today, pointing at the real buttons.
+        var coach by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(s?.policyCurrent, s?.tourSeen) {
+            if (s != null && s.policyCurrent && !s.tourSeen) {
+                if (route != R.HOME) nav.switchTab(R.HOME)
+                kotlinx.coroutines.delay(700) // let Today and the bottom bar settle first
+                coach = true
+                appCtx.container.settings.setTourSeen(true)
+            }
+        }
+        if (coach && showBar) com.fitdecoded.india.ui.help.CoachTour(com.fitdecoded.india.ui.help.firstDaySteps) { coach = false }
+        val slides by com.fitdecoded.india.ui.help.TourRequests.slides
+        AnimatedVisibility(slides, enter = fadeIn(), exit = fadeOut()) {
+            com.fitdecoded.india.ui.help.AppTour(onDone = { com.fitdecoded.india.ui.help.TourRequests.slides.value = false })
         }
       }
     }
@@ -362,9 +375,9 @@ private fun TabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit
     Column(Modifier.fillMaxWidth().background(FD.Panel).navigationBarsPadding()) {
         HorizontalDivider(color = FD.Border)
         Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
-            LogButton(onLog, Modifier.weight(1f))
-            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f).coachTarget("tab_" + it.label.lowercase())) { onSelect(it.route) } }
+            LogButton(onLog, Modifier.weight(1f).coachTarget("log"))
+            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f).coachTarget("tab_" + it.label.lowercase())) { onSelect(it.route) } }
         }
     }
 }

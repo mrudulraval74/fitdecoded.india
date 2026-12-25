@@ -348,6 +348,7 @@ fun UserGuideScreen(go: (String) -> Unit, back: () -> Unit, onReplayTour: () -> 
                 scope.launch { c.settings.resetTips(); snack.showSnackbar("Page tips will show again on each screen") }
             }, Modifier.weight(1f), icon = Icons.Default.Lightbulb)
         }
+        androidx.compose.material3.TextButton({ TourRequests.slides.value = true }) { Text("See the feature slides", color = FD.Accent) }
         guide.forEachIndexed { i, sec ->
             val expanded = i in open
             FDCard(onClick = { open = if (expanded) open - i else open + i }) {
