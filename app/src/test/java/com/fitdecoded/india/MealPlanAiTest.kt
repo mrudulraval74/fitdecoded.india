@@ -106,4 +106,18 @@ class MealPlanAiTest {
         val ok = foods.filter { MealPlanner.fitsPreferences(it, allergies = "dairy, gluten") }.map { it.name.lowercase() }
         assertTrue(ok.isNotEmpty() && ok.none { "paneer" in it || "curd" in it || "roti" in it || "bread" in it })
     }
+
+    @Test fun repeatedFoodsAndMealsAreMergedAndCapped() {
+        val names = foods.take(12).map { it.name }
+        val saved = listOf(
+            MealPlanner.SavedMeal("BREAKFAST", listOf(MealPlanner.SavedItem(names[0], 100.0), MealPlanner.SavedItem(names[0], 50.0))),
+            MealPlanner.SavedMeal("BREAKFAST", listOf(MealPlanner.SavedItem(names[1], 80.0))),
+            MealPlanner.SavedMeal("LUNCH", names.map { MealPlanner.SavedItem(it, 10.0) }),
+        )
+        val d = MealPlanner.resolve(saved, byName) { true }
+        assertEquals(2, d.meals.size)
+        val breakfast = d.meals.first { it.type == MealType.BREAKFAST }
+        assertEquals(listOf(150.0, 80.0), breakfast.items.map { it.grams })
+        assertEquals(MealPlanner.MAX_MEAL_ITEMS, d.meals.first { it.type == MealType.LUNCH }.items.size)
+    }
 }

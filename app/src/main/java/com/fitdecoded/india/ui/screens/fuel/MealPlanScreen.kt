@@ -48,6 +48,8 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     var request by rememberSaveable { mutableStateOf("") }
     var replacing by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var confirmReplace by rememberSaveable { mutableStateOf(false) }
+    var logAgain by remember { mutableStateOf<MealPlanner.PlanMeal?>(null) }
     val logged by remember { repo.mealDao.observeDay(today) }.collectAsStateWithLifecycle(emptyList())
 
     fun fits(f: FoodItem): Boolean = f.fitsDiet(profile) &&
@@ -83,7 +85,7 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Text("Allow AI features first. Your food and health details are sent to the AI to make the plan.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Allow AI features", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
-                } else PrimaryButton("Generate with AI", { generate() }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+                } else PrimaryButton("Generate with AI", { if (saved != null) confirmReplace = true else generate() }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
             }
             if (saved == null) SecondaryButton("Add your own food", { nav(R.foodAdd(com.fitdecoded.india.ui.screens.home.defaultMeal().name, today)) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
             else SecondaryButton("Keep my current plan", { replacing = false }, Modifier.fillMaxWidth(), icon = Icons.Default.Close)
@@ -138,6 +140,7 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton(if (done) "Log again" else "Log this ${m.type.label.lowercase()}", {
+                    if (done) { logAgain = m; return@SecondaryButton }
                     actions.run("Added to ${m.type.label}") { repo.addToMeal(today, m.type.name, "", m.items.map { repo.itemFor(it.food, it.grams, "${it.grams.trimmed()} g") }) }
                 }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
             }
@@ -151,4 +154,15 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     }
     if (removing) ConfirmDialog("Remove this meal plan?", "The page goes back to empty. Food you already logged stays in your diary.", "Remove",
         onConfirm = { actions.run("Meal plan removed") { this.settings.setMealPlan(null) } }, onDismiss = { removing = false }, destructive = true)
+    if (confirmReplace) ConfirmDialog("Replace your meal plan?",
+        "You can have one meal plan at a time. The new plan overwrites your current 7 days. Food you already logged stays in your diary.",
+        "Replace plan", onConfirm = { confirmReplace = false; generate() }, onDismiss = { confirmReplace = false }, destructive = true)
+    logAgain?.let { m ->
+        ConfirmDialog("Log ${m.type.label.lowercase()} again?",
+            "This ${m.type.label.lowercase()} is already in today's diary. Logging it again adds the same food a second time.",
+            "Log again", onConfirm = {
+                logAgain = null
+                actions.run("Added to ${m.type.label}") { repo.addToMeal(today, m.type.name, "", m.items.map { repo.itemFor(it.food, it.grams, "${it.grams.trimmed()} g") }) }
+            }, onDismiss = { logAgain = null })
+    }
 }

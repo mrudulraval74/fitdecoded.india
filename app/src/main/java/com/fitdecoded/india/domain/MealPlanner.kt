@@ -52,15 +52,21 @@ object MealPlanner {
      */
     fun resolve(day: List<SavedMeal>, foods: Map<String, FoodItem>, fits: (FoodItem) -> Boolean): PlanDay {
         val removed = mutableListOf<String>()
-        val meals = day.mapNotNull { m ->
-            val items = m.items.mapNotNull { i ->
+        // One card per meal type, each food once (repeats add up), at most MAX_MEAL_ITEMS foods in a meal.
+        val meals = day.groupBy { MealType.of(it.type) }.mapNotNull { (type, same) ->
+            val items = same.flatMap { it.items }.mapNotNull { i ->
                 val food = foods[i.food.lowercase()]?.takeIf(fits)
                 if (food == null) { removed += i.food; null } else PlanItem(food, i.grams)
-            }
-            if (items.isEmpty()) null else PlanMeal(MealType.of(m.type), items)
+            }.groupBy { it.food.name.lowercase() }
+                .map { (_, g) -> PlanItem(g.first().food, g.sumOf { it.grams }) }
+                .take(MAX_MEAL_ITEMS)
+            if (items.isEmpty()) null else PlanMeal(type, items)
         }
         return PlanDay(meals, removed.distinct())
     }
+
+    /** The most foods one planned meal shows. */
+    const val MAX_MEAL_ITEMS = 8
 
     /** Adjusts a day's portions to land near [targetKcal] (0.6×–1.6×, rounded to 5 g). The foods stay the same. */
     fun fitToTarget(meals: List<PlanMeal>, targetKcal: Int): List<PlanMeal> {
