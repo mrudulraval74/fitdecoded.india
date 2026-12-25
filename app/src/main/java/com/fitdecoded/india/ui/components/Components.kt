@@ -135,12 +135,13 @@ val AccentBrush get() = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
 val AccentFillBrush get() = Brush.linearGradient(listOf(FD.AccentFill, FD.AccentFill2))
 
 /**
- * Raised surface: solid dark gradient with a hairline top-lit edge and a soft drop shadow for depth.
+ * Card surface: flat white on the grey page in light mode, a dark gradient with a hairline top-lit edge in dark mode.
  * [strong] = an inner tile (lighter, no shadow) used inside cards.
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
     if (strong) this.clip(shape).background(tileFill, shape)
-    else (if (FD.isDark) this else this.shadow(3.dp, shape, ambientColor = FD.palette.shadow, spotColor = FD.palette.shadow)).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else if (FD.isDark) this.clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else this.clip(shape).background(cardFill, shape)
 
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -149,7 +150,7 @@ fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding
     val scale by animateFloatAsState(if (pressed) 0.965f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
     Column(
         modifier.cardEnter().graphicsLayer { scaleX = scale; scaleY = scale }
-            .fillMaxWidth().glass(RoundedCornerShape(24.dp))
+            .fillMaxWidth().glass(RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -230,9 +231,13 @@ private fun sentenceCase(t: String): String =
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(sentenceCase(text), style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, color = FD.Text, modifier = Modifier.weight(1f).semantics { heading() })
-        if (action != null && onAction != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action, color = FD.Accent, fontWeight = FontWeight.SemiBold) }
+    Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(sentenceCase(text), style = MaterialTheme.typography.titleLarge, fontSize = 17.sp, color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
+        if (action != null && onAction != null) Box(
+            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(10.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(action, color = FD.Accent, style = MaterialTheme.typography.labelLarge, fontSize = 14.sp) }
     }
 }
 
@@ -295,10 +300,10 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val shape = RoundedCornerShape(FDRadius.Button)
-    // Solid brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
-    val look = if (enabled) Modifier.background(FD.AccentFill, shape) else Modifier.background(FD.Border, shape)
+    // Charcoal with white text on light pages, Neon Lime with charcoal text on dark ones.
+    val look = if (enabled) Modifier.background(FD.Strong, shape) else Modifier.background(FD.Border, shape)
     Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccentFill, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnStrong, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -402,9 +407,9 @@ fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onT
 @Composable
 fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 44.dp),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.AccentFill, selectedLabelColor = FD.OnAccentFill, containerColor = FD.BgSecondary, labelColor = FD.Text),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Strong, selectedLabelColor = FD.OnStrong, containerColor = FD.Card, labelColor = FD.Text),
         shape = RoundedCornerShape(FDRadius.Field),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.AccentFill))
+        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.Strong))
 }
 
 @Composable
@@ -451,27 +456,43 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
     }
 }
 
+/** Title in the bar above the page on screen, so the photo under it doesn't repeat the same word. */
+val LocalPageTitle = staticCompositionLocalOf { "" }
+
+/** Dark bar at the top of every feature page, in both themes. The page's photo ([FDHeroBanner]) continues it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    val ink = com.fitdecoded.india.ui.theme.FDBrand.White
     TopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            if (onBack != null) IconButton(onClick = onBack) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                }
+            }
+        },
         actions = {
             actions()
             IssueReportAction()
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Clear, scrolledContainerColor = FD.Clear, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
+        colors = com.fitdecoded.india.ui.theme.FDBrand.Header.let { bar ->
+            TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar, titleContentColor = ink, navigationIconContentColor = ink, actionIconContentColor = ink)
+        },
     )
 }
+
+/** Space above the first card of a page; a photo at the top takes it back so it touches the bar. */
+internal val PageTopGap = 12.dp
 
 /** Standard screen: top bar + scrollable padded column. */
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, contentModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
-        CompositionLocalProvider(LocalHeroBleed provides 16.dp) {
+        CompositionLocalProvider(LocalHeroBleed provides 16.dp, LocalPageTitle provides title) {
             Column(
-                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
+                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(top = PageTopGap, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
             )
         }
@@ -525,7 +546,7 @@ fun <T> SegmentBar(
     Row(
         modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(16.dp), strong = true)
+            .clip(RoundedCornerShape(18.dp)).background(FD.Card)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -536,7 +557,7 @@ fun <T> SegmentBar(
                     .weight(1f)
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(FDRadius.Field))
-                    .then(if (active) Modifier.background(AccentFillBrush) else Modifier)
+                    .then(if (active) Modifier.background(FD.Strong) else Modifier)
                     .clickable { onSelect(opt) }
                     .semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = active }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -544,9 +565,9 @@ fun <T> SegmentBar(
             ) {
                 Text(
                     label(opt),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge, fontSize = 14.sp, letterSpacing = 0.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    color = if (active) FD.OnAccentFill else FD.TextMuted,
+                    color = if (active) FD.OnStrong else FD.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

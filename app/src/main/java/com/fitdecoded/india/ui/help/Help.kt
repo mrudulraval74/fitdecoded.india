@@ -53,10 +53,10 @@ import kotlinx.coroutines.launch
 val PageTips: Map<String, String> = mapOf(
     R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the ⋯ menu has your Activity log of everything you logged.",
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
-    R.TRAIN to "Tap Start in the photo header to begin today's workout. Workout history and PRs are in the ⋯ menu at the top; switch to Muscles & PRs to see what you've trained.",
-    R.FUEL to "Log food three ways: tap the search bar to type or speak, the barcode button for packets, or the camera button to snap your plate. Swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",
-    R.HEALTH_HUB to "You › Health: Today shows your readiness from sleep, soreness and stress. Meds & ID keeps medicines and your emergency Medical ID; Wellness has sleep, water and breathwork.",
-    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with Add photo, and see or compare them side by side in Body & Photos.",
+    R.TRAIN to "Tap the big green card to begin today's workout. Tap a day under your plan to see its exercises, and Muscle map to see what you've trained and your best lifts.",
+    R.FUEL to "Log food your way: Snap a meal, Search food, Barcode or Speak a meal. In the diary, tap a meal to add food to it, swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",
+    R.HEALTH_HUB to "You › Health: the big card is your readiness from sleep, soreness and stress. Tap Take to log a dose. Medicines, Medical ID, fasting, breathing and more are in the icons below.",
+    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with + Add on the Photos card, and see or compare them side by side in Body & Photos.",
     R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
     R.FOOD_PHOTO to "Take a clear photo from above in good light. Check the total, tap any item to fix it, then Log: AI estimates can be off.",
@@ -165,18 +165,18 @@ private val tourPages = listOf(
             Icons.AutoMirrored.Filled.MenuBook to "Full how-to guide under Profile › About",
         )),
     TourPage(AppR.drawable.hero_home_today, "Today", "Your day at a glance",
-        "Calories left, protein, carbs and fat, today's meals, water and steps, and what's up next.",
+        "What to do now, calories, protein, carbs and fat, your workout, water and steps, and what's up next.",
         listOf(
             Icons.Default.Add to "The + in the middle of the bar logs anything: a meal photo, water, a dose",
             Icons.Default.LocalFireDepartment to "Your streak counts the days in a row you log a meal or workout",
-            Icons.Default.WaterDrop to "Tap + on Water to log 250 ml in one tap",
+            Icons.Default.WaterDrop to "Tap +250 ml on Water to log a glass; hold it for other amounts",
         )),
     TourPage(AppR.drawable.hero_train_workout, "Train", "Lift with a plan",
         "Follow a plan, log every set, and let the app track progress and PRs for you. Open it from the Train tab, Today's Up next or the + button.",
         listOf(
-            Icons.Default.PlayArrow to "Start or resume a workout from the header",
+            Icons.Default.PlayArrow to "Start or resume a workout from the big green card",
             Icons.Default.Timer to "Rest timer starts when you tick a set",
-            Icons.Default.EmojiEvents to "PRs and history are in the ⋯ menu at the top",
+            Icons.Default.EmojiEvents to "Records and history are one tap away on Train",
         )),
     TourPage(AppR.drawable.hero_fuel_nutrition, "Food", "Log Indian food fast",
         "Dal, roti, poha, packaged snacks: search, scan or snap and see calories and macros.",
@@ -280,33 +280,33 @@ private val guide = listOf(
         "Sign in or create an account, then finish the 5-step setup: your stats, training, health check, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
         "Four tabs sit at the bottom, two each side of the + Log button: Today, Food, Train and You. You holds Progress, Health and your profile behind one switch.",
-        "All tools lists every feature grouped like the tabs, with search: open it from the All tools tile on Today or the grid icon on your profile. Tap the star on a tool to pin it to Today.",
+        "All tools lists every feature grouped like the tabs, with search: open it from All features on Today or All tools on your profile. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
-        "The top card is today's workout. Tap it to start.",
-        "The calorie ring shows what's left for today, with protein, carbs and fat bars. Tap it to open Fuel.",
-        "Tiles show water, steps and readiness. Tap +250 ml on the water tile to log a glass.",
+        "The big green card is the next thing to do: log a meal, start your workout or open your daily report.",
+        "The header shows calories left. Protein, carbs, fat and fibre bars sit under the cards; tap them to open Food.",
+        "Cards show water and steps. Tap +250 ml on Water to log a glass, or hold it to pick another amount. Tap Edit next to Your shortcuts to choose your tools.",
     ), R.HOME),
     GuideSection(Icons.Default.FitnessCenter, "Training", listOf(
-        "On Train, tap Start (or Resume) in the photo header to begin the next workout in your plan.",
+        "On Train, tap the big green card (Start or Resume) to begin the next workout in your plan.",
         "In a workout, enter weight and reps for each set and tick it. The rest timer starts automatically.",
         "Swap an exercise from its menu (⋮) if the equipment is busy.",
         "Build a plan with the AI plan builder (4/6/8 weeks with deloads) or pick a template in Workout plans.",
-        "Workout history and PRs are in the ⋯ menu at the top of Train. Muscles & PRs shows which muscles you've trained this week.",
+        "Workout history and records are under More ways to train. Muscle map shows which muscles you've trained this week.",
         "Already using Strong or Hevy? Import their CSV export from History.",
     ), R.TRAIN),
     GuideSection(Icons.Default.Restaurant, "Food & nutrition", listOf(
-        "On Fuel, tap the search bar to type or speak a food, e.g. \"2 roti and dal\".",
-        "Tap the barcode button to scan a packet, or the camera button to photograph your plate.",
+        "On Food, tap Search food or Speak a meal, e.g. \"2 roti and dal\".",
+        "Tap Barcode to scan a packet, or Snap a meal to photograph your plate.",
         "Photo analysis uses AI. Always check items and portions before saving.",
-        "Use the day switcher in the header to log or review other days.",
+        "Use the arrows next to Food diary to log or review other days.",
         "Saved combos log repeat meals in one tap. The 7-day meal plan follows your diet and allergies.",
         "Nutrition insights shows micronutrients and a weekly check-in that adjusts your calorie target from real weight change.",
     ), R.FUEL),
     GuideSection(Icons.Default.MonitorHeart, "Health & wellness", listOf(
-        "You › Health › Today shows a readiness score from sleep, soreness and stress. Train lighter when it's low.",
-        "Meds & ID: add medicines with dose times for reminders and refill alerts, and fill in your Medical ID.",
-        "Wellness: log sleep, water, supplements, breathwork, fasting and (optionally) cycle tracking.",
+        "You › Health shows a readiness score from sleep, soreness and stress. Train lighter when it's low.",
+        "Medicines and Medical ID: add medicines with dose times for reminders and refill alerts, and fill in your Medical ID.",
+        "More health tools: log sleep, water, supplements, breathwork, fasting and (optionally) cycle tracking.",
         "Connect a watch through Health Connect in the Health screen to sync steps, heart rate, sleep and more.",
         "First aid (the Care button) lists emergency steps and numbers. In an emergency call 112 first.",
     ), R.HEALTH_HUB),
@@ -340,7 +340,7 @@ fun UserGuideScreen(go: (String) -> Unit, back: () -> Unit, onReplayTour: () -> 
             subtitle = "Everything you can do, step by step", badge = "Help", height = 170.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Replay tour", onReplayTour, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
-            SecondaryButton("Show tips again", {
+            SecondaryButton("Reset tips", {
                 scope.launch { c.settings.resetTips(); snack.showSnackbar("Page tips will show again on each screen") }
             }, Modifier.weight(1f), icon = Icons.Default.Lightbulb)
         }

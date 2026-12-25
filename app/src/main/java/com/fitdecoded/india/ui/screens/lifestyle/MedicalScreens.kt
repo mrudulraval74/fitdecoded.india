@@ -134,6 +134,14 @@ internal fun buildTodayDoseList(
         }
 }
 
+/** Logs one dose from [buildTodayDoseList] as taken: the "Take" button on Today and Health. */
+internal suspend fun takeDose(repo: com.fitdecoded.india.data.repo.FitRepository, dose: DueDoseEntry, supplements: List<com.fitdecoded.india.data.db.Supplement>, today: Long) {
+    if (dose.itemType == "medication") repo.logMedicationIntake(dose.itemId, "taken", dose.schedule.id, today)
+    else supplements.firstOrNull { it.id == dose.itemId }?.let { s ->
+        repo.logIntake(com.fitdecoded.india.data.db.SupplementIntake(supplementId = s.id, epochDay = today, amount = s.servingSize))
+    }
+}
+
 /** Compact Medical ID / ICE preview card reused across Care, Medical Profile, and Medications screens. */
 @Composable
 fun MedicalIdSummaryCard(

@@ -56,7 +56,7 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
         }
     }
     ScreenScaffold(if (id == 0L) "Custom exercise" else "Edit exercise", back, actions = {
-        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) FD.Accent else FD.TextFaint) }
+        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) com.fitdecoded.india.ui.theme.FDBrand.NeonLime else com.fitdecoded.india.ui.theme.FDBrand.White.copy(alpha = 0.5f)) }
         if (e.isCustom && id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete exercise") }
     }) {
         TextInput(e.name, { e = e.copy(name = it) }, "Name")
@@ -241,7 +241,8 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                         val curSel = cur.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
                         repo.planDao.updateDay(cur.copy(weekdays = (if (wd in curSel) curSel - wd else curSel + wd).sorted().joinToString(",")))
                     }
-                }, label = { Text(label) },
+                }, label = { Text(label, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) },
+                    modifier = Modifier.weight(1f),
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent))
             }
         }
@@ -333,12 +334,12 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val sessions = if (guard.isPro) allSessions else allSessions.filter { it.epochDay >= cutoff }
     ScreenScaffold("Workout history", back, actions = {
         IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) } }) {
-            Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV", tint = FD.Accent)
+            Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV")
         }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
-            title = if (sessions.isEmpty()) "No workouts yet" else "${sessions.size} workouts logged",
+            title = if (sessions.isEmpty()) "No workouts yet" else "${sessions.size} workout${if (sessions.size == 1) "" else "s"} logged",
             subtitle = "Past sets, share cards and Strong/Hevy import",
             badge = "History",
             height = 104.dp,
@@ -416,7 +417,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     }
     val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     ScreenScaffold(s.name, back, actions = {
-        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { pickingShareStyle = true } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
+        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { pickingShareStyle = true } }) { Icon(Icons.Default.Share, "Share workout card") }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") }
     }) {
         if (celebratePrs > 0 || s.epochDay == Dates.today()) {
@@ -432,7 +433,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShareCardExporter.CardStyle.entries.forEach { st ->
-                        SecondaryButton(st.label, { launchShare(st) }, Modifier.weight(1f))
+                        SecondaryButton(st.label.substringAfter(" "), { launchShare(st) }, Modifier.weight(1f))
                     }
                 }
             }
@@ -505,7 +506,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose a format for Instagram, WhatsApp, or Stories:", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 ShareCardExporter.CardStyle.entries.forEach { st ->
-                    SecondaryButton(st.label, { pickingShareStyle = false; launchShare(st) }, Modifier.fillMaxWidth())
+                    SecondaryButton(st.label.substringAfter(" "), { pickingShareStyle = false; launchShare(st) }, Modifier.fillMaxWidth())
                 }
             }
         },

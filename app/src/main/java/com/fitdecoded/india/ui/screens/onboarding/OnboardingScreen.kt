@@ -228,10 +228,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
                     else -> Triple(AppR.drawable.hero_coach_ai, "Step 6 · Try Pro", "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days of Pro, free")
                 }
-                FDHeroHeader(imageRes = heroImg, title = "", modifier = Modifier.bleed(20.dp), height = 210.dp) {
-                    HeroEyebrow(heroBadge)
-                    Text(heroTitle, style = MaterialTheme.typography.headlineMedium)
-                }
+                FDHeroHeader(imageRes = heroImg, title = heroTitle, subtitle = heroBadge, modifier = Modifier.bleed(20.dp), height = 118.dp)
                 FDStepProgress(step, lastStep)
             }
             when (step) {
@@ -262,11 +259,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
 private fun Welcome(onStart: () -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 500.dp) {
+        FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 230.dp) {
             HeroPill("Built for India")
             BrandHeadline()
             Text("Workouts, Indian food tracking, fasting, sleep and health records in one calm app.",
-                style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
+                style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroStat("1 lakh+", "Food database", Modifier.weight(1f))

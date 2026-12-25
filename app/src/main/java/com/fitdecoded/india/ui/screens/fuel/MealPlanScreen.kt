@@ -43,7 +43,7 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
     val logged by remember { repo.mealDao.observeDay(today) }.collectAsStateWithLifecycle(emptyList())
 
     ScreenScaffold("Meal plan", back, actions = {
-        IconButton({ seed++ }) { Icon(Icons.Default.Shuffle, "Shuffle meal plan", tint = FD.Accent) }
+        IconButton({ seed++ }) { Icon(Icons.Default.Shuffle, "Shuffle meal plan") }
     }) {
         val t = targets
         if (t == null || foods.isEmpty()) { EmptyState(Icons.Default.RestaurantMenu, "Preparing your plan", "Set your nutrition targets in Profile to get a meal plan."); return@ScreenScaffold }
@@ -66,7 +66,7 @@ fun MealPlanScreen(nav: (String) -> Unit, back: () -> Unit) {
             if (h.mealNotes.isNotEmpty()) FDCard {
                 Text("ADJUSTED FOR YOUR HEALTH", style = MaterialTheme.typography.labelMedium, color = FD.Accent)
                 h.mealNotes.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
-                Text("From the conditions, medicines and lab results in You › Health › Meds & ID.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
+                Text("From the conditions, medicines and lab results in You › Health.", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, modifier = Modifier.padding(top = 6.dp))
             }
         }
         ChoiceChips(listOf(false, true), weekly, { if (it) "7-day plan" else "Today's plan" }, { weekly = it; if (!it) dayIdx = 0 })

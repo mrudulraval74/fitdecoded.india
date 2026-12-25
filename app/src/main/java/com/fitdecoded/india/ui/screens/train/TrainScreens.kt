@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
@@ -58,38 +59,21 @@ fun TrainScreen(nav: (String) -> Unit) {
     }
 
     val musclesTab = section == "Muscles" || section == "Muscles & PRs"
-    Column(Modifier.fillMaxSize().swipeTabs(listOf("Train", "Muscles & PRs"), if (musclesTab) "Muscles & PRs" else "Train") { section = it }.verticalScrollSafe().padding(bottom = 96.dp)) {
+    androidx.activity.compose.BackHandler(enabled = musclesTab) { section = "Train" }
+    val stepsToday by remember(repo) { repo.lifestyleDao.observeActivityOn(Dates.today()) }.collectAsStateWithLifecycle(emptyList())
+    // The plan day whose exercises are open under the plan strip.
+    var openDay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Train", "Muscles & PRs"), if (musclesTab) "Muscles & PRs" else "Train") { section = it }.verticalScrollSafe().padding(bottom = 16.dp)) {
         val todayDow = Dates.date(Dates.today()).dayOfWeek.value
         val trainingDays = days.filter { !it.isRestDay && (dayExCounts[it.id] ?: 0) > 0 }
         val restOrEmptyDays = days.filter { it !in trainingDays }
         val todayDay = trainingDays.firstOrNull { isScheduledToday(it.weekdays, todayDow) }
         val nextUp = todayDay ?: trainingDays.firstOrNull()
 
-        val heroBadge = when {
-            open != null -> "In Progress"
-            todayDay != null -> "Scheduled Today"
-            nextUp != null -> "Next in Plan"
-            coachTip?.isRestDay == true -> "Recovery Day"
-            else -> "Suggested Workout"
-        }
-        val heroTitle = when {
-            open != null -> open!!.name
-            nextUp != null -> nextUp.name
-            coachTip != null -> coachTip!!.title
-            else -> "Ready to train"
-        }
-        val heroSub = when {
-            open != null -> if (open!!.status == "paused") "Paused workout · tap Resume to continue" else "Active session · tap Resume to continue"
-            nextUp != null -> "${dayExCounts[nextUp.id] ?: 0} exercises ready"
-            coachTip?.isRestDay == true -> coachTip!!.explanation
-            coachTip != null -> coachTip!!.focus.joinToString().ifBlank { coachTip!!.explanation }
-            else -> "Pick a plan workout, Coach suggestion, or empty session."
-        }
         FDHeroHeader(
             imageRes = if (musclesTab) AppR.drawable.hero_progress_transform else AppR.drawable.hero_train_workout,
-            title = "Train",
-            // Shorter photo on Muscles & PRs so the map and records show without scrolling
-            height = if (musclesTab) 190.dp else 300.dp,
+            title = if (musclesTab) "Muscles & records" else "Train",
+            subtitle = if (musclesTab) "What you trained this week and your best lifts" else "Plan, lift and track, all in one place",
             actions = {
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 com.fitdecoded.india.ui.components.MoreMenu(listOf(
@@ -98,30 +82,11 @@ fun TrainScreen(nav: (String) -> Unit) {
                     com.fitdecoded.india.ui.components.MenuEntry("Exercise library", Icons.AutoMirrored.Filled.List) { nav(R.EXERCISES) },
                 ), onHero = true)
             },
-        ) {
-            if (musclesTab) {
-                HeroEyebrow("Strength map")
-                Text("Muscles & personal records", style = MaterialTheme.typography.headlineMedium)
-                Text("What you trained this week and your best lifts", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-            } else {
-                HeroEyebrow(heroBadge)
-                Text(heroTitle, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(heroSub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    when {
-                        open != null -> PrimaryButton("Resume workout", { nav(resumeRoute) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
-                        nextUp != null -> PrimaryButton("Start workout", { start(nextUp.name, nextUp.id) }, Modifier.weight(1f), icon = Icons.Default.PlayArrow)
-                        else -> PrimaryButton("Coach pick", { nav(R.COACH_WORKOUT) }, Modifier.weight(1f), icon = Icons.Default.AutoAwesome)
-                    }
-                    SecondaryButton("Blank", { start("Workout", null) }, icon = Icons.Default.Add)
-                }
-            }
-        }
-    Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SegmentBar(listOf("Train", "Muscles & PRs"), if (section == "Muscles" || section == "Muscles & PRs") "Muscles & PRs" else "Train", { if (it == "Train") "Workouts" else it }, { section = it })
+        )
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+        if (musclesTab) SegmentBar(listOf("Train", "Muscles & PRs"), "Muscles & PRs", { if (it == "Train") "Workouts" else it }, { section = it })
 
-        if (section == "Muscles" || section == "Muscles & PRs") open?.let { s ->
+        if (musclesTab) open?.let { s ->
             FDCard(onClick = { nav(resumeRoute) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PlayCircle, null, tint = FD.Accent, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(10.dp))
@@ -130,32 +95,51 @@ fun TrainScreen(nav: (String) -> Unit) {
             }
         }
 
-        if (section != "Muscles" && section != "Muscles & PRs") {
-                // One row of other ways to train; the exercise library, history and records are in the ⋯ menu above.
-                // Coach only shows here when the hero button above isn't already Coach pick.
-                val heroIsCoachPick = open == null && nextUp == null
+        if (!musclesTab) {
                 val proUser = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!heroIsCoachPick) SecondaryButton(if (proUser) "Coach" else "Coach · PRO", { nav(R.COACH_WORKOUT) }, Modifier.weight(1.2f), icon = Icons.Default.AutoAwesome)
-                    SecondaryButton("Yoga", { nav(R.yoga()) }, Modifier.weight(1f), icon = Icons.Default.SelfImprovement)
-                    SecondaryButton("HYROX", { nav(R.HYROX) }, Modifier.weight(1f), icon = Icons.Default.Timer)
-                }
-
-                FDCard(onClick = { nav(R.TRANSFORMATION) }, padding = 12.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.RocketLaunch, null, tint = FD.Accent, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Transformation program", style = MaterialTheme.typography.titleSmall)
-                                if (!proUser) { Spacer(Modifier.width(6.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
-                            }
-                            Text("30, 60, 90 or 100 days: workout plan, meal plan, phases and reminders", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                fun pro(route: String) = !proUser && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
+                val tip = coachTip
+                val session = open
+                // With no plan and nothing open, the big card is Coach pick, so the small one offers a plan instead.
+                val bigIsCoachPick = session == null && nextUp == null
+                BentoTop(
+                    big = { m ->
+                        when {
+                            session != null -> BigTile(Icons.Default.PlayArrow, "Resume workout",
+                                session.name + if (session.status == "paused") " · paused" else " · in progress", m) { nav(resumeRoute) }
+                            nextUp != null -> BigTile(Icons.Default.FitnessCenter, "Start ${nextUp.name}",
+                                "${dayExCounts[nextUp.id] ?: 0} exercises · " + if (todayDay != null) "scheduled today" else "next in plan", m) { start(nextUp.name, nextUp.id) }
+                            else -> BigTile(Icons.Default.AutoAwesome, if (tip?.isRestDay == true) "Recovery day" else "Coach pick",
+                                tip?.let { if (it.isRestDay) it.explanation else it.title } ?: "A ready workout for today", m, pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
                         }
-                        Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-                    }
-                }
+                    },
+                    top = { m ->
+                        if (bigIsCoachPick) SmallTile(Icons.Default.Psychology, "Build my plan", "4, 6 or 8 weeks", m, pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) }
+                        else SmallTile(Icons.Default.AutoAwesome, "Coach pick", tip?.takeIf { !it.isRestDay }?.title ?: "Ready for today", m, pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
+                    },
+                    bottom = { m -> SmallTile(Icons.Default.Accessibility, "Muscle map", "Muscles and best lifts", m, pill = TilePill("This week"), strong = true) { section = "Muscles & PRs" } },
+                )
+                BentoRow(
+                    left = { m -> SmallTile(Icons.Default.CalendarMonth, "Workout plans", plan?.name ?: "Ready-made plans", m,
+                        pill = if (plan != null) TilePill("Active") else null) { nav(R.PLANS) } },
+                    right = { m ->
+                        val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(stepsToday)
+                        SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps & cardio", steps?.let { "%,d today".format(it) } ?: "Log a walk or run", m) { nav(R.ACTIVITY) }
+                    },
+                )
+                SectionTitle("More ways to train", action = "See all", onAction = { nav(R.features("TRAINING")) })
+                IconGrid(listOf(
+                    GridItem(Icons.AutoMirrored.Filled.List, "Exercises") { nav(R.exercises()) },
+                    GridItem(Icons.Default.Psychology, "Plan builder", pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) },
+                    GridItem(Icons.Default.RocketLaunch, "Transform", pro = pro(R.TRANSFORMATION), description = "Transformation program") { nav(R.TRANSFORMATION) },
+                    GridItem(Icons.Default.History, "History") { nav(R.HISTORY) },
+                    GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
+                    GridItem(Icons.Default.SelfImprovement, "Yoga") { nav(R.yoga()) },
+                    GridItem(Icons.Default.Timer, "HYROX") { nav(R.HYROX) },
+                    GridItem(Icons.Default.Add, "Blank workout") { start("Workout", null) },
+                ))
 
-                SectionTitle(plan?.let { "Plan: ${it.name}" } ?: "Workout plan", action = if (plan == null) "Ready-made plans" else "Manage", onAction = { nav(R.PLANS) })
+                SectionTitle(plan?.let { it.name } ?: "Workout plan", action = if (plan == null) "Ready-made plans" else "Manage", onAction = { nav(R.PLANS) })
                 if (plan == null) {
                     FDCard { EmptyState(Icons.Default.CalendarMonth, "No active plan", "Let AI build a 4/6/8-week plan, or pick a ready-made split.", action = "Build my plan") { nav(R.PLAN_BUILDER) } }
                 } else if (trainingDays.isEmpty()) {
@@ -179,13 +163,20 @@ fun TrainScreen(nav: (String) -> Unit) {
                         }
                     }
                 } else {
-                    trainingDays.forEach { d ->
+                    // Each training day; tap one to see its exercises and start it.
+                    IconGrid(trainingDays.map { d ->
+                        val next = open == null && d.id == nextUp?.id
+                        GridItem(if (d.id == openDay) Icons.Default.ExpandLess else if (next) Icons.Default.PlayArrow else Icons.Default.FitnessCenter, d.name,
+                            note = if (next) (if (todayDay != null) "Today" else "Up next") else weekdayLabel(d.weekdays).ifBlank { "${dayExCounts[d.id] ?: 0} exercises" },
+                            noteAccent = next) { openDay = if (openDay == d.id) null else d.id }
+                    }, columns = if (trainingDays.size in 3..5) trainingDays.size else if (trainingDays.size < 3) 3 else 4)
+                    trainingDays.filter { it.id == openDay }.forEach { d ->
                         val liveDayEx by remember(d.id) { repo.planDao.observeDayExercises(d.id) }.collectAsStateWithLifecycle(emptyList())
                         val exCount = liveDayEx.size
                         val scheduledToday = isScheduledToday(d.weekdays, todayDow)
                         val isHeroDay = open == null && d.id == nextUp?.id
                         // Tapping a day shows its exercises here; editing the plan is a separate, deliberate step.
-                        var expanded by remember(d.id) { mutableStateOf(false) }
+                        var expanded by remember(d.id) { mutableStateOf(true) }
                         val exNames = remember(d.id) { mutableStateMapOf<Long, String>() }
                         LaunchedEffect(expanded, liveDayEx) {
                             if (expanded) liveDayEx.forEach { if (it.exerciseId !in exNames) exNames[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "" }
@@ -204,7 +195,7 @@ fun TrainScreen(nav: (String) -> Unit) {
                                     ).joinToString(" · ")
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                                 }
-                                if (!isHeroDay) SecondaryButton("Start", { start(d.name, d.id) })
+                                LimeButton("Start", { start(d.name, d.id) })
                                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Hide exercises" else "Show exercises", tint = FD.TextFaint)
                             }
                             if (expanded) {
@@ -249,21 +240,9 @@ fun TrainScreen(nav: (String) -> Unit) {
                 }
                 SectionTitle("Recent workouts", action = "See all", onAction = { nav(R.HISTORY) })
                 if (recent.isEmpty()) Text("No completed workouts yet.", color = FD.TextFaint)
-                recent.take(3).forEach { s ->
-                    FDCard(onClick = { nav(R.sessionDetail(s.id)) }, padding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(s.name, style = MaterialTheme.typography.titleSmall)
-                                Text("${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                            }
-                            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
-                        }
-                    }
-                }
-                TextButton({ nav(R.features("TRAINING")) }, Modifier.align(Alignment.End)) {
-                    Text("All training tools", color = FD.Accent)
-                    Icon(Icons.Default.ChevronRight, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
-                }
+                ListCard(recent.take(3).map { s ->
+                    { ListRow(Icons.Default.CheckCircle, s.name, "${Dates.relative(s.epochDay)} · ${Dates.fmtDuration(s.accumulatedActiveMs)}") { nav(R.sessionDetail(s.id)) } }
+                })
         } else {
             val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
             if (guard.isPro) WeekSummary(plan?.daysPerWeek, recent.size, nav)
@@ -336,8 +315,8 @@ fun ExerciseLibraryScreen(pickMode: Boolean, nav: (String) -> Unit, onPick: (Lon
     ) }
     var showFilters by f.showFilters
     val activeFilterCount = listOfNotNull(muscle, equipment, difficulty, curatedOnly.takeIf { it }, doneWithin).size
-    Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise", tint = FD.Accent) } } }, containerColor = FD.Clear) { pad ->
-        Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
+    Scaffold(topBar = { FDTopBar(if (pickMode) "Add exercise" else "Exercise library", back) { IconButton({ nav(R.exerciseEdit()) }) { Icon(Icons.Default.AddBox, "Create custom exercise") } } }, containerColor = FD.Clear) { pad ->
+        Column(Modifier.padding(pad).padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FDSearchField(query, { query = it }, "Search exercise or equipment", Modifier.weight(1f))
                 FDChip(if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter", showFilters || activeFilterCount > 0) {
@@ -582,7 +561,7 @@ fun ExerciseDemo(exercise: Exercise) {
                 }
                 if (frame in loadedFrames) {
                     Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                        Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.Black,
+                        Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = FD.OnAccent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 }

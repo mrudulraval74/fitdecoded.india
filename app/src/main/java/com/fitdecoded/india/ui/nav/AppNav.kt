@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import com.fitdecoded.india.ui.components.AccentFillBrush
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -44,6 +43,7 @@ import com.fitdecoded.india.ui.screens.train.*
 import com.fitdecoded.india.ui.screens.weight.AddWeightScreen
 import com.fitdecoded.india.ui.screens.weight.WeightHistoryScreen
 import com.fitdecoded.india.ui.theme.FD
+import com.fitdecoded.india.ui.theme.FDBrand
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
@@ -333,18 +333,15 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 }
 
 /**
- * Bottom bar: three tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
- * icon-only), and the selected one gets a lime pill behind its icon.
+ * Bottom bar: a floating charcoal bar in both themes, with two tabs, the + button and two tabs. Every tab
+ * keeps its label (easier to learn than icon-only), and the selected one is a lime pill.
  */
 @Composable
 private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 6.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(68.dp)
-                .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
-                .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
-                .padding(horizontal = 2.dp),
+            Modifier.fillMaxWidth().height(64.dp).clip(shape).background(if (FD.isDark) FD.StrongCard else FDBrand.Charcoal).padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
@@ -354,53 +351,46 @@ private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) ->
     }
 }
 
+private val TabInk = androidx.compose.ui.graphics.Color(0xFFC3CECC)
+
 @Composable
 private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val fill by androidx.compose.animation.animateColorAsState(if (sel) FDBrand.NeonLime else FDBrand.NeonLime.copy(alpha = 0f), label = "tabPill")
+    val ink = if (sel) FDBrand.Charcoal else TabInk
     Column(
-        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(29.dp)).background(fill)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = sel; contentDescription = t.label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val pillWidth by animateDpAsState(if (sel) 46.dp else 34.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
-        Box(
-            Modifier.height(30.dp).width(pillWidth).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
-                .then(if (sel) Modifier.background(FD.AccentFill) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(3.dp))
+        Icon(t.icon, null, tint = ink, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
         Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-            color = if (sel) FD.Text else FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+            color = ink, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
 
 /**
- * The one thing people do most: log something. Big, central and always one tap away. It opens
- * "Log anything", where Snap a meal is the first tile and water, doses and fasting take one tap.
+ * The one thing people do most: log something. Central and always one tap away. It opens
+ * "Log anything", where Snap a meal is the first card and water, doses and fasting take one tap.
  */
 @Composable
 private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(
-            Modifier.size(44.dp)
-                .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(AccentFillBrush)
-                .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
-                .semantics { contentDescription = "Log anything" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
+    Column(
+        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(29.dp))
+            .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
+            .semantics { contentDescription = "Log anything" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FDBrand.White), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Add, null, tint = FDBrand.Charcoal, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.height(2.dp))
-        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-            color = FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+        Spacer(Modifier.height(1.dp))
+        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+            color = FDBrand.White, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
-
 
 /** Between bottom-bar tabs: a soft cross-fade with a slight zoom. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =

@@ -216,7 +216,6 @@ fun BackupScreen(back: () -> Unit) {
     ScreenScaffold("Backup & restore", back) {
         // Google Drive (optional): connect, back up, restore, disconnect. See DriveBackupCard.
         if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) DriveBackupCard()
-        SectionTitle("Backup file")
         FDHeroBanner(
             imageRes = AppR.drawable.hero_onboarding_setup,
             title = "Encrypted local archive",
