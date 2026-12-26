@@ -17,7 +17,7 @@
 import { addPeriod, admin, cors, fail, hashIp, isPlanKey, isUuid, json, loadConfig, num, proUntil, userFromRequest, withRequestLog } from "../_shared/util.ts";
 import { getSubscription, playConfigured, PRODUCT_ID } from "../_shared/googlePlay.ts";
 import { summary } from "../_shared/allowance.ts";
-import { allowanceFor, TRIAL_DAYS } from "../_shared/account.ts";
+import { accountProUntil, accountRows, allowanceFor, TRIAL_DAYS } from "../_shared/account.ts";
 
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
 
@@ -87,7 +87,13 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     await db.from("devices").update({ trial_until: trial.until }).eq("id", deviceId);
     dev.trial_until = trial.until;
   }
-  const until = proUntil(dev);
+  // Pro the owner gave from the console, or a purchase this server verified, counts on every install of the account
+  // (same sign-in, or the same phone after a reinstall): a new install or a new phone is Pro straight away.
+  const acct = await accountRows(db, deviceId, { user_id: user?.id ?? dev?.user_id ?? null, device_hash: hash ?? dev?.device_hash ?? null })
+    .catch((e) => { console.error("account rows", e); return []; });
+  const accountPro = accountProUntil(acct, Date.now());
+  const own = proUntil(dev);
+  const until = accountPro && (!own || accountPro > own) ? accountPro : own;
   // The AI allowance ("₹X AI left this month"), shown in Pro and Settings. Never fails the sync.
   const allowance = await allowanceFor(db, config, deviceId, { user_id: user?.id ?? dev?.user_id ?? null, device_hash: hash ?? dev?.device_hash ?? null }, Date.now(), true)
     .then((a) => summary(a.window, a.decision, a.usage)).catch((e) => { console.error("allowance", e); return null; });
@@ -101,7 +107,9 @@ async function hello(db: ReturnType<typeof admin>, req: Request, deviceId: strin
     entitlement: {
       pro: !!until && until.getTime() > Date.now(),
       pro_until: until?.toISOString() ?? null,
-      granted: !!dev?.granted_pro_until && new Date(dev.granted_pro_until).getTime() > Date.now(),
+      // The app unlocks Pro from this (with pro_until as the end): an owner grant or a verified purchase on any
+      // install of the account. Play purchases on this phone are also checked by the app itself.
+      granted: !!accountPro,
     },
     blocked: dev?.blocked ?? false,
     // Test payments (the fake checkout) apply only to installs the owner marked as payment testers.

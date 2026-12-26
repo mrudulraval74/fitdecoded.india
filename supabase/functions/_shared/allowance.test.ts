@@ -85,3 +85,17 @@ test("messages and summary for the app", () => {
   const u = summary(free, decide(free, 1.234), { requests: 4, inputTokens: 1200, outputTokens: 300 });
   assert.equal(u.requests, 4); assert.equal(u.input_tokens, 1200); assert.equal(u.output_tokens, 300);
 });
+
+import { accountProUntil } from "./account.ts";
+
+test("owner grant or verified purchase on any install makes the account Pro", () => {
+  const now = Date.parse("2026-12-26T00:00:00Z");
+  const rows = [
+    { pro_until: null, granted_pro_until: null },                       // this new install
+    { pro_until: null, granted_pro_until: "2027-01-31T23:59:59Z" },     // the old install the owner gave Pro
+  ];
+  assert.equal(accountProUntil(rows, now)?.toISOString(), "2027-01-31T23:59:59.000Z");
+  assert.equal(accountProUntil([{ pro_until: "2027-01-10T00:00:00Z", granted_pro_until: null }, ...rows], now)?.toISOString(), "2027-01-31T23:59:59.000Z");
+  assert.equal(accountProUntil([{ pro_until: "2026-12-01T00:00:00Z", granted_pro_until: "2026-12-20T00:00:00Z" }], now), null);
+  assert.equal(accountProUntil([], now), null);
+});

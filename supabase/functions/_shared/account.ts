@@ -30,6 +30,16 @@ export async function accountRows(db: SupabaseClient, deviceId: string, dev: Dev
   return rows;
 }
 
+/**
+ * When server-side Pro ends for the account: the latest owner grant or verified purchase (pro_until is only ever set
+ * by a verified purchase, the Play webhook or the owner) across its installs, or null if none is running at [now].
+ * Trials are left out: they have their own path in the app.
+ */
+export function accountProUntil(rows: { pro_until: string | null; granted_pro_until: string | null }[], now: number): Date | null {
+  const end = Math.max(0, ...rows.map((r) => Math.max(ms(r.pro_until), ms(r.granted_pro_until))));
+  return end > now ? new Date(end) : null;
+}
+
 /** Paid, trial and plan state across the account's installs. */
 export async function accountState(db: SupabaseClient, rows: Row[], dev: Dev): Promise<AccountState> {
   let paidUntil = 0, paidPlan: string | null = null, trialUntil = 0;
