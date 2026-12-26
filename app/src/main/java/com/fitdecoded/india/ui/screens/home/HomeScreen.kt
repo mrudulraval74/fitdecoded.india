@@ -281,7 +281,9 @@ fun HomeScreen(nav: (String) -> Unit) {
             if (sd != null) actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
             else nav(R.COACH_WORKOUT)
         }
-        val logSlot = nextMealToLog(defaultMeal(), meals.map { MealType.of(it.mealType) }.toSet())
+        val nextMeal = nextMealToLog(defaultMeal(), meals.map { MealType.of(it.mealType) }.toSet())
+        val logSlot = nextMeal ?: defaultMeal()
+        val logTitle = nextMeal?.let { "Log ${it.label.lowercase()}" } ?: "Log food"
         BentoTop(
             big = { m ->
                 when {
@@ -323,7 +325,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             bottom = { m ->
                 val bigIsWorkout = session != null || now?.kind == RightNow.Kind.WORKOUT
                 when {
-                    bigIsWorkout -> SmallTile(Icons.Default.Restaurant, "Log ${logSlot.label.lowercase()}", "Snap, scan or search", m, strong = true) { nav(R.foodAdd(logSlot.name, today)) }
+                    bigIsWorkout -> SmallTile(Icons.Default.Restaurant, logTitle, if (nextMeal == null) "All meals logged · add more" else "Snap, scan or search", m, strong = true) { nav(R.foodAdd(logSlot.name, today)) }
                     todaySessions.isNotEmpty() -> SmallTile(Icons.Default.FitnessCenter, todaySessions.first().name, "Nice work, recover well", m,
                         pill = TilePill("Done"), strong = true) { nav(R.HISTORY) }
                     sd != null -> SmallTile(Icons.Default.FitnessCenter, sd.name, "In your plan, tap to start", m, pill = TilePill("Today"), strong = true) { startToday() }
@@ -510,10 +512,10 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> U
 }
 }
 
-/** The meal to offer on Today: [now]'s, or the next one not logged yet once it is; [now] again if all are. */
-internal fun nextMealToLog(now: MealType, logged: Set<MealType>): MealType {
+/** The meal to offer on Today: [now]'s, or the next one not logged yet once it is; null once all from now on are. */
+internal fun nextMealToLog(now: MealType, logged: Set<MealType>): MealType? {
     val order = listOf(MealType.BREAKFAST, MealType.MORNING_SNACK, MealType.LUNCH, MealType.EVENING_SNACK, MealType.DINNER)
-    return order.drop(order.indexOf(now).coerceAtLeast(0)).firstOrNull { it !in logged } ?: now
+    return order.drop(order.indexOf(now).coerceAtLeast(0)).firstOrNull { it !in logged }
 }
 
 fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {

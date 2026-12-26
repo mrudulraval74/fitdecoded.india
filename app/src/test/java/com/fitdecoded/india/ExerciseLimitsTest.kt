@@ -46,7 +46,6 @@ class ExerciseLimitsTest {
         assertEquals(com.fitdecoded.india.domain.MealType.LUNCH,
             com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.LUNCH, emptySet()))
         val all = com.fitdecoded.india.domain.MealType.entries.toSet()
-        assertEquals(com.fitdecoded.india.domain.MealType.DINNER,
-            com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.DINNER, all))
+        assertNull(com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.BREAKFAST, all))
     }
 }
