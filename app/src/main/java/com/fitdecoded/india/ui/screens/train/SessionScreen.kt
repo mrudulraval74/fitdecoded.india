@@ -72,6 +72,12 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     // A HYROX race opened from a "Resume workout" shortcut shows the race timer instead of the set logger.
     if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(s.name)) { HyroxScreen(nav, back, onFinished); return }
     val exercises by remember(s.id) { repo.sessionDao.observeExercises(s.id) }.collectAsStateWithLifecycle(emptyList())
+    // The active plan's training days (with exercise counts), offered while this workout is still empty.
+    val planDays by produceState(emptyList<Pair<com.fitdecoded.india.data.db.PlanDay, Int>>(), s.id, exercises.isEmpty()) {
+        value = if (exercises.isNotEmpty()) emptyList() else repo.planDao.active()?.let { pl ->
+            repo.planDao.days(pl.id).filter { !it.isRestDay }.map { it to repo.planDao.dayExercises(it.id).size }.filter { it.second > 0 }
+        }.orEmpty()
+    }
     val planDayEx by remember(s.planDayId) {
         s.planDayId?.let { repo.planDao.observeDayExercises(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(emptyList())
@@ -147,7 +153,14 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                     }
                 }
             }
-            if (exercises.isEmpty()) item { EmptyState(Icons.Default.Add, "No exercises yet", "Add exercises to start logging sets.") }
+            if (exercises.isEmpty()) item {
+                EmptyState(Icons.Default.Add, "No exercises yet", if (planDays.isEmpty()) "Add exercises to start logging sets." else "Load a day from your plan, or add exercises.")
+                // A workout started as "Your exercises" can still use the plan: one tap loads that day's exercises.
+                planDays.forEach { (d, n) ->
+                    SecondaryButton("Load ${d.name} from your plan · $n exercises", { actions.run("Loaded ${d.name}") { repo.loadPlanDay(s.id, d.id) } },
+                        Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Default.PlayArrow)
+                }
+            }
             items(shown.size, key = { shown[it].id }) { idx ->
                 val we = shown[idx]
                 val nextWe = shown.getOrNull(idx + 1)

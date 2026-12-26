@@ -116,11 +116,10 @@ fun HomeScreen(nav: (String) -> Unit) {
         nutritionDays = mealDays.count { it > today - 7 }
         activeStreak = computeActiveStreak(today, repo.activeDays(today))
         scheduledTodayDay = repo.planDao.active()?.let { pl ->
-            repo.planDao.days(pl.id).firstOrNull {
-                !it.isRestDay &&
-                    com.fitdecoded.india.ui.screens.train.isScheduledToday(it.weekdays, dow) &&
-                    repo.planDao.dayExercises(it.id).isNotEmpty()
-            }
+            val training = repo.planDao.days(pl.id).filter { !it.isRestDay && repo.planDao.dayExercises(it.id).isNotEmpty() }
+            training.firstOrNull { com.fitdecoded.india.ui.screens.train.isScheduledToday(it.weekdays, dow) }
+                // A plan whose days have no weekdays picked still offers its first training day.
+                ?: training.firstOrNull { it.weekdays.isBlank() }
         }
         // No plan, no suggestion: Today only proposes a workout once the user has a plan of their own.
         tip = if (repo.planDao.active() == null) null else runCatching { WorkoutRecommender(repo).recommend() }.getOrNull()

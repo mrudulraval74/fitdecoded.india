@@ -413,6 +413,17 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     // ---------- Workouts ----------
+    /** Fills an empty open workout with a plan day's exercises (for a workout started as "Your exercises"). */
+    suspend fun loadPlanDay(sid: Long, planDayId: Long) = db.withTransaction {
+        if (sessionDao.exercises(sid).isNotEmpty()) throw ValidationException("This workout already has exercises")
+        val day = planDao.days(planDao.active()?.id ?: -1).firstOrNull { it.id == planDayId } ?: throw ValidationException("That plan day is gone")
+        sessionDao.open()?.takeIf { it.id == sid }?.let { sessionDao.update(it.copy(name = day.name, planDayId = day.id)) }
+        planDao.dayExercises(planDayId).forEachIndexed { i, pe ->
+            val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = pe.exerciseId, orderIndex = i, restSeconds = pe.restSeconds))
+            prefillSets(weId, pe.exerciseId, pe.sets)
+        }
+    }
+
     suspend fun startSession(name: String, planDayId: Long?): Long = db.withTransaction {
         sessionDao.open()?.let { throw ValidationException("Finish or discard your current workout first") }
         val now = System.currentTimeMillis()
@@ -444,7 +455,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun addExerciseToSession(sid: Long, exerciseId: Long) = db.withTransaction {
         val ex = exerciseDao.get(exerciseId) ?: throw ValidationException("Exercise not found")
         val current = sessionDao.exercises(sid)
-        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "workout")?.let { throw ValidationException(it) }
+        val stretchesNow = current.count { w -> exerciseDao.get(w.exerciseId)?.let(com.fitdecoded.india.domain.Stretches::isYogaOrStretch) == true }
+        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "workout",
+            com.fitdecoded.india.domain.Stretches.isYogaOrStretch(ex), stretchesNow)?.let { throw ValidationException(it) }
         val order = current.size
         val weId = sessionDao.insertExercise(WorkoutExercise(sessionId = sid, exerciseId = exerciseId, orderIndex = order, restSeconds = ex.restSeconds))
         prefillSets(weId, exerciseId, ex.defaultSets)
@@ -454,7 +467,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun addExerciseToPlanDay(dayId: Long, exerciseId: Long) = db.withTransaction {
         val ex = exerciseDao.get(exerciseId) ?: throw ValidationException("Exercise not found")
         val current = planDao.dayExercises(dayId)
-        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "day")?.let { throw ValidationException(it) }
+        val stretchesNow = current.count { p -> exerciseDao.get(p.exerciseId)?.let(com.fitdecoded.india.domain.Stretches::isYogaOrStretch) == true }
+        com.fitdecoded.india.domain.ExerciseLimits.problem(current.map { it.exerciseId }, exerciseId, ex.name, "day",
+            com.fitdecoded.india.domain.Stretches.isYogaOrStretch(ex), stretchesNow)?.let { throw ValidationException(it) }
         planDao.insertDayExercise(com.fitdecoded.india.data.db.PlanDayExercise(
             planDayId = dayId, exerciseId = ex.id, orderIndex = current.size,
             sets = ex.defaultSets.coerceAtLeast(1), repMin = ex.repRangeMin.coerceAtLeast(1),

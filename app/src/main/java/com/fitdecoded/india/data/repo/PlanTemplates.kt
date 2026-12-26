@@ -243,6 +243,9 @@ suspend fun FitRepository.addMatchingStretches(day: PlanDay, count: Int = 3): St
     val items = planDao.dayExercises(day.id).sortedBy { it.orderIndex }
     val worked = items.mapNotNull { exerciseDao.get(it.exerciseId) }
     if (worked.none { !S.isYogaOrStretch(it) }) return@withTransaction StretchesAdded(null, 0)
+    // Never more than ExerciseLimits.MAX_STRETCHES: tapping again on a day that has its stretches adds nothing.
+    var room = com.fitdecoded.india.domain.ExerciseLimits.stretchRoom(items.size, worked.count { S.isYogaOrStretch(it) })
+    if (room == 0) return@withTransaction StretchesAdded(null, 0)
     val screening = runCatching { com.fitdecoded.india.domain.HealthScreening.load(this) }.getOrNull()
     val library = exerciseDao.all().filter { screening?.exerciseOk(it.name, it.primaryMuscle, it.secondaryMuscles) != false }
     val have = items.map { it.exerciseId }.toSet()
@@ -251,12 +254,16 @@ suspend fun FitRepository.addMatchingStretches(day: PlanDay, count: Int = 3): St
     val startsWithMobility = worked.firstOrNull()?.let { S.isYogaOrStretch(it) } == true
     val warm = if (startsWithMobility) null else S.warmup(library, day.orderIndex, have)
     if (warm != null) {
+        room--
         items.forEachIndexed { i, pe -> planDao.updateDayExercise(pe.copy(orderIndex = i + 1)) }
         val w = com.fitdecoded.india.domain.PlanBuilder.stretchItem(warm)
         planDao.insertDayExercise(PlanDayExercise(planDayId = day.id, exerciseId = warm.id, orderIndex = 0, sets = w.sets, repMin = w.repMin, repMax = w.repMax, restSeconds = w.restSeconds))
     }
 
-    val picks = S.forWorkout(worked, library, count, have + listOfNotNull(warm?.id))
+    // Cooldown stretches already at the end count towards the [count] wanted.
+    val cooldownNow = worked.drop(if (startsWithMobility) 1 else 0).count { S.isYogaOrStretch(it) }
+    val want = minOf(count - cooldownNow, room).coerceAtLeast(0)
+    val picks = if (want == 0) emptyList() else S.forWorkout(worked, library, want, have + listOfNotNull(warm?.id))
     var order = items.size + (if (warm != null) 1 else 0)
     picks.forEach { e ->
         val item = com.fitdecoded.india.domain.PlanBuilder.stretchItem(e)
