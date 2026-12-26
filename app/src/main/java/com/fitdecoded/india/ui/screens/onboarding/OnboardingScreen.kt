@@ -16,6 +16,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -641,9 +648,32 @@ private fun Label(text: String) = Text(text, style = MaterialTheme.typography.la
 /** Multi-select goal chips. At least one goal stays selected; shows how combined goals are planned. */
 @Composable
 fun GoalPicker(selected: Set<Goal>, onChange: (Set<Goal>) -> Unit) {
-    MultiChips(Goal.entries, selected, { it.label }, { g ->
-        val next = if (g in selected) selected - g else selected + g
-        if (next.isNotEmpty()) onChange(next)
-    })
+    // Large cards two to a row (FIT-202 mockup): icon, goal and one line on what it means; a tick shows what's picked.
+    // Own column so the gap between rows matches the gap between cards, whatever the parent's spacing is.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+        Goal.entries.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(BentoGap)) {
+                row.forEach { g ->
+                    val (icon, sub) = goalLook(g)
+                    SelectTile(icon, g.label, sub, g in selected, Modifier.weight(1f).fillMaxHeight(),
+                        pill = if (g == Goal.GENERAL_FITNESS) "Popular" else null) {
+                        val next = if (g in selected) selected - g else selected + g
+                        if (next.isNotEmpty()) onChange(next)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
     GoalMix.note(selected)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+}
+
+private fun goalLook(g: Goal): Pair<androidx.compose.ui.graphics.vector.ImageVector, String> = when (g) {
+    Goal.FAT_LOSS -> Icons.Default.LocalFireDepartment to "Lose fat, keep your muscle"
+    Goal.MUSCLE_GAIN -> Icons.Default.FitnessCenter to "Build muscle, get stronger"
+    Goal.WEIGHT_GAIN -> Icons.Default.TrendingUp to "Gain weight the healthy way"
+    Goal.RECOMPOSITION -> Icons.Default.SwapVert to "Lose fat and build muscle"
+    Goal.STRENGTH -> Icons.Default.EmojiEvents to "Lift heavier, step by step"
+    Goal.GENERAL_FITNESS -> Icons.Default.FavoriteBorder to "Move more, sleep better"
+    Goal.MAINTENANCE -> Icons.Default.Balance to "Hold your weight"
 }

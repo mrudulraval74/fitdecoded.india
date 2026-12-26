@@ -8,12 +8,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -174,6 +177,81 @@ private fun Modifier.pressScale(press: MutableInteractionSource): Modifier {
     val pressed by press.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.965f else 1f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
     return this.graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** The dark card of the start pages ("Private · data stays on phone"), with an optional green-dot [pill]. */
+@Composable
+fun DarkTile(icon: ImageVector, title: String, sub: String, modifier: Modifier = Modifier, pill: String? = null, onClick: (() -> Unit)? = null) {
+    val press = remember { MutableInteractionSource() }
+    Column(
+        modifier.cardEnter().pressScale(press).heightIn(min = 92.dp).clip(TileShape).background(FDBrand.Charcoal)
+            .then(if (onClick != null) Modifier.clickable(press, ripple(), role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Color(0xFFB9F36B), modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
+            pill?.let { DotPill(it) }
+        }
+        Column(Modifier.padding(top = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** "● Popular": a small dark pill with a green dot, for dark cards. */
+@Composable
+private fun DotPill(text: String) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFB9F36B)))
+        Spacer(Modifier.width(5.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+    }
+}
+
+/**
+ * A card that can be picked (goals in setup). Picked: soft green with a tick in a dark circle; not picked: white with an
+ * empty circle, so the choice shows by shape as well as colour. Read by TalkBack as a checkbox.
+ */
+@Composable
+fun SelectTile(icon: ImageVector, title: String, sub: String, selected: Boolean, modifier: Modifier = Modifier, pill: String? = null, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier.pressScale(press).heightIn(min = 104.dp).clip(TileShape)
+            .then(if (selected) Modifier.background(SoftGreenCard) else Modifier.background(FD.Card))
+            .toggleable(selected, press, ripple(), role = Role.Checkbox, onValueChange = { onClick() })
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(30.dp).clip(CircleShape).background(if (selected) Color.White else FD.Accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = if (selected) LogoGreen else FD.Accent, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
+                pill?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        color = if (selected) LogoGreen else FD.Accent, modifier = Modifier.padding(end = 6.dp))
+                }
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(if (selected) LogoGreen else Color.Transparent)
+                        .then(if (selected) Modifier else Modifier.border(1.5.dp, FD.TextFaint, CircleShape)),
+                    contentAlignment = Alignment.Center,
+                ) { if (selected) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+            }
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall),
+                    color = if (selected) FDBrand.Charcoal else FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = if (selected) Color(0xFF35511D) else FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** The big card beside a column of two small ones, all lining up top and bottom. */
