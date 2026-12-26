@@ -144,15 +144,39 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     })
                 }
                 SectionTitle("More settings")
+                var showWidgets by remember { mutableStateOf(false) }
+                if (showWidgets) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showWidgets = false },
+                    title = { androidx.compose.material3.Text("Home screen widgets") },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            com.fitdecoded.india.widget.WidgetPin.options.forEach { o ->
+                                androidx.compose.foundation.layout.Row(
+                                    androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+                                        androidx.compose.material3.Text(if (o.pro && !isPro) "${o.name} · PRO" else o.name,
+                                            style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                                        androidx.compose.material3.Text(o.about, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                    }
+                                    androidx.compose.material3.TextButton({
+                                        if (!com.fitdecoded.india.widget.WidgetPin.request(ctx, o.cls))
+                                            actions.toast("Long-press your home screen, tap Widgets, then find FitDecoded")
+                                        showWidgets = false
+                                    }) { androidx.compose.material3.Text("Add") }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { androidx.compose.material3.TextButton({ showWidgets = false }) { androidx.compose.material3.Text("Close") } },
+                )
                 fun pro(route: String) = !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
                 IconGrid(listOf(
                     GridItem(Icons.Default.Tune, "Targets", description = "Targets and calorie cycling") { nav(R.TARGETS) },
                     GridItem(Icons.Default.SmartToy, "AI features") { nav(R.AI_SETTINGS) },
                     GridItem(Icons.Default.Watch, "Watch sync", pro = pro(R.HEALTH)) { nav(R.HEALTH) },
-                    GridItem(Icons.Default.Widgets, "Widget", description = "Add the home screen widget") {
-                        if (!com.fitdecoded.india.widget.WidgetPin.request(ctx))
-                            actions.toast("Long-press your home screen, tap Widgets, then find FitDecoded")
-                    },
+                    GridItem(Icons.Default.Widgets, "Widgets", description = "Add home screen widgets") { showWidgets = true },
                     GridItem(Icons.Default.Fingerprint, "App lock") { profileTab = "Settings" },
                     GridItem(Icons.Default.Translate, "Language") { profileTab = "Settings" },
                     GridItem(Icons.Default.Backup, "Backup") { nav(R.BACKUP) },
