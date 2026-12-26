@@ -68,8 +68,8 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
             )
         }
         val allMeds = repo.medicalDao.activeMedications().associateBy { it.id }
-        files["medications.csv"] = listOf(csv("name", "dosage", "form", "instructions", "prescribed_by", "stock", "unit", "as_needed")) +
-            allMeds.values.map { m -> csv(m.name, m.dosage, m.form, m.instructions, m.prescribedBy, m.stockCount, m.unitLabel, m.isAsNeeded) }
+        files["medications.csv"] = listOf(csv("name", "dosage", "form", "instructions", "prescribed_by", "stock", "unit", "as_needed", "used_for", "used_for_is_common_use")) +
+            allMeds.values.map { m -> csv(m.name, m.dosage, m.form, m.instructions, m.prescribedBy, m.stockCount, m.unitLabel, m.isAsNeeded, m.usedFor, m.usedForIsCommon) }
         files["medication_intake.csv"] = listOf(csv("date", "time", "medication", "status", "dose")) +
             repo.medicalDao.intakeRange(far, now).map { i -> csv(Dates.date(i.epochDay), Dates.fmtTime(i.timestamp), allMeds[i.medicationId]?.name ?: i.medicationId, i.status, i.doseLabel) }
         files["biomarkers.csv"] = listOf(csv("date", "time", "type", "value", "secondary_value", "unit", "source", "notes")) +
