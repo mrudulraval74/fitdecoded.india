@@ -31,6 +31,8 @@ interface ProfileDao {
 @Dao
 interface WeightDao {
     @Query("SELECT * FROM weight_entries ORDER BY timestamp DESC") fun observeAll(): Flow<List<WeightEntry>>
+    /** Weights the user added themselves (not the "Starting weight" saved by setup), for the First week card. */
+    @Query("SELECT COUNT(*) FROM weight_entries WHERE notes != 'Starting weight'") fun observeUserAddedCount(): Flow<Int>
     @Query("SELECT * FROM weight_entries ORDER BY timestamp ASC") suspend fun all(): List<WeightEntry>
     @Query("SELECT * FROM weight_entries WHERE epochDay BETWEEN :from AND :to ORDER BY timestamp ASC") suspend fun range(from: Long, to: Long): List<WeightEntry>
     @Query("SELECT * FROM weight_entries ORDER BY timestamp DESC LIMIT 1") fun observeLatest(): Flow<WeightEntry?>
@@ -78,6 +80,7 @@ interface FoodDao {
 interface MealDao {
     @Query("SELECT * FROM meals WHERE epochDay = :day ORDER BY timestamp") fun observeDay(day: Long): Flow<List<Meal>>
     @Query("SELECT * FROM meal_items WHERE mealId IN (SELECT id FROM meals WHERE epochDay = :day)") fun observeDayItems(day: Long): Flow<List<MealItem>>
+    @Query("SELECT COUNT(*) FROM meals WHERE id IN (SELECT mealId FROM meal_items)") fun observeLoggedCount(): Flow<Int>
     @Query("SELECT * FROM meals WHERE id = :id") suspend fun meal(id: Long): Meal?
     /** Meals with at least one food, logged between [from] and [to] (epoch ms), e.g. during the free trial. */
     @Query("SELECT COUNT(*) FROM meals WHERE timestamp BETWEEN :from AND :to AND id IN (SELECT mealId FROM meal_items)") suspend fun countLoggedBetween(from: Long, to: Long): Int

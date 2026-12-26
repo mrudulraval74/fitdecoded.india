@@ -349,6 +349,14 @@ fun UserGuideScreen(go: (String) -> Unit, back: () -> Unit, onReplayTour: () -> 
             }, Modifier.weight(1f), icon = Icons.Default.Lightbulb)
         }
         androidx.compose.material3.TextButton({ TourRequests.slides.value = true }) { Text("See the feature slides", color = FD.Accent) }
+        // A hidden First week card can be brought back here while it is still running (FIT-184).
+        val ctx = LocalContext.current
+        val fwVersion by com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.changes.collectAsState()
+        val canBringBack = remember(fwVersion) { com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.canBringBack(ctx, com.fitdecoded.india.util.Dates.today()) }
+        if (canBringBack) SecondaryButton("Show the First week card on Today", {
+            com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.setHidden(ctx, false)
+            scope.launch { snack.showSnackbar("First week card is back on Today") }
+        }, Modifier.fillMaxWidth(), icon = Icons.Default.Flag)
         guide.forEachIndexed { i, sec ->
             val expanded = i in open
             FDCard(onClick = { open = if (expanded) open - i else open + i }) {

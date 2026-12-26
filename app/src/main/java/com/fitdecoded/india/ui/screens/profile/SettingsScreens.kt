@@ -209,7 +209,7 @@ fun BackupScreen(back: () -> Unit) {
     var restorePassword by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) { busy = true; actions.run(onDone = { busy = false }) { try { val m = backup.createBackup(uri, if (encrypt) password else null); actions.toast("Backup saved: ${m.imageCount} photos included") } finally { busy = false } } }
+        if (uri != null) { busy = true; actions.run(onDone = { busy = false }) { try { val m = backup.createBackup(uri, if (encrypt) password else null); com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.markBackupMade(ctx); actions.toast("Backup saved: ${m.imageCount} photos included") } finally { busy = false } } }
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }

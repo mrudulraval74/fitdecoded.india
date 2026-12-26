@@ -182,6 +182,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 repo.habitDao.upsertReminder(rs)
                 com.fitdecoded.india.notify.Reminders.schedule(ctx, rs)
             }
+            // Only people who finish setup from now on get the First week card; existing users never do.
+            com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.start(ctx, Dates.today())
             settings.setOnboarded(true)
         }
     }

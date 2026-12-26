@@ -121,6 +121,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     // Remember which features this person has opened (for "New to you" and Discover), and count it for
     // the anonymous usage report when they have allowed that.
     LaunchedEffect(route) {
+        if (route == R.PROGRESS) com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.markProgressSeen(appCtx)
         val id = com.fitdecoded.india.ui.screens.home.toolIdForRoute(route) ?: return@LaunchedEffect
         appCtx.container.settings.markToolUsed(id)
         com.fitdecoded.india.owner.UsageReport.open(appCtx, id)

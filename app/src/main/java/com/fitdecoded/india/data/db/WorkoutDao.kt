@@ -87,6 +87,7 @@ interface SessionDao {
     @Query("SELECT * FROM workout_sessions WHERE id = :id") fun observe(id: Long): Flow<WorkoutSession?>
     @Query("SELECT * FROM workout_sessions WHERE id = :id") suspend fun get(id: Long): WorkoutSession?
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' ORDER BY startedAt DESC") fun observeCompleted(): Flow<List<WorkoutSession>>
+    @Query("SELECT COUNT(*) FROM workout_sessions WHERE status = 'completed'") fun observeCompletedCount(): Flow<Int>
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' AND epochDay BETWEEN :from AND :to ORDER BY startedAt") suspend fun completedInRange(from: Long, to: Long): List<WorkoutSession>
     @Query("""SELECT s.epochDay AS epochDay, (SELECT COUNT(*) FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
               WHERE we.sessionId = s.id AND ws.completed = 1 AND ws.isWarmup = 0 AND ws.setType != 'warmup') AS workingSets

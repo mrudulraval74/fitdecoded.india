@@ -364,6 +364,9 @@ fun HomeScreen(nav: (String) -> Unit) {
         // Why today's target moved (training day, watch activity), so a changing number never looks random.
         ), note = calTargetNote) { nav(R.FUEL) }
 
+        // New users only: seven small steps for the first week (FIT-184). Below the numbers, so calories stay on top.
+        FirstWeekCard(nav, today, tourSeen = settings?.tourSeen == true)
+
         // Shows only when nothing protects the data; "Not now" hides it for a week.
         BackupReminder(nav)
 
