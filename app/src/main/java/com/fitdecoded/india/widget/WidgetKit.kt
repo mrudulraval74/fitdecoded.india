@@ -242,7 +242,7 @@ internal object WidgetKit {
     private class Pal(night: Boolean) {
         val on = if (night) 0xFFB9F36B.toInt() else 0xFF3F7F0B.toInt()
         val off = if (night) 0xFF2B393C.toInt() else 0xFFE3E8E5.toInt()
-        val protein = if (night) 0xFF9BE15D.toInt() else 0xFF4E9A16.toInt()
+        val protein = if (night) 0xFFFF8A65.toInt() else 0xFFE0603A.toInt()
         val carbs = 0xFF2D8DC7.toInt()
         val fat = 0xFFD8931A.toInt()
         val muted = if (night) 0xFFA3AEB6.toInt() else 0xFF55606A.toInt()
@@ -270,7 +270,7 @@ internal object WidgetKit {
         if (wDp < 200) return RemoteViews(context.packageName, R.layout.widget_today_small).apply {
             // Three rings inside each other: calories (outside), protein (middle), water (inside).
             val now = if (d.locked) listOf(0f, 0f, 0f) else listOf(ringFrac, frac(d.protein, d.proteinTarget), frac(d.waterMl, d.waterTarget))
-            val colors = listOf(if (left != null && left < 0) p.fat else p.on, p.carbs, 0xFF4FC3F7.toInt())
+            val colors = listOf(if (left != null && left < 0) p.fat else p.on, p.protein, 0xFF4FC3F7.toInt())
             val before = WidgetPrefs.lastValues(context, "rings_$id", 3)
             WidgetPrefs.saveValues(context, "rings_$id", now)
             setImageViewBitmap(R.id.ws_ring, Draw.rings(context, 150, now.zip(colors), p.off))
@@ -288,6 +288,32 @@ internal object WidgetKit {
             }
             setContentDescription(R.id.ws_root, if (left != null && !d.locked) "${n(left)} calories left of ${n(d.calTarget)}. Protein ${d.protein} of ${d.proteinTarget ?: 0} grams. Water ${d.water(d.waterMl)}${d.waterTarget?.let { " of " + d.water(it) } ?: ""}." else "FitDecoded Today")
             setOnClickPendingIntent(R.id.ws_root, open(context, null, 0))
+        }
+
+        // Wide, Pro, with targets and something logged: just the rings with one line each.
+        if (d.pro && !d.locked && d.calTarget != null && d.kcal > 0) return RemoteViews(context.packageName, R.layout.widget_today_rings).apply {
+            val now = listOf(ringFrac, frac(d.protein, d.proteinTarget), frac(d.waterMl, d.waterTarget))
+            val colors = listOf(if (left != null && left < 0) p.fat else p.on, p.protein, 0xFF4FC3F7.toInt())
+            val before = WidgetPrefs.lastValues(context, "wrings_$id", 3)
+            WidgetPrefs.saveValues(context, "wrings_$id", now)
+            setImageViewBitmap(R.id.tr_ring, Draw.rings(context, 120, now.zip(colors), p.off, strokeDp = 10f, gapDp = 4f))
+            setViewVisibility(R.id.tr_anim, View.GONE); setViewVisibility(R.id.tr_ring, View.VISIBLE)
+            if (before.zip(now).any { (a, b) -> kotlin.math.abs(a - b) > 0.01f })
+                playFrames(context, R.id.tr_anim, R.id.tr_ring, List(FRAMES) { i ->
+                    Draw.rings(context, 120, before.zip(now).map { (a, b) -> ease(a, b, i) }.zip(colors), p.off, strokeDp = 10f, gapDp = 4f)
+                })
+            setTextViewText(R.id.tr_kcal, "${n(kotlin.math.abs(left!!))} kcal ${if (left >= 0) "left" else "over"}")
+            fun line(color: Int, name: String, value: String) = SpannableStringBuilder().apply {
+                append("● ", ForegroundColorSpan(color), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append(name, StyleSpan(android.graphics.Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append("\n")
+                append(value, ForegroundColorSpan(p.muted), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            setTextViewText(R.id.tr_cal, line(colors[0], "Calories", "${n(d.kcal)} / ${n(d.calTarget)} kcal"))
+            setTextViewText(R.id.tr_pro, line(colors[1], "Protein", "${d.protein} / ${d.proteinTarget ?: 0} g"))
+            setTextViewText(R.id.tr_wat, line(colors[2], "Water", "${d.water(d.waterMl)} / ${d.waterTarget?.let { d.water(it) } ?: "–"}"))
+            setContentDescription(R.id.tr_root, "${n(kotlin.math.abs(left))} calories ${if (left >= 0) "left" else "over"} of ${n(d.calTarget)}. Protein ${d.protein} of ${d.proteinTarget ?: 0} grams. Water ${d.water(d.waterMl)}.")
+            setOnClickPendingIntent(R.id.tr_root, open(context, null, 0))
         }
 
         return RemoteViews(context.packageName, R.layout.widget_fitdecoded).apply {
@@ -329,6 +355,23 @@ internal object WidgetKit {
             val free = !d.pro
             val showMain = !d.locked && !morning && d.calTarget != null
             show(R.id.t_bowl, (!free && !medium) || morning)
+            // Medium size: the three rings (calories, protein, water) top right, where the bowl would be.
+            val rings = medium && !morning && !d.locked && !free && d.calTarget != null
+            show(R.id.t_rings, rings); show(R.id.t_rings_anim, false)
+            val dnT = context.resources.displayMetrics.density
+            // Keep protein, carbs and fat clear of the rings.
+            setViewPadding(R.id.t_macros, 0, 0, if (rings) (84 * dnT).toInt() else 0, 0)
+            if (rings) {
+                val now = listOf(ringFrac, frac(d.protein, d.proteinTarget), frac(d.waterMl, d.waterTarget))
+                val colors = listOf(if (left != null && left < 0) p.fat else p.on, p.protein, 0xFF4FC3F7.toInt())
+                val before = WidgetPrefs.lastValues(context, "trings_$id", 3)
+                WidgetPrefs.saveValues(context, "trings_$id", now)
+                setImageViewBitmap(R.id.t_rings, Draw.rings(context, 72, now.zip(colors), p.off, strokeDp = 6f, gapDp = 3f))
+                if (before.zip(now).any { (a, b) -> kotlin.math.abs(a - b) > 0.01f })
+                    playFrames(context, R.id.t_rings_anim, R.id.t_rings, List(FRAMES) { i ->
+                        Draw.rings(context, 72, before.zip(now).map { (a, b) -> ease(a, b, i) }.zip(colors), p.off, strokeDp = 6f, gapDp = 3f)
+                    })
+            }
             show(R.id.t_next, showMain && !free && !medium && next != null)
             show(R.id.t_bar, showMain && (!medium || free))
             // Medium height: number and "kcal left" on one line, so protein, carbs and fat fit below.
@@ -344,6 +387,8 @@ internal object WidgetKit {
                 if (left != null && left < 0) p.fat else p.on, p.off))
             if (showMain && !free) {
                 val mw = ((barW - 24) / 3).coerceAtLeast(40)
+                val valSp = if (medium) 11f else 13f
+                listOf(R.id.t_p_val, R.id.t_c_val, R.id.t_f_val).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, valSp) }
                 setTextViewText(R.id.t_p_val, ofText(d.protein, d.proteinTarget, p))
                 setTextViewText(R.id.t_c_val, ofText(d.carbs, d.carbTarget, p))
                 setTextViewText(R.id.t_f_val, ofText(d.fat, d.fatTarget, p))
@@ -411,15 +456,23 @@ internal object WidgetKit {
         setTextViewText(R.id.ww_amount, if (d.locked) "Water" else d.water(d.waterMl))
         setTextViewText(R.id.ww_sub, when {
             d.locked -> LOCKED
-            d.undoMl != null -> "Added ${d.water(d.undoMl)} · tap to undo"
+            d.undoMl != null -> SpannableStringBuilder().append("↶ Undo", StyleSpan(android.graphics.Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             else -> d.waterTarget?.let { "of ${d.water(it)}" } ?: "today"
         })
+        // While the last glass can be undone, the line under the amount becomes a clear Undo button.
+        if (d.undoMl != null && !d.locked) {
+            setTextViewTextSize(R.id.ww_sub, TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(R.id.ww_sub, 0xFF6AC5F2.toInt())
+        } else {
+            setTextViewTextSize(R.id.ww_sub, TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(R.id.ww_sub, 0xFFC9D1D6.toInt())
+        }
         if (d.undoMl != null) {
             val undo = PendingIntent.getBroadcast(context, 12,
                 Intent(context, WidgetWaterReceiver::class.java).setAction(FitDecodedWidgetProvider.ACTION_WATER_UNDO),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             setOnClickPendingIntent(R.id.ww_amount, undo); setOnClickPendingIntent(R.id.ww_sub, undo)
-            setContentDescription(R.id.ww_amount, "Undo the last ${d.water(d.undoMl)}")
+            setContentDescription(R.id.ww_amount, "Undo the last ${d.water(d.undoMl)}"); setContentDescription(R.id.ww_sub, "Undo the last ${d.water(d.undoMl)}")
         } else {
             setOnClickPendingIntent(R.id.ww_amount, open(context, Routes.WATER, 5))
             setOnClickPendingIntent(R.id.ww_sub, open(context, Routes.WATER, 5))
@@ -538,12 +591,12 @@ internal object Draw {
     }
 
     /** Rings inside each other, outermost first, each filled clockwise from the top by its fraction. */
-    fun rings(context: Context, sizeDp: Int, parts: List<Pair<Float, Int>>, off: Int): Bitmap {
+    fun rings(context: Context, sizeDp: Int, parts: List<Pair<Float, Int>>, off: Int, strokeDp: Float = 10f, gapDp: Float = 4f): Bitmap {
         val (b, dn) = bmp(context, sizeDp, sizeDp); val c = Canvas(b)
-        val stroke = 10 * dn; val gap = 4 * dn
+        val stroke = strokeDp * dn; val gap = gapDp * dn
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
         parts.forEachIndexed { i, (frac, color) ->
-            val inset = stroke / 2 + 2 * dn + i * (stroke + gap)
+            val inset = stroke / 2 + 4 * dn + i * (stroke + gap)
             val r = RectF(inset, inset, b.width - inset, b.height - inset)
             paint.color = off; c.drawArc(r, 0f, 360f, false, paint)
             if (frac > 0f) { paint.color = color; c.drawArc(r, -90f, 360f * frac.coerceIn(0.02f, 1f), false, paint) }
