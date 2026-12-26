@@ -1,5 +1,7 @@
 package com.fitdecoded.india.ui.nav
 
+import com.fitdecoded.india.ui.help.coachTarget
+import kotlinx.coroutines.flow.first
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
 import androidx.compose.animation.*
@@ -9,14 +11,12 @@ import com.fitdecoded.india.container
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import com.fitdecoded.india.ui.components.AccentFillBrush
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -94,13 +94,17 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    // The floating tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
+    // The tab bar hides while the keyboard is open so it never sits on top of the field being typed in.
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeOpen = WindowInsets.isImeVisible
     val showBar = showsBar(route) && !imeOpen
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(pendingRoute) {
         val target = pendingRoute ?: return@LaunchedEffect
+        // Opened from a notification, the widget or a shortcut: this runs before the pages exist, and moving to one
+        // then crashed the app. Wait for the first page to be there and drawn.
+        nav.currentBackStackEntryFlow.first()
+        repeat(2) { withFrameNanos { } }
         if (target.isNotBlank() && target != route) {
             if (isTabRoot(target)) {
                 nav.switchTab(target)
@@ -117,6 +121,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     // Remember which features this person has opened (for "New to you" and Discover), and count it for
     // the anonymous usage report when they have allowed that.
     LaunchedEffect(route) {
+        if (route == R.PROGRESS) com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.markProgressSeen(appCtx)
         val id = com.fitdecoded.india.ui.screens.home.toolIdForRoute(route) ?: return@LaunchedEffect
         appCtx.container.settings.markToolUsed(id)
         com.fitdecoded.india.owner.UsageReport.open(appCtx, id)
@@ -128,7 +133,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
       Box(Modifier.fillMaxSize()) {
         Scaffold(containerColor = FD.Clear, snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) } },
             bottomBar = {
-                if (showBar) GlassTabBar(route, onLog = { showLog = true }) { t -> nav.switchTab(t) }
+                if (showBar) TabBar(route, onLog = { showLog = true }) { t -> nav.switchTab(t) }
             }) { pad ->
                 Box(Modifier.fillMaxSize()) {
                     Graph(nav, Modifier.padding(pad))
@@ -178,8 +183,21 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         AnimatedVisibility(s != null && !s.policyCurrent, enter = fadeIn(), exit = fadeOut()) {
             com.fitdecoded.india.ui.components.PolicyUpdateScreen()
         }
-        AnimatedVisibility(s != null && s.policyCurrent && !s.tourSeen, enter = fadeIn(), exit = fadeOut()) {
-            com.fitdecoded.india.ui.help.AppTour(onDone = { scope.launch { appCtx.container.settings.setTourSeen(true) } })
+        // First visit, or "Replay tour" in the App guide: the guided tour on Today, pointing at the real buttons.
+        var coach by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(s?.policyCurrent, s?.tourSeen) {
+            if (s != null && s.policyCurrent && !s.tourSeen) {
+                if (route != R.HOME) nav.switchTab(R.HOME)
+                kotlinx.coroutines.delay(700) // let Today and the bottom bar settle first
+                coach = true
+                appCtx.container.settings.setTourSeen(true)
+            }
+        }
+        LaunchedEffect(coach) { com.fitdecoded.india.ui.help.TourRequests.coachOpen.value = coach }
+        if (coach && showBar) com.fitdecoded.india.ui.help.CoachTour(com.fitdecoded.india.ui.help.firstDaySteps) { coach = false }
+        val slides by com.fitdecoded.india.ui.help.TourRequests.slides
+        AnimatedVisibility(slides, enter = fadeIn(), exit = fadeOut()) {
+            com.fitdecoded.india.ui.help.AppTour(onDone = { com.fitdecoded.india.ui.help.TourRequests.slides.value = false })
         }
       }
     }
@@ -218,8 +236,8 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         fun screen(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
             composable(route, arguments) { e -> PageEnter { com.fitdecoded.india.ui.components.FeatureHero(route) { content(e) } } }
         fun page(route: String, content: @Composable () -> Unit) = composable(route) { PageEnter(content) }
-        fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
-            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back, com.fitdecoded.india.billing.ProPlans.screenName(route)) { content(e) } }
+        fun gated(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), free: com.fitdecoded.india.ui.screens.pro.FreeAlternative? = null, content: @Composable (NavBackStackEntry) -> Unit) =
+            screen(route, arguments) { e -> com.fitdecoded.india.ui.screens.pro.ProGate(com.fitdecoded.india.billing.ProPlans.featureFor(route), back, com.fitdecoded.india.billing.ProPlans.screenName(route), free) { content(e) } }
         page(R.PAYWALL) { com.fitdecoded.india.ui.screens.pro.PaywallScreen(back) }
         page(R.TRIAL_END) { com.fitdecoded.india.ui.screens.pro.TrialEndScreen(back) }
         page(R.HOME) { HomeScreen(go) }
@@ -311,12 +329,26 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         screen(R.SLEEP) { SleepScreen(back) }
         screen(R.RECOVERY) { RecoveryScreen(back) }
         screen(R.ACTIVITY) { ActivityScreen(back) }
-        gated(R.SUPPLEMENTS) { SupplementsScreen(go, back) }
-        gated(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType })) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
+        // The tracker is Pro, but logging a supplement in the food diary is free: say so instead of looking like a dead end.
+        val freeSupplements = com.fitdecoded.india.ui.screens.pro.FreeAlternative(
+            "Just want to log a supplement?", "Add creatine, whey and more to your food diary for free. Calories and protein count towards your day.", "Log in Food (free)",
+        ) { go(R.foodAdd("CUSTOM:" + com.fitdecoded.india.ui.screens.fuel.SUPPLEMENTS_MEAL, com.fitdecoded.india.util.Dates.today())) }
+        gated(R.SUPPLEMENTS, free = freeSupplements) { SupplementsScreen(go, back) }
+        gated(R.SUPPLEMENT, listOf(navArgument("id") { type = NavType.LongType }), freeSupplements) { SupplementDetailScreen(it.arguments!!.getLong("id"), back) }
         screen(R.MEDICAL_PROFILE) { MedicalProfileScreen(back) }
         screen(R.MEDICATIONS) { MedicationsScreen(go, back) }
         screen(R.MEDICATION, listOf(navArgument("id") { type = NavType.LongType })) { MedicationDetailScreen(it.arguments!!.getLong("id"), back) }
-        gated(R.CHALLENGES) { ChallengesScreen(back) }
+        gated(R.CHALLENGES) { ChallengesScreen(go, back) }
+        gated(R.CHALLENGE_PLANS, listOf(
+            navArgument("days") { type = NavType.IntType; defaultValue = 0 },
+            navArgument("challenge") { type = NavType.LongType; defaultValue = 0L },
+            navArgument("name") { type = NavType.StringType; defaultValue = "" },
+            navArgument("habits") { type = NavType.StringType; defaultValue = "" },
+        )) { e ->
+            val a = e.arguments!!
+            com.fitdecoded.india.ui.screens.train.ChallengePlansScreen(a.getInt("days"), a.getLong("challenge"), a.getString("name").orEmpty(), a.getString("habits").orEmpty(),
+                nav = go, started = { nav.popBackStack(); go(R.TRANSFORMATION) }, back = back)
+        }
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         screen(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
@@ -332,75 +364,66 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
     }
 }
 
+/** True while the tab bar shows, so the strip behind the system navigation can take the bar's colour. */
+val tabBarShown = mutableStateOf(false)
+
 /**
- * Bottom bar: three tabs, a raised + button, three tabs. Every tab keeps its label (easier to learn than
- * icon-only), and the selected one gets a lime pill behind its icon.
+ * Bottom bar: fixed to the bottom edge at full width, with two tabs, the + button and two tabs. Every tab keeps
+ * its label (easier to learn than icon-only), and the current one is green.
  */
 @Composable
-private fun GlassTabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().height(68.dp)
-                .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
-                .clip(shape).background(FD.CardRaised.copy(alpha = 0.97f))
-                .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
-            LogButton(onLog, Modifier.weight(1f))
-            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f)) { onSelect(it.route) } }
+private fun TabBar(route: String?, onLog: () -> Unit, onSelect: (String) -> Unit) {
+    DisposableEffect(Unit) { tabBarShown.value = true; onDispose { tabBarShown.value = false } }
+    Column(Modifier.fillMaxWidth().background(FD.Panel).navigationBarsPadding()) {
+        HorizontalDivider(color = FD.Border)
+        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.take(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f).coachTarget("tab_" + it.label.lowercase())) { onSelect(it.route) } }
+            LogButton(onLog, Modifier.weight(1f).coachTarget("log"))
+            tabs.drop(2).forEach { TabItem(it, it.owns(route), Modifier.weight(1f).coachTarget("tab_" + it.label.lowercase())) { onSelect(it.route) } }
         }
     }
 }
 
 @Composable
 private fun TabItem(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val fill by androidx.compose.animation.animateColorAsState(if (sel) FD.Accent.copy(alpha = 0.16f) else FD.Accent.copy(alpha = 0f), label = "tabPill")
+    val ink = if (sel) FD.Accent else FD.TextFaint
     Column(
-        modifier.fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+        modifier.fillMaxHeight()
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = sel; contentDescription = t.label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val pillWidth by animateDpAsState(if (sel) 46.dp else 34.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabPill")
-        Box(
-            Modifier.height(30.dp).width(pillWidth).clip(androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
-                .then(if (sel) Modifier.background(FD.AccentFill) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(t.icon, null, tint = if (sel) FD.OnAccentFill else FD.TextFaint, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(width = 52.dp, height = 30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            Icon(t.icon, null, tint = ink, modifier = Modifier.size(22.dp))
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(t.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-            color = if (sel) FD.Text else FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+            color = ink, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
 
 /**
- * The one thing people do most: log something. Big, central and always one tap away. It opens
- * "Log anything", where Snap a meal is the first tile and water, doses and fasting take one tap.
+ * The one thing people do most: log something. Central and always one tap away. It opens
+ * "Log anything", where Snap a meal is the first card and water, doses and fasting take one tap.
  */
 @Composable
 private fun LogButton(onClick: () -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(
-            Modifier.size(44.dp)
-                .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = FD.AccentFill)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(AccentFillBrush)
-                .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
-                .semantics { contentDescription = "Log anything" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.Add, null, tint = FD.OnAccentFill, modifier = Modifier.size(26.dp))
+    Column(
+        modifier.fillMaxHeight()
+            .clickable(role = Role.Button, onClickLabel = "Log anything", onClick = onClick)
+            .semantics { contentDescription = "Log anything" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Accent), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Add, null, tint = FD.OnAccent, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(2.dp))
-        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-            color = FD.TextFaint, maxLines = 1, softWrap = false, fontSize = 11.sp)
+        Text("Log", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+            color = FD.Text, maxLines = 1, softWrap = false, fontSize = 11.sp)
     }
 }
-
 
 /** Between bottom-bar tabs: a soft cross-fade with a slight zoom. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =

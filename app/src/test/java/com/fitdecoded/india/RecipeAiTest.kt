@@ -3,6 +3,12 @@ package com.fitdecoded.india
 import com.fitdecoded.india.ai.RecipeAi
 import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.seed.RecipeLibrary
+import com.fitdecoded.india.data.seed.FoodSeed
+import com.fitdecoded.india.data.seed.FoodSeedAdded
+import com.fitdecoded.india.data.seed.FoodSeedExtra
+import com.fitdecoded.india.data.seed.FoodSeedMore
+import com.fitdecoded.india.data.seed.FoodSeedRegional
+import com.fitdecoded.india.data.seed.FoodSeedSupplements
 import com.fitdecoded.india.domain.DietType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -51,5 +57,40 @@ class RecipeAiTest {
         assertEquals(2, r.items.size)
         assertEquals(20.0, r.total { it.proteinPer100 }, 0.01)
         assertTrue(r.steps.isNotEmpty())
+    }
+
+    /** Every built-in food, in the order the app stores them. */
+    private fun builtInFoods() = (FoodSeed.foods + FoodSeedExtra.foods + FoodSeedRegional.foods + FoodSeedSupplements.foods + FoodSeedAdded.foods)
+        .distinctBy { it.name.lowercase() }.mapIndexed { i, f -> food(i + 1L, f.name, f.veg, f.vegan, f.egg) }
+
+    @Test fun requestFitsTheServerLimitForEveryDiet() {
+        val foods = builtInFoods() + food(9999, "My own laddoo", vegan = true).copy(isCustom = true)
+        DietType.entries.forEach { diet ->
+            val allowed = RecipeAi.allowedFoods(foods, diet)
+            val offered = RecipeAi.offered(allowed, "tofu dinner")
+            // The server's limit is 60,000 characters, and the health context is added on top of this.
+            val size = RecipeAi.system(diet).length + RecipeAi.prompt("x".repeat(300), null, offered).length
+            assertTrue("$diet: $size", size < 50_000)
+            assertEquals("My own laddoo", offered.first().name)
+            assertTrue("$diet", allowed.filter { it.name.contains("tofu", true) }.all { it in offered })
+        }
+    }
+
+    @Test fun rarerFoodsAreLeftOutBeforeEverydayOnes() {
+        val rarer = FoodSeedMore.foods.map { it.name.lowercase() }.toSet()
+        val allowed = RecipeAi.allowedFoods(builtInFoods(), DietType.NON_VEGETARIAN)
+        val left = allowed - RecipeAi.offered(allowed, "").toSet()
+        assertTrue(left.isNotEmpty())
+        val supplements = FoodSeedSupplements.foods.map { it.name.lowercase() }.toSet()
+        left.forEach { assertTrue(it.name, it.name.lowercase() in rarer || it.name.lowercase() in supplements) }
+    }
+
+    @Test fun shortAndPluralFoodWordsInTheRequestCount() {
+        val allowed = RecipeAi.allowedFoods(builtInFoods(), DietType.NON_VEGETARIAN)
+        fun has(word: String, f: com.fitdecoded.india.data.db.FoodItem) = Regex("\\b$word", RegexOption.IGNORE_CASE).containsMatchIn(f.name)
+        val dal = RecipeAi.offered(allowed, "Quick dal for dinner")
+        assertTrue(allowed.filter { has("dal", it) }.all { it in dal })
+        val eggs = RecipeAi.offered(allowed, "2 eggs and toast")
+        assertTrue(allowed.filter { has("egg", it) }.all { it in eggs })
     }
 }

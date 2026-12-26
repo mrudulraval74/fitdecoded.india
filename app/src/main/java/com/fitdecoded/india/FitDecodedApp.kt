@@ -10,6 +10,12 @@ class FitDecodedApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Light/dark switched: redraw the widgets, whose bars and ring are pictures in the old colours. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         com.fitdecoded.india.util.CrashReporter.install(this)
@@ -40,6 +46,14 @@ class FitDecodedApp : Application() {
             launch { container.owner.state.collect { container.billing.recompute(); container.billing.refresh() } }
             // The home-screen widget is Pro: redraw it whenever Pro is gained or lost.
             launch { container.billing.isPro.collect { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this@FitDecodedApp) } }
+            // When Pro or the trial ends, ask the server again so the AI credit on screen is the free one, not the old one.
+            launch {
+                var was = container.billing.isPro.value
+                container.billing.isPro.collect { now ->
+                    if (was && !now) launch { runCatching { container.owner.hello(null, null) } }
+                    was = now
+                }
+            }
             // AI is managed by the owner only: a key the user once added in the app is no longer used, so remove it.
             if (container.secure.get(SecureStore.GEMINI_KEY) != null) container.secure.put(SecureStore.GEMINI_KEY, null)
             // Installs that were left on "Offline" before the built-in key existed are switched to Gemini once.

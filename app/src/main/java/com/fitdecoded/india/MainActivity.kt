@@ -57,12 +57,15 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             intent?.data?.let { c.auth.handleCallback(it) }
             intent?.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
+            intent?.let(::startFromWidget)
         }
         publishShortcuts()
         setContent {
             val session by c.auth.session.collectAsStateWithLifecycle()
             val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
-            FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
+            // Every page after the splash and lock screens starts with a dark header, so the status bar matches it.
+            var darkHeader by remember { mutableStateOf(false) }
+            FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM, darkStatusBar = darkHeader) {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
                 val callback by c.auth.callback.collectAsStateWithLifecycle()
                 val routeToOpen by pendingRoute.collectAsStateWithLifecycle()
@@ -97,12 +100,17 @@ class MainActivity : FragmentActivity() {
                 }
                 // Content keeps clear of the camera cutout in landscape and stays a readable width on tablets,
                 // foldables and phones turned sideways; the background still fills the screen.
-                AppBackground { Box(
+                AppBackground {
+                if (darkHeader) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(com.fitdecoded.india.ui.theme.FDBrand.Header))
+                // The bottom bar reaches the screen's edge, behind the system's own navigation.
+                if (com.fitdecoded.india.ui.nav.tabBarShown.value) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(FD.Panel))
+                Box(
                     Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                         .imePadding()
                         .wrapContentWidth(Alignment.CenterHorizontally)
-                        .widthIn(max = 720.dp)
+                        .widthIn(max = 840.dp)
                         .fillMaxWidth(),
                 ) {
                     com.fitdecoded.india.owner.ForceUpdateDialog()
@@ -116,6 +124,7 @@ class MainActivity : FragmentActivity() {
                         signedIn = session != null,
                         onboarded = s?.onboarded == true,
                     )
+                    SideEffect { darkHeader = stage >= 2 }
                     AnimatedContent(stage, label = "stage", transitionSpec = {
                         (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
                             (fadeOut(tween(260)) + scaleOut(tween(360), targetScale = 1.08f))
@@ -131,7 +140,7 @@ class MainActivity : FragmentActivity() {
                                         when (cloudCheck) {
                                             null -> InlineLoader(modifier = Modifier.align(Alignment.Center))
                                             true -> Column(Modifier.fillMaxSize().verticalScrollSafe().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                                FDBrandHero(R.drawable.hero_auth_welcome, Modifier.bleed(24.dp), height = 440.dp) {
+                                                FDBrandHero(R.drawable.hero_auth_welcome, Modifier.bleed(24.dp), height = 220.dp) {
                                                     HeroPill("Welcome back")
                                                     BrandHeadline()
                                                     com.fitdecoded.india.ui.components.BrandTagline()
@@ -169,8 +178,6 @@ class MainActivity : FragmentActivity() {
                             confirmButton = {},
                         )
                     }
-                    // Soft fade under the status bar, so text scrolling up fades out instead of being sliced in half.
-                    Box(Modifier.fillMaxWidth().height(12.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(FD.Bg, androidx.compose.ui.graphics.Color.Transparent))))
                     val busy by com.fitdecoded.india.ui.components.Busy.count.collectAsStateWithLifecycle()
                     com.fitdecoded.india.ui.components.LoadingOverlay(busy > 0)
                 } }
@@ -201,6 +208,20 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         intent.data?.let { container.auth.handleCallback(it) }
         intent.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
+        startFromWidget(intent)
+    }
+
+    /** The Workout widget's Start: begin today's plan day and open the workout (behind app lock, if it is on). */
+    private fun startFromWidget(intent: android.content.Intent) {
+        val dayId = intent.getLongExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_DAY, 0L)
+        if (dayId <= 0L) return
+        val name = intent.getStringExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_NAME) ?: "Workout"
+        intent.removeExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_DAY)
+        val repo = container.repo
+        container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { if (repo.sessionDao.open() == null) repo.startSession(name, dayId) }
+            pendingRoute.value = com.fitdecoded.india.ui.nav.R.SESSION
+        }
     }
 
     override fun onResume() {
@@ -270,7 +291,7 @@ private fun Splash() {
         Text("“$quote”", style = MaterialTheme.typography.bodyMedium, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
             color = FD.TextMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp))
         Spacer(Modifier.weight(1f, fill = false).height(60.dp))
-        Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+        Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, textAlign = TextAlign.Center)
     }
 }
 

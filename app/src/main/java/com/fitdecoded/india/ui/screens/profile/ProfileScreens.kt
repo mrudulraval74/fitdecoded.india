@@ -75,88 +75,138 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             images.clearCaptures()
         }
     }
-    Column(Modifier.fillMaxSize().swipeTabs(listOf("Account", "Settings", "Data"), profileTab) { profileTab = it }.verticalScrollSafe().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (onBack != null) 32.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            }
-            Text("Profile", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            com.fitdecoded.india.ui.screens.log.JumpButton(nav)
-            com.fitdecoded.india.ui.components.MoreMenu(listOf(
-                com.fitdecoded.india.ui.components.MenuEntry("All tools", Icons.Default.Apps) { nav(R.features()) },
-            ))
-        }
+    val session by ctx.container.auth.session.collectAsStateWithLifecycle()
+    var confirmSignOut by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Account", "Settings", "Data"), profileTab) { profileTab = it }.verticalScrollSafe().padding(bottom = if (onBack != null) 32.dp else 16.dp)) {
+        FDHeroHeader(
+            imageRes = AppR.drawable.hero_profile_identity,
+            title = p?.name?.takeIf { it.isNotBlank() } ?: "Profile",
+            subtitle = when (profileTab) {
+                "Settings" -> "Language, theme, units, app lock and AI"
+                "Data" -> if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive backup, encrypted files and CSV export" else "Encrypted backup files and CSV export"
+                else -> p?.let { pr -> "${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}" } ?: "Profile, settings and your data"
+            },
+            leading = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) { HeroIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack); Spacer(Modifier.width(10.dp)) }
+                    Box(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { photoMenu = true }) {
+                        ProfileAvatar(p?.name, 46.dp)
+                        Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                }
+            },
+            actions = {
+                com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
+                com.fitdecoded.india.ui.components.MoreMenu(listOf(
+                    com.fitdecoded.india.ui.components.MenuEntry("All tools", Icons.Default.Apps) { nav(R.features()) },
+                ), onHero = true)
+            },
+        )
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
         SegmentBar(listOf("Account", "Settings", "Data"), profileTab, { it }, { profileTab = it })
 
         when (profileTab) {
             "Account" -> {
+                val billing = ctx.container.billing
+                val isPro by billing.isPro.collectAsStateWithLifecycle()
+                val activePlan by billing.activePlan.collectAsStateWithLifecycle()
+                val accounts = ctx.container.auth.configured
+                val sess = session
+                BentoTop(
+                    big = { m ->
+                        BigTile(Icons.Default.WorkspacePremium, if (isPro || !billing.trialAvailable) "FitDecoded Pro" else "Try Pro free", when {
+                            isPro && billing.trialUntil != null && activePlan == null -> "Free trial · manage your plan"
+                            isPro -> "Active · manage your plan"
+                            billing.trialAvailable -> "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days, no payment details"
+                            else -> "From ${com.fitdecoded.india.billing.ProPlans.suggestedPrice(com.fitdecoded.india.billing.ProPlans.Plan.MONTHLY)} a month"
+                        }, m) { nav(R.PAYWALL) }
+                    },
+                    top = { m -> SmallTile(Icons.Default.Person, "Edit profile", "Height, diet, activity", m) { nav(R.EDIT_PROFILE) } },
+                    bottom = { m ->
+                        when {
+                            !accounts -> SmallTile(Icons.Default.Backup, "Backup", "Encrypted, on your phone", m, strong = true) { nav(R.BACKUP) }
+                            sess != null -> SmallTile(Icons.Default.CloudDone, "Account & sync", sess.email ?: "Signed in", m, pill = TilePill("Signed in"), strong = true) { nav(R.ACCOUNT) }
+                            else -> SmallTile(Icons.Default.CloudOff, "Sign in", "Back up and sync, encrypted", m, strong = true) { nav(R.AUTH) }
+                        }
+                    },
+                )
+                BentoRow(
+                    left = { m -> SmallTile(Icons.Default.Notifications, "Reminders", "Workout, water, doses", m) { nav(R.REMINDERS) } },
+                    right = { m -> SmallTile(Icons.Default.Settings, "Settings", "Language and theme", m) { profileTab = "Settings" } },
+                )
                 p?.let { pr ->
-                    FDHeroCoverCard(
-                        imageRes = AppR.drawable.hero_profile_identity,
-                        title = pr.name,
-                        subtitle = "${Dates.age(pr.dateOfBirthEpochDay)} yrs · ${com.fitdecoded.india.domain.Units.fmtHeight(pr.heightCm, unitSys)} · ${DietType.of(pr.dietType).label}",
-                        badge = "Athlete Profile",
-                        coverHeight = 96.dp,
-                        onClick = { nav(R.EDIT_PROFILE) },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.clickable { photoMenu = true }) {
-                                ProfileAvatar(pr.name, 56.dp)
-                                Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.Panel).padding(3.dp), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PhotoCamera, if (hasAvatar) "Change profile photo" else "Add profile photo", tint = FD.Accent, modifier = Modifier.size(13.dp))
+                    val bmi = latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm) }
+                    ListCard(listOf {
+                        ListRow(Icons.Default.Flag, GoalMix.label(goal?.goals ?: emptySet()),
+                            bmi?.let { b -> "BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)" } ?: "Your goals and history") { nav(R.GOALS) }
+                    })
+                }
+                SectionTitle("More settings")
+                var showWidgets by remember { mutableStateOf(false) }
+                if (showWidgets) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showWidgets = false },
+                    title = { androidx.compose.material3.Text("Home screen widgets") },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            var hide by remember { mutableStateOf(com.fitdecoded.india.widget.WidgetPrefs.hideNumbers(ctx)) }
+                            androidx.compose.foundation.layout.Row(
+                                androidx.compose.ui.Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+                                    androidx.compose.material3.Text("Hide numbers", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                                    androidx.compose.material3.Text("Widgets show no calories or water. Always on with app lock.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                }
+                                androidx.compose.material3.Switch(hide, { hide = it; com.fitdecoded.india.widget.WidgetPrefs.setHideNumbers(ctx, it) })
+                            }
+                            com.fitdecoded.india.widget.WidgetPin.options.forEach { o ->
+                                androidx.compose.foundation.layout.Row(
+                                    androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+                                        androidx.compose.material3.Text(if (o.pro && !isPro) "${o.name} · PRO" else o.name,
+                                            style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                                        androidx.compose.material3.Text(o.about, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                    }
+                                    androidx.compose.material3.TextButton({
+                                        if (!com.fitdecoded.india.widget.WidgetPin.request(ctx, o.cls))
+                                            actions.toast("Long-press your home screen, tap Widgets, then find FitDecoded")
+                                        showWidgets = false
+                                    }) { androidx.compose.material3.Text("Add") }
                                 }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Goals: ${GoalMix.label(goal?.goals ?: emptySet())}", color = FD.Accent, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                latest?.let { w -> BodyCalculator.bmi(w.weightKg, pr.heightCm)?.let { b -> Text("BMI ${b.fmt1()} (${BodyCalculator.bmiCategory(b)}, estimate)", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(top = 4.dp)) } }
-                            }
-                            Icon(Icons.Default.Edit, "Edit profile", tint = FD.TextMuted)
                         }
-                    }
-                }
-                com.fitdecoded.india.ui.screens.pro.ProStatusCard { nav(R.PAYWALL) }
-                val session by ctx.container.auth.session.collectAsStateWithLifecycle()
-                var confirmSignOut by remember { mutableStateOf(false) }
-                if (ctx.container.auth.configured) FDCard(padding = 14.dp) {
-                    val sess = session
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (sess != null) Icons.Default.CloudDone else Icons.Default.CloudOff, null, tint = if (sess != null) FD.Accent else FD.TextMuted)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(if (sess != null) "Signed in" else "Not signed in", style = MaterialTheme.typography.titleSmall)
-                            Text(sess?.email ?: "Sign in to back up and sync your data (encrypted)", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    if (sess == null) PrimaryButton("Sign in / Create account", { nav(R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Login)
-                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SecondaryButton("Sync settings", { nav(R.ACCOUNT) }, Modifier.weight(1f), icon = Icons.Default.CloudSync)
-                        SecondaryButton("Sign out", { confirmSignOut = true }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.Logout, color = FD.Error)
-                    }
-                }
+                    },
+                    confirmButton = { androidx.compose.material3.TextButton({ showWidgets = false }) { androidx.compose.material3.Text("Close") } },
+                )
+                fun pro(route: String) = !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
+                IconGrid(listOf(
+                    GridItem(Icons.Default.Tune, "Targets", description = "Targets and calorie cycling") { nav(R.TARGETS) },
+                    GridItem(Icons.Default.SmartToy, "AI features") { nav(R.AI_SETTINGS) },
+                    GridItem(Icons.Default.Watch, "Watch sync", pro = pro(R.HEALTH)) { nav(R.HEALTH) },
+                    GridItem(Icons.Default.Widgets, "Widgets", description = "Add home screen widgets") { showWidgets = true },
+                    GridItem(Icons.Default.Fingerprint, "App lock") { profileTab = "Settings" },
+                    GridItem(Icons.Default.Translate, "Language") { profileTab = "Settings" },
+                    GridItem(Icons.Default.Backup, "Backup") { nav(R.BACKUP) },
+                    GridItem(Icons.Default.Shield, "Privacy") { nav(R.PRIVACY) },
+                    GridItem(Icons.Default.TableChart, "Your data") { profileTab = "Data" },
+                    GridItem(Icons.AutoMirrored.Filled.MenuBook, "How to use") { nav(R.GUIDE) },
+                    GridItem(Icons.Default.Info, "About") { nav(R.ABOUT) },
+                    GridItem(Icons.Default.Apps, "All tools") { nav(R.features()) },
+                ))
+                val report = LocalIssueReporter.current
+                ListCard(buildList {
+                    if (report != null) add { ListRow(Icons.Default.Feedback, "Report a problem", "Tell us what went wrong") { report() } }
+                    if (accounts && sess != null) add { ListRow(Icons.AutoMirrored.Filled.Logout, "Sign out", "Your data stays on this phone", tint = FD.Error) { confirmSignOut = true } }
+                })
                 if (confirmSignOut) ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
                     { actions.run("Signed out", onDone = { confirmSignOut = false }) { ctx.container.sync.reset(); ctx.container.auth.signOut() } }, { confirmSignOut = false })
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    com.fitdecoded.india.ui.screens.home.FeatureTile("Fitness goals", "Goal mix & history", Icons.Default.Flag, Modifier.weight(1f)) { nav(R.GOALS) }
-                    com.fitdecoded.india.ui.screens.home.FeatureTile("Targets & cycling", "Macros & active kcal", Icons.Default.Restaurant, Modifier.weight(1f)) { nav(R.TARGETS) }
-                }
-                NavRow(Icons.Default.Watch, "Watch & health", "Health Connect: HR, sleep, steps, BP & glucose · 2-way sync") { nav(R.HEALTH) }
-                NavRow(Icons.Default.Widgets, "Home screen widget", "Calories left, protein, water and streak, with +Water, Snap and Train") {
-                    if (!com.fitdecoded.india.widget.WidgetPin.request(ctx))
-                        actions.toast("Long-press your home screen, tap Widgets, then find FitDecoded")
-                }
             }
 
             "Settings" -> {
-                FDHeroBanner(
-                    imageRes = AppR.drawable.hero_profile_identity,
-                    title = "Make the app yours",
-                    subtitle = "Language, theme, units, app lock and AI",
-                    badge = "Settings",
-                    height = 96.dp,
-                )
                 com.fitdecoded.india.ui.i18n.LanguagePicker()
                 FDCard(padding = 14.dp) {
                     Text("Appearance", style = MaterialTheme.typography.titleSmall)
@@ -188,13 +238,6 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             }
 
             else -> {
-                FDHeroBanner(
-                    imageRes = AppR.drawable.hero_onboarding_setup,
-                    title = "You stay in control",
-                    subtitle = if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive backup, encrypted files and CSV export" else "Encrypted backup files and CSV export",
-                    badge = "Your data",
-                    height = 96.dp,
-                )
                 FDSettingRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
                 FDSettingRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals, fasting & meds") {
                     actions.run { shareFile(appContext, com.fitdecoded.india.backup.Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
@@ -205,10 +248,11 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                 FDSettingRow(Icons.Default.RestartAlt, "Reset app", "Erase all local data and start fresh", iconTint = FD.Error) { resetting = true }
                 if (resetting) ResetAppDialog { resetting = false }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-                    TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint); Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold) }
+                    com.fitdecoded.india.ui.screens.onboarding.DeveloperCredit { openUrl(ctx, Brand.DEVELOPER_URL) }
                 }
             }
         }
+    }
     }
     if (photoMenu) {
         FDBottomSheet({ photoMenu = false }, title = if (hasAvatar) "Change profile photo" else "Add profile photo") {

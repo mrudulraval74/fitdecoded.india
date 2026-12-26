@@ -84,7 +84,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         FDBrandHero(
             AppR.drawable.hero_auth_welcome,
             Modifier.bleed(24.dp),
-            height = 480.dp,
+            height = 220.dp,
             leading = {
                 if (onBack != null) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }

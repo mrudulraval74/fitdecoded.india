@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.log
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Biomarkers
 import com.fitdecoded.india.domain.MealType
@@ -106,8 +107,8 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
     val supNames = repo.supplementDao.observeAll().first().associate { it.id to (it.name to it.servingUnit) }
     repo.supplementDao.intakeRange(from, to).forEach { i ->
         val (name, unit) = supNames[i.supplementId] ?: ("Supplement" to "")
-        out += LogEntry("si${i.id}", LogKind.HEALTH, i.epochDay, i.timestamp, "$name taken", "${i.amount.trimmedAmount()} $unit".trim(), R.SUPPLEMENTS,
-            remove = { repo.deleteIntake(i) }, restore = { repo.logIntake(i.copy(id = 0)) })
+        out += LogEntry("si${i.id}", LogKind.HEALTH, i.epochDay, i.timestamp, "$name taken", "${i.amount.exact()} $unit".trim(), R.SUPPLEMENTS,
+            remove = { repo.deleteIntake(i) }, restore = { repo.logIntake(i.copy(id = 0), again = true) })
     }
 
     val medNames = repo.medicalDao.observeMedications().first().associate { it.id to it.name }
@@ -115,12 +116,12 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
         val name = medNames[i.medicationId] ?: "Medicine"
         out += LogEntry("mi${i.id}", LogKind.HEALTH, i.epochDay, i.timestamp, if (i.status == "skipped") "$name skipped" else "$name taken",
             i.doseLabel.ifBlank { "Dose" }, R.MEDICATIONS,
-            remove = { repo.medicalDao.deleteIntake(i) }, restore = { repo.medicalDao.insertIntake(i) })
+            remove = { repo.deleteMedicationIntake(i) }, restore = { repo.restoreMedicationIntake(i) })
     }
 
     repo.habitDao.allBiomarkers().filter { it.epochDay in from..to }.forEach { b ->
         val spec = Biomarkers.byKey(b.type)
-        val value = if (b.secondaryValue != null) "${b.value.trimmedAmount()}/${b.secondaryValue.trimmedAmount()}" else b.value.trimmedAmount()
+        val value = if (b.secondaryValue != null) "${b.value.exact()}/${b.secondaryValue.exact()}" else b.value.exact()
         out += LogEntry("bk${b.id}", LogKind.HEALTH, b.epochDay, b.timestamp, "${spec?.label ?: b.type} $value ${b.unit}".trim(),
             if (b.source == "manual") "Logged" else "Health Connect", R.BIOMARKERS)
     }
@@ -139,5 +140,3 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
 
     return out.sortedByDescending { it.time }
 }
-
-private fun Double.trimmedAmount(): String = if (this % 1.0 == 0.0) "%.0f".format(this) else "%.1f".format(this)

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.theme.FD
@@ -50,6 +51,16 @@ private val BODY_REGIONS = listOf(
     MuscleRegion("Hamstrings", isFront = false, listOf(Rect(0.31f, 0.60f, 0.48f, 0.75f), Rect(0.52f, 0.60f, 0.69f, 0.75f))),
     MuscleRegion("Calves", isFront = false, listOf(Rect(0.32f, 0.77f, 0.47f, 0.91f), Rect(0.53f, 0.77f, 0.68f, 0.91f))),
 )
+
+/** Width / height of one figure's drawing area. Fixed, so the body never stretches with the screen. */
+internal const val FIGURE_ASPECT = 0.62f
+
+/** The largest [FIGURE_ASPECT] area that fits in one half (front or back) of the picture, centred in it. */
+internal fun figureFrame(panelLeft: Float, panelW: Float, panelH: Float): Rect {
+    val w = minOf(panelW, panelH * FIGURE_ASPECT)
+    val h = w / FIGURE_ASPECT
+    return Rect(Offset(panelLeft + (panelW - w) / 2f, (panelH - h) / 2f), Size(w, h))
+}
 
 /** Convenience overload for weekly hard-set counts per muscle (normalizes 0..20+ sets into 0..1 intensity). */
 @JvmName("MuscleHeatmapFromSets")
@@ -115,17 +126,20 @@ fun MuscleHeatmap(
     }
 
     val colors = heatPalette(warnOnHigh)
+    val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(if (isTablet) 380.dp else 260.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.panel)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Canvas(
                 Modifier
+                    .widthIn(max = MAX_FIGURES_WIDTH)
                     .fillMaxSize()
                     .then(
                         if (onSelectMuscle != null) {
@@ -133,9 +147,9 @@ fun MuscleHeatmap(
                                 detectTapGestures { offset ->
                                     val halfW = size.width / 2f
                                     val isFront = offset.x < halfW
-                                    val panelX = if (isFront) offset.x else offset.x - halfW
-                                    val nx = (panelX / halfW).coerceIn(0f, 1f)
-                                    val ny = (offset.y / size.height).coerceIn(0f, 1f)
+                                    val frame = figureFrame(if (isFront) 0f else halfW, halfW, size.height.toFloat())
+                                    val nx = (offset.x - frame.left) / frame.width
+                                    val ny = (offset.y - frame.top) / frame.height
                                     val hit = BODY_REGIONS.firstOrNull { reg ->
                                         reg.isFront == isFront && reg.rects.any { r ->
                                             nx in r.left..r.right && ny in r.top..r.bottom
@@ -149,23 +163,25 @@ fun MuscleHeatmap(
             ) {
                 val panelW = size.width / 2f
                 val panelH = size.height
-                drawSilhouette(originX = 0f, panelW = panelW, panelH = panelH, colors = colors)
-                drawSilhouette(originX = panelW, panelW = panelW, panelH = panelH, colors = colors)
+                val front = figureFrame(0f, panelW, panelH)
+                val back = figureFrame(panelW, panelW, panelH)
+                drawSilhouette(front, colors)
+                drawSilhouette(back, colors)
                 // Thin divider between the front and back figures
                 drawLine(colors.outline.copy(alpha = 0.25f), Offset(panelW, panelH * 0.06f), Offset(panelW, panelH * 0.94f), strokeWidth = 1.dp.toPx())
 
                 BODY_REGIONS.forEach { region ->
-                    val originX = if (region.isFront) 0f else panelW
+                    val frame = if (region.isFront) front else back
                     val score = normScores[region.muscle.lowercase()] ?: 0f
                     val selected = selectedMuscle?.equals(region.muscle, ignoreCase = true) == true
                     val fill = colors.forScore(score)
                     region.rects.forEach { nr ->
                         // Inset slightly so neighbouring muscles read as separate shapes
                         val inset = 1.5.dp.toPx()
-                        val left = originX + nr.left * panelW + inset
-                        val top = nr.top * panelH + inset
-                        val w = nr.width * panelW - inset * 2
-                        val h = nr.height * panelH - inset * 2
+                        val left = frame.left + nr.left * frame.width + inset
+                        val top = frame.top + nr.top * frame.height + inset
+                        val w = nr.width * frame.width - inset * 2
+                        val h = nr.height * frame.height - inset * 2
                         val cr = minOf(w, h) * 0.38f
                         if (score > 0.02f) {
                             // Soft glow behind trained muscles so they pop even at low screen brightness
@@ -193,7 +209,7 @@ fun MuscleHeatmap(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 10.dp).widthIn(max = MAX_FIGURES_WIDTH).fillMaxWidth()) {
             Text("FRONT", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Text("BACK", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
@@ -210,6 +226,9 @@ fun MuscleHeatmap(
         }
     }
 }
+
+/** Keeps the front and back figures near each other on wide screens. */
+private val MAX_FIGURES_WIDTH = 640.dp
 
 /** Solid, high-contrast heat colours. No transparency on fills, so they stay readable on dim screens. */
 private class HeatPalette(
@@ -251,20 +270,20 @@ private fun heatPalette(warnOnHigh: Boolean): HeatPalette = if (FD.isDark) HeatP
 )
 
 /** Simple human outline (head, neck, torso, arms, legs) drawn behind the muscle shapes. */
-private fun DrawScope.drawSilhouette(originX: Float, panelW: Float, panelH: Float, colors: HeatPalette) {
-    fun x(f: Float) = originX + f * panelW
-    fun y(f: Float) = f * panelH
+private fun DrawScope.drawSilhouette(frame: Rect, colors: HeatPalette) {
+    fun x(f: Float) = frame.left + f * frame.width
+    fun y(f: Float) = frame.top + f * frame.height
     val stroke = Stroke(width = 1.2.dp.toPx())
     val outline = colors.outline.copy(alpha = 0.6f)
     fun part(l: Float, t: Float, r: Float, b: Float, round: Float = 0.45f) {
-        val w = (r - l) * panelW
-        val h = (b - t) * panelH
+        val w = (r - l) * frame.width
+        val h = (b - t) * frame.height
         val cr = minOf(w, h) * round
         drawRoundRect(colors.body, Offset(x(l), y(t)), Size(w, h), CornerRadius(cr, cr))
         drawRoundRect(outline, Offset(x(l), y(t)), Size(w, h), CornerRadius(cr, cr), style = stroke)
     }
     // Head
-    val headR = minOf(panelW * 0.085f, panelH * 0.055f)
+    val headR = minOf(frame.width * 0.085f, frame.height * 0.055f)
     drawCircle(colors.body, headR, Offset(x(0.5f), y(0.085f)))
     drawCircle(outline, headR, Offset(x(0.5f), y(0.085f)), style = stroke)
     part(0.44f, 0.14f, 0.56f, 0.21f, 0.3f)      // neck

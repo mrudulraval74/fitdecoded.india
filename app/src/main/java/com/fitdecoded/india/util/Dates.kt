@@ -36,3 +36,6 @@ object Dates {
 fun Double.fmt1(): String = String.format(Locale.US, "%.1f", this)
 fun Double.fmt0(): String = String.format(Locale.US, "%.0f", this)
 fun Double.trimmed(): String = if (this % 1.0 == 0.0) this.toLong().toString() else String.format(Locale.US, "%.1f", this)
+
+/** Up to two decimals, like the number fields accept: 0.25 stays 0.25. For doses, stock, lab results and edit fields, where [trimmed] would change the value. */
+fun Double.exact(): String = java.math.BigDecimal.valueOf(this).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

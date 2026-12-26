@@ -2,7 +2,9 @@
 
 package com.fitdecoded.india.ui.components
 
+import com.fitdecoded.india.ui.i18n.FitText
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.tr
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,12 +139,13 @@ val AccentBrush get() = Brush.linearGradient(listOf(FD.Accent, FD.Accent2))
 val AccentFillBrush get() = Brush.linearGradient(listOf(FD.AccentFill, FD.AccentFill2))
 
 /**
- * Raised surface: solid dark gradient with a hairline top-lit edge and a soft drop shadow for depth.
+ * Card surface: flat white on the grey page in light mode, a dark gradient with a hairline top-lit edge in dark mode.
  * [strong] = an inner tile (lighter, no shadow) used inside cards.
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
     if (strong) this.clip(shape).background(tileFill, shape)
-    else (if (FD.isDark) this else this.shadow(3.dp, shape, ambientColor = FD.palette.shadow, spotColor = FD.palette.shadow)).clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else if (FD.isDark) this.clip(shape).background(cardFill, shape).border(1.dp, cardEdge, shape)
+    else this.clip(shape).background(cardFill, shape)
 
 @Composable
 fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -149,7 +154,7 @@ fun FDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding
     val scale by animateFloatAsState(if (pressed) 0.965f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
     Column(
         modifier.cardEnter().graphicsLayer { scaleX = scale; scaleY = scale }
-            .fillMaxWidth().glass(RoundedCornerShape(24.dp))
+            .fillMaxWidth().glass(RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -211,8 +216,8 @@ private val LocalKpiWidth = compositionLocalOf<Dp?> { null }
  */
 @Composable
 fun KpiRow(count: Int, modifier: Modifier = Modifier, minTile: Dp = 140.dp, content: @Composable RowScope.() -> Unit) {
-    val effectiveMin = if (count == 3 && minTile == 140.dp) 96.dp else minTile
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        val effectiveMin = if (minTile != 140.dp) minTile else if (count == 3) 96.dp else if (maxWidth < 290.dp) 110.dp else 140.dp
         val gap = 10.dp
         val cols = ((maxWidth + gap) / (effectiveMin + gap)).toInt().coerceIn(1, count.coerceAtLeast(1))
         val w = ((maxWidth - gap * (cols - 1) - 1.dp) / cols).coerceAtLeast(1.dp)
@@ -230,9 +235,13 @@ private fun sentenceCase(t: String): String =
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(sentenceCase(text), style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, color = FD.Text, modifier = Modifier.weight(1f).semantics { heading() })
-        if (action != null && onAction != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action, color = FD.Accent, fontWeight = FontWeight.SemiBold) }
+    Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(sentenceCase(text), style = MaterialTheme.typography.titleLarge, fontSize = 17.sp, color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
+        if (action != null && onAction != null) Box(
+            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(10.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(action, color = FD.Accent, style = MaterialTheme.typography.labelLarge, fontSize = 14.sp) }
     }
 }
 
@@ -241,7 +250,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: 
     val tileWidth = LocalKpiWidth.current
     val m = if (tileWidth != null) modifier.width(tileWidth).heightIn(min = 78.dp).glass(RoundedCornerShape(18.dp), strong = true).padding(horizontal = 12.dp, vertical = 10.dp) else modifier
     Column(m.semantics(mergeDescendants = true) {}) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(bottom = 3.dp))
@@ -292,24 +301,26 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
     }
 }
 
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val shape = RoundedCornerShape(FDRadius.Button)
-    // Solid brand Neon Lime fill + Charcoal ink across both Light and Dark themes.
-    val look = if (enabled) Modifier.background(FD.AccentFill, shape) else Modifier.background(FD.Border, shape)
+    // Charcoal with white text on light pages, Neon Lime with charcoal text on dark ones.
+    val look = if (enabled) Modifier.background(FD.Strong, shape) else Modifier.background(FD.Border, shape)
     Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnAccentFill, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint)) {
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnStrong, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint), contentPadding = ButtonPadding) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text, 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color = FD.Text) {
     OutlinedButton(onClick, modifier.heightIn(min = 54.dp), enabled = enabled, shape = RoundedCornerShape(FDRadius.Button), border = BorderStroke(1.dp, FD.Border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)) {
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color), contentPadding = ButtonPadding) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text, 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -402,9 +413,9 @@ fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onT
 @Composable
 fun FDChip(text: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected, onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 44.dp),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.AccentFill, selectedLabelColor = FD.OnAccentFill, containerColor = FD.BgSecondary, labelColor = FD.Text),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Strong, selectedLabelColor = FD.OnStrong, containerColor = FD.Card, labelColor = FD.Text),
         shape = RoundedCornerShape(FDRadius.Field),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.AccentFill))
+        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = FD.Border, selectedBorderColor = FD.Strong))
 }
 
 @Composable
@@ -451,27 +462,43 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
     }
 }
 
+/** Title in the bar above the page on screen, so the photo under it doesn't repeat the same word. */
+val LocalPageTitle = staticCompositionLocalOf { "" }
+
+/** Dark bar at the top of every feature page, in both themes. The page's photo ([FDHeroBanner]) continues it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    val ink = com.fitdecoded.india.ui.theme.FDBrand.White
     TopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        title = { FitText(title, 20.sp, style = MaterialTheme.typography.titleLarge, minSize = 15f) },
+        navigationIcon = {
+            if (onBack != null) IconButton(onClick = onBack) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                }
+            }
+        },
         actions = {
             actions()
             IssueReportAction()
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = FD.Clear, scrolledContainerColor = FD.Clear, titleContentColor = FD.Text, navigationIconContentColor = FD.Text, actionIconContentColor = FD.Text),
+        colors = com.fitdecoded.india.ui.theme.FDBrand.Header.let { bar ->
+            TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar, titleContentColor = ink, navigationIconContentColor = ink, actionIconContentColor = ink)
+        },
     )
 }
+
+/** Space above the first card of a page; a photo at the top takes it back so it touches the bar. */
+internal val PageTopGap = 12.dp
 
 /** Standard screen: top bar + scrollable padded column. */
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, contentModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
-        CompositionLocalProvider(LocalHeroBleed provides 16.dp) {
+        CompositionLocalProvider(LocalHeroBleed provides 16.dp, LocalPageTitle provides title) {
             Column(
-                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(bottom = bottomPadding),
+                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(top = PageTopGap, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
             )
         }
@@ -479,7 +506,25 @@ fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable Ro
 }
 
 @Composable
-fun Modifier.verticalScrollSafe(): Modifier = this.verticalScroll(androidx.compose.foundation.rememberScrollState())
+fun Modifier.verticalScrollSafe(): Modifier {
+    val state = androidx.compose.foundation.rememberScrollState()
+    // Coming back to a page whose content loads a moment later (a plan's exercises, a list) starts with nothing to
+    // scroll, which pulls the saved position to the top. Remember where the user was and go back there once the page
+    // is tall enough (or give up after a moment, or as soon as they scroll themselves).
+    var wanted by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var restored by remember { mutableStateOf(wanted == 0) }
+    LaunchedEffect(state) {
+        if (!restored) launch { kotlinx.coroutines.delay(1500); restored = true }
+        androidx.compose.runtime.snapshotFlow { Triple(state.maxValue, state.value, state.isScrollInProgress) }.collect { (max, v, dragging) ->
+            when {
+                !restored && dragging -> restored = true
+                !restored && max >= wanted -> { state.scrollTo(wanted); restored = true }
+                restored -> wanted = v
+            }
+        }
+    }
+    return this.verticalScroll(state)
+}
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
@@ -507,10 +552,11 @@ fun RatingRow(label: String, value: Int, onChange: (Int) -> Unit, low: String = 
 
 @Composable
 fun KeyValue(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    // Up to 60% for the value, so a long one wraps instead of squeezing the label to a letter per line.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { val valueMax = maxWidth * 0.6f; Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(k, color = FD.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
-    }
+        Text(v, color = FD.Text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = valueMax))
+    } }
 }
 
 /** Compact full-width segmented pill bar to split long screens into focused views without scrolling. */
@@ -525,31 +571,33 @@ fun <T> SegmentBar(
     Row(
         modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(16.dp), strong = true)
+            .clip(RoundedCornerShape(18.dp)).background(FD.Card)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        options.forEach { opt ->
+        // Widths follow each option's longest word, so a long single word ("Performance") gets the room it
+        // needs and multi-word labels ("Body & Photos") wrap instead.
+        val weights = options.map { o -> tr(label(o)).split(' ').maxOf { it.length }.coerceAtLeast(5).toFloat() }
+        options.forEachIndexed { i, opt ->
             val active = opt == selected
             Box(
                 Modifier
-                    .weight(1f)
+                    .weight(weights[i])
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(FDRadius.Field))
-                    .then(if (active) Modifier.background(AccentFillBrush) else Modifier)
+                    .then(if (active) Modifier.background(FD.Strong) else Modifier)
                     .clickable { onSelect(opt) }
                     .semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = active }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label(opt),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    color = if (active) FD.OnAccentFill else FD.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val ink = if (active) FD.OnStrong else FD.TextMuted
+                val weight = if (active) FontWeight.Bold else FontWeight.Medium
+                if (label(opt).trim().contains(' ')) {
+                    // Several words: wrap onto two centred lines rather than shrinking to a tiny size.
+                    Text(label(opt), style = MaterialTheme.typography.labelLarge, fontWeight = weight, color = ink,
+                        textAlign = TextAlign.Center, maxLines = 2, lineHeight = 16.sp, overflow = TextOverflow.Ellipsis)
+                } else FitText(label(opt), 14.sp, style = MaterialTheme.typography.labelLarge, fontWeight = weight, color = ink)
             }
         }
     }
@@ -588,3 +636,23 @@ fun MoreMenu(entries: List<MenuEntry> = emptyList(), onHero: Boolean = false, re
 /** A page's ⋯ menu with nothing but "Report a problem or send feedback". */
 @Composable
 fun IssueReportAction() = MoreMenu()
+
+
+/**
+ * A row of [count] equal items that never squeezes them: as many go on a line as fit at [minItemWidth] (scaled with
+ * the phone's font size), and the rest wrap to the next line. Three tiles on a big phone, two plus one on a small
+ * phone with large text.
+ */
+@Composable
+fun FitRow(count: Int, minItemWidth: Dp, modifier: Modifier = Modifier, spacing: Dp = 10.dp, item: @Composable (index: Int, modifier: Modifier) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val min = minItemWidth * scale
+        val cols = ((maxWidth + spacing) / (min + spacing)).toInt().coerceIn(1, count.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            (0 until count).chunked(cols).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) { line.forEach { i -> item(i, Modifier.weight(1f)) } }
+            }
+        }
+    }
+}

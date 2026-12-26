@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/ql_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/wg_card_bg" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+<LinearLayout android:id="@+id/ql_snap" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+  <ImageView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/wg_sq_accent" android:padding="14dp" android:src="@drawable/wg_ic_camera_on" android:contentDescription="Snap" />
+  <TextView android:id="@+id/ql_snap_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Snap" android:textColor="@color/wg_text" android:textSize="13sp" android:layout_marginTop="6dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/ql_food" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+  <ImageView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/wg_sq_soft" android:padding="14dp" android:src="@drawable/wg_ic_search" android:contentDescription="Food" />
+  <TextView android:id="@+id/ql_food_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Food" android:textColor="@color/wg_text" android:textSize="13sp" android:layout_marginTop="6dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/ql_water" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+  <ImageView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/wg_sq_soft" android:padding="14dp" android:src="@drawable/wg_ic_drop" android:contentDescription="Water" />
+  <TextView android:id="@+id/ql_water_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Water" android:textColor="@color/wg_text" android:textSize="13sp" android:layout_marginTop="6dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/ql_weight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+  <ImageView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/wg_sq_soft" android:padding="14dp" android:src="@drawable/wg_ic_scale" android:contentDescription="Weight" />
+  <TextView android:id="@+id/ql_weight_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Weight" android:textColor="@color/wg_text" android:textSize="13sp" android:layout_marginTop="6dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/ql_train" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+  <ImageView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/wg_sq_soft" android:padding="14dp" android:src="@drawable/wg_ic_dumbbell" android:contentDescription="Train" />
+  <TextView android:id="@+id/ql_train_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Train" android:textColor="@color/wg_text" android:textSize="13sp" android:layout_marginTop="6dp" />
+</LinearLayout>
+</LinearLayout>

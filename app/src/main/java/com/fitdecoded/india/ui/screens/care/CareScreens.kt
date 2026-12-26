@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
@@ -47,11 +48,11 @@ fun EmergencyBar() {
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CareGuide.HELPLINES.forEach { h ->
-                Button({ dial(ctx, h.number) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                Button({ dial(ctx, h.number) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = if (h.number == "14416") FD.BgSecondary else FD.Error, contentColor = if (h.number == "14416") FD.Text else androidx.compose.ui.graphics.Color.White)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(h.number, style = MaterialTheme.typography.titleMedium)
-                        Text(h.name, style = MaterialTheme.typography.labelSmall)
+                        com.fitdecoded.india.ui.i18n.FitText(h.name, 12.sp, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -113,7 +114,7 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = MaterialTheme.typography.titleSmall)
-                            Text(t.summary, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 2)
+                            Text(t.summary, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
                     }
                 }

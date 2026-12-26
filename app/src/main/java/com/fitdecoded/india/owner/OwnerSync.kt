@@ -52,9 +52,23 @@ class OwnerSync(
      * The account's AI allowance in rupees, from the server: [tier] is trial, free, weekly or paid; [period] is trial,
      * week or month. [cheapMode] means a paid account used it all up and now gets the cheap model.
      */
-    data class AiAllowance(val tier: String, val period: String, val limitInr: Double, val leftInr: Double, val resetsAt: Long?, val cheapMode: Boolean) {
+    data class AiAllowance(
+        val tier: String, val period: String, val limitInr: Double, val leftInr: Double, val resetsAt: Long?, val cheapMode: Boolean,
+        /** Real AI cost (₹) and the answers and tokens behind it in this window; null from an older server. */
+        val spentInr: Double? = null, val requests: Int? = null, val tokens: Long? = null,
+    ) {
         /** Share left, 0..1, for a progress bar. */
         val fractionLeft: Float get() = if (limitInr <= 0) 0f else (leftInr / limitInr).toFloat().coerceIn(0f, 1f)
+
+        /**
+         * This allowance if it matches what the app has unlocked, else null. The server's answer can be for Pro or a
+         * trial that has ended here (not synced yet, or Pro is on another install of the account), and Pro credit must
+         * not show next to locked Pro features.
+         */
+        fun forPro(isPro: Boolean): AiAllowance? = takeIf { isPro || tier == "free" }
+
+        /** What this period's AI has cost so far. */
+        val usedInr: Double get() = spentInr ?: (limitInr - leftInr).coerceAtLeast(0.0)
 
         /** "₹3.40 AI left this month", "₹8 AI left this week", "₹2 AI left in your trial". */
         val label: String get() {
@@ -74,6 +88,10 @@ class OwnerSync(
                     leftInr = d("left_inr") ?: return null,
                     resetsAt = str("resets_at")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
                     cheapMode = (o["cheap_mode"] as? JsonPrimitive)?.booleanOrNull == true,
+                    spentInr = d("spent_inr"),
+                    requests = d("requests")?.toInt(),
+                    tokens = if (o["input_tokens"] == null && o["output_tokens"] == null) null
+                        else ((d("input_tokens") ?: 0.0) + (d("output_tokens") ?: 0.0)).toLong(),
                 )
             }
         }
@@ -451,11 +469,32 @@ class OwnerSync(
     val aiAllowance: StateFlow<AiAllowance?> = _aiAllowance
 
     /** Every AI answer (and every "allowance used up" reply) carries the latest allowance; keep the screen current. */
-    internal fun updateAllowance(o: JsonObject?) {
-        AiAllowance.from(o)?.let { _aiAllowance.value = it }
+    internal fun updateAllowance(o: JsonObject?, usage: JsonObject? = null) {
+        val next = AiAllowance.from(o) ?: return
+        _aiAllowance.value = withCallUsage(_aiAllowance.value, next, usage)
     }
 
     companion object {
+        /**
+         * An AI answer's allowance carries the cost but not the window's answer and token totals (only a sync has them),
+         * so keep the last totals and add this answer's [usage]. A new window (it refilled) starts again from this answer.
+         */
+        internal fun withCallUsage(prev: AiAllowance?, next: AiAllowance, usage: JsonObject?): AiAllowance {
+            if (next.tokens != null) return next
+            val callTokens = usage?.let { u ->
+                fun n(k: String) = (u[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+                (n("input_tokens") + n("output_tokens")).toLong()
+            }
+            val sameWindow = prev != null && prev.period == next.period && prev.resetsAt == next.resetsAt && prev.tokens != null
+            val baseTokens = if (sameWindow) prev!!.tokens!! else 0L
+            val baseRequests = if (sameWindow) prev!!.requests ?: 0 else 0
+            if (!sameWindow && callTokens == null) return next
+            return next.copy(
+                tokens = baseTokens + (callTokens ?: 0L),
+                requests = baseRequests + (if (callTokens != null) 1 else 0),
+            )
+        }
+
         private const val KEY_DEVICE = "device_id"
         private const val KEY_STATE = "state_json_v2" // signed (see SealedPrefs)
         private const val OLD_KEY_STATE = "state_json"

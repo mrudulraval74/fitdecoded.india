@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import com.fitdecoded.india.util.exact
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,7 +109,7 @@ internal fun buildTodayDoseList(
                         itemId = m.id,
                         title = m.name,
                         subtitle = listOfNotNull(sched.label.takeIf { it.isNotBlank() }, m.instructions.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        dosage = m.dosage.ifBlank { "${m.dosePerTake.trimmed()} ${m.unitLabel}" },
+                        dosage = m.dosage.ifBlank { "${m.dosePerTake.exact()} ${m.unitLabel}" },
                         takenAtMs = match?.takeIf { it.status == "taken" }?.timestamp,
                         skipped = match?.status == "skipped",
                     )
@@ -125,7 +126,7 @@ internal fun buildTodayDoseList(
                         itemId = sup.id,
                         title = sup.name,
                         subtitle = listOfNotNull(sched.label.takeIf { it.isNotBlank() }, sup.userDirectedDose.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        dosage = "${sup.servingSize.trimmed()} ${sup.servingUnit}",
+                        dosage = "${sup.servingSize.exact()} ${sup.servingUnit}",
                         takenAtMs = taken?.timestamp,
                         skipped = false,
                     )
@@ -133,6 +134,14 @@ internal fun buildTodayDoseList(
                 else -> null
             }
         }
+}
+
+/** Logs one dose from [buildTodayDoseList] as taken: the "Take" button on Today and Health. */
+internal suspend fun takeDose(repo: com.fitdecoded.india.data.repo.FitRepository, dose: DueDoseEntry, supplements: List<com.fitdecoded.india.data.db.Supplement>, today: Long) {
+    if (dose.itemType == "medication") repo.logMedicationIntake(dose.itemId, "taken", dose.schedule.id, today)
+    else supplements.firstOrNull { it.id == dose.itemId }?.let { s ->
+        repo.logIntake(com.fitdecoded.india.data.db.SupplementIntake(supplementId = s.id, epochDay = today, amount = s.servingSize))
+    }
 }
 
 /** Compact Medical ID / ICE preview card reused across Care, Medical Profile, and Medications screens. */
@@ -267,7 +276,7 @@ fun MedicalProfileScreen(back: () -> Unit) {
         FDCard {
             Text("Blood group", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             Spacer(Modifier.height(6.dp))
-            ChoiceChips(BLOOD_GROUPS, bloodGroup.takeIf { it.isNotBlank() }, { it }, { bloodGroup = it }, scrollable = true)
+            ChoiceChips(BLOOD_GROUPS, bloodGroup.takeIf { it.isNotBlank() }, { it }, { bloodGroup = it })
             Spacer(Modifier.height(10.dp))
             TextInput(conditions, { conditions = it }, "Medical conditions (e.g. Asthma, Hypothyroidism)", singleLine = false, minLines = 2)
             Spacer(Modifier.height(8.dp))
@@ -342,7 +351,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val repo = ctx.container.repo
     val actions = rememberActions()
     val scope = rememberCoroutineScope()
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     val dow = remember(today) { Dates.date(today).dayOfWeek.value }
 
     val medProfile by repo.medicalProfile.collectAsStateWithLifecycle(null)
@@ -389,7 +398,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
 
         ExactAlarmCard(needed = schedules.any { it.enabled })
 
-        SectionTitle("Today's schedule", action = "Supplements", onAction = { nav(R.SUPPLEMENTS) })
+        SectionTitle("Today's schedule", action = "Supplement tracker", onAction = { nav(R.SUPPLEMENTS) })
         if (dueToday.isEmpty()) {
             FDCard(padding = 14.dp) {
                 Text("No scheduled doses for today yet.", style = MaterialTheme.typography.titleSmall)
@@ -419,8 +428,8 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Badge(if (d.itemType == "medication") "Med" else "Supp", if (d.itemType == "medication") FD.Accent2 else FD.Accent)
                             }
                             val detail = listOfNotNull(d.dosage.takeIf { it.isNotBlank() }, d.subtitle.takeIf { it.isNotBlank() }).joinToString(" · ")
@@ -444,13 +453,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
                                     }
                                     PrimaryButton("Take", {
                                         actions.run("Logged ${d.title}") {
-                                            if (d.itemType == "medication") {
-                                                repo.logMedicationIntake(d.itemId, "taken", d.schedule.id, today)
-                                            } else {
-                                                sups.firstOrNull { it.id == d.itemId }?.let { s ->
-                                                    repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = today, amount = s.servingSize))
-                                                }
-                                            }
+                                            takeDose(repo, d, sups, today)
                                         }
                                     })
                                 }
@@ -486,7 +489,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
                         val line1 = listOfNotNull(
                             MED_FORMS.toMap()[m.form] ?: m.form,
                             m.instructions.takeIf { it.isNotBlank() },
-                            m.stockCount?.let { "Stock ${it.trimmed()} ${m.unitLabel}" },
+                            m.stockCount?.let { "Stock ${it.exact()} ${m.unitLabel}" },
                         ).joinToString(" · ")
                         Text(line1, style = MaterialTheme.typography.bodySmall, color = if (lowStock) FD.Warning else FD.TextMuted)
                         m.useLine()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Text) }
@@ -522,11 +525,11 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
     var dosage by remember { mutableStateOf(existing?.dosage ?: "") }
     var form by remember { mutableStateOf(existing?.form ?: "tablet") }
     var unitLabel by remember { mutableStateOf(existing?.unitLabel ?: FORM_DEFAULT_UNITS[form] ?: "tablet") }
-    var dosePerTake by remember { mutableStateOf(existing?.dosePerTake?.trimmed() ?: "1") }
+    var dosePerTake by remember { mutableStateOf(existing?.dosePerTake?.exact() ?: "1") }
     var instructions by remember { mutableStateOf(existing?.instructions ?: "") }
     var prescribedBy by remember { mutableStateOf(existing?.prescribedBy ?: "") }
-    var stockStr by remember { mutableStateOf(existing?.stockCount?.trimmed() ?: "") }
-    var refillStr by remember { mutableStateOf(existing?.refillThreshold?.trimmed() ?: "5") }
+    var stockStr by remember { mutableStateOf(existing?.stockCount?.exact() ?: "") }
+    var refillStr by remember { mutableStateOf(existing?.refillThreshold?.exact() ?: "5") }
     var isAsNeeded by remember { mutableStateOf(existing?.isAsNeeded ?: false) }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
@@ -627,17 +630,18 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
     val actions = rememberActions()
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     var med by remember { mutableStateOf<Medication?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(id, refresh) { med = repo.medicalDao.getMedication(id) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, refresh) { med = repo.medicalDao.getMedication(id); missing = med == null }
 
     val intake by repo.medicalDao.observeMedicationIntake(id).collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf(false) }
     var refilling by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
-    val m = med ?: return
+    val m = med ?: run { if (missing) MissingItemScreen("Medicine", back); return }
     val lowStock = m.stockCount != null && m.stockCount <= m.refillThreshold
 
     ScreenScaffold(m.name, back, actions = {
@@ -646,10 +650,10 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
     }) {
         FDCard {
             KpiRow(2) {
-                StatTile("Dose", m.dosage.ifBlank { "${m.dosePerTake.trimmed()} ${m.unitLabel}" }, Modifier, sub = MED_FORMS.toMap()[m.form] ?: m.form)
+                StatTile("Dose", m.dosage.ifBlank { "${m.dosePerTake.exact()} ${m.unitLabel}" }, Modifier, sub = MED_FORMS.toMap()[m.form] ?: m.form)
                 StatTile(
                     "Stock left",
-                    m.stockCount?.trimmed() ?: "–",
+                    m.stockCount?.exact() ?: "–",
                     Modifier,
                     if (m.stockCount != null) m.unitLabel else "",
                     accent = if (lowStock) FD.Warning else FD.Text,
@@ -686,7 +690,7 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted)
                 Text(if (i.status == "skipped") "Skipped" else "Taken ${i.doseLabel}".trim(), color = if (i.status == "skipped") FD.TextFaint else FD.Accent, style = MaterialTheme.typography.bodySmall)
-                ConfirmDeleteButton("this dose", { actions.run { repo.medicalDao.deleteIntake(i) }; actions.undoable("Dose removed") { repo.medicalDao.insertIntake(i) } }, icon = Icons.Default.Close)
+                ConfirmDeleteButton("this dose", { actions.run(onDone = { refresh++ }) { repo.deleteMedicationIntake(i) }; actions.undoable("Dose removed") { repo.restoreMedicationIntake(i); refresh++ } }, icon = Icons.Default.Close)
             }
         }
     }

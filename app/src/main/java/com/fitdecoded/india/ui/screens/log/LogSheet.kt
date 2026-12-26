@@ -1,6 +1,10 @@
 package com.fitdecoded.india.ui.screens.log
 
+import com.fitdecoded.india.data.repo.RepeatDoseException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +64,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     val slot = remember { defaultMeal().name }
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val units = settings?.unitSystem
@@ -77,7 +81,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                 val undo = save()
                 UsageReport.logged(ctx, tool)
                 actions.undoable(message) { undo() }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (r: RepeatDoseException) { actions.askRepeat(r) } catch (t: Throwable) {
                 actions.toast(friendlyMessage(t))
             }
         }
@@ -87,7 +91,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val quick = buildList {
         add(LogTile("Water $waterLabel", Icons.Default.WaterDrop, FD.Water, keywords = "drink hydration", quick = {
             oneTap("water", "Water $waterLabel logged") {
-                val id = repo.lifestyleDao.insertWater(WaterEntry(epochDay = today, amountMl = waterMl))
+                val id = repo.addWater(waterMl, today, units)
                 return@oneTap { repo.lifestyleDao.deleteWater(WaterEntry(id = id, epochDay = today, amountMl = waterMl)) }
             }
         }))
@@ -120,7 +124,6 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         meds.filter { it.isActive && !it.isAsNeeded }.take(4).forEach { m ->
             add(LogTile("Took ${m.name}", Icons.Default.Vaccines, FD.Error, keywords = "medicine medication dose pill", quick = {
                 oneTap("medications", "${m.name} marked taken") {
-                    val before = repo.medicalDao.getMedication(m.id)
                     // Tie the dose to today's first not-yet-logged scheduled time, so Health and Medications show it as taken too.
                     val dow = Dates.date(today).dayOfWeek.value
                     val loggedScheduleIds = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id }.mapNotNull { it.scheduleId }.toSet()
@@ -129,10 +132,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                         .minByOrNull { it.hour * 60 + it.minute }?.id
                     repo.logMedicationIntake(m.id, scheduleId = scheduleId)
                     val intake = repo.medicalDao.intakeRange(today, today).filter { it.medicationId == m.id && it.status == "taken" }.maxByOrNull { it.timestamp }
-                    return@oneTap {
-                        intake?.let { repo.medicalDao.deleteIntake(it) }
-                        before?.let { repo.medicalDao.updateMedication(it) }
-                    }
+                    return@oneTap { intake?.let { repo.deleteMedicationIntake(it) } }
                 }
             }))
         }
@@ -140,7 +140,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
 
     val food = listOf(
         LogTile("Snap a meal", Icons.Default.PhotoCamera, FD.Accent, R.foodPhoto(slot, today, camera = true), keywords = "photo camera ai label food"),
-        LogTile("Search food", Icons.Default.Search, FD.Accent, R.foodAdd(slot, today), keywords = "add meal diary"),
+        LogTile("Search food", Icons.Default.Search, FD.Accent, R.foodAdd(slot, today), keywords = "add meal diary supplements creatine whey"),
         LogTile("Barcode", Icons.Default.QrCodeScanner, FD.Accent, R.barcode(slot, today), keywords = "scan packet"),
         LogTile("Saved combo", Icons.Default.Bookmark, FD.Accent, R.SAVED_MEALS, keywords = "repeat meal"),
     )
@@ -151,11 +151,11 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         LogTile("Steps & cardio", Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, R.ACTIVITY, keywords = "walk run cycle"),
         LogTile("Sleep", Icons.Default.Bedtime, FD.Accent2, R.SLEEP, keywords = "rest"),
         LogTile("Recovery", Icons.Default.Spa, FD.Accent2, R.RECOVERY, keywords = "soreness readiness"),
-        LogTile("Measurements", Icons.Default.Straighten, FD.Warning, R.MEASUREMENTS, keywords = "waist chest"),
+        LogTile("Measure", Icons.Default.Straighten, FD.Warning, R.MEASUREMENTS, keywords = "measurements waist chest"),
         LogTile("Progress photo", Icons.Default.PhotoLibrary, FD.Warning, R.PHOTOS, keywords = "picture"),
         LogTile("Vitals & labs", Icons.Default.MonitorHeart, FD.Error, R.BIOMARKERS, keywords = "blood pressure sugar hba1c"),
         LogTile("Medicines", Icons.Default.Vaccines, FD.Error, R.MEDICATIONS, keywords = "medication pills"),
-        LogTile("Supplements", Icons.Default.Medication, FD.Accent2, R.SUPPLEMENTS, keywords = "creatine whey"),
+        LogTile("Supplement tracker", Icons.Default.Medication, FD.Accent2, R.SUPPLEMENTS, keywords = "supplements creatine whey"),
         LogTile("Cycle", Icons.Default.CalendarMonth, FD.Error, R.CYCLE, keywords = "period symptoms"),
         LogTile("HYROX", Icons.Default.Timer, FD.Accent, R.HYROX, keywords = "race"),
         LogTile("Breathing", Icons.Default.SelfImprovement, FD.Accent2, R.BREATHWORK, keywords = "stretch mobility"),
@@ -164,63 +164,63 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
     val q = query.trim()
     fun List<LogTile>.matching() = if (q.isEmpty()) this else filter { (it.label + " " + it.keywords).contains(q, ignoreCase = true) }
 
-    FDBottomSheet(onDismiss = onDismiss, title = "Log anything") {
+    val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
+    fun pro(t: LogTile) = t.route != null && !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(t.route) != null
+    fun tap(t: LogTile) {
+        t.quick?.let { it(); return }
+        if (t.label == "Search food") com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request()
+        t.route?.let(go)
+    }
+    fun cell(t: LogTile) = GridItem(t.icon, t.label, pro = pro(t)) { tap(t) }
+
+    FDBottomSheet(onDismiss = onDismiss, title = "Log anything", containerColor = FD.Bg) {
         Text("One tap saves, with Undo. Anything else opens its page.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search, e.g. water, creatine, BP")
-        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val f = food.matching(); val one = quick.matching(); val p = pages.matching()
-            if (f.isNotEmpty()) { SheetSection("Food"); TileGrid(f) { t -> if (t.label == "Search food") com.fitdecoded.india.ui.screens.fuel.FoodSearchFocus.request(); t.route?.let(go) } }
-            if (one.isNotEmpty()) { SheetSection("One tap"); TileGrid(one) { t -> t.quick?.invoke() } }
-            if (p.isNotEmpty()) { SheetSection("Open to log"); TileGrid(p) { t -> t.route?.let(go) } }
-            if (f.isEmpty() && one.isEmpty() && p.isEmpty()) {
-                Text("Nothing called \"$q\" to log here.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Activity log", { go(R.ACTIVITY_LOG) }, Modifier.weight(1f), icon = Icons.Default.History)
-                SecondaryButton("All features", { go(R.features()) }, Modifier.weight(1f), icon = Icons.Default.Apps)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetSection(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = FD.TextMuted, fontWeight = FontWeight.SemiBold)
-}
-
-/** Tiles four to a row; the last row is padded so tiles keep the same width. */
-@Composable
-private fun TileGrid(tiles: List<LogTile>, onTap: (LogTile) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { t -> Tile(t, Modifier.weight(1f)) { onTap(t) } }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+            val links = listOf(
+                GridItem(Icons.Default.History, "Activity log") { go(R.ACTIVITY_LOG) },
+                GridItem(Icons.Default.Apps, "All features") { go(R.features()) },
+            )
+            if (q.isNotEmpty()) {
+                val hits = (food + quick + pages).matching()
+                if (hits.isEmpty()) Text("Nothing called \"$q\" to log here.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+                IconGrid(hits.map { cell(it) } + links)
+            } else {
+                // One-tap logs as slim rows in one card: water, fasting, and each active supplement or medicine.
+                val water = quick[0]; val fast = quick[1]
+                SectionTitle("One tap")
+                FDCard(padding = 4.dp) {
+                    QuickRow(water.icon, "Water $waterLabel", "Saves at once") { tap(water) }
+                    QuickRow(fast.icon, fast.label, if (activeFast == null) "Uses your last length" else "Started ${Dates.fmtTime(activeFast!!.startAt)}") { tap(fast) }
+                    quick.drop(2).forEach { t -> QuickRow(t.icon, t.label, "Saves at once") { tap(t) } }
+                }
+                SectionTitle("Everything else")
+                IconGrid((food + pages).map { cell(it) } + links, columns = 5)
             }
         }
     }
 }
 
+/** One slim row in "One tap": icon, name and what a tap does, with a small Log button; the whole row is the button. */
 @Composable
-private fun Tile(t: LogTile, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = FD.CardRaised,
-        modifier = modifier.heightIn(min = 84.dp).semantics { contentDescription = t.label },
+private fun QuickRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
-            Surface(color = FD.Accent.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(36.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = FD.Accent, modifier = Modifier.size(20.dp)) }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            // Same PRO pill as everywhere else, so a free user knows before tapping.
-            if (t.route != null && !com.fitdecoded.india.ui.screens.pro.rememberIsPro() &&
-                com.fitdecoded.india.billing.ProPlans.featureForPath(t.route) != null) {
-                Spacer(Modifier.height(3.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge()
-            }
+        Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(FD.BgSecondary), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(FD.Strong).padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text("Log", style = MaterialTheme.typography.labelLarge, color = FD.OnStrong)
         }
     }
 }

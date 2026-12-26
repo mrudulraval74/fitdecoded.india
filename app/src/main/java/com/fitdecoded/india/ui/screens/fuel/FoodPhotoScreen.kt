@@ -127,7 +127,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
             FDHeroBanner(
                 imageRes = AppR.drawable.hero_fuel_nutrition,
                 title = "Snap your plate",
-                subtitle = "Take a photo and we'll list each dish with calories and macros. Check it, then log it in one tap.",
+                subtitle = "We list each dish with calories. Check it, then log it.",
                 badge = "Meal camera", classic = true,
                 height = 150.dp,
             )

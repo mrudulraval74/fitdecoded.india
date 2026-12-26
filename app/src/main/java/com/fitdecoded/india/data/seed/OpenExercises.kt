@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * each), bundled as assets/exercises_open.json. Source: free-exercise-db by yuhonas
  * (github.com/yuhonas/free-exercise-db), released into the public domain under The Unlicense.
  * Demo photos are loaded on demand from that project's GitHub repository.
+ * The origin of the photos is not proven, see docs/IMAGE_CREDITS.md.
  */
 object OpenExercises {
     const val ASSET = "exercises_open.json"
@@ -46,9 +47,16 @@ object OpenExercises {
 
     fun exercises(context: Context): List<Exercise> = load(context).map { it.exercise }
 
-    /** Demo photo URLs for an exercise name (empty for exercises outside the open library). */
-    fun images(context: Context, name: String): List<String> {
-        val key = name.lowercase()
-        return load(context).firstOrNull { it.exercise.name.lowercase() == key }?.images.orEmpty()
+    /** Real-person photos of one exercise, first the start and then the finish. [note] says how they differ from it, if they do. */
+    data class Photos(val urls: List<String>, val note: String = "")
+
+    /** Demo photos for an exercise name: its own, or those of the same movement under the library's name. Empty when there are none. */
+    fun photos(library: List<Entry>, name: String): Photos {
+        fun own(n: String) = library.firstOrNull { it.exercise.name.equals(n.trim(), ignoreCase = true) }?.images.orEmpty()
+        own(name).takeIf { it.isNotEmpty() }?.let { return Photos(it) }
+        val match = ExercisePhotoMatches.find(name) ?: return Photos(emptyList())
+        return Photos(match.pick(own(match.library)), match.note)
     }
+
+    fun photos(context: Context, name: String): Photos = photos(load(context), name)
 }

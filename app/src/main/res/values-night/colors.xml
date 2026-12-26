@@ -7,4 +7,11 @@
     <color name="widget_text">#F4F7FA</color>
     <color name="widget_muted">#8F9BA8</color>
     <color name="widget_water">#4FD1FF</color>
+    <color name="wg_card">#182023</color>
+    <color name="wg_text">#F4F7FA</color>
+    <color name="wg_muted">#A3AEB6</color>
+    <color name="wg_accent">#B9F36B</color>
+    <color name="wg_on_accent">#10151A</color>
+    <color name="wg_soft">#223033</color>
+    <color name="wg_icon">#F4F7FA</color>
 </resources>

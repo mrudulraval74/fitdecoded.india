@@ -28,7 +28,9 @@ interface BodyDao {
 @Dao
 interface LifestyleDao {
     @Query("SELECT * FROM water_entries WHERE epochDay = :day ORDER BY timestamp DESC") fun observeWater(day: Long): Flow<List<WaterEntry>>
+    @Query("SELECT COUNT(*) FROM water_entries") fun observeWaterCount(): Flow<Int>
     @Query("SELECT COALESCE(SUM(amountMl),0) FROM water_entries WHERE epochDay = :day") fun observeWaterTotal(day: Long): Flow<Int>
+    @Query("SELECT COALESCE(SUM(amountMl),0) FROM water_entries WHERE epochDay = :day") suspend fun waterTotal(day: Long): Int
     @Query("SELECT epochDay, SUM(amountMl) amount FROM water_entries WHERE epochDay BETWEEN :from AND :to GROUP BY epochDay ORDER BY epochDay")
     suspend fun waterByDay(from: Long, to: Long): List<DayAmount>
     @Query("SELECT * FROM water_entries WHERE epochDay BETWEEN :from AND :to ORDER BY timestamp DESC") suspend fun waterRange(from: Long, to: Long): List<WaterEntry>
@@ -46,6 +48,7 @@ interface LifestyleDao {
     @Query("SELECT * FROM recovery_entries WHERE epochDay = :day ORDER BY timestamp DESC LIMIT 1") fun observeRecoveryOn(day: Long): Flow<RecoveryEntry?>
     @Query("SELECT * FROM recovery_entries WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay") suspend fun recoveryRange(from: Long, to: Long): List<RecoveryEntry>
     @Insert suspend fun insertRecovery(r: RecoveryEntry): Long
+    @Update suspend fun updateRecovery(r: RecoveryEntry)
     @Delete suspend fun deleteRecovery(r: RecoveryEntry)
 
     @Query("SELECT * FROM activity_entries ORDER BY epochDay DESC, timestamp DESC") fun observeActivity(): Flow<List<ActivityEntry>>
@@ -67,6 +70,7 @@ data class SupplementStock(val supplementId: Long, val purchased: Double, val co
 interface SupplementDao {
     @Query("SELECT * FROM supplements ORDER BY isActive DESC, name") fun observeAll(): Flow<List<Supplement>>
     @Query("SELECT * FROM supplements WHERE isActive = 1") suspend fun active(): List<Supplement>
+    @Query("SELECT * FROM supplements ORDER BY name") suspend fun all(): List<Supplement>
     @Query("SELECT * FROM supplements WHERE id = :id") suspend fun get(id: Long): Supplement?
     @Insert suspend fun insert(s: Supplement): Long
     @Update suspend fun update(s: Supplement)

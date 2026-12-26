@@ -66,7 +66,7 @@ Taps = taps from the tab bar to do the main action. Pro = locked for free users 
 | Feature | Where | Pro | Taps | Issue | Fix | Status |
 |---|---|---|---|---|---|---|
 | Start today's workout | Train, Today | | 2 | OK | – | ☑ |
-| Blank workout | Train | | 2 | Was "Empty" (fixed, unreleased) | – | ☑ |
+| Your exercises | Train | | 2 | Was "Empty", then "Blank workout" (fixed, unreleased) | – | ☑ |
 | Coach pick | Train | Pro | 2 | Label cut off as "Coach pi…" (fixed to "Coach", unreleased) | – | ☑ |
 | Exercise library | Train | | 2 | OK | A10 | ☐ |
 | Workout plans | Train › Manage | | 2 | OK after walkthrough fixes | – | ☑ |
@@ -169,3 +169,17 @@ Fixed:
 - Tips and guide pointed at header icons that moved into the ⋯ menu.
 
 Notes: an app reset also revokes the notification permission and forgets the Drive connection and backup password (expected; user reconnects Drive). Cloud sync not testable on a free account.
+
+## Screen-size pass (24 Dec 2026)
+
+Checked all 57 screens on a small phone (360 dp wide, font size 130%, harder than an S24 at default settings) and key screens at Galaxy Tab A9+ size (800 dp, content capped at 720 dp).
+
+Fixed:
+- Buttons, top-bar titles and segment tabs shrink a little, then wrap to 2 lines instead of cutting words (new `FitText`).
+- Rows of tiles and buttons (Today tiles, Train Coach/Yoga/HYROX, water quick-add) drop to a new row when they don't fit (new `FitRow`).
+- The shortcut grid picks its column count from the screen width and font size.
+- Chip rows wrap instead of cutting (language, blood group, sleep dates, activity-log filters, onboarding footer).
+- KPI tiles widen with large fonts. KeyValue values no longer overlap their labels. PRO badge no longer squeezed.
+- Hero text stays readable over images in the light theme (cover cards, headers, banners).
+- The emergency number buttons fit "Emergency" and "Tele-MANAS" on one line.
+- Debug builds can open any screen by route, for screenshot testing.

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
@@ -144,7 +145,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val form = rememberSaveable(saver = ProfileForm.Saver) { ProfileForm() }
     val health = rememberSaveable(saver = HealthForm.Saver) { HealthForm() }
     val actions = rememberActions()
-    var createStarterPlan by rememberSaveable { mutableStateOf(true) }
     var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
     var enableEveningReminder by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = step > 0) { step-- }
@@ -168,7 +168,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
             repo.completeOnboarding(
                 form.toProfile(),
                 form.goals,
-                createStarterPlan = createStarterPlan,
                 createStarterChallenge = createStarterChallenge,
             )
             health.save(repo)
@@ -183,6 +182,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 repo.habitDao.upsertReminder(rs)
                 com.fitdecoded.india.notify.Reminders.schedule(ctx, rs)
             }
+            // Only people who finish setup from now on get the First week card; existing users never do.
+            com.fitdecoded.india.ui.screens.home.FirstWeekPrefs.start(ctx, Dates.today())
             settings.setOnboarded(true)
         }
     }
@@ -225,13 +226,10 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
                     3 -> Triple(AppR.drawable.hero_health_wellness, "Step 3 · Health check", "Conditions, medicines & vitals")
                     4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Fuel", "Diet, allergies & staples")
-                    5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & starter plan")
+                    5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & habits")
                     else -> Triple(AppR.drawable.hero_coach_ai, "Step 6 · Try Pro", "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days of Pro, free")
                 }
-                FDHeroHeader(imageRes = heroImg, title = "", modifier = Modifier.bleed(20.dp), height = 210.dp) {
-                    HeroEyebrow(heroBadge)
-                    Text(heroTitle, style = MaterialTheme.typography.headlineMedium)
-                }
+                FDHeroHeader(imageRes = heroImg, title = heroTitle, subtitle = heroBadge, modifier = Modifier.bleed(20.dp), height = 118.dp)
                 FDStepProgress(step, lastStep)
             }
             when (step) {
@@ -244,8 +242,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 4 -> NutritionStep(form)
                 5 -> TargetsStep(
                     form = form,
-                    createStarterPlan = createStarterPlan,
-                    onStarterPlanChange = { createStarterPlan = it },
                     createStarterChallenge = createStarterChallenge,
                     onStarterChallengeChange = { createStarterChallenge = it },
                     enableEveningReminder = enableEveningReminder,
@@ -262,11 +258,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
 private fun Welcome(onStart: () -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 500.dp) {
+        FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 230.dp) {
             HeroPill("Built for India")
             BrandHeadline()
             Text("Workouts, Indian food tracking, fasting, sleep and health records in one calm app.",
-                style = MaterialTheme.typography.bodyLarge, color = FD.TextMuted)
+                style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroStat("1 lakh+", "Food database", Modifier.weight(1f))
@@ -284,7 +280,8 @@ private fun Welcome(onStart: () -> Unit) {
             Text(if (com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED) "Private by design. Your data stays on this phone, and optional cloud sync is end-to-end encrypted. No ads, no tracking, and AI features ask before anything leaves your device." else "Private by design. Your data stays on this phone: no account needed, no ads, no tracking. AI features are optional and ask before anything leaves your device.",
                 style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        // Wraps onto two lines on narrow phones or large font sizes instead of squeezing the developer name.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
             TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
                 Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
             }
@@ -295,9 +292,13 @@ private fun Welcome(onStart: () -> Unit) {
 
 @Composable
 fun DeveloperCredit(onClick: () -> Unit) {
+    // One piece of text, so it wraps as a sentence rather than squeezing the name into a narrow column.
+    val prefix = com.fitdecoded.india.ui.i18n.tr("Developed by ")
     TextButton(onClick) {
-        Text("Developed by ", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        Text(Brand.DEVELOPER, style = MaterialTheme.typography.bodySmall, color = FD.Accent, fontWeight = FontWeight.Bold)
+        androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.TextFaint)) { append(prefix) }
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent, fontWeight = FontWeight.Bold)) { append(Brand.DEVELOPER) }
+        }, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -413,8 +414,6 @@ fun NutritionStep(form: ProfileForm) {
 @Composable
 private fun TargetsStep(
     form: ProfileForm,
-    createStarterPlan: Boolean,
-    onStarterPlanChange: (Boolean) -> Unit,
     createStarterChallenge: Boolean,
     onStarterChallengeChange: (Boolean) -> Unit,
     enableEveningReminder: Boolean,
@@ -439,12 +438,6 @@ private fun TargetsStep(
     FDCard {
         Text("Ready on day one", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
         Spacer(Modifier.height(6.dp))
-        FDSwitchRow(
-            title = "Create ${form.days}-day starter workout plan",
-            subtitle = "Matched to your equipment & training days",
-            checked = createStarterPlan,
-            onCheckedChange = onStarterPlanChange,
-        )
         FDSwitchRow(
             title = "Start 30-day consistency challenge",
             subtitle = "Track workouts, nutrition & water streaks",

@@ -41,6 +41,11 @@ object R {
     const val SUPPLEMENTS = "supplements"; const val SUPPLEMENT = "supplement/{id}"; fun supplement(id: Long) = "supplement/$id"
     const val MEDICAL_PROFILE = "medical/profile"; const val MEDICATIONS = "medical/medications"
     const val MEDICATION = "medical/medication/{id}"; fun medication(id: Long) = "medical/medication/$id"
+    /** Setup of a challenge with an AI workout and meal plan: a new one ([days], [name], [habits]) or a running one ([challenge]). */
+    const val CHALLENGE_PLANS = "challenge-plans?days={days}&challenge={challenge}&name={name}&habits={habits}"
+    fun newChallengePlans(days: Int, name: String, habits: String) =
+        "challenge-plans?days=$days&name=${android.net.Uri.encode(name)}&habits=${android.net.Uri.encode(habits)}"
+    fun challengePlans(challengeId: Long) = "challenge-plans?challenge=$challengeId"
     const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat?q={q}"
     fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
     const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"
@@ -69,6 +74,8 @@ object R {
      * screen with arguments that could act on the user's data or AI allowance.
      */
     fun isExternalEntry(route: String): Boolean =
-        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP) ||
+        // Debug builds only: any screen can be opened from adb, for layout checks on every screen size.
+        com.fitdecoded.india.BuildConfig.DEBUG ||
+        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP, TARGETS) ||
             Regex("supplement/\\d+").matches(route)
 }

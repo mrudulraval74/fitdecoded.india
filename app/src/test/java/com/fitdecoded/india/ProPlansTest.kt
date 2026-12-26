@@ -76,9 +76,15 @@ class ProPlansTest {
             .forEach { assertNull("$it should be free", ProPlans.featureFor(it)) }
     }
 
+    @Test fun aiChallengePlansNeedProButChallengesDoNot() {
+        assertNull(ProPlans.featureForPath("challenges"))
+        assertEquals(ProPlans.Feature.PLANS, ProPlans.featureForPath("challenge-plans?challenge=4"))
+        assertEquals(ProPlans.Feature.PLANS, ProPlans.featureForPath("challenge-plans?days=60&name=My%20challenge&habits=WATER_TARGET"))
+    }
+
     @Test fun premiumScreensAreLocked() {
         listOf(R.COACH_CHAT, R.FOOD_PHOTO, R.BARCODE, R.PLAN_BUILDER, R.MEAL_PLAN, R.RECIPE_AI, R.REPORTS, R.PHOTOS, R.HEALTH, R.BIOMARKERS,
-            R.EXERCISE_EDIT, R.MEASUREMENTS)
+            R.EXERCISE_EDIT, R.MEASUREMENTS, R.TRANSFORMATION, R.CHALLENGE_PLANS)
             .forEach { assertTrue("$it should need Pro", ProPlans.featureFor(it) != null) }
     }
 }

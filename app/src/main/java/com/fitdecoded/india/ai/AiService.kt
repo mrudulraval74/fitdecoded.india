@@ -254,6 +254,16 @@ class AiService(
 
     // ---------------- Workout plan builder ----------------
     /**
+     * The AI's weekly plan, or an error the user can read. Used where a plan must be made by the AI or not at all
+     * (challenges and transformation programs); [buildPlan] is the version that falls back to the offline rules.
+     */
+    suspend fun generateWorkoutPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
+        val client = client(vision = false, feature = "workout_plan")
+            ?: throw AiException("Workout plans for challenges are made with AI, which is off right now. Allow AI features in Profile › Settings › AI features.")
+        return askForPlan(client, c, library) ?: throw AiException("The AI couldn't finish your workout plan this time. Please try again.")
+    }
+
+    /**
      * Builds a weekly plan from the user's choices. With an AI provider the model designs the plan but may only
      * use exercises from the allowed library list; its answer is validated. Without AI, or if the answer is
      * unusable, the offline rules engine builds it. The health summary (conditions, medicines, flagged vitals,
@@ -262,6 +272,16 @@ class AiService(
     suspend fun buildPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
         val pb = com.fitdecoded.india.domain.PlanBuilder
         val client = client(vision = false, feature = "workout_plan") ?: return pb.rulesPlan(c, library)
+        return try {
+            askForPlan(client, c, library) ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
+        } catch (e: AiException) {
+            pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
+        }
+    }
+
+    /** Asks the AI for a plan and checks it. Null if the answer isn't usable; throws [AiException] if there was no answer. */
+    private suspend fun askForPlan(client: LlmClient, c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft? {
+        val pb = com.fitdecoded.india.domain.PlanBuilder
         val allowed = pb.aiCandidates(pb.allowedExercises(c, library))
         val system = "You are an expert strength and conditioning coach designing a weekly gym plan for a fitness app. " +
             "Use ONLY exercise names copied exactly from the ALLOWED list. Respect the user's limitations: leave out anything that could aggravate them. " +
@@ -285,12 +305,15 @@ class AiService(
             allowed.forEach { appendLine("${it.name} | ${it.primaryMuscle} | ${it.equipment} | ${it.difficulty}") }
         }
         val raw = try {
-            kotlinx.coroutines.withTimeout(90_000L) { client.generate(system, prompt, json = true) }
+            kotlinx.coroutines.withTimeoutOrNull(90_000L) { client.generate(system, prompt, json = true) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: AiException) {
+            throw e
         } catch (e: Exception) {
-            return pb.rulesPlan(c, library).copy(source = "Smart rules (AI didn't respond)")
-        }
+            throw AiException("The AI couldn't make your workout plan (${e.message ?: "no answer"}). Please try again.")
+        } ?: throw AiException("The AI took too long to make your workout plan. Please try again.")
         return parsePlan(c, raw, allowed, providerName())?.let { pb.withStretches(c, it, library) }
-            ?: pb.rulesPlan(c, library).copy(source = "Smart rules (AI answer wasn't usable)")
     }
 
     internal fun parsePlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, raw: String, allowed: List<com.fitdecoded.india.data.db.Exercise>, provider: String): com.fitdecoded.india.domain.PlanBuilder.Draft? = runCatching {
@@ -313,7 +336,7 @@ class AiService(
     /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
         val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Profile › Settings › AI features to create new recipes. The recipe library works offline.")
-        val allowed = RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet)
+        val allowed = RecipeAi.offered(RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet), request)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 60_000L
         for (attempt in 0..1) {
@@ -323,6 +346,30 @@ class AiService(
             RecipeAi.parse(raw, allowed, diet, meal)?.let { return it }
         }
         throw AiException("The AI couldn't make a recipe that fits your diet this time. Try again or reword your request.")
+    }
+
+    // ---------------- Meal plan ----------------
+    /**
+     * Writes a 7-day meal plan from [foods] (already filtered to what suits the user). There is no offline version on
+     * purpose: a plan exists only when the AI made one. Tries twice; throws a friendly message if AI is off or fails.
+     */
+    suspend fun generateMealPlan(
+        request: String, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>,
+        kcal: Int, proteinG: Int?, healthNotes: List<String>,
+    ): com.fitdecoded.india.domain.MealPlanner.SavedPlan {
+        // Counted under "recipes" on the server, whose answer limit is long enough for a full week.
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Meal plans are made with AI, which is off right now. Allow AI features in Profile › Settings › AI features.")
+        val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
+        val deadline = System.currentTimeMillis() + 90_000L
+        for (attempt in 0..1) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining < 10_000L) break
+            val raw = kotlinx.coroutines.withTimeoutOrNull(remaining) {
+                c.generate(MealPlanAi.system(diet) + " " + HealthContext.RULES, health + "\n" + MealPlanAi.prompt(request, kcal, proteinG, healthNotes, foods), json = true)
+            } ?: break
+            MealPlanAi.parse(raw, foods, kcal, com.fitdecoded.india.util.Dates.today(), request)?.let { return it }
+        }
+        throw AiException("The AI couldn't finish your meal plan this time. Please try again.")
     }
 
     // ---------------- Coach ----------------

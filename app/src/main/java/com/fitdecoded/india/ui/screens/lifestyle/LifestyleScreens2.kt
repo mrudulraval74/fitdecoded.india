@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import com.fitdecoded.india.util.exact
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -31,6 +32,7 @@ import com.fitdecoded.india.data.repo.FitRepository
 import com.fitdecoded.india.domain.Analytics
 import com.fitdecoded.india.domain.HabitType
 import com.fitdecoded.india.domain.MealTextParser
+import com.fitdecoded.india.domain.Transformation
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.screens.train.horizontalScrollSafe
 import com.fitdecoded.india.ui.nav.R
@@ -52,14 +54,14 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val todayIntake by repo.supplementDao.observeIntakeOn(Dates.today()).collectAsStateWithLifecycle(emptyList())
     val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
-    ScreenScaffold("Supplements", back, actions = {
-        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
+    ScreenScaffold("Supplement tracker", back, actions = {
+        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = com.fitdecoded.india.ui.theme.FDBrand.NeonLime) }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = if (list.isEmpty()) "No supplements yet" else "${list.size} in your stack",
             subtitle = "Doses, stock and reminders in one place",
-            badge = "Supplements",
+            badge = "Supplement tracker",
             height = 100.dp,
         )
         PrimaryButton("Add supplement", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
@@ -76,11 +78,11 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name + if (s.brand.isNotBlank()) " · ${s.brand}" else "", style = MaterialTheme.typography.titleSmall)
                         Text(SUPP_CATEGORIES.toMap()[s.category] ?: s.category, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                        Text("Remaining: " + (remaining?.let { "${it.trimmed()} ${s.servingUnit}" } ?: "add a purchase") + " · today: ${takenToday.trimmed()} ${s.servingUnit}", style = MaterialTheme.typography.bodySmall,
+                        Text("Remaining: " + (remaining?.let { "${it.exact()} ${s.servingUnit}" } ?: "add a purchase") + " · today: ${takenToday.exact()} ${s.servingUnit}", style = MaterialTheme.typography.bodySmall,
                             color = if (remaining != null && remaining <= s.reorderThreshold) FD.Warning else FD.TextMuted)
                         Text(if (remTimes.isNotBlank()) "Reminders: $remTimes" else "No dose reminders · tap to schedule", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
-                    PrimaryButton("Log", { actions.run("Logged ${s.servingSize.trimmed()} ${s.servingUnit}") { repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = Dates.today(), amount = s.servingSize)) } })
+                    PrimaryButton("Log", { actions.run("Logged ${s.servingSize.exact()} ${s.servingUnit}") { repo.logIntake(SupplementIntake(supplementId = s.id, epochDay = Dates.today(), amount = s.servingSize)) } })
                 }
                 if (remaining != null && remaining <= s.reorderThreshold) Badge("Reorder soon", FD.Warning)
             }
@@ -92,9 +94,9 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
 @Composable
 fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supplement) -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }; var brand by remember { mutableStateOf(existing?.brand ?: "") }
-    var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.trimmed() ?: "1") }
+    var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.exact() ?: "1") }
     var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
-    var reorder by remember { mutableStateOf(existing?.reorderThreshold?.trimmed() ?: "5") }
+    var reorder by remember { mutableStateOf(existing?.reorderThreshold?.exact() ?: "5") }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     val ctx = LocalContext.current
     val actions = rememberActions()
@@ -108,9 +110,9 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
                     actions.run(guardKey = "scan_supplement", onFinally = { scanning = false }) {
                         val r = com.fitdecoded.india.ai.DocumentScan.readSupplementLabel(ctx.container.ai, uri)
                         name = r.name; if (r.brand.isNotBlank()) brand = r.brand; cat = r.category
-                        r.servingSize?.let { serving = it.trimmed() }; unit = r.servingUnit
+                        r.servingSize?.let { serving = it.exact() }; unit = r.servingUnit
                         if (r.directions.isNotBlank()) dose = "Label: " + r.directions
-                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.trimmed()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
+                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.exact()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
                     }
                 }, busyLabel = "Reading label…")
                 scannedNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent) }
@@ -145,18 +147,19 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
     val currency = if (com.fitdecoded.india.domain.Units.isImperial(settings?.unitSystem)) "$" else "₹"
     var s by remember { mutableStateOf<Supplement?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(id, refresh) { s = repo.supplementDao.get(id) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, refresh) { s = repo.supplementDao.get(id); missing = s == null }
     val purchases by repo.supplementDao.observePurchases(id).collectAsStateWithLifecycle(emptyList())
     val intake by repo.supplementDao.observeIntake(id).collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf(false) }; var buying by remember { mutableStateOf(false) }; var deleting by remember { mutableStateOf(false) }
-    val sup = s ?: return
+    val sup = s ?: run { if (missing) MissingItemScreen("Supplement", back); return }
     val remaining = purchases.sumOf { it.quantity } - intake.sumOf { it.amount }
     ScreenScaffold(sup.name, back, actions = {
         IconButton({ editing = true }) { Icon(Icons.Default.Edit, "Edit") }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete") }
     }) {
         FDCard {
-            KpiRow(2) { StatTile("Remaining", remaining.trimmed(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.trimmed(), Modifier, sup.servingUnit) }
+            KpiRow(2) { StatTile("Remaining", remaining.exact(), Modifier, sup.servingUnit, accent = if (remaining <= sup.reorderThreshold) FD.Warning else FD.Text); StatTile("Serving", sup.servingSize.exact(), Modifier, sup.servingUnit) }
             if (!sup.isActive) Badge("Paused", FD.TextMuted)
             if (sup.userDirectedDose.isNotBlank()) Text("Directed intake: ${sup.userDirectedDose}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
             purchases.mapNotNull { it.expiryEpochDay }.minOrNull()?.let { exp ->
@@ -181,7 +184,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Dates.fmtDay(p.purchaseEpochDay), style = MaterialTheme.typography.bodyMedium)
-                    Text("${p.quantity.trimmed()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text("${p.quantity.exact()} ${sup.servingUnit}" + (p.cost?.let { " · $currency${it.fmt0()}" } ?: "") + (p.expiryEpochDay?.let { " · exp ${Dates.fmtShort(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 ConfirmDeleteButton("this purchase", { actions.run("Purchase removed") { repo.supplementDao.deletePurchase(p) } }, icon = Icons.Default.Close)
             }
@@ -189,8 +192,8 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
         SectionTitle("Recent intake")
         intake.take(20).forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.trimmed()} ${sup.servingUnit}")
-                ConfirmDeleteButton("this dose", { actions.run { repo.deleteIntake(i) }; actions.undoable("Dose removed") { repo.logIntake(i.copy(id = 0)) } }, icon = Icons.Default.Close)
+                Text("${Dates.fmtDow(i.epochDay)} ${Dates.fmtTime(i.timestamp)}", Modifier.weight(1f), color = FD.TextMuted); Text("${i.amount.exact()} ${sup.servingUnit}")
+                ConfirmDeleteButton("this dose", { actions.run { repo.deleteIntake(i) }; actions.undoable("Dose removed") { repo.logIntake(i.copy(id = 0), again = true) } }, icon = Icons.Default.Close)
             }
         }
     }
@@ -226,7 +229,7 @@ fun SupplementDetailScreen(id: Long, back: () -> Unit) {
 }
 
 @Composable
-fun ChallengesScreen(back: () -> Unit) {
+fun ChallengesScreen(nav: (String) -> Unit, back: () -> Unit) {
     val c = LocalContext.current.container
     val actions = rememberActions()
     val challenges by c.repo.habitDao.observeChallenges().collectAsStateWithLifecycle(emptyList())
@@ -235,6 +238,8 @@ fun ChallengesScreen(back: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Challenge?>(null) }
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
     LaunchedEffect(challenges, refresh) {
         val a = Analytics(c.repo)
         progress = challenges.associate { it.id to a.challengeProgress(it) }
@@ -249,22 +254,6 @@ fun ChallengesScreen(back: () -> Unit) {
             height = 100.dp,
         )
         PrimaryButton("New challenge", { creating = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
-        com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
-        com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
-        SectionTitle("Today's habits")
-        FDCard {
-            HabitType.entries.forEach { h ->
-                val done = todayHabits[h] == true
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (done) FD.Accent else FD.TextFaint)
-                    Spacer(Modifier.width(10.dp)); Text(h.label, Modifier.weight(1f))
-                    if (h == HabitType.WORKOUT || h == HabitType.MEASUREMENT) TextButton({ actions.run(onDone = { refresh++ }) { repo.setHabit(Dates.today(), h.name, !done) } }) { Text(if (done) "Undo" else "Mark", color = FD.Accent) }
-                    else Text("auto", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-                }
-            }
-            Text("Most habits tick automatically from what you log. Missed days never erase past progress.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        }
-        SectionTitle("Challenges")
         if (challenges.isEmpty()) EmptyState(Icons.Default.EmojiEvents, "No challenges", "Start a 30, 60 or 100-day transformation challenge.")
         challenges.forEach { ch ->
             val p = progress[ch.id]
@@ -288,15 +277,47 @@ fun ChallengesScreen(back: () -> Unit) {
                         }
                     }
                 }
+                val s = settings
+                if (s != null && ch.isActive) {
+                    val linked = s.transformation?.challengeId == ch.id
+                    val daysLeft = Transformation.daysLeft(ch.startEpochDay, ch.durationDays, Dates.today())
+                    if (linked || daysLeft >= Transformation.MIN_DAYS) {
+                        Spacer(Modifier.height(10.dp))
+                        if (linked) SecondaryButton("Workout & meal plan", { nav(R.TRANSFORMATION) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+                        else SecondaryButton("Make workout & meal plan with AI" + if (isPro) "" else " · PRO", { nav(R.challengePlans(ch.id)) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+                    }
+                }
             }
+        }
+        com.fitdecoded.india.ui.screens.home.rememberRewards(listOf(refresh, progress))?.let { com.fitdecoded.india.ui.screens.home.RewardsCard(it) }
+        com.fitdecoded.india.ui.screens.home.DailyChallengeCard()
+        SectionTitle("Today's habits")
+        FDCard {
+            HabitType.entries.forEach { h ->
+                val done = todayHabits[h] == true
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (done) FD.Accent else FD.TextFaint)
+                    Spacer(Modifier.width(10.dp)); Text(h.label, Modifier.weight(1f))
+                    if (h == HabitType.WORKOUT || h == HabitType.MEASUREMENT) TextButton({ actions.run(onDone = { refresh++ }) { repo.setHabit(Dates.today(), h.name, !done) } }) { Text(if (done) "Undo" else "Mark", color = FD.Accent) }
+                    else Text("auto", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                }
+            }
+            Text("Most habits tick automatically from what you log. Missed days never erase past progress.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         }
     }
     if (creating) {
         var name by remember { mutableStateOf("30-day challenge") }; var daysStr by remember { mutableStateOf("30") }
-        var habits by remember { mutableStateOf(setOf(HabitType.WORKOUT, HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET)) }
+        // On by default for Pro. Off for free users, who can still run any challenge with their own plans.
+        var withAi by remember { mutableStateOf(isPro) }
+        // An AI plan has rest days, so a daily workout habit would mark them as missed.
+        var habits by remember { mutableStateOf(setOf(HabitType.NUTRITION_LOGGED, HabitType.WATER_TARGET) + if (isPro) emptySet() else setOf(HabitType.WORKOUT)) }
         val daysVal = daysStr.toIntOrNull() ?: 0
-        FDDialog("New challenge", { creating = false }, "Start", confirmEnabled = name.isNotBlank() && daysVal in 1..365 && habits.isNotEmpty(), onConfirm = {
-            actions.run("Challenge started", guardKey = "start_challenge", onDone = { creating = false }) {
+        FDDialog("New challenge", { creating = false }, if (withAi) "Next" else "Start",
+            confirmEnabled = name.isNotBlank() && daysVal in (if (withAi) Transformation.MIN_DAYS else 1)..365 && habits.isNotEmpty(), onConfirm = {
+            if (withAi) {
+                creating = false
+                nav(R.newChallengePlans(daysVal, name.trim(), habits.joinToString(",") { it.name }))
+            } else actions.run("Challenge started", guardKey = "start_challenge", onDone = { creating = false }) {
                 repo.startChallenge(Challenge(name = name.trim(), durationDays = daysVal, startEpochDay = Dates.today(), habits = habits.joinToString(",") { it.name }))
             }
         }) {
@@ -304,7 +325,11 @@ fun ChallengesScreen(back: () -> Unit) {
                 daysStr = "$it"; name = "$it-day ${if (it == 100) "transformation" else "challenge"}"
             })
             TextInput(name, { name = it }, "Name")
-            NumberField(daysStr, { daysStr = it }, "Custom length (1–365 days)", decimal = false)
+            NumberField(daysStr, { daysStr = it }, "Custom length (${if (withAi) Transformation.MIN_DAYS else 1}–365 days)", decimal = false)
+            FDSwitchRow("Workout & meal plan made with AI" + if (isPro) "" else " · PRO", withAi, { on ->
+                withAi = on
+                habits = if (on) habits - HabitType.WORKOUT else habits + HabitType.WORKOUT
+            }, subtitle = if (withAi) "Next, choose your goal and training days" else "Off: the challenge only tracks your habits")
             Text("Daily habits to complete", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             MultiChips(HabitType.entries, habits, { it.label }, { h -> habits = if (h in habits) habits - h else habits + h })
         }
@@ -366,9 +391,9 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
         topBar = {
             FDTopBar("AI coach", back) {
                 if (savedMsgs.isNotEmpty()) {
-                    IconButton({ confirmingClear = true }) { Icon(Icons.Default.DeleteSweep, "Clear chat", tint = FD.TextMuted) }
+                    IconButton({ confirmingClear = true }) { Icon(Icons.Default.DeleteSweep, "Clear chat") }
                 }
-                IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid", tint = FD.Error) }
+                IconButton({ nav(R.CARE) }) { Icon(Icons.Default.LocalHospital, "Health & first aid") }
                 IconButton({ nav(R.AI_SETTINGS) }) { Icon(Icons.Default.Settings, "AI settings") }
             }
         },
@@ -397,6 +422,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                     height = 104.dp,
                 )
             }
+            item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { com.fitdecoded.india.ui.screens.pro.AiCreditChip(nav) } }
             item {
                 val note = when (val a = availability) {
                     is AiService.Availability.Ready -> "Using ${a.provider.label}. Answers are grounded in your data and recent chat."
@@ -433,6 +459,10 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                                 "water" -> repo.addWater(action.amount.toInt())
                                                 "weight" -> {
                                                     val res = repo.addWeight(WeightEntry(weightKg = action.amount, epochDay = Dates.today(), timestamp = System.currentTimeMillis(), source = "manual", notes = "Via AI Coach"))
+                                                    if (res is FitRepository.SaveResult.BigChange) {
+                                                        actions.toast("That's a big change from your last weigh-in. Add it in the Weight log to confirm it")
+                                                        return@run
+                                                    }
                                                     if (res is FitRepository.SaveResult.PossibleDuplicate) {
                                                         actions.toast("Close weigh-in already exists today; update it in Weight log")
                                                         return@run

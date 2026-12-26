@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">FitDecoded</string>
+    <string name="widget_desc_today">Calories left and water. Bigger sizes add protein, streak and actions (Pro).</string>
+    <string name="widget_desc_water">Today\'s water with a one-tap +250 ml button.</string>
+    <string name="widget_desc_workout">Start or resume today\'s workout and see days trained this week (Pro).</string>
+    <string name="widget_desc_quick">One tap to log food, a meal photo, water, weight or a workout.</string>
 </resources>

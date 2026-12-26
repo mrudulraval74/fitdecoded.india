@@ -120,7 +120,7 @@ fun FoodEditScreen(id: Long, barcode: String, back: () -> Unit, category: String
         }
     }
     ScreenScaffold(if (id == 0L) "Custom food" else "Edit food", back, actions = {
-        IconButton({ scanDialog = true }) { Icon(Icons.Default.DocumentScanner, "Scan nutrition label", tint = FD.Accent) }
+        IconButton({ scanDialog = true }) { Icon(Icons.Default.DocumentScanner, "Scan nutrition label") }
         if (existing?.isCustom == true) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete food") }
     }) {
         if (existing != null && existing?.isCustom == false) Disclaimer("This is a built-in food (${existing!!.source}). Your edits will apply to future logs only; past meals keep their original values.")
@@ -363,6 +363,7 @@ private fun LiveBarcodeViewfinder(onDetected: (String) -> Unit, modifier: Modifi
     DisposableEffect(Unit) {
         onDispose {
             controller.clearImageAnalysisAnalyzer()
+            controller.unbind() // Pausing or finding a code removes only this view, so without this the camera stayed on.
             executor.shutdown()
             scanner.close()
         }

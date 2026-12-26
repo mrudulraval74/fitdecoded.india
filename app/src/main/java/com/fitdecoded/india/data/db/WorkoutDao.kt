@@ -73,6 +73,8 @@ interface PlanDao {
     @Update suspend fun updateDayExercise(e: PlanDayExercise)
     @Delete suspend fun deleteDayExercise(e: PlanDayExercise)
     @Query("UPDATE workout_plans SET isActive = (id = :id)") suspend fun activate(id: Long)
+    /** One plan at a time: removes every other plan (their days and exercises go with them; finished workouts stay). */
+    @Query("DELETE FROM workout_plans WHERE id != :keep") suspend fun deleteAllExcept(keep: Long)
 }
 
 @Dao
@@ -85,6 +87,7 @@ interface SessionDao {
     @Query("SELECT * FROM workout_sessions WHERE id = :id") fun observe(id: Long): Flow<WorkoutSession?>
     @Query("SELECT * FROM workout_sessions WHERE id = :id") suspend fun get(id: Long): WorkoutSession?
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' ORDER BY startedAt DESC") fun observeCompleted(): Flow<List<WorkoutSession>>
+    @Query("SELECT COUNT(*) FROM workout_sessions WHERE status = 'completed'") fun observeCompletedCount(): Flow<Int>
     @Query("SELECT * FROM workout_sessions WHERE status = 'completed' AND epochDay BETWEEN :from AND :to ORDER BY startedAt") suspend fun completedInRange(from: Long, to: Long): List<WorkoutSession>
     @Query("""SELECT s.epochDay AS epochDay, (SELECT COUNT(*) FROM workout_sets ws JOIN workout_exercises we ON ws.workoutExerciseId = we.id
               WHERE we.sessionId = s.id AND ws.completed = 1 AND ws.isWarmup = 0 AND ws.setType != 'warmup') AS workingSets

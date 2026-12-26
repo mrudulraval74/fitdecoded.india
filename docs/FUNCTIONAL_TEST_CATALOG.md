@@ -31,7 +31,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | A-12 | Restore card shown when the account has a cloud backup | "Welcome back" + restore / skip | Manual | PENDING |
 | A-13 | Onboarding: profile form keeps values on rotate/back | Values kept | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
 | A-14 | Onboarding: metric ↔ imperial switch converts entries | Height/weight converted | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
-| A-15 | Onboarding: starter plan follows gym/home and days per week | Matching plan | Unit | PASS (`AuditFixesTest.onboardingStarterPlanMatchesLocationAndDays`) |
+| A-15 | Onboarding: finishing setup creates no workout plan | Train shows Your exercises and Generate with AI | Manual | Not run on a device |
 | A-16 | Onboarding: required field missing | Snackbar validation message | Manual | PENDING |
 | A-17 | Privacy policy consent shown before use | Must accept to continue | Manual | PENDING |
 | A-18 | Biometric app lock on start | Lock screen; unlock opens app | Manual | PENDING |
@@ -150,12 +150,12 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | D-15 | AI recipe: outside-list foods dropped | Dropped | Unit | PASS (`RecipeAiTest.foodsOutsideTheAllowedListAreDropped`) |
 | D-16 | AI recipe: unusable answers rejected | Error | Unit | PASS (`RecipeAiTest.unusableAnswersAreRejected`) |
 | D-17 | AI recipe: good answer parsed | Recipe built | Unit | PASS (`RecipeAiTest.parsesAGoodRecipe`) |
-| D-18 | 7-day meal plan screen | Week shown | Device | PASS (`meal-plan`) |
-| D-19 | Meal plan hits calorie target for each diet | Within tolerance | Unit | PASS (`NewFeaturesTest.planHitsCalorieTargetForEachDiet`) |
-| D-20 | Every template food exists | Found | Unit | PASS (`NewFeaturesTest.everyTemplateFoodExists`) |
-| D-21 | Allergy filter excludes dairy and gluten | Excluded | Unit | PASS (`MarketGapV4Test.allergyFilteringExcludesDairyAndGluten`) |
-| D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MarketGapV4Test.weeklyPlanAggregatesGroceryList`) |
-| D-23 | Meal planner applies health swaps | Swaps applied | Unit | PASS (`HealthScreeningTest.mealPlannerAppliesSwapsAndHealthFilter`) |
+| D-18 | Meal plan page with no plan | Empty page with Generate with AI and Add your own food | Manual | Not run on a device |
+| D-19 | AI meal plan day is sized to the calorie target | Within tolerance | Unit | PASS (`MealPlanAiTest.portionsAreSizedToTheTarget`) |
+| D-20 | AI meal plan: unusable answers rejected, nothing made in their place | No plan | Unit | PASS (`MealPlanAiTest.unusableAnswersAreRejected`) |
+| D-21 | Allergy added after the plan was made | Food left out and named | Unit | PASS (`MealPlanAiTest.savedPlanDropsFoodsThatNoLongerFit`) |
+| D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MealPlanAiTest.weekAggregatesIntoAGroceryList`) |
+| D-23 | AI meal plan only uses foods that fit diet and health | Others never used | Unit | PASS (`MealPlanAiTest.onlyAllowedFoodsGetIntoThePlan`) |
 | D-24 | Log a meal-plan day | Diary filled | Manual | PENDING |
 
 ## E. Training & workout session
@@ -244,6 +244,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | F-22 | Transformation: expected weight follows safe rate | Stops at target | Unit | PASS (`TransformationTest.expectedWeightFollowsSafeRateAndStopsAtTarget`) |
 | F-23 | Transformation: weekly check-in milestones | Correct | Unit | PASS (`TransformationTest.weeklyCheckInMilestones`) |
 | F-24 | Deload reminder says go lighter | Shown | Unit | PASS (`TransformationTest.deloadReminderSaysGoLighter`) |
+| F-24a | Days left in a running challenge | Counts today, 0 when over | Unit | PASS (`TransformationTest.daysLeftInAChallengeCountToday`) |
+| F-24b | Phases for any challenge length (7–365 days) | Every day covered | Unit | PASS (`TransformationTest.phasesCoverAnyChallengeLength`) |
+| F-24c | Challenge with AI plans: AI off or fails | Nothing starts, current plans and goal stay | Device | NOT RUN (passed on a simulated phone with a stand-in AI) |
 | F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
 
 ## G. Body, weight & progress

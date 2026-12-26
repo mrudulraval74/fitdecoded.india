@@ -5,13 +5,20 @@ import kotlin.math.roundToInt
 
 /**
  * A guided transformation program: a fixed number of days (30, 60, 90 or 100) that ties together a workout
- * plan, the meal plan, a habit challenge and reminders, and splits the time into training phases.
+ * plan, a habit challenge and reminders, and splits the time into training phases.
  *
  * Pure Kotlin (unit tested). The program itself is small, so it is kept in settings ([encode] / [decode]) and
  * points at the workout plan and challenge it created; everything else is worked out from the start day.
  */
 object Transformation {
     val LENGTHS = listOf(30, 60, 90, 100)
+
+    /** A challenge must have at least this many days left to get AI plans: one full week of training and meals. */
+    const val MIN_DAYS = 7
+
+    /** Days left in a challenge, counting [today]; 0 when it is over. */
+    fun daysLeft(startEpochDay: Long, durationDays: Int, today: Long): Int =
+        (startEpochDay + durationDays - maxOf(today, startEpochDay)).coerceIn(0L, durationDays.toLong()).toInt()
 
     data class Program(
         val startEpochDay: Long,

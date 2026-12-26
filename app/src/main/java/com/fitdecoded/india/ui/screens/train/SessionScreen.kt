@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
@@ -71,6 +72,12 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     // A HYROX race opened from a "Resume workout" shortcut shows the race timer instead of the set logger.
     if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(s.name)) { HyroxScreen(nav, back, onFinished); return }
     val exercises by remember(s.id) { repo.sessionDao.observeExercises(s.id) }.collectAsStateWithLifecycle(emptyList())
+    // The active plan's training days (with exercise counts), offered while this workout is still empty.
+    val planDays by produceState(emptyList<Pair<com.fitdecoded.india.data.db.PlanDay, Int>>(), s.id, exercises.isEmpty()) {
+        value = if (exercises.isNotEmpty()) emptyList() else repo.planDao.active()?.let { pl ->
+            repo.planDao.days(pl.id).filter { !it.isRestDay }.map { it to repo.planDao.dayExercises(it.id).size }.filter { it.second > 0 }
+        }.orEmpty()
+    }
     val planDayEx by remember(s.planDayId) {
         s.planDayId?.let { repo.planDao.observeDayExercises(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(emptyList())
@@ -146,7 +153,14 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
                     }
                 }
             }
-            if (exercises.isEmpty()) item { EmptyState(Icons.Default.Add, "No exercises yet", "Add exercises to start logging sets.") }
+            if (exercises.isEmpty()) item {
+                EmptyState(Icons.Default.Add, "No exercises yet", if (planDays.isEmpty()) "Add exercises to start logging sets." else "Load a day from your plan, or add exercises.")
+                // A workout started as "Your exercises" can still use the plan: one tap loads that day's exercises.
+                planDays.forEach { (d, n) ->
+                    SecondaryButton("Load ${d.name} from your plan · $n exercises", { actions.run("Loaded ${d.name}") { repo.loadPlanDay(s.id, d.id) } },
+                        Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Default.PlayArrow)
+                }
+            }
             items(shown.size, key = { shown[it].id }) { idx ->
                 val we = shown[idx]
                 val nextWe = shown.getOrNull(idx + 1)
@@ -344,17 +358,20 @@ private fun ExerciseBlock(
             OutlinedTextField(n, { n = it }, Modifier.fillMaxWidth(), label = { Text("Exercise notes") }, colors = fieldColors())
         }
         Spacer(Modifier.height(6.dp))
-        val type = ex.trackingType
+        // Mobility drills and stretches counted in reps (World's Greatest Stretch…) take no weight: reps only.
+        val type = if (ex.trackingType == "bodyweight_reps" &&
+            (com.fitdecoded.india.domain.Stretches.isYogaOrStretch(ex) || ex.name in com.fitdecoded.india.domain.Stretches.WARMUPS)) "reps_only" else ex.trackingType
         val wHdr = Units.weightUnit(wUnits).uppercase() + " ⇄"
         val wHdrMod = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Switch kg and lb for this exercise") { toggleUnits() }
         val dHdr = Units.distanceUnit(unitSys).uppercase()
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("SET", Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+            com.fitdecoded.india.ui.i18n.FitText("SET", 12.sp, Modifier.width(34.dp).padding(end = 4.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             Text("PREV", Modifier.weight(1.0f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
             when (type) {
                 "weight_reps" -> { Text(wHdr, Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "bodyweight_reps" -> { Text("+$wHdr", Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "duration" -> Text("SECONDS", Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                "reps_only" -> Text("REPS", Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                 else -> { Text(dHdr, Modifier.weight(0.95f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
             }
             Text("RPE", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
@@ -430,6 +447,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         )
     val prevText = prev?.let {
         when (type) {
+            "reps_only" -> it.reps?.let { rp -> "×$rp" }.orEmpty()
             "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${Units.kgToDisplay(wt, wUnits).trimmed()}${Units.weightUnit(wUnits)}" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
             "duration" -> "${it.durationSec ?: 0}s"
             else -> "${Units.kmToDisplay((it.distanceM ?: 0.0) / 1000, unitSys).trimmed()}${Units.distanceUnit(unitSys)} ${(it.durationSec ?: 0) / 60}m"
@@ -451,6 +469,11 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
     }
     fun toggleDone() {
         val nowDone = !set.completed
+        // An empty set can't be ticked: it would count as done but is dropped when the workout is saved.
+        if (nowDone && (r.toIntOrNull() ?: 0) <= 0 && (d.toIntOrNull() ?: 0) <= 0 && (km.toDoubleOrNull() ?: 0.0) <= 0.0) {
+            actions.toast(when (type) { "duration" -> "Enter the seconds first"; "distance_duration" -> "Enter the distance or minutes first"; else -> "Enter the reps first" })
+            return
+        }
         actions.run { persistSet(nowDone) }
         if (nowDone) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -512,6 +535,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                 CompactField(r, { r = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} reps")
             }
             "duration" -> CompactField(d, { d = it }, Modifier.weight(1.8f), decimal = false, desc = "Set ${i + 1} seconds")
+            "reps_only" -> CompactField(r, { r = it }, Modifier.weight(1.8f), decimal = false, desc = "Set ${i + 1} reps")
             else -> { CompactField(km, { km = it }, Modifier.weight(0.95f), desc = "Set ${i + 1} distance"); CompactField(d, { d = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} minutes") }
         }
         Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {

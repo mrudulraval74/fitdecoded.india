@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.util.exact
 import androidx.compose.ui.focus.focusRequester
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import com.fitdecoded.india.data.db.FoodItem
 import com.fitdecoded.india.data.db.MealItem
 import com.fitdecoded.india.data.db.UserProfile
 import com.fitdecoded.india.data.seed.FoodSeedSupplements
+import com.fitdecoded.india.data.repo.fitsDiet
 import com.fitdecoded.india.domain.DietType
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.nav.R
@@ -34,14 +36,6 @@ import kotlinx.coroutines.flow.flowOf
 
 /** Chip value for the Supplements tab (kept after the older tabs so their numbers don't change). */
 private const val TAB_SUPPLEMENTS = 6
-
-/** True if this food fits the user's diet (strict vegetarian never sees meat/fish/egg). */
-fun FoodItem.fitsDiet(p: UserProfile?): Boolean = when (DietType.of(p?.dietType)) {
-    DietType.VEGAN -> isVegan
-    DietType.VEGETARIAN -> isVegetarian && !containsEgg
-    DietType.EGGETARIAN -> isVegetarian || containsEgg
-    else -> true
-}
 
 @Composable
 fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () -> Unit, onLogged: () -> Unit = back) {
@@ -165,9 +159,9 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }
 
     Scaffold(topBar = { FDTopBar("Add to ${mealLabel(mealKey)}", back) {
-        IconButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label", tint = FD.Accent) }
-        IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode", tint = FD.Accent) }
-        IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food", tint = FD.Accent) }
+        IconButton({ nav(R.foodPhoto(mealKey, day, camera = true)) }) { Icon(Icons.Default.PhotoCamera, "Snap meal or label") }
+        IconButton({ nav(R.barcode(mealKey, day)) }) { Icon(Icons.Default.QrCodeScanner, "Scan barcode") }
+        IconButton({ nav(R.foodEdit()) }) { Icon(Icons.Default.AddBox, "Create custom food") }
     } }, containerColor = FD.Clear, bottomBar = {
         if (basket.isNotEmpty()) Surface(color = FD.Panel, tonalElevation = 4.dp) {
             Row(Modifier.fillMaxWidth().padding(14.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +179,7 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
     }) { pad ->
         // Swipe sideways to move between Recent, Favourites, Categories... (only while not searching).
         val tabOrder = listOf(0, TAB_SUPPLEMENTS, 1, 2, 3, 4, 5)
-        Column(Modifier.padding(pad).padding(horizontal = 16.dp).then(if (query.isBlank()) Modifier.swipeTabs(tabOrder, tab) { tab = it; category = null } else Modifier)) {
+        Column(Modifier.padding(pad).padding(start = 16.dp, end = 16.dp, top = 10.dp).then(if (query.isBlank()) Modifier.swipeTabs(tabOrder, tab) { tab = it; category = null } else Modifier)) {
             val foodPlaceholder = if (DietType.of(profile?.dietType) == DietType.VEGAN) "Search foods, recipes, combos (e.g. tofu, taak, batata)" else "Search foods, recipes, combos (e.g. paneer, suji, roti)"
             // Opened from a "Search food" box: put the cursor in the field so typing starts straight away.
             val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -446,7 +440,7 @@ fun PortionDialog(
     val repo = LocalContext.current.container.repo
     var byGrams by remember { mutableStateOf(false) }
     var servings by remember { mutableStateOf("1") }
-    var grams by remember { mutableStateOf(f.servingGrams.trimmed()) }
+    var grams by remember { mutableStateOf(f.servingGrams.exact()) }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
     val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
     FDDialog(f.name, onDismiss, confirmLabel, confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {

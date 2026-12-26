@@ -71,6 +71,8 @@ data class Settings(
     val usageAnalytics: Boolean = false,
     /** The running transformation program, encoded by [com.fitdecoded.india.domain.Transformation.encode]; null if none. */
     val program: String? = null,
+    /** The meal plan the user generated with AI, encoded by [com.fitdecoded.india.domain.MealPlanner.SavedPlan]; null if none. */
+    val mealPlan: String? = null,
 ) {
     val transformation: com.fitdecoded.india.domain.Transformation.Program? get() = com.fitdecoded.india.domain.Transformation.decode(program)
 
@@ -131,6 +133,7 @@ class SettingsStore(context: Context, name: String = "fd_settings") {
         val usedTools = androidx.datastore.preferences.core.stringSetPreferencesKey("used_tools")
         val usageAnalytics = booleanPreferencesKey("usage_analytics")
         val program = stringPreferencesKey("transformation_program")
+        val mealPlan = stringPreferencesKey("ai_meal_plan")
     }
 
     val settings: Flow<Settings> = dataStore.data
@@ -169,6 +172,7 @@ class SettingsStore(context: Context, name: String = "fd_settings") {
         usedTools = this[K.usedTools] ?: emptySet(),
         usageAnalytics = this[K.usageAnalytics] ?: false,
         program = this[K.program],
+        mealPlan = this[K.mealPlan],
     )
 
     private fun csv(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -228,6 +232,10 @@ class SettingsStore(context: Context, name: String = "fd_settings") {
     }
     suspend fun setProgram(p: com.fitdecoded.india.domain.Transformation.Program?) = dataStore.edit {
         if (p == null) it.remove(K.program) else it[K.program] = com.fitdecoded.india.domain.Transformation.encode(p)
+    }
+    /** Saves the user's meal plan, or removes it when [encoded] is null. */
+    suspend fun setMealPlan(encoded: String?) = dataStore.edit {
+        if (encoded == null) it.remove(K.mealPlan) else it[K.mealPlan] = encoded
     }
     suspend fun clear() = dataStore.edit { it.clear() }
 }

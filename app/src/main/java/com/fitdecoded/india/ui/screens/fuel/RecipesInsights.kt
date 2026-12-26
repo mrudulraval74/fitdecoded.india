@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.fuel
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -95,7 +96,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
     val totals = if (s > 0 && ingredients.isNotEmpty()) repo.recipeTotals(ingredients, s) else null
 
     ScreenScaffold(if (id == 0L) "New recipe" else "Edit recipe", back, actions = {
-        IconButton({ fav = !fav }) { Icon(if (fav) Icons.Default.Star else Icons.Default.StarBorder, "Favourite", tint = if (fav) FD.Accent else FD.Text) }
+        IconButton({ fav = !fav }) { Icon(if (fav) Icons.Default.Star else Icons.Default.StarBorder, "Favourite", tint = if (fav) com.fitdecoded.india.ui.theme.FDBrand.NeonLime else com.fitdecoded.india.ui.theme.FDBrand.White) }
         if (id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete recipe") }
     }) {
         TextInput(name, { name = it }, "Recipe name")
@@ -107,7 +108,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
                 FDCard(padding = 10.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(ing.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        var g by remember(ing.foodId, ing.name) { mutableStateOf(ing.grams.trimmed()) }
+                        var g by remember(ing.foodId, ing.name) { mutableStateOf(ing.grams.exact()) }
                         NumberField(g, { g = it; it.toDoubleOrNull()?.let { v -> ingredients[i] = ing.copy(grams = v) } }, "g", Modifier.width(96.dp))
                         IconButton({ ingredients.removeAt(i) }) { Icon(Icons.Default.Close, "Remove ${ing.name}", tint = FD.TextFaint) }
                     }

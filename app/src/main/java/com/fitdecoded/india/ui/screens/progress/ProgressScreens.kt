@@ -57,7 +57,9 @@ private enum class Period(val label: String, val days: Long?) { W("7D", 7), M("3
  * with obvious actions to log weight, upload a photo, measure and compare.
  */
 @Composable
-fun ProgressScreen(nav: (String) -> Unit) {
+fun ProgressScreen(
+    nav: (String) -> Unit, picture: @Composable () -> Unit, headerActions: @Composable RowScope.() -> Unit, sectionSwitch: @Composable () -> Unit,
+) {
     val c = LocalContext.current.container
     val repo = c.repo
     val actions = rememberActions()
@@ -90,47 +92,56 @@ fun ProgressScreen(nav: (String) -> Unit) {
         addingPhoto = false
     }
 
-    Column(Modifier.fillMaxSize().swipeTabs(listOf("Overview", "Body & Photos", "Performance"), progressTab) { progressTab = it }.verticalScrollSafe().padding(bottom = 110.dp)) {
+    Column(Modifier.fillMaxSize().swipeTabs(listOf("Overview", "Body & Photos", "Performance"), progressTab) { progressTab = it }.verticalScrollSafe().padding(bottom = 16.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_progress_transform,
             title = "Your progress",
-            height = 250.dp,
+            subtitle = "Weight, photos and strength in one place",
+            leading = picture,
             actions = {
+                headerActions()
                 com.fitdecoded.india.ui.components.MoreMenu(listOf(
                     com.fitdecoded.india.ui.components.MenuEntry("Progress photos", Icons.Default.PhotoLibrary) { nav(R.PHOTOS) },
                 ), onHero = true)
             },
-        ) {
-            val now = weights.maxByOrNull { it.timestamp }
-            val first = weights.minByOrNull { it.timestamp }
-            if (now == null) {
-                HeroEyebrow("Body transformation")
-                Text("Every change you've logged, in one place", style = MaterialTheme.typography.headlineSmall)
-            } else {
-                HeroEyebrow("Weight now")
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Units.fmtWeight(now.weightKg, unitSys, withUnit = false), style = MaterialTheme.typography.displaySmall, fontSize = 44.sp)
-                    Text(" $wUnit", style = MaterialTheme.typography.titleMedium, color = FD.TextMuted, modifier = Modifier.padding(bottom = 6.dp))
-                    Spacer(Modifier.weight(1f))
-                    if (first != null && first.id != now.id) {
-                        val d = now.weightKg - first.weightKg
-                        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), color = FD.Accent2.copy(alpha = 0.16f), modifier = Modifier.padding(bottom = 6.dp)) {
-                            Text(Units.fmtSignedWeight(d, unitSys) + " overall", color = FD.Accent2, style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                        }
-                    }
-                }
-            }
-        }
-    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-
-        // Quick actions: one row, always visible. All photos and Before & after are in Body & Photos below.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAction(Icons.Default.MonitorWeight, "Log weight", Modifier.weight(1f)) { nav(R.weightAdd()) }
-            QuickAction(Icons.Default.AddAPhoto, "Add photo", Modifier.weight(1f)) { addingPhoto = true }
-            QuickAction(Icons.Default.Straighten, "Measure", Modifier.weight(1f), pro = true) { nav(R.MEASUREMENTS) }
-            QuickAction(Icons.Default.Assessment, "Reports", Modifier.weight(1f), pro = true) { nav(R.REPORTS) }
-        }
+        )
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+        sectionSwitch()
+        val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
+        fun pro(route: String) = !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(route) != null
+        val weightNow = weights.maxByOrNull { it.timestamp }
+        val weightFirst = weights.minByOrNull { it.timestamp }
+        BentoTop(
+            big = { m ->
+                BigTile(Icons.Default.MonitorWeight, "Log weight", when {
+                    weightNow == null -> "Start your trend today"
+                    weightFirst != null && weightFirst.id != weightNow.id ->
+                        "${Units.fmtWeight(weightNow.weightKg, unitSys)} · ${Units.fmtSignedWeight(weightNow.weightKg - weightFirst.weightKg, unitSys)} overall"
+                    else -> "${Units.fmtWeight(weightNow.weightKg, unitSys)} now"
+                }, m) { nav(R.weightAdd()) }
+            },
+            top = { m ->
+                SmallTile(Icons.Default.PhotoCamera, "Photos", if (photos.isEmpty()) "Before and after" else "${photos.size} saved", m,
+                    pill = TilePill("+ Add", onClick = { addingPhoto = true }, description = "Add photo"), pro = pro(R.PHOTOS)) { nav(R.PHOTOS) }
+            },
+            bottom = { m ->
+                val goalKg = profile?.targetWeightKg
+                SmallTile(Icons.Default.Flag, goalKg?.let { "Goal: ${Units.fmtWeight(it, unitSys)}" } ?: "Your goals",
+                    if (goalKg != null && weightNow != null) com.fitdecoded.india.domain.GoalText.line(goalKg, weightNow.weightKg, profile?.startWeightKg) { Units.fmtWeight(it, unitSys) } else "What you're working towards",
+                    m, strong = true) { nav(R.GOALS) }
+            },
+        )
+        BentoRow(
+            left = { m -> SmallTile(Icons.Default.Straighten, "Measurements", measurements.firstNotNullOfOrNull { it.waist }?.let { "Waist ${Units.fmtCircumference(it, unitSys)}" } ?: "Waist, chest, arms", m,
+                pro = pro(R.MEASUREMENTS)) { nav(R.MEASUREMENTS) } },
+            right = { m -> SmallTile(Icons.Default.Assessment, "Reports", "PDF and CSV", m, pro = pro(R.REPORTS)) { nav(R.REPORTS) } },
+        )
+        IconGrid(listOf(
+            GridItem(Icons.Default.History, "Weigh-ins") { nav(R.WEIGHT) },
+            GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
+            GridItem(Icons.Default.Compare, "Compare", pro = pro(R.COMPARE)) { nav(R.COMPARE) },
+            GridItem(Icons.Default.Apps, "All tools") { nav(R.features("BODY")) },
+        ))
 
         SegmentBar(listOf("Overview", "Body & Photos", "Performance"), progressTab, { it }, { progressTab = it })
         ChoiceChips(Period.entries, period, { it.label }, { period = it })
@@ -162,7 +173,7 @@ fun ProgressScreen(nav: (String) -> Unit) {
                                 Text("$wUnit now", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                             }
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             KeyValue("Start", Units.fmtWeight(startKg, unitSys))
                             KeyValue("Target", target?.let { Units.fmtWeight(it, unitSys) } ?: "Not set")
@@ -388,20 +399,6 @@ fun ProgressScreen(nav: (String) -> Unit) {
                 }
             },
             confirmButton = { TextButton({ addingPhoto = false }) { Text("Cancel", color = FD.TextMuted) } })
-    }
-}
-
-/** Glass shortcut tile with a raised accent-gradient icon badge. */
-@Composable
-private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, pro: Boolean = false, onClick: () -> Unit) {
-    Column(modifier.glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(40.dp).shadow(10.dp, CircleShape, ambientColor = FD.Accent, spotColor = FD.Accent).clip(CircleShape).background(AccentBrush), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = FD.OnAccent, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = FD.Text, maxLines = 1)
-        if (pro && !com.fitdecoded.india.ui.screens.pro.rememberIsPro()) { Spacer(Modifier.height(3.dp)); com.fitdecoded.india.ui.screens.pro.ProBadge() }
     }
 }
 
@@ -791,8 +788,8 @@ private fun DayLogCard(day: DailyLog.Day, unitSys: String?, initiallyOpen: Boole
                 if (w.totalVolumeKg > 0) Text("${w.totalSets} working sets · volume ${Units.kgToDisplay(w.totalVolumeKg, unitSys).fmt0()} $wUnit",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 w.exercises.forEach { e ->
-                    Row(Modifier.padding(start = 10.dp, top = 2.dp)) {
-                        Text("• ${e.name}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, modifier = Modifier.weight(1f))
+                    FlowRow(Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("• ${e.name}  ", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         Text(DailyLog.exerciseSummary(e, fmtW), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                 }

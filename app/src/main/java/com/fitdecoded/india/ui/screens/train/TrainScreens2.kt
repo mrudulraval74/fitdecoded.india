@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.train
 
+import com.fitdecoded.india.util.exact
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +57,7 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
         }
     }
     ScreenScaffold(if (id == 0L) "Custom exercise" else "Edit exercise", back, actions = {
-        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) FD.Accent else FD.TextFaint) }
+        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) com.fitdecoded.india.ui.theme.FDBrand.NeonLime else com.fitdecoded.india.ui.theme.FDBrand.White.copy(alpha = 0.5f)) }
         if (e.isCustom && id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete exercise") }
     }) {
         TextInput(e.name, { e = e.copy(name = it) }, "Name")
@@ -83,6 +84,8 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
 
 @Composable
 fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
+    val replacePlan = rememberReplacePlanGuard()
+    val settingsStore = LocalContext.current.container.settings
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val plans by remember(repo) { repo.planDao.observePlans() }.collectAsStateWithLifecycle(emptyList())
@@ -103,7 +106,13 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
         plans.forEach { p ->
             FDCard(onClick = { nav(R.plan(p.id)) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleSmall); Text("${p.daysPerWeek} days/week", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                    Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleSmall); 
+                        // From the plan's days as they are now (the saved number goes stale once days are edited).
+                        val perWeek by produceState(p.daysPerWeek, p.id, plans) {
+                            val ds = repo.planDao.days(p.id).filter { !it.isRestDay }
+                            value = com.fitdecoded.india.domain.ExerciseLimits.perWeek(ds.map { it.weekdays }, ds.size)
+                        }
+                        Text(if (perWeek == 1) "1 day/week" else "$perWeek days/week", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
                     if (p.isActive) Badge("ACTIVE") else TextButton({ actions.run("Plan activated") { repo.planDao.activate(p.id) } }) { Text("Activate", color = FD.Accent) }
                     IconButton({ deleting = p }) { Icon(Icons.Default.DeleteOutline, "Delete ${p.name}", tint = FD.TextMuted) }
                 }
@@ -117,7 +126,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     t.days.forEach { (dayName, _) -> WorkoutFocusTag(dayName) }
                 }
-                TextButton({ actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); nav(R.plan(id)) } }) { Text("Use template", color = FD.Accent) }
+                TextButton({ replacePlan { actions.run("Plan created. Customise it any time") { val id = repo.createPlanFromTemplate(t, profile?.workoutDaysPerWeek ?: t.days.size); settingsStore.moveProgramTo(id); nav(R.plan(id)) } } }) { Text("Use template", color = FD.Accent) }
             }
         }
         SecondaryButton("Build a custom plan", { custom = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
@@ -131,7 +140,7 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
         var name by remember { mutableStateOf("") }; var days by remember { mutableStateOf("4") }
         AlertDialog({ custom = false }, containerColor = FD.Panel, title = { Text("Custom plan") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { TextInput(name, { name = it }, "Plan name"); NumberField(days, { days = it }, "Training days per week", decimal = false) }
-        }, confirmButton = { TextButton({ actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); nav(R.plan(id)) } }) { Text("Create", color = FD.Accent) } },
+        }, confirmButton = { TextButton({ replacePlan { actions.run(onDone = { custom = false }) { val id = repo.createEmptyPlan(name, (days.toIntOrNull() ?: 4).coerceIn(1, 7)); settingsStore.moveProgramTo(id); nav(R.plan(id)) } } }) { Text("Create", color = FD.Accent) } },
             dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
     }
 }
@@ -165,26 +174,16 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
     var addingToDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(id, refresh) { plan = repo.planDao.get(id) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, refresh) { plan = repo.planDao.get(id); missing = plan == null }
     LaunchedEffect(pickedExercise) {
         val dayId = addingToDay
         if (pickedExercise != null && dayId != null) {
-            actions.run("Exercise added to day") {
-                val ex = repo.exerciseDao.get(pickedExercise)!!
-                repo.planDao.insertDayExercise(PlanDayExercise(
-                    planDayId = dayId,
-                    exerciseId = ex.id,
-                    orderIndex = repo.planDao.dayExercises(dayId).size,
-                    sets = ex.defaultSets.coerceAtLeast(1),
-                    repMin = ex.repRangeMin.coerceAtLeast(1),
-                    repMax = ex.repRangeMax.coerceAtLeast(ex.repRangeMin.coerceAtLeast(1)),
-                    restSeconds = ex.restSeconds.coerceAtLeast(0),
-                ))
-            }
+            actions.run("Exercise added to day") { repo.addExerciseToPlanDay(dayId, pickedExercise) }
             addingToDay = null; consumePick()
         }
     }
-    val p = plan ?: return
+    val p = plan ?: run { if (missing) MissingItemScreen("Plan", back); return }
     ScreenScaffold(p.name, back, actions = { IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete plan") } }) {
         var name by remember(p.id) { mutableStateOf(p.name) }
         OutlinedTextField(name, { name = it; if (it.isNotBlank()) actions.run { val cur = repo.planDao.get(p.id) ?: p; repo.planDao.updatePlan(cur.copy(name = it)) } }, Modifier.fillMaxWidth(), label = { Text("Plan name") }, colors = fieldColors())
@@ -203,7 +202,9 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
         }
         if (!p.isActive) PrimaryButton("Make this my active plan", { actions.run("Activated") { repo.planDao.activate(p.id); refresh++ } }, Modifier.fillMaxWidth())
         days.forEach { d -> PlanDayCard(d, onAddExercise = { addingToDay = d.id; nav(R.exercises(pick = true)) }) }
-        SecondaryButton("Add day", { actions.run { repo.planDao.insertDay(PlanDay(planId = p.id, name = "Day ${days.size + 1}", orderIndex = days.size)) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        if (days.size < com.fitdecoded.india.domain.ExerciseLimits.MAX_PLAN_DAYS)
+            SecondaryButton("Add day", { actions.run { repo.planDao.insertDay(PlanDay(planId = p.id, name = "Day ${days.size + 1}", orderIndex = days.size)) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        else Text("A plan has up to ${com.fitdecoded.india.domain.ExerciseLimits.MAX_PLAN_DAYS} days, one for each weekday.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     }
     if (deleting) ConfirmDialog("Delete plan?", "Your completed workouts are kept; only the plan is removed.", "Delete", { actions.run("Plan deleted", onDone = back) { repo.planDao.deletePlan(p) } }, { deleting = false }, destructive = true)
 }
@@ -241,7 +242,8 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                         val curSel = cur.weekdays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
                         repo.planDao.updateDay(cur.copy(weekdays = (if (wd in curSel) curSel - wd else curSel + wd).sorted().joinToString(",")))
                     }
-                }, label = { Text(label) },
+                }, label = { Text(label, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) },
+                    modifier = Modifier.weight(1f),
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FD.Accent, selectedLabelColor = FD.OnAccent))
             }
         }
@@ -252,9 +254,11 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
         }
         if (!d.isRestDay) {
             if (items.isEmpty()) Text("No exercises yet — tap Add exercise below before starting this day.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, modifier = Modifier.padding(vertical = 4.dp))
+            val nameRoom = 130.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
             items.forEachIndexed { i, pe ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                // The buttons move under the name when there is no room for both on one line.
+                FlowRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.widthIn(min = nameRoom).weight(1f)) {
                         Text(names[pe.exerciseId] ?: "", style = MaterialTheme.typography.bodyMedium)
                         val stretch = isStretch(pe)
                         Text(when {
@@ -264,11 +268,16 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                         },
                             style = MaterialTheme.typography.bodySmall, color = if (stretch) FD.Accent2 else FD.TextMuted)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i > 0) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i - 1)); repo.planDao.updateDayExercise(items[i - 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowUpward, "Move up", tint = FD.TextFaint) }
                     if (i < items.lastIndex) IconButton({ actions.run { repo.planDao.updateDayExercise(pe.copy(orderIndex = i + 1)); repo.planDao.updateDayExercise(items[i + 1].copy(orderIndex = i)) } }) { Icon(Icons.Default.ArrowDownward, "Move down", tint = FD.TextFaint) }
                     IconButton({ editing = pe }) { Icon(Icons.Default.Tune, "Edit sets and reps", tint = FD.TextFaint) }
                     ConfirmDeleteButton("this exercise from the day", { actions.run { repo.planDao.deleteDayExercise(pe) } }, icon = Icons.Default.Close, description = "Remove")
+                    }
                 }
+            }
+            com.fitdecoded.india.domain.ExerciseLimits.overLimit(items.size, items.count { isStretch(it) })?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }
@@ -333,12 +342,12 @@ fun HistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
     val sessions = if (guard.isPro) allSessions else allSessions.filter { it.epochDay >= cutoff }
     ScreenScaffold("Workout history", back, actions = {
         IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) } }) {
-            Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV", tint = FD.Accent)
+            Icon(Icons.Default.FileOpen, "Import Strong or Hevy CSV")
         }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_train_workout,
-            title = if (sessions.isEmpty()) "No workouts yet" else "${sessions.size} workouts logged",
+            title = if (sessions.isEmpty()) "No workouts yet" else "${sessions.size} workout${if (sessions.size == 1) "" else "s"} logged",
             subtitle = "Past sets, share cards and Strong/Hevy import",
             badge = "History",
             height = 104.dp,
@@ -403,17 +412,19 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     var blocks by remember { mutableStateOf<List<Triple<WorkoutExercise, Exercise?, List<WorkoutSet>>>>(emptyList()) }
     var editingSet by remember { mutableStateOf<Triple<WorkoutExercise, String, WorkoutSet>?>(null) }
     var removingExercise by remember { mutableStateOf<Pair<WorkoutExercise, String>?>(null) }
+    var missing by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id, reload) {
         session = repo.sessionDao.get(id)
+        missing = session == null
         sets = repo.sessionDao.sessionSets(id)
         blocks = repo.sessionDao.exercises(id)
             .map { we -> Triple(we, repo.exerciseDao.get(we.exerciseId), repo.sessionDao.sets(we.id).filter { it.completed }) }
             .filter { it.third.isNotEmpty() }
     }
-    val s = session ?: return
+    val s = session ?: run { if (missing) MissingItemScreen("Workout", back); return }
     val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     ScreenScaffold(s.name, back, actions = {
-        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { sharing = true } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
+        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { sharing = true } }) { Icon(Icons.Default.Share, "Share workout card") }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") }
     }) {
         if (celebratePrs > 0 || s.epochDay == Dates.today()) {
@@ -505,10 +516,14 @@ private fun completedSetText(set: WorkoutSet, tracking: String, unitSys: String?
 /** Edits the values of one set in a finished workout, with the fields that fit the exercise's tracking type. */
 @Composable
 private fun EditCompletedSetDialog(set: WorkoutSet, tracking: String, unitSys: String?, onDismiss: () -> Unit, onSave: (WorkoutSet) -> Unit, onDelete: () -> Unit) {
-    var w by remember(set.id) { mutableStateOf(set.weightKg?.let { Units.kgToDisplay(it, unitSys).trimmed() } ?: "") }
+    // A field the user didn't touch keeps the saved value: showing it rounded must not change it.
+    val w0 = set.weightKg?.let { Units.kgToDisplay(it, unitSys).exact() } ?: ""
+    val mins0 = set.durationSec?.let { if (tracking == "distance_duration") (it / 60).toString() else it.toString() } ?: ""
+    val dist0 = set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).exact() } ?: ""
+    var w by remember(set.id) { mutableStateOf(w0) }
     var reps by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
-    var mins by remember(set.id) { mutableStateOf(set.durationSec?.let { if (tracking == "distance_duration") (it / 60).toString() else it.toString() } ?: "") }
-    var dist by remember(set.id) { mutableStateOf(set.distanceM?.let { Units.kmToDisplay(it / 1000, unitSys).trimmed() } ?: "") }
+    var mins by remember(set.id) { mutableStateOf(mins0) }
+    var dist by remember(set.id) { mutableStateOf(dist0) }
     var confirmDelete by remember(set.id) { mutableStateOf(false) }
     if (confirmDelete) {
         ConfirmDialog("Delete set?", "This set will be removed from the workout and personal records recalculated.", "Delete", onDelete, { confirmDelete = false }, destructive = true)
@@ -535,8 +550,11 @@ private fun EditCompletedSetDialog(set: WorkoutSet, tracking: String, unitSys: S
         TextButton({
             onSave(when (tracking) {
                 "duration" -> set.copy(durationSec = mins.toIntOrNull())
-                "distance_duration" -> set.copy(distanceM = dist.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 }, durationSec = mins.toIntOrNull()?.let { it * 60 })
-                else -> set.copy(weightKg = w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = reps.toIntOrNull())
+                "distance_duration" -> set.copy(
+                    distanceM = if (dist == dist0) set.distanceM else dist.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) * 1000 },
+                    durationSec = if (mins == mins0) set.durationSec else mins.toIntOrNull()?.let { it * 60 },
+                )
+                else -> set.copy(weightKg = if (w == w0) set.weightKg else w.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) }, reps = reps.toIntOrNull())
             })
         }) { Text("Save", color = FD.Accent) }
     }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
@@ -641,7 +659,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }, Modifier.fillMaxWidth(), enabled = openSession == null, icon = Icons.Default.Edit)
         } else {
-            SecondaryButton("Train anyway (empty workout)", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
+            SecondaryButton("Train anyway with your exercises", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
             SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
         }
         TextButton({ actions.run("Suggestion dismissed", onDone = back) { recordChoice(r, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }

@@ -67,7 +67,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
     }
 
     ScreenScaffold(photo?.let { "${it.pose.replaceFirstChar { ch -> ch.uppercase() }} · ${Dates.fmtDay(it.epochDay)}" } ?: "Photo", back,
-        actions = { if (photo != null) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete photo", tint = FD.TextMuted) } }) {
+        actions = { if (photo != null) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete photo") } }) {
         if (photo == null) { EmptyState(Icons.Default.BrokenImage, "Photo not found", "It may have been deleted."); return@ScreenScaffold }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).swipeSideways(
             onPrevious = { if (idx > 0) currentId = samePose[idx - 1].id },

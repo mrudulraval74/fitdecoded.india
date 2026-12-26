@@ -36,7 +36,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
     val actions = rememberActions()
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val units = settings?.unitSystem
-    val today = remember { Dates.today() }
+    val today = rememberToday()
     var days by rememberSaveable { mutableIntStateOf(7) }
     var filter by rememberSaveable { mutableStateOf<LogKind?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -67,7 +67,7 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
             )
         }
         item {
-            ChoiceChips(listOf<LogKind?>(null) + LogKind.entries, filter, { it?.label ?: "All" }, { filter = it }, scrollable = true)
+            ChoiceChips(listOf<LogKind?>(null) + LogKind.entries, filter, { it?.label ?: "All" }, { filter = it })
         }
         when {
             entries == null -> item { InlineLoader("Loading your log…") }
@@ -109,9 +109,9 @@ private fun LogRow(e: LogEntry, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${Dates.fmtTime(e.time)} · ${e.detail}", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (onDelete != null) ConfirmDeleteButton(e.title, onDelete)
         }
