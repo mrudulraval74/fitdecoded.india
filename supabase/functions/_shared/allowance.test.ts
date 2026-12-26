@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amountsFrom, decide, DEFAULT_AMOUNTS, monthStart, nextMonthStart, stopMessage, summary, tierOf, underFreeCeiling,
+  amountsFrom, decide, DEFAULT_AMOUNTS, isLeftoverTestPro, monthStart, nextMonthStart, stopMessage, summary, tierOf, underFreeCeiling,
   usePremium, weekStart, windowFor, type AccountState,
 } from "./allowance.ts";
 
@@ -86,16 +86,18 @@ test("messages and summary for the app", () => {
   assert.equal(u.requests, 4); assert.equal(u.input_tokens, 1200); assert.equal(u.output_tokens, 300);
 });
 
-import { accountProUntil } from "./account.ts";
 
-test("owner grant or verified purchase on any install makes the account Pro", () => {
-  const now = Date.parse("2026-12-26T00:00:00Z");
-  const rows = [
-    { pro_until: null, granted_pro_until: null },                       // this new install
-    { pro_until: null, granted_pro_until: "2027-01-31T23:59:59Z" },     // the old install the owner gave Pro
-  ];
-  assert.equal(accountProUntil(rows, now)?.toISOString(), "2027-01-31T23:59:59.000Z");
-  assert.equal(accountProUntil([{ pro_until: "2027-01-10T00:00:00Z", granted_pro_until: null }, ...rows], now)?.toISOString(), "2027-01-31T23:59:59.000Z");
-  assert.equal(accountProUntil([{ pro_until: "2026-12-01T00:00:00Z", granted_pro_until: "2026-12-20T00:00:00Z" }], now), null);
-  assert.equal(accountProUntil([], now), null);
+test("an ended trial gets the free allowance, not the paid one", () => {
+  const w = windowFor({ ...none, trialUntil: NOW - 1 }, DEFAULT_AMOUNTS, NOW);
+  assert.equal(w.tier, "free"); assert.equal(w.limitInr, 5);
+});
+
+test("a leftover test purchase stops counting as paid; real purchases always count", () => {
+  const t = { device_id: "a", provider: "test" }, real = { device_id: "a", provider: "google_play" };
+  assert.equal(isLeftoverTestPro("a", [t], false, true), true, "test mode switched off");
+  assert.equal(isLeftoverTestPro("a", [t], true, false), true, "no longer a tester");
+  assert.equal(isLeftoverTestPro("a", [t], true, true), false, "still testing");
+  assert.equal(isLeftoverTestPro("a", [t, real], false, false), false);
+  assert.equal(isLeftoverTestPro("a", [], false, false), false, "nothing known: keep Pro");
+  assert.equal(isLeftoverTestPro("b", [t], false, false), false, "another install's payment");
 });

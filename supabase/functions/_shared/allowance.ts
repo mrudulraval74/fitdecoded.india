@@ -39,6 +39,19 @@ export interface AccountState {
   trialDays: number;
 }
 
+export interface PaymentRow { device_id: string | null; provider: string }
+
+/**
+ * Whether an install's running Pro came only from the test checkout and test payments no longer apply to it (test mode
+ * is off, or it isn't a tester any more). The app has already dropped that Pro, so it must not bring paid AI credit.
+ * [running] are the install's paid, unexpired payments. Pro without any payment row is left alone.
+ */
+export function isLeftoverTestPro(deviceId: string, running: PaymentRow[], testMode: boolean, tester: boolean): boolean {
+  if (testMode && tester) return false;
+  const own = running.filter((p) => p.device_id === deviceId);
+  return own.length > 0 && own.every((p) => p.provider === "test");
+}
+
 /** Which allowance applies right now. Paid beats trial beats free. */
 export function tierOf(s: AccountState, now: number): Tier {
   if (s.paidUntil != null && s.paidUntil > now) return s.paidPlan === "weekly" ? "weekly" : "paid";

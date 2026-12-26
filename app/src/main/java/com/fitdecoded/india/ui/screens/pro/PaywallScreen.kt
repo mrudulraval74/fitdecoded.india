@@ -128,7 +128,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
         }
 
         // How much AI this account has left (Pro, trial and free all have an allowance; the server keeps it).
-        AiAllowanceCard()
+        if (pro) AiAllowanceCard() // not while selling Pro: credit beside a locked feature reads as if it could be spent there
 
         SectionTitle("What you get with Pro")
         FDCard(padding = 14.dp) {

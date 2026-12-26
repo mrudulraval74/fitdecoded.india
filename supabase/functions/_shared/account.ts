@@ -4,19 +4,19 @@
 //   * otherwise just this install.
 // Spending is added up in the database (ai_account_spend) from the real cost ai-proxy logs for each call.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { amountsFrom, decide, windowFor, type AccountState, type Decision, type Usage, type Window } from "./allowance.ts";
+import { amountsFrom, decide, isLeftoverTestPro, windowFor, type AccountState, type Decision, type PaymentRow, type Usage, type Window } from "./allowance.ts";
 
 export const TRIAL_DAYS = 3;
 const MAX_INSTALLS = 50;
 
 type Dev = { user_id?: string | null; device_hash?: string | null };
-type Row = { id: string; pro_until: string | null; granted_pro_until: string | null; trial_until: string | null; plan: string | null };
+type Row = { id: string; pro_until: string | null; granted_pro_until: string | null; trial_until: string | null; plan: string | null; payments_tester?: boolean | null };
 
 const ms = (s: string | null | undefined) => (s ? new Date(s).getTime() : 0);
 
 /** Every install of the account this install belongs to (always includes [deviceId]). */
 export async function accountRows(db: SupabaseClient, deviceId: string, dev: Dev): Promise<Row[]> {
-  const cols = "id,pro_until,granted_pro_until,trial_until,plan";
+  const cols = "id,pro_until,granted_pro_until,trial_until,plan,payments_tester";
   let q = db.from("devices").select(cols).limit(MAX_INSTALLS);
   if (dev.user_id) q = q.eq("user_id", dev.user_id);
   else if (dev.device_hash) q = q.eq("device_hash", dev.device_hash);
@@ -30,21 +30,20 @@ export async function accountRows(db: SupabaseClient, deviceId: string, dev: Dev
   return rows;
 }
 
-/**
- * When server-side Pro ends for the account: the latest owner grant or verified purchase (pro_until is only ever set
- * by a verified purchase, the Play webhook or the owner) across its installs, or null if none is running at [now].
- * Trials are left out: they have their own path in the app.
- */
-export function accountProUntil(rows: { pro_until: string | null; granted_pro_until: string | null }[], now: number): Date | null {
-  const end = Math.max(0, ...rows.map((r) => Math.max(ms(r.pro_until), ms(r.granted_pro_until))));
-  return end > now ? new Date(end) : null;
-}
-
 /** Paid, trial and plan state across the account's installs. */
-export async function accountState(db: SupabaseClient, rows: Row[], dev: Dev): Promise<AccountState> {
+export async function accountState(db: SupabaseClient, rows: Row[], dev: Dev, testMode: boolean, now = Date.now()): Promise<AccountState> {
+  // Where the running Pro came from. If this can't be read, it counts as bought: never take credit from a payer.
+  const active = rows.filter((r) => ms(r.pro_until) > now).map((r) => r.id);
+  let running: PaymentRow[] = [];
+  if (active.length) {
+    const { data } = await db.from("payments").select("device_id,provider").in("device_id", active)
+      .eq("status", "paid").gt("period_end", new Date(now).toISOString());
+    running = (data ?? []) as PaymentRow[];
+  }
   let paidUntil = 0, paidPlan: string | null = null, trialUntil = 0;
   for (const r of rows) {
-    const bought = ms(r.pro_until), granted = ms(r.granted_pro_until);
+    const leftover = isLeftoverTestPro(r.id, running, testMode, !!r.payments_tester);
+    const bought = leftover ? 0 : ms(r.pro_until), granted = ms(r.granted_pro_until);
     if (bought > paidUntil) { paidUntil = bought; paidPlan = r.plan; }
     // An owner grant is treated like a monthly-style paid plan.
     if (granted > paidUntil) { paidUntil = granted; paidPlan = null; }
@@ -89,7 +88,7 @@ export interface Allowance { window: Window; decision: Decision; state: AccountS
 /** The account's allowance right now: its tier, window, what's left and what to do with the next call. */
 export async function allowanceFor(db: SupabaseClient, cfg: Record<string, unknown>, deviceId: string, dev: Dev, now = Date.now(), withUsage = false): Promise<Allowance> {
   const rows = await accountRows(db, deviceId, dev);
-  const state = await accountState(db, rows, dev);
+  const state = await accountState(db, rows, dev, cfg["payments.mode"] === "test", now);
   const window = windowFor(state, amountsFrom(cfg["ai.allowance_inr"]), now);
   const spent = await accountSpend(db, rows, dev.user_id ?? null, window.since);
   const usage = withUsage ? await accountUsage(db, rows, window.since).catch(() => null) : undefined;

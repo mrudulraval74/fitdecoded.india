@@ -42,7 +42,8 @@ import com.fitdecoded.india.ui.theme.FD
 fun AiAllowanceCard(modifier: Modifier = Modifier) {
     val c = LocalContext.current.container
     val allowance by c.owner.aiAllowance.collectAsStateWithLifecycle()
-    val a = allowance?.takeIf(::showsCredit) ?: return
+    val pro by c.billing.isPro.collectAsStateWithLifecycle()
+    val a = allowance?.forPro(pro)?.takeIf(::showsCredit) ?: return
     FDCard(padding = 14.dp, modifier = modifier) {
         Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -75,15 +76,18 @@ internal fun usageLine(a: OwnerSync.AiAllowance): String? {
 
 /**
  * Small "₹32.50 left ▾" button that opens a small pop-up with what's used, what's left and when it refills, for free,
- * trial and Pro accounts alike. Hidden while the owner has AI switched off, and until the server has said.
+ * trial and Pro accounts alike. Hidden while the owner has AI switched off, until the server has said, and while the
+ * server's answer is for a plan the app no longer has (see [OwnerSync.AiAllowance.forPro]).
  */
 @Composable
 fun AiCreditChip(nav: (String) -> Unit, modifier: Modifier = Modifier) {
-    val owner = LocalContext.current.container.owner
+    val c = LocalContext.current.container
+    val owner = c.owner
+    val pro by c.billing.isPro.collectAsStateWithLifecycle()
     val allowance by owner.aiAllowance.collectAsStateWithLifecycle()
     val remote by owner.state.collectAsStateWithLifecycle()
     if (!owner.configured || !remote.aiEnabled || remote.blocked) return
-    allowance?.takeIf(::showsCredit)?.let { AiCreditMenu(it, onPlans = { nav(R.PAYWALL) }, modifier = modifier) }
+    allowance?.forPro(pro)?.takeIf(::showsCredit)?.let { AiCreditMenu(it, onPlans = { nav(R.PAYWALL) }, modifier = modifier) }
 }
 
 /** AI credit, answers and tokens are shown during the free trial and on Pro, not once the trial is over (free). */
