@@ -26,4 +26,27 @@ class ExerciseLimitsTest {
         assertEquals(2, ExerciseLimits.stretchRoom(items = ExerciseLimits.MAX_ITEMS - 2, stretches = 0))
         assertEquals(m, ExerciseLimits.stretchRoom(items = 3, stretches = 0))
     }
+
+    @Test fun oldOversizedDaysGetAWarning() {
+        assertEquals(true, ExerciseLimits.overLimit(34, 26)!!.contains("34 exercises"))
+        assertEquals(true, ExerciseLimits.overLimit(12, 9)!!.contains("9 stretches"))
+        assertNull(ExerciseLimits.overLimit(20, 6))
+    }
+
+    @Test fun daysPerWeekComesFromTheDays() {
+        assertEquals(1, ExerciseLimits.perWeek(listOf(""), 1))
+        assertEquals(3, ExerciseLimits.perWeek(listOf("1,3", "5", ""), 3))
+        assertEquals(1, ExerciseLimits.perWeek(listOf("1", "1"), 2))
+    }
+
+    @Test fun todayOffersTheNextMealNotLogged() {
+        val next = com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.BREAKFAST,
+            setOf(com.fitdecoded.india.domain.MealType.BREAKFAST))
+        assertEquals(com.fitdecoded.india.domain.MealType.MORNING_SNACK, next)
+        assertEquals(com.fitdecoded.india.domain.MealType.LUNCH,
+            com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.LUNCH, emptySet()))
+        val all = com.fitdecoded.india.domain.MealType.entries.toSet()
+        assertEquals(com.fitdecoded.india.domain.MealType.DINNER,
+            com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.DINNER, all))
+    }
 }

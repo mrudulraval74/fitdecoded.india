@@ -281,7 +281,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             if (sd != null) actions.run(guardKey = "start_session", onDone = { nav(R.SESSION) }) { repo.startSession(sd.name, sd.id) }
             else nav(R.COACH_WORKOUT)
         }
-        val logSlot = defaultMeal()
+        val logSlot = nextMealToLog(defaultMeal(), meals.map { MealType.of(it.mealType) }.toSet())
         BentoTop(
             big = { m ->
                 when {
@@ -508,6 +508,12 @@ private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> U
         }
     }
 }
+}
+
+/** The meal to offer on Today: [now]'s, or the next one not logged yet once it is; [now] again if all are. */
+internal fun nextMealToLog(now: MealType, logged: Set<MealType>): MealType {
+    val order = listOf(MealType.BREAKFAST, MealType.MORNING_SNACK, MealType.LUNCH, MealType.EVENING_SNACK, MealType.DINNER)
+    return order.drop(order.indexOf(now).coerceAtLeast(0)).firstOrNull { it !in logged } ?: now
 }
 
 fun defaultMeal(): MealType = when (java.time.LocalTime.now().hour) {

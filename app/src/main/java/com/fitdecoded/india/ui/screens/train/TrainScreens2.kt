@@ -106,7 +106,13 @@ fun PlansScreen(nav: (String) -> Unit, back: () -> Unit) {
         plans.forEach { p ->
             FDCard(onClick = { nav(R.plan(p.id)) }, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleSmall); Text("${p.daysPerWeek} days/week", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+                    Column(Modifier.weight(1f)) { Text(p.name, style = MaterialTheme.typography.titleSmall); 
+                        // From the plan's days as they are now (the saved number goes stale once days are edited).
+                        val perWeek by produceState(p.daysPerWeek, p.id, plans) {
+                            val ds = repo.planDao.days(p.id).filter { !it.isRestDay }
+                            value = com.fitdecoded.india.domain.ExerciseLimits.perWeek(ds.map { it.weekdays }, ds.size)
+                        }
+                        Text(if (perWeek == 1) "1 day/week" else "$perWeek days/week", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
                     if (p.isActive) Badge("ACTIVE") else TextButton({ actions.run("Plan activated") { repo.planDao.activate(p.id) } }) { Text("Activate", color = FD.Accent) }
                     IconButton({ deleting = p }) { Icon(Icons.Default.DeleteOutline, "Delete ${p.name}", tint = FD.TextMuted) }
                 }
@@ -196,7 +202,9 @@ fun PlanDetailScreen(id: Long, pickedExercise: Long?, consumePick: () -> Unit, n
         }
         if (!p.isActive) PrimaryButton("Make this my active plan", { actions.run("Activated") { repo.planDao.activate(p.id); refresh++ } }, Modifier.fillMaxWidth())
         days.forEach { d -> PlanDayCard(d, onAddExercise = { addingToDay = d.id; nav(R.exercises(pick = true)) }) }
-        SecondaryButton("Add day", { actions.run { repo.planDao.insertDay(PlanDay(planId = p.id, name = "Day ${days.size + 1}", orderIndex = days.size)) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        if (days.size < com.fitdecoded.india.domain.ExerciseLimits.MAX_PLAN_DAYS)
+            SecondaryButton("Add day", { actions.run { repo.planDao.insertDay(PlanDay(planId = p.id, name = "Day ${days.size + 1}", orderIndex = days.size)) } }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
+        else Text("A plan has up to ${com.fitdecoded.india.domain.ExerciseLimits.MAX_PLAN_DAYS} days, one for each weekday.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     }
     if (deleting) ConfirmDialog("Delete plan?", "Your completed workouts are kept; only the plan is removed.", "Delete", { actions.run("Plan deleted", onDone = back) { repo.planDao.deletePlan(p) } }, { deleting = false }, destructive = true)
 }
@@ -267,6 +275,9 @@ private fun PlanDayCard(d: PlanDay, onAddExercise: () -> Unit) {
                     ConfirmDeleteButton("this exercise from the day", { actions.run { repo.planDao.deleteDayExercise(pe) } }, icon = Icons.Default.Close, description = "Remove")
                     }
                 }
+            }
+            com.fitdecoded.india.domain.ExerciseLimits.overLimit(items.size, items.count { isStretch(it) })?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Warning, modifier = Modifier.padding(top = 6.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onAddExercise) { Icon(Icons.Default.Add, null, tint = FD.Accent); Text(" Add exercise", color = FD.Accent) }

@@ -519,6 +519,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
 
     suspend fun addSet(weId: Long) {
         val sets = sessionDao.sets(weId)
+        if (sets.size >= com.fitdecoded.india.domain.ExerciseLimits.MAX_SETS)
+            throw ValidationException("An exercise can have up to ${com.fitdecoded.india.domain.ExerciseLimits.MAX_SETS} sets")
         val prev = sets.lastOrNull()
         sessionDao.insertSet(WorkoutSet(workoutExerciseId = weId, setIndex = sets.size, weightKg = prev?.weightKg, reps = prev?.reps, durationSec = prev?.durationSec, distanceM = prev?.distanceM))
     }
@@ -776,6 +778,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun saveSupplement(s: Supplement): Long {
         require(s.name.isNotBlank(), "Supplement name is required")
         require(s.servingSize > 0, "Serving size must be greater than 0")
+        if (supplementDao.all().any { it.id != s.id && it.name.trim().equals(s.name.trim(), ignoreCase = true) })
+            throw ValidationException("${s.name.trim()} is already in your supplements")
         return if (s.id == 0L) supplementDao.insert(s) else { supplementDao.update(s); s.id }
     }
     suspend fun addPurchase(p: SupplementPurchase) {
