@@ -130,20 +130,21 @@ fun FuelScreen(nav: (String) -> Unit) {
     val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = { if (day < Dates.today()) day++ })
     Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 96.dp)) {
         var sharingFood by remember { mutableStateOf(false) }
-        if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food day", onDismiss = { sharingFood = false }) {
-                    if (totals.kcal <= 0) null else com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                        badge = "WHAT I ATE", headline = Dates.relative(day) + " · ${totals.kcal.toInt()} kcal", subline = Dates.fmtDow(day),
-                        rows = buildList {
-                            add("Protein" to (targets?.let { "${totals.protein.toInt()} of ${it.proteinG} g" } ?: "${totals.protein.toInt()} g"))
-                            add("Carbs · Fat · Fibre" to "${totals.carbs.toInt()} g · ${totals.fat.toInt()} g · ${totals.fibre.toInt()} g")
-                            add("Meals" to "${meals.size} meals, ${items.size} foods")
-                            items.sortedByDescending { it.kcal }.take(3).map { it.name.substringBefore(" (") }.distinct().takeIf { it.isNotEmpty() }
-                                ?.let { add("On the plate" to it.joinToString(", ")) }
-                        },
-                        footer = "Indian food, tracked with FitDecoded India",
-                        caption = "${Dates.relative(day)}: ${totals.kcal.toInt()} kcal and ${totals.protein.toInt()} g protein from Indian food",
-                        filePrefix = "fitdecoded_food",
-                    )
+        if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food", onDismiss = { sharingFood = false }) {
+            if (totals.kcal <= 0) emptyList() else {
+                val factory = com.fitdecoded.india.backup.ShareCardFactory
+                val photos = meals.mapNotNull { it.photoPath }
+                val wholeDay = factory.meal(
+                    tab = "Whole day", title = if (day == Dates.today()) "What I ate today" else "What I ate", date = Dates.fmtShort(day),
+                    kcal = totals.kcal, protein = totals.protein, carbs = totals.carbs, fat = totals.fat, fibre = totals.fibre, photoPath = photos.firstOrNull(),
+                    caption = "${Dates.relative(day)}: ${factory.number(totals.kcal)} kcal and ${factory.number(totals.protein)} g protein from Indian food.",
+                )
+                listOf(wholeDay) + meals.mapNotNull { m ->
+                    val eaten = items.filter { it.mealId == m.id }.ifEmpty { return@mapNotNull null }
+                    val type = MealType.entries.firstOrNull { it.name.equals(m.mealType, ignoreCase = true) } ?: MealType.CUSTOM
+                    factory.meal(m.customName.takeIf { type == MealType.CUSTOM && it.isNotBlank() } ?: type.label, eaten, m.photoPath)
+                }
+            }
         }
         FDHeroHeader(
             imageRes = AppR.drawable.hero_fuel_nutrition,
@@ -154,7 +155,7 @@ fun FuelScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.components.MoreMenu(listOf(
                     com.fitdecoded.india.ui.components.MenuEntry("Nutrition insights", Icons.Default.Insights) { nav(R.NUTRITION_INSIGHTS) },
                     com.fitdecoded.india.ui.components.MenuEntry("Recipes", Icons.AutoMirrored.Filled.MenuBook) { nav(R.RECIPES) },
-                    com.fitdecoded.india.ui.components.MenuEntry("Share my food day", Icons.Default.Share) { sharingFood = true },
+                    com.fitdecoded.india.ui.components.MenuEntry("Share my food", Icons.Default.Share) { sharingFood = true },
                 ), onHero = true)
             },
         ) {

@@ -64,17 +64,16 @@ fun FastingScreen(back: () -> Unit) {
             if (done.isEmpty() && a == null) null else {
                 val last = done.maxByOrNull { it.endAt!! }
                 val hours = { f: FastingSession -> ((f.endAt ?: System.currentTimeMillis()) - f.startAt) / 3_600_000.0 }
-                val headline = if (a != null) "%.1f h into a ${a.targetHours}h fast".format(hours(a)) else "%.1f h fast done".format(hours(last!!))
-                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "INTERMITTENT FASTING", headline = headline,
-                    rows = buildList {
-                        add("Fasts completed" to "${done.size}")
-                        done.maxOfOrNull(hours)?.let { add("Longest" to "%.1f h".format(java.util.Locale.US, it)) }
-                        val week = done.filter { it.endAt!! > System.currentTimeMillis() - 7 * 86_400_000L }
-                        if (week.isNotEmpty()) add("This week" to "${week.size} fasts · avg %.1f h".format(week.map(hours).average()))
-                        add("Goals hit" to "${done.count { hours(it) >= it.targetHours }} of ${done.size}")
+                val h = { v: Double -> "%.1f".format(java.util.Locale.US, v) }
+                com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Fasting", "Fasting", h(if (a != null) hours(a) else hours(last!!)), "h", if (a != null) "into a ${a.targetHours}-hour fast" else "fast, done",
+                    stats = buildList {
+                        if (done.isNotEmpty()) add(com.fitdecoded.india.backup.ShareCard.Stat("${done.size}", "Fasts done"))
+                        done.maxOfOrNull(hours)?.let { add(com.fitdecoded.india.backup.ShareCard.Stat("${h(it)} h", "Longest")) }
+                        if (done.isNotEmpty()) add(com.fitdecoded.india.backup.ShareCard.Stat("${done.count { hours(it) >= it.targetHours }} of ${done.size}", "Goals hit"))
                     },
-                    caption = headline + ". Fasting tracked with FitDecoded.", filePrefix = "fitdecoded_fast",
+                    picture = com.fitdecoded.india.R.drawable.hero_fasting_habits, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                    caption = if (a != null) "${h(hours(a))} hours into a ${a.targetHours}-hour fast." else "${h(hours(last!!))}-hour fast done.", filePrefix = "fitdecoded_fast",
                 )
             }
         }

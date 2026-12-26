@@ -61,6 +61,19 @@ fun DailyChallengeCard() {
         celebrate = false
     }
 
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing) ShareSheet("Share my challenge", onDismiss = { sharing = false }) {
+        listOf(
+            if (streak > 1) com.fitdecoded.india.backup.ShareCardFactory.streak(streak, "of daily challenges").copy(tab = "Challenge")
+            else com.fitdecoded.india.backup.ShareCard(
+                com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Challenge", ch.template.title, "$total", if (total == 1) "win" else "wins", "${ch.template.title}: ${ch.text}",
+                stats = listOf(com.fitdecoded.india.backup.ShareCard.Stat("$points", "Points")),
+                picture = com.fitdecoded.india.R.drawable.hero_train_workout, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                caption = "Daily challenge done: ${ch.template.title}, ${ch.text}.", filePrefix = "fitdecoded_challenge",
+            ),
+        )
+    }
+
     FDCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.EmojiEvents, null, tint = FD.Accent)
@@ -71,17 +84,7 @@ fun DailyChallengeCard() {
             }
             if (done || streak > 0) {
                 IconButton({
-                    actions.run(guardKey = "share_challenge") {
-                        com.fitdecoded.india.backup.ShareCardExporter(ctx).shareStreakMilestone(
-                            title = "Daily Challenge",
-                            headline = ch.template.title,
-                            rows = listOf(
-                                "Today's Challenge" to ch.text,
-                                "Current Streak" to "$streak day${if (streak == 1) "" else "s"}",
-                                "Total Completed" to "$total ($points pts)",
-                            ),
-                        )
-                    }
+                    sharing = true
                 }) { Icon(Icons.Default.Share, "Share streak", tint = FD.Accent, modifier = Modifier.size(18.dp)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

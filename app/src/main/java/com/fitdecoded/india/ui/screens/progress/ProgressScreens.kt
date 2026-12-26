@@ -425,15 +425,22 @@ fun MeasurementsScreen(back: () -> Unit) {
                 fun change(label: String, f: (BodyMeasurement) -> Double?): Pair<String, String>? {
                     val a = asc.firstNotNullOfOrNull(f) ?: return null; val b = asc.lastOrNull { f(it) != null }?.let(f) ?: return null
                     val d = Units.cmToDisplay(b - a, unitSys)
-                    return label to "%.1f → %.1f $lUnit (%s%.1f)".format(Units.cmToDisplay(a, unitSys), Units.cmToDisplay(b, unitSys), if (d < 0) "−" else "+", kotlin.math.abs(d))
+                    if (kotlin.math.abs(d) < 0.05) return null
+                    return "%s%.1f $lUnit".format(java.util.Locale.US, if (d < 0) "−" else "+", kotlin.math.abs(d)) to label
                 }
-                val rows = listOfNotNull(change("Waist") { it.waist }, change("Chest") { it.chest }, change("Shoulders") { it.shoulders },
+                val changes = listOfNotNull(change("Waist") { it.waist }, change("Chest") { it.chest }, change("Shoulders") { it.shoulders },
                     change("Arm") { it.rightArm ?: it.leftArm }, change("Thigh") { it.rightThigh ?: it.leftThigh })
-                if (rows.isEmpty()) null else com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "BODY MEASUREMENTS", headline = "${last.epochDay - first.epochDay} days of change",
-                    subline = "${Dates.fmtDay(first.epochDay)} → ${Dates.fmtDay(last.epochDay)}", rows = rows,
-                    caption = "${last.epochDay - first.epochDay} days of measuring. The tape doesn't lie.", filePrefix = "fitdecoded_measure",
-                )
+                val days = (last.epochDay - first.epochDay).toInt().coerceAtLeast(1)
+                val full = changes.firstOrNull()?.let { (big, what) ->
+                    com.fitdecoded.india.backup.ShareCard(
+                        com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Progress", "My measurements", big, "", "${what.lowercase()} in $days days",
+                        stats = changes.drop(1).take(4).map { (v, l) -> com.fitdecoded.india.backup.ShareCard.Stat(v, l) },
+                        picture = com.fitdecoded.india.R.drawable.hero_onboarding_setup, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                        caption = "$days days of measuring. The tape doesn't lie.", filePrefix = "fitdecoded_measure",
+                    )
+                }
+                com.fitdecoded.india.backup.ShareCardFactory.progress(days, "of measuring my progress", com.fitdecoded.india.R.drawable.hero_onboarding_setup,
+                    full?.let { com.fitdecoded.india.backup.ShareCard.PrivateVersion("Show my measurements", it) }, "fitdecoded_measure", listOf(com.fitdecoded.india.backup.ShareCard.Stat("${asc.size}", "Times measured")))
             }
         }
     }) {
@@ -563,7 +570,6 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
 fun CompareScreen(back: () -> Unit) {
     val ctx = LocalContext.current
     val repo = ctx.container.repo
-    val actions = rememberActions()
     val photos by repo.bodyDao.observePhotos().collectAsStateWithLifecycle(emptyList())
     var pose by remember { mutableStateOf("front") }
     val ofPose = photos.filter { it.pose == pose }.sortedBy { it.epochDay }
@@ -576,18 +582,16 @@ fun CompareScreen(back: () -> Unit) {
     val after = ofPose.getOrNull(afterIdx.coerceIn(0, (ofPose.lastIndex).coerceAtLeast(0)))
     ScreenScaffold("Before & after", back, actions = {
         if (canCompare && before != null && after != null) {
-            IconButton({
-                actions.run {
-                    com.fitdecoded.india.backup.ShareCardExporter(ctx).shareTransformation(
-                        beforePath = before.filePath,
-                        afterPath = after.filePath,
-                        pose = pose,
-                        beforeLabel = Dates.fmtDay(before.epochDay),
-                        afterLabel = Dates.fmtDay(after.epochDay),
-                        daysApart = kotlin.math.abs((after.epochDay - before.epochDay).toInt()),
-                    ).getOrThrow()
-                }
-            }) { Icon(Icons.Default.Share, "Share comparison", tint = FD.Accent) }
+            ShareButton("Share comparison") {
+                val days = kotlin.math.abs((after.epochDay - before.epochDay).toInt()).coerceAtLeast(1)
+                val photosCard = com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.COMPARE, "Before and after", if (days == 1) "1 day" else "$days days", "$days", if (days == 1) "day" else "days", "between these photos",
+                    before = before.filePath to Dates.fmtShort(before.epochDay), after = after.filePath to Dates.fmtShort(after.epochDay),
+                    quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT, caption = "$days days of work, before and after.", filePrefix = "fitdecoded_compare",
+                )
+                com.fitdecoded.india.backup.ShareCardFactory.progress(days, "of building a stronger me", com.fitdecoded.india.R.drawable.hero_progress_transform,
+                    com.fitdecoded.india.backup.ShareCard.PrivateVersion("Show my photos", photosCard), "fitdecoded_compare")
+            }
         }
     }) {
         if (!canCompare) {

@@ -166,20 +166,31 @@ fun HomeScreen(nav: (String) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
     var sharingDay by remember { mutableStateOf(false) }
-        if (sharingDay) com.fitdecoded.india.ui.components.ShareSheet("Share today", onDismiss = { sharingDay = false }) {
-                    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-                    val rows = buildList {
-                        add("Calories" to (calTarget?.let { "%,d of %,d kcal".format(kotlin.math.round(nutrition.kcal).toInt(), it) } ?: "%,d kcal".format(kotlin.math.round(nutrition.kcal).toInt())))
-                        add("Protein" to (targets?.let { "${nutrition.protein.toInt()} of ${it.proteinG} g" } ?: "${nutrition.protein.toInt()} g"))
-                        if (todaySessions.isNotEmpty()) add("Workout" to todaySessions.joinToString(" + ") { it.name })
-                        if (steps != null) add("Steps" to "%,d".format(steps))
-                        if (water > 0) add("Water" to Units.fmtWater(water, unitSys))
-                        if (activeStreak > 1) add("Streak" to "$activeStreak days active")
-                    }
-                    if (nutrition.kcal <= 0 && todaySessions.isEmpty() && steps == null) null
-                    else com.fitdecoded.india.backup.ShareCardExporter.StatCard("MY DAY", "Today, on track", rows = rows,
-                        caption = "My day: ${kotlin.math.round(nutrition.kcal).toInt()} kcal, ${nutrition.protein.toInt()} g protein" + (if (todaySessions.isNotEmpty()) ", trained ${todaySessions.first().name}" else ""),
-                        filePrefix = "fitdecoded_day")
+        if (sharingDay) com.fitdecoded.india.ui.components.ShareSheet("Share my progress", onDismiss = { sharingDay = false }) {
+            val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+            val factory = com.fitdecoded.india.backup.ShareCardFactory
+            val kcal = kotlin.math.round(nutrition.kcal).toInt()
+            val stats = buildList {
+                if (kcal > 0) add(com.fitdecoded.india.backup.ShareCard.Stat("%,d".format(java.util.Locale.US, kcal), "kcal eaten"))
+                if (kcal > 0) add(com.fitdecoded.india.backup.ShareCard.Stat("${factory.number(nutrition.protein)} g", "Protein"))
+                if (water > 0) add(com.fitdecoded.india.backup.ShareCard.Stat(Units.fmtWater(water, unitSys), "Water"))
+            }
+            val trained = todaySessions.sumOf { (it.accumulatedActiveMs / 60_000L).toInt() }
+            val myDay = when {
+                // The strongest thing of the day leads: training, then steps, then protein.
+                trained > 0 -> Triple("$trained", "min", "of training: " + todaySessions.joinToString(" + ") { it.name })
+                (steps ?: 0) > 0 -> Triple("%,d".format(java.util.Locale.US, steps), "", "steps today")
+                kcal > 0 -> Triple(factory.number(nutrition.protein), "g", "protein today")
+                else -> null
+            }?.let { (big, unit, label) ->
+                com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "My day", "My day", big, unit, label,
+                    stats = stats.filter { trained > 0 || (steps ?: 0) > 0 || it.label != "Protein" } + listOfNotNull(steps?.takeIf { trained > 0 && it > 0 }?.let { com.fitdecoded.india.backup.ShareCard.Stat("%,d".format(java.util.Locale.US, it), "Steps") }),
+                    picture = com.fitdecoded.india.R.drawable.hero_home_today, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                    caption = "My day: ${listOf(big, unit).filter { it.isNotEmpty() }.joinToString(" ")} $label.", filePrefix = "fitdecoded_day",
+                )
+            }
+            listOfNotNull(myDay, factory.week(repo, today), activeStreak.takeIf { it > 1 }?.let { factory.streak(it) })
         }
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
         // Header: photo, greeting and streak; Jump to and your profile on top, the rest in the ⋯ menu.

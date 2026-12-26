@@ -4,7 +4,7 @@ import com.fitdecoded.india.ui.i18n.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.fitdecoded.india.R as AppR
-import com.fitdecoded.india.backup.ShareCardExporter
+import com.fitdecoded.india.backup.ShareCardFactory
 import com.fitdecoded.india.backup.WorkoutImporter
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
@@ -398,7 +398,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
     var session by remember { mutableStateOf<WorkoutSession?>(null) }
     var sets by remember { mutableStateOf<List<SetRow>>(emptyList()) }
     var deleting by remember { mutableStateOf(false) }
-    var pickingShareStyle by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var blocks by remember { mutableStateOf<List<Triple<WorkoutExercise, Exercise?, List<WorkoutSet>>>>(emptyList()) }
     var editingSet by remember { mutableStateOf<Triple<WorkoutExercise, String, WorkoutSet>?>(null) }
@@ -411,12 +411,9 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
             .filter { it.third.isNotEmpty() }
     }
     val s = session ?: return
-    fun launchShare(style: ShareCardExporter.CardStyle) {
-        actions.run { ShareCardExporter(ctx).shareSession(s, sets, style = style, prCount = celebratePrs).getOrThrow() }
-    }
     val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
     ScreenScaffold(s.name, back, actions = {
-        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { pickingShareStyle = true } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
+        IconButton({ guard.run(com.fitdecoded.india.billing.ProPlans.Feature.HISTORY) { sharing = true } }) { Icon(Icons.Default.Share, "Share workout card", tint = FD.Accent) }
         IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete workout") }
     }) {
         if (celebratePrs > 0 || s.epochDay == Dates.today()) {
@@ -426,15 +423,11 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (celebratePrs > 0) "$celebratePrs New Personal Record${if (celebratePrs > 1) "s" else ""}!" else "Share this session", style = MaterialTheme.typography.titleMedium, color = FD.Accent)
-                        Text("Export a 4:5 card, 9:16 story, or transparent gym-selfie sticker.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Text("A story, a post, or a sticker for your own photo.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShareCardExporter.CardStyle.entries.forEach { st ->
-                        SecondaryButton(st.label, { launchShare(st) }, Modifier.weight(1f))
-                    }
-                }
+                SecondaryButton("Share this workout", { sharing = true }, Modifier.fillMaxWidth(), icon = Icons.Default.Share)
             }
         }
         FDCard {
@@ -497,20 +490,7 @@ fun SessionDetailScreen(id: Long, celebratePrs: Int = 0, back: () -> Unit) {
         ConfirmDialog("Remove $name?", "All of its sets in this workout will be deleted and personal records recalculated.", "Remove",
             { actions.run("Exercise removed", onDone = { reload++ }) { repo.deleteCompletedExercise(we) } }, { removingExercise = null }, destructive = true)
     }
-    if (pickingShareStyle) AlertDialog(
-        { pickingShareStyle = false },
-        containerColor = FD.Panel,
-        title = { Text("Share workout") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Choose a format for Instagram, WhatsApp, or Stories:", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-                ShareCardExporter.CardStyle.entries.forEach { st ->
-                    SecondaryButton(st.label, { pickingShareStyle = false; launchShare(st) }, Modifier.fillMaxWidth())
-                }
-            }
-        },
-        confirmButton = { TextButton({ pickingShareStyle = false }) { Text("Close") } },
-    )
+    if (sharing) ShareSheet("Share workout", onDismiss = { sharing = false }) { ShareCardFactory.session(repo, s, sets, celebratePrs, unitSys) }
 }
 
 private fun completedSetText(set: WorkoutSet, tracking: String, unitSys: String?): String = when (tracking) {
@@ -567,11 +547,16 @@ fun RecordsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
-    val actions = rememberActions()
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     val unitSys = settings?.unitSystem
     val records by remember(repo) { repo.sessionDao.observeRecords() }.collectAsStateWithLifecycle(emptyList())
     val names = remember { mutableStateMapOf<Long, String>() }
+    var sharing by remember { mutableStateOf<Pair<String, List<PersonalRecord>>?>(null) }
+    sharing?.let { (name, list) ->
+        ShareSheet("Share my record", onDismiss = { sharing = null }) {
+            listOfNotNull(ShareCardFactory.record(name, list, repo.sessionDao.exerciseHistory(list.first().exerciseId), unitSys))
+        }
+    }
     LaunchedEffect(records) { records.forEach { if (it.exerciseId !in names) names[it.exerciseId] = repo.exerciseDao.get(it.exerciseId)?.name ?: "" } }
     ScreenScaffold("Personal records", back) {
         FDHeroBanner(
@@ -589,11 +574,7 @@ fun RecordsScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(exName, style = MaterialTheme.typography.titleSmall, color = FD.Accent, modifier = Modifier.weight(1f))
                     IconButton({
-                        actions.run {
-                            val rows = sorted.map { prLabel(it.recordType) to prValue(it, unitSys) }
-                            val latestDay = Dates.fmtDay(Dates.dayOf(sorted.maxOf { it.achievedAt }))
-                            ShareCardExporter(ctx).sharePrRecord(exName.ifBlank { "Personal Record" }, rows, latestDay).getOrThrow()
-                        }
+                        sharing = exName to list
                     }, Modifier.size(32.dp)) { Icon(Icons.Default.Share, "Share $exName PR", tint = FD.Accent, modifier = Modifier.size(18.dp)) }
                 }
                 sorted.forEach { KeyValue(prLabel(it.recordType), prValue(it, unitSys)) }

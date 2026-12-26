@@ -135,6 +135,18 @@ fun RewardsCelebration(s: Rewards.Summary?) {
     val actions = rememberActions()
     val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
     var dismissed by remember(s) { mutableStateOf(false) }
+    // Shown on its own after the dialog closes, so it has to come before the early returns below.
+    var sharing by remember { mutableStateOf<String?>(null) }
+    if (s != null) sharing?.let { reward ->
+        ShareSheet("Share my reward", onDismiss = { sharing = null }) {
+            listOf(com.fitdecoded.india.backup.ShareCard(
+                com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Reward", reward, "Level ${s.level}", "", reward,
+                stats = listOf(com.fitdecoded.india.backup.ShareCard.Stat("%,d".format(java.util.Locale.US, s.xp), "XP"), com.fitdecoded.india.backup.ShareCard.Stat("${s.streak.current}", if (s.streak.current == 1) "Day streak" else "Days streak")),
+                picture = com.fitdecoded.india.R.drawable.hero_train_workout, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                caption = "Unlocked: $reward. Level ${s.level} now.", filePrefix = "fitdecoded_reward",
+            ))
+        }
+    }
     val st = prefs ?: return
     if (s == null || dismissed) return
     val seen = st.seenRewards ?: emptySet()
@@ -152,17 +164,7 @@ fun RewardsCelebration(s: Rewards.Summary?) {
         confirmLabel = "Share",
         onConfirm = {
             close()
-            actions.run(guardKey = "share_reward") {
-                com.fitdecoded.india.backup.ShareCardExporter(ctx).shareStreakMilestone(
-                    title = "Reward unlocked",
-                    headline = headline,
-                    rows = listOf(
-                        "Level" to "${s.level} · ${s.title}",
-                        "Current Streak" to "${s.streak.current} day${if (s.streak.current == 1) "" else "s"}",
-                        "Total XP" to "${s.xp}",
-                    ),
-                )
-            }
+            sharing = headline
         },
         dismissLabel = "Nice!",
     ) {

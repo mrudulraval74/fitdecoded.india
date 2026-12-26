@@ -161,15 +161,15 @@ fun NutritionInsightsScreen(back: () -> Unit) {
         ShareButton("Share my nutrition") {
             if (days.isEmpty()) null else {
                 val t = targets
-                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "MY NUTRITION", headline = "Last $range days", subline = "Logged on ${days.size} of $range days",
-                    rows = buildList {
-                        add("Average calories" to "${days.map { it.kcal }.average().fmt0()} kcal")
-                        add("Average protein" to "${days.map { it.protein }.average().fmt0()} g")
-                        add("Average fibre" to "${days.map { it.fibre }.average().fmt0()} g")
-                        if (t != null) add("Protein target hit" to "${days.count { it.protein >= t.proteinG * 0.95 }} of ${days.size} days")
-                        add("Different foods" to "${itemsInRange.map { it.name }.distinct().size}")
+                com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Nutrition", "My nutrition", days.map { it.protein }.average().fmt0(), "g", "protein a day, last $range days",
+                    stats = buildList {
+                        add(com.fitdecoded.india.backup.ShareCard.Stat(com.fitdecoded.india.backup.ShareCardFactory.number(days.map { it.kcal }.average()), "kcal a day"))
+                        add(com.fitdecoded.india.backup.ShareCard.Stat("${days.map { it.fibre }.average().fmt0()} g", "Fibre a day"))
+                        if (t != null) add(com.fitdecoded.india.backup.ShareCard.Stat("${days.count { it.protein >= t.proteinG * 0.95 }} of ${days.size}", "Days on target"))
+                        else add(com.fitdecoded.india.backup.ShareCard.Stat("${itemsInRange.map { it.name }.distinct().size}", "Different foods"))
                     },
+                    picture = com.fitdecoded.india.R.drawable.hero_fuel_nutrition, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.FOOD,
                     caption = "My last $range days of eating: ${days.map { it.protein }.average().fmt0()} g protein a day on average.", filePrefix = "fitdecoded_nutrition",
                 )
             }

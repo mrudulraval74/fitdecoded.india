@@ -51,17 +51,20 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                 val first = inPeriod.first(); val last = inPeriod.last()
                 val diff = last.weightKg - first.weightKg
                 val days = (last.epochDay - first.epochDay).toInt().coerceAtLeast(1)
-                val change = (if (diff < 0) "−" else "+") + Units.fmtWeight(kotlin.math.abs(diff), unitSys)
-                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "WEIGHT PROGRESS", headline = "$change in $days days", subline = "${Dates.fmtDow(first.epochDay)} → ${Dates.fmtDow(last.epochDay)}",
-                    rows = buildList {
-                        add("Started" to Units.fmtWeight(first.weightKg, unitSys))
-                        add("Now" to Units.fmtWeight(last.weightKg, unitSys))
-                        add("Weigh-ins" to "${inPeriod.size} logged")
-                        profile?.targetWeightKg?.takeIf { it > 0 }?.let { add("Goal" to Units.fmtWeight(it, unitSys)) }
+                val steady = kotlin.math.abs(diff) < 0.05
+                val change = if (steady) "Steady" else (if (diff < 0) "−" else "+") + Units.fmtWeight(kotlin.math.abs(diff), unitSys)
+                val weighIns = com.fitdecoded.india.backup.ShareCard.Stat("${inPeriod.size}", "Weigh-ins")
+                val full = com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Progress", "My weight", change, "", if (steady) "weight for $days days" else "in $days days", stats = buildList {
+                        add(com.fitdecoded.india.backup.ShareCard.Stat(Units.fmtWeight(first.weightKg, unitSys), "Started"))
+                        add(com.fitdecoded.india.backup.ShareCard.Stat(Units.fmtWeight(last.weightKg, unitSys), "Now"))
+                        add(weighIns)
                     },
-                    caption = "$change in $days days. Slow and steady.", filePrefix = "fitdecoded_weight",
+                    picture = com.fitdecoded.india.R.drawable.hero_onboarding_setup, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                    caption = if (steady) "Weight steady for $days days." else "$change in $days days. Slow and steady.", filePrefix = "fitdecoded_weight",
                 )
+                com.fitdecoded.india.backup.ShareCardFactory.progress(days, "of tracking my progress", com.fitdecoded.india.R.drawable.hero_onboarding_setup,
+                    com.fitdecoded.india.backup.ShareCard.PrivateVersion("Show my weight", full), "fitdecoded_weight", listOf(weighIns))
             }
         }
     }) {
