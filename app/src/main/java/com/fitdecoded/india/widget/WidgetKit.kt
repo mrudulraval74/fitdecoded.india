@@ -50,7 +50,7 @@ internal data class LiveSession(
 )
 
 /** Today's planned day from the active plan. */
-internal data class PlannedDay(val name: String, val exercises: Int, val minutes: Int)
+internal data class PlannedDay(val id: Long, val name: String, val exercises: Int, val minutes: Int)
 
 /** Everything the widgets show, read once per refresh. */
 internal data class WidgetData(
@@ -77,6 +77,9 @@ internal data class WidgetData(
 }
 
 internal object WidgetKit {
+    const val EXTRA_START_DAY = "widget_start_plan_day"
+    const val EXTRA_START_NAME = "widget_start_plan_name"
+
     suspend fun load(context: Context): WidgetData {
         val c = context.container
         val today = Dates.today()
@@ -109,7 +112,7 @@ internal object WidgetKit {
                 day?.let { d ->
                     val ex = c.repo.planDao.dayExercises(d.id)
                     val secs = ex.sumOf { it.sets * (45 + it.restSeconds) }
-                    PlannedDay(d.name, ex.size, ((secs / 60 + 4) / 5 * 5).coerceAtLeast(5))
+                    PlannedDay(d.id, d.name, ex.size, ((secs / 60 + 4) / 5 * 5).coerceAtLeast(5))
                 }
             }
         }.getOrNull()
@@ -170,8 +173,10 @@ internal object WidgetKit {
         appCtx.container.appScope.launch(Dispatchers.IO) {
             runCatching {
                 val data = load(appCtx)
-                jobs.forEach { (cls, ids) -> ids.forEach { id -> render(appCtx, mgr, cls, id, data) } }
+                var anim = false
+                jobs.forEach { (cls, ids) -> ids.forEach { id -> if (render(appCtx, mgr, cls, id, data)) anim = true } }
                 WidgetPrefs.markUpdated(appCtx)
+                if (anim) settleLater(appCtx)
             }.onFailure { showStale(appCtx, mgr) }
         }
         WidgetPrefs.scheduleMidnight(appCtx)
@@ -193,14 +198,41 @@ internal object WidgetKit {
         }
     }
 
-    fun render(context: Context, mgr: AppWidgetManager, cls: Class<*>, id: Int, d: WidgetData) {
+    /** Draws one widget. Returns true when it started a short animation, so the caller redraws it still afterwards. */
+    fun render(context: Context, mgr: AppWidgetManager, cls: Class<*>, id: Int, d: WidgetData): Boolean {
+        animating = false
         val rv = when (cls) {
-            WaterWidgetProvider::class.java -> water(context, d)
+            WaterWidgetProvider::class.java -> water(context, d, mgr.getAppWidgetOptions(id), id)
             WorkoutWidgetProvider::class.java -> workout(context, d, mgr.getAppWidgetOptions(id))
             QuickLogWidgetProvider::class.java -> quickLog(context)
-            else -> today(context, d, mgr.getAppWidgetOptions(id))
+            else -> today(context, d, mgr.getAppWidgetOptions(id), id)
         }
         mgr.updateAppWidget(id, rv)
+        return animating
+    }
+
+    @Volatile private var animating = false
+    private const val FRAMES = 8
+
+    /** After an animation has played (about a second), draw the widgets again as still pictures. */
+    fun settleLater(context: Context) {
+        val appCtx = context.applicationContext
+        appCtx.container.appScope.launch(Dispatchers.IO) { kotlinx.coroutines.delay(1100); refreshAll(appCtx) }
+    }
+
+    /** Ease-out from [from] to [to] over the frames. */
+    private fun ease(from: Float, to: Float, i: Int): Float {
+        val t = (i + 1f) / FRAMES; val e = 1 - (1 - t) * (1 - t) * (1 - t)
+        return from + (to - from) * e
+    }
+
+    /** Puts [frames] into a ViewFlipper that shows them in turn, holding the last one, and hides the still picture. */
+    private fun RemoteViews.playFrames(context: Context, flipper: Int, still: Int, frames: List<Bitmap>) {
+        removeAllViews(flipper)
+        val all = frames + List(14) { frames.last() }
+        all.forEach { bmp -> addView(flipper, RemoteViews(context.packageName, R.layout.widget_frame).apply { setImageViewBitmap(R.id.wf_img, bmp) }) }
+        setViewVisibility(flipper, View.VISIBLE); setViewVisibility(still, View.GONE)
+        animating = true
     }
 
     private const val LOCKED = "Locked · open the app"
@@ -228,7 +260,7 @@ internal object WidgetKit {
     }
 
     /** Today. Narrow: the ring (free). Wide: the full card with macros and buttons (Pro); free users get calories and one Pro link. */
-    private fun today(context: Context, d: WidgetData, opts: Bundle?): RemoteViews {
+    private fun today(context: Context, d: WidgetData, opts: Bundle?, id: Int): RemoteViews {
         val p = pal(context)
         val wDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)?.takeIf { it > 0 } ?: 250
         val hDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.takeIf { it > 0 } ?: 220
@@ -236,14 +268,25 @@ internal object WidgetKit {
         val ringFrac = frac(d.kcal, d.calTarget)
 
         if (wDp < 200) return RemoteViews(context.packageName, R.layout.widget_today_small).apply {
-            setImageViewBitmap(R.id.ws_ring, Draw.ring(context, 150, ringFrac, if (left != null && left < 0) p.fat else p.on, p.off))
+            // Three rings inside each other: calories (outside), protein (middle), water (inside).
+            val now = if (d.locked) listOf(0f, 0f, 0f) else listOf(ringFrac, frac(d.protein, d.proteinTarget), frac(d.waterMl, d.waterTarget))
+            val colors = listOf(if (left != null && left < 0) p.fat else p.on, p.carbs, 0xFF4FC3F7.toInt())
+            val before = WidgetPrefs.lastValues(context, "rings_$id", 3)
+            WidgetPrefs.saveValues(context, "rings_$id", now)
+            setImageViewBitmap(R.id.ws_ring, Draw.rings(context, 150, now.zip(colors), p.off))
+            setViewVisibility(R.id.ws_anim, View.GONE); setViewVisibility(R.id.ws_ring, View.VISIBLE)
+            // The rings sweep from where they were to where they are now.
+            if (before.zip(now).any { (a, b) -> kotlin.math.abs(a - b) > 0.01f })
+                playFrames(context, R.id.ws_anim, R.id.ws_ring, List(FRAMES) { i ->
+                    Draw.rings(context, 150, before.zip(now).map { (a, b) -> ease(a, b, i) }.zip(colors), p.off)
+                })
             when {
                 d.locked -> { setTextViewText(R.id.ws_kcal, "–"); setTextViewText(R.id.ws_sub, "Locked") }
                 left == null -> { setTextViewText(R.id.ws_kcal, n(d.kcal)); setTextViewText(R.id.ws_sub, "kcal eaten") }
                 left >= 0 -> { setTextViewText(R.id.ws_kcal, n(left)); setTextViewText(R.id.ws_sub, "kcal left") }
                 else -> { setTextViewText(R.id.ws_kcal, n(-left)); setTextViewText(R.id.ws_sub, "kcal over") }
             }
-            setContentDescription(R.id.ws_root, if (left != null && !d.locked) "${n(left)} calories left of ${n(d.calTarget)}" else "FitDecoded Today")
+            setContentDescription(R.id.ws_root, if (left != null && !d.locked) "${n(left)} calories left of ${n(d.calTarget)}. Protein ${d.protein} of ${d.proteinTarget ?: 0} grams. Water ${d.water(d.waterMl)}${d.waterTarget?.let { " of " + d.water(it) } ?: ""}." else "FitDecoded Today")
             setOnClickPendingIntent(R.id.ws_root, open(context, null, 0))
         }
 
@@ -251,7 +294,7 @@ internal object WidgetKit {
             val medium = hDp < 200
             val barW = (wDp - 32).coerceAtLeast(120)
             fun show(id: Int, on: Boolean) = setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
-            setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 52f)
+            setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 36f)
             setTextViewText(R.id.t_snap, "Snap meal")
 
             val morning = d.kcal == 0 && d.calTarget != null && !d.locked
@@ -263,7 +306,7 @@ internal object WidgetKit {
                     setTextViewText(R.id.t_big, n(d.kcal)); setTextViewText(R.id.t_label, "kcal eaten · set targets in the app")
                 }
                 morning -> {
-                    setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 34f)
+                    setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 28f)
                     val meal = (d.nextMeal ?: MealType.BREAKFAST).short()
                     setTextViewText(R.id.t_big, "What was\n$meal?".let { if (d.nextMeal == null) "What did\nyou eat?" else it })
                     setTextViewText(R.id.t_label, "${n(d.calTarget)} kcal to enjoy today")
@@ -285,9 +328,15 @@ internal object WidgetKit {
 
             val free = !d.pro
             val showMain = !d.locked && !morning && d.calTarget != null
-            show(R.id.t_bowl, !free || morning)
+            show(R.id.t_bowl, (!free && !medium) || morning)
             show(R.id.t_next, showMain && !free && !medium && next != null)
-            show(R.id.t_bar, showMain)
+            show(R.id.t_bar, showMain && (!medium || free))
+            // Medium height: number and "kcal left" on one line, so protein, carbs and fat fit below.
+            if (medium && !morning && showMain && !free) {
+                setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 30f)
+                setTextViewText(R.id.t_big, if (left!! >= 0) "${n(left)} kcal left" else "${n(-left)} kcal over")
+                show(R.id.t_label, false)
+            } else show(R.id.t_label, true)
             show(R.id.t_macros, showMain && !free)
             show(R.id.t_buttons, !free && (!medium || morning))
             show(R.id.t_pro, free)
@@ -326,7 +375,39 @@ internal object WidgetKit {
     }
 
     /** Water (free): today's amount and a one-tap glass. */
-    private fun water(context: Context, d: WidgetData) = RemoteViews(context.packageName, R.layout.widget_water).apply {
+    private fun water(context: Context, d: WidgetData, opts: Bundle?, id: Int) = RemoteViews(context.packageName, R.layout.widget_water).apply {
+        val wDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)?.takeIf { it > 0 } ?: 150
+        val hDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.takeIf { it > 0 } ?: 150
+        val short = hDp < 140
+        val wide = wDp >= 180
+        val f = if (d.locked) 0f else frac(d.waterMl, d.waterTarget)
+        // Narrow (2 cells): no glass, so the amount and button get the whole width. 3+ cells: a big glass on the right.
+        // 3+ cells: a big glass on the right. 2 cells: a smaller glass top right, beside the amount.
+        val glass = !short && wDp >= 180
+        val smallGlass = !short && !glass
+        setViewVisibility(R.id.ww_glass, if (glass) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.ww_glass_small, if (smallGlass) View.VISIBLE else View.GONE)
+        if (glass) setImageViewBitmap(R.id.ww_glass, Draw.glass(context, 68, 128, f))
+        if (smallGlass) setImageViewBitmap(R.id.ww_glass_small, Draw.glass(context, 44, 84, f))
+        setViewVisibility(R.id.ww_anim, View.GONE); setViewVisibility(R.id.ww_anim_small, View.GONE)
+        // The water rises from the old level to the new one, with a moving wave.
+        val was = WidgetPrefs.lastValues(context, "water_$id", 1)[0]
+        WidgetPrefs.saveValues(context, "water_$id", listOf(f))
+        if ((glass || smallGlass) && kotlin.math.abs(was - f) > 0.005f) {
+            val (gw, gh) = if (glass) 68 to 128 else 44 to 84
+            playFrames(context, if (glass) R.id.ww_anim else R.id.ww_anim_small, if (glass) R.id.ww_glass else R.id.ww_glass_small,
+                List(FRAMES) { i -> Draw.glass(context, gw, gh, ease(was, f, i), phase = i / FRAMES.toFloat()) })
+        }
+        val dn = context.resources.displayMetrics.density
+        setViewPadding(R.id.ww_col, (14 * dn).toInt(), (14 * dn).toInt(), ((if (glass) 92 else if (smallGlass) 60 else 14) * dn).toInt(), (14 * dn).toInt())
+        setViewVisibility(R.id.ww_sub, if (short) View.GONE else View.VISIBLE)
+        val toGo = d.waterTarget?.let { it - d.waterMl }
+        setTextViewText(R.id.ww_left, when {
+            toGo == null -> ""
+            toGo > 0 -> "${d.water(toGo)} to go"
+            else -> "Goal reached ✓"
+        })
+        setViewVisibility(R.id.ww_left, if (wide && !short && !d.locked && toGo != null) View.VISIBLE else View.GONE)
         setTextViewText(R.id.ww_amount, if (d.locked) "Water" else d.water(d.waterMl))
         setTextViewText(R.id.ww_sub, when {
             d.locked -> LOCKED
@@ -389,8 +470,14 @@ internal object WidgetKit {
             else -> "Start" to Routes.TRAIN
         }
         setTextViewText(R.id.wk_btn, label)
+        val p = d.planned
+        val startNow = d.pro && s == null && !d.trainedToday && p != null
+        if (startNow) setOnClickPendingIntent(R.id.wk_btn, PendingIntent.getActivity(context, 14,
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_START_DAY, p!!.id).putExtra(EXTRA_START_NAME, p.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        else setOnClickPendingIntent(R.id.wk_btn, open(context, route, 6))
         setContentDescription(R.id.wk_btn, if (!d.pro) "Unlock the workout widget with Pro" else "$label workout")
-        setOnClickPendingIntent(R.id.wk_btn, open(context, route, 6))
         setOnClickPendingIntent(R.id.wk_root, open(context, if (s != null) Routes.SESSION else Routes.TRAIN, 7))
     }
 
@@ -450,6 +537,61 @@ internal object Draw {
         return b
     }
 
+    /** Rings inside each other, outermost first, each filled clockwise from the top by its fraction. */
+    fun rings(context: Context, sizeDp: Int, parts: List<Pair<Float, Int>>, off: Int): Bitmap {
+        val (b, dn) = bmp(context, sizeDp, sizeDp); val c = Canvas(b)
+        val stroke = 10 * dn; val gap = 4 * dn
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
+        parts.forEachIndexed { i, (frac, color) ->
+            val inset = stroke / 2 + 2 * dn + i * (stroke + gap)
+            val r = RectF(inset, inset, b.width - inset, b.height - inset)
+            paint.color = off; c.drawArc(r, 0f, 360f, false, paint)
+            if (frac > 0f) { paint.color = color; c.drawArc(r, -90f, 360f * frac.coerceIn(0.02f, 1f), false, paint) }
+        }
+        return b
+    }
+
+    /** A glass that fills with water from the bottom: [frac] of the target. */
+    fun glass(context: Context, wDp: Int, hDp: Int, frac: Float, phase: Float = 0f): Bitmap {
+        val (b, dn) = bmp(context, wDp, hDp); val c = Canvas(b)
+        val w = b.width.toFloat(); val h = b.height.toFloat(); val inset = 6 * dn
+        val top = 8 * dn; val bottom = h - 4 * dn
+        val shape = Path().apply {
+            moveTo(inset, top); lineTo(w - inset, top)
+            lineTo(w - inset - 7 * dn, bottom - 10 * dn)
+            quadTo(w - inset - 8 * dn, bottom, w - inset - 18 * dn, bottom)
+            lineTo(inset + 18 * dn, bottom)
+            quadTo(inset + 8 * dn, bottom, inset + 7 * dn, bottom - 10 * dn)
+            close()
+        }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        c.save(); c.clipPath(shape)
+        fill.color = 0x22FFFFFF; c.drawRect(0f, 0f, w, h, fill)
+        if (frac > 0f) {
+            val level = bottom - (bottom - top - 6 * dn) * frac
+            fill.color = Color.WHITE
+            fill.shader = android.graphics.LinearGradient(0f, level, 0f, bottom, 0xFF8FD8FA.toInt(), 0xFF2F9BD6.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            val wave = Path().apply {
+                val step = w / 4; val x0 = -2 * step * phase
+                moveTo(x0, level)
+                var x = x0
+                while (x < w) { quadTo(x + step / 2, level - 4 * dn, x + step, level); quadTo(x + step * 1.5f, level + 4 * dn, x + step * 2, level); x += step * 2 }
+                lineTo(x, h); lineTo(x0, h); close()
+            }
+            c.drawPath(wave, fill); fill.shader = null
+            fill.color = 0x66FFFFFF
+            val rise = phase * 18 * dn
+            c.drawCircle(w * 0.38f, maxOf(level + 6 * dn, bottom - 14 * dn - rise), 2.5f * dn, fill)
+            c.drawCircle(w * 0.58f, maxOf(level + 6 * dn, bottom - 26 * dn - rise * 0.7f), 2f * dn, fill)
+        }
+        c.restore()
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dn; color = 0xCCFFFFFF.toInt() }
+        c.drawPath(shape, stroke)
+        stroke.strokeWidth = 3f * dn; stroke.color = 0x55FFFFFF
+        c.drawLine(inset + 9 * dn, top + 10 * dn, inset + 13 * dn, bottom - 20 * dn, stroke)
+        return b
+    }
+
     /** Monday to Sunday: ticked squares for trained days, an outline for today, letters below. */
     fun week(context: Context, wDp: Int, hDp: Int, trained: List<Boolean>, today: Int, lime: Int, off: Int): Bitmap {
         val (b, dn) = bmp(context, wDp, hDp); val c = Canvas(b)
@@ -493,6 +635,10 @@ internal object WidgetPrefs {
         return id to p.getInt("undo_ml", 0)
     }
     fun clearUndo(c: Context) = prefs(c).edit().remove("undo_id").apply()
+
+    fun lastValues(c: Context, key: String, n: Int): List<Float> =
+        prefs(c).getString("anim_$key", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == n } ?: List(n) { 0f }
+    fun saveValues(c: Context, key: String, v: List<Float>) = prefs(c).edit().putString("anim_$key", v.joinToString(",")).apply()
 
     fun markUpdated(c: Context) = prefs(c).edit().putLong("last_ok", System.currentTimeMillis()).apply()
     fun lastUpdated(c: Context) = prefs(c).getLong("last_ok", 0).takeIf { it > 0 }

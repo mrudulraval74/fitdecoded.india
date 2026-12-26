@@ -57,6 +57,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             intent?.data?.let { c.auth.handleCallback(it) }
             intent?.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
+            intent?.let(::startFromWidget)
         }
         publishShortcuts()
         setContent {
@@ -207,6 +208,20 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         intent.data?.let { container.auth.handleCallback(it) }
         intent.getStringExtra("route")?.takeIf { com.fitdecoded.india.ui.nav.R.isExternalEntry(it) }?.let { pendingRoute.value = it }
+        startFromWidget(intent)
+    }
+
+    /** The Workout widget's Start: begin today's plan day and open the workout (behind app lock, if it is on). */
+    private fun startFromWidget(intent: android.content.Intent) {
+        val dayId = intent.getLongExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_DAY, 0L)
+        if (dayId <= 0L) return
+        val name = intent.getStringExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_NAME) ?: "Workout"
+        intent.removeExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_DAY)
+        val repo = container.repo
+        container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { if (repo.sessionDao.open() == null) repo.startSession(name, dayId) }
+            pendingRoute.value = com.fitdecoded.india.ui.nav.R.SESSION
+        }
     }
 
     override fun onResume() {

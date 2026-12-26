@@ -26,7 +26,9 @@ abstract class BaseFitWidget : AppWidgetProvider() {
             try {
                 WidgetPrefs.scheduleMidnight(appCtx)
                 val data = WidgetKit.load(appCtx)
-                appWidgetIds.forEach { WidgetKit.render(appCtx, appWidgetManager, this@BaseFitWidget.javaClass, it, data) }
+                var anim = false
+                appWidgetIds.forEach { if (WidgetKit.render(appCtx, appWidgetManager, this@BaseFitWidget.javaClass, it, data)) anim = true }
+                if (anim) WidgetKit.settleLater(appCtx)
             } finally {
                 pending.finish()
             }
