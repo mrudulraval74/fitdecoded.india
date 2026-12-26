@@ -33,8 +33,8 @@ object ExerciseLimits {
      */
     fun problem(existingIds: List<Long>, newId: Long, name: String, where: String, isStretch: Boolean = false, stretchesNow: Int = 0): String? = when {
         newId in existingIds -> "$name is already in this $where"
-        existingIds.size >= MAX_ITEMS -> "This $where already has $MAX_ITEMS exercises and stretches, the most it can hold. Remove one to add another."
-        isStretch && stretchesNow >= MAX_STRETCHES -> "This $where already has $MAX_STRETCHES stretches, the most it can hold. Remove one to add another."
+        existingIds.size >= MAX_ITEMS -> "This $where already has ${existingIds.size} exercises and stretches; it can hold $MAX_ITEMS. Remove one to add another."
+        isStretch && stretchesNow >= MAX_STRETCHES -> "This $where already has $stretchesNow stretches; it can hold $MAX_STRETCHES. Remove one to add another."
         else -> null
     }
 

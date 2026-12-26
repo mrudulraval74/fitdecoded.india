@@ -48,4 +48,9 @@ class ExerciseLimitsTest {
         val all = com.fitdecoded.india.domain.MealType.entries.toSet()
         assertNull(com.fitdecoded.india.ui.screens.home.nextMealToLog(com.fitdecoded.india.domain.MealType.BREAKFAST, all))
     }
+
+    @Test fun limitMessageShowsTheRealCount() {
+        val old = (1L..34L).toList()
+        assertEquals(true, ExerciseLimits.problem(old, 99, "Barbell Curl", "day")!!.startsWith("This day already has 34 exercises"))
+    }
 }

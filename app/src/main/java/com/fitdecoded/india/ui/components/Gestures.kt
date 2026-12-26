@@ -114,7 +114,7 @@ fun <T> Modifier.swipeTabs(tabs: List<T>, current: T, onSelect: (T) -> Unit): Mo
  */
 @Composable
 fun DeleteConfirm(what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmDialog("Delete $what?", "This removes it from your log.", "Delete", onConfirm, onDismiss, destructive = true)
+    ConfirmDialog("Delete $what?", "It is removed from the app. Your other entries stay as they are.", "Delete", onConfirm, onDismiss, destructive = true)
 }
 
 /** A delete icon button that asks first. */
