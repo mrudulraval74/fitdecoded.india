@@ -19,7 +19,13 @@ data class ScannedSupplement(
 )
 
 /** Details read from a medicine strip, box or prescription line. */
-data class ScannedMedication(val name: String, val dosage: String, val form: String, val instructions: String, val prescribedBy: String)
+data class ScannedMedication(
+    val name: String, val dosage: String, val form: String, val instructions: String, val prescribedBy: String,
+    /** The reason written on the prescription or pack, if any. */
+    val writtenUse: String = "",
+    /** What this medicine is generally taken for, as the AI knows it. */
+    val commonUse: String = "",
+)
 
 /**
  * Photo scanning for health documents: lab reports, BP / glucose meter screens, supplement labels and medicine packs.
@@ -100,11 +106,15 @@ object DocumentScan {
     }
 
     // ---------------- Medicine strips, boxes, prescriptions ----------------
+    private const val MAX_USE = 120
     private const val MEDICATION_SYSTEM = "You read medicine packs (strip, box, bottle) or a single prescription line from a photo. " +
         "Return ONLY JSON: {\"name\":string,\"dosage\":string,\"form\":\"tablet\"|\"capsule\"|\"syrup\"|\"drops\"|\"inhaler\"|\"injection\"|\"cream\"|\"other\"," +
-        "\"instructions\":string,\"prescribed_by\":string}. " +
+        "\"instructions\":string,\"prescribed_by\":string,\"written_use\":string,\"common_use\":string}. " +
         "name is the brand or generic name as printed (e.g. \"Metformin\" or \"Glycomet\"). dosage is the strength (e.g. \"500 mg\"). " +
         "instructions only if printed or handwritten (e.g. \"1-0-1 after food\"). prescribed_by is the doctor's name on a prescription, else empty. " +
+        "written_use is the diagnosis or reason for this medicine only if it is written on the prescription or printed on the pack, else empty. " +
+        "common_use is what this medicine is most commonly taken for, in simple words, at most 10 words (e.g. \"High blood pressure\"). " +
+        "Leave common_use empty unless you are certain which medicine this is; many brands have similar names. " +
         "If several medicines are visible, return the most prominent one. Use empty strings for anything not visible. Never invent a dose."
 
     suspend fun readMedication(ai: AiService, image: Uri): ScannedMedication =
@@ -114,6 +124,7 @@ object DocumentScan {
         val name = o.str("name")
         if (name.isBlank()) throw AiException("Couldn't find a medicine name in that photo. Try a clearer photo of the strip or box.")
         val form = o.str("form").lowercase().takeIf { it in setOf("tablet", "capsule", "syrup", "drops", "inhaler", "injection", "cream", "other") } ?: "tablet"
-        return ScannedMedication(name, o.str("dosage"), form, o.str("instructions"), o.str("prescribed_by"))
+        return ScannedMedication(name, o.str("dosage"), form, o.str("instructions"), o.str("prescribed_by"),
+            writtenUse = o.str("written_use").take(MAX_USE), commonUse = o.str("common_use").take(MAX_USE))
     }
 }

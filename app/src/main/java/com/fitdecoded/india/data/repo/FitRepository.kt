@@ -851,6 +851,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
             prescribedBy = m.prescribedBy.trim(),
             unitLabel = m.unitLabel.trim().ifBlank { "dose" },
             notes = m.notes.trim(),
+            usedFor = m.usedFor.trim(),
         )
         return if (clean.id == 0L) medicalDao.insertMedication(clean) else { medicalDao.updateMedication(clean); clean.id }
     }

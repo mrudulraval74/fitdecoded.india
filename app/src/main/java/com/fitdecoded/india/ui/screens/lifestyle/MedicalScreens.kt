@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.*
+import com.fitdecoded.india.domain.MedicineUses
 import com.fitdecoded.india.notify.MedReminders
 import com.fitdecoded.india.notify.Reminders
 import com.fitdecoded.india.ui.components.*
@@ -491,6 +492,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
                             m.stockCount?.let { "Stock ${it.exact()} ${m.unitLabel}" },
                         ).joinToString(" · ")
                         Text(line1, style = MaterialTheme.typography.bodySmall, color = if (lowStock) FD.Warning else FD.TextMuted)
+                        m.useLine()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Text) }
                         Text("$scheduleText · taken today: $takesToday", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                     }
                     if (m.isActive) {
@@ -531,6 +533,14 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
     var isAsNeeded by remember { mutableStateOf(existing?.isAsNeeded ?: false) }
     var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var usedFor by remember { mutableStateOf(existing?.usedFor ?: "") }
+    var useIsCommon by remember { mutableStateOf(existing?.usedForIsCommon ?: false) }
+    // The name decides the suggestion, but never replaces what the user typed or what a prescription said.
+    fun suggestUse(fallback: String = "") {
+        if (usedFor.isNotBlank() && !useIsCommon) return
+        usedFor = MedicineUses.find(name) ?: fallback
+        useIsCommon = usedFor.isNotBlank()
+    }
     val ctx = LocalContext.current
     val actions = rememberActions()
     var scanning by remember { mutableStateOf(false) }
@@ -550,13 +560,17 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
                         form = r.form; unitLabel = FORM_DEFAULT_UNITS[r.form] ?: "dose"
                         if (r.instructions.isNotBlank()) instructions = r.instructions
                         if (r.prescribedBy.isNotBlank()) prescribedBy = r.prescribedBy
+                        if (r.writtenUse.isNotBlank()) { usedFor = r.writtenUse; useIsCommon = false } else suggestUse(r.commonUse)
                         scanned = true
                     }
                 }, busyLabel = "Reading medicine…")
                 if (scanned) Text("Filled from the photo. Check the name and strength against the pack before saving.",
                     style = MaterialTheme.typography.bodySmall, color = FD.Accent)
             }
-            TextInput(name, { name = it }, "Medication name (e.g. Metformin)")
+            TextInput(name, { name = it; suggestUse() }, "Medication name (e.g. Metformin)")
+            TextInput(usedFor, { usedFor = it; useIsCommon = false }, "Used for (e.g. High blood pressure)", singleLine = false,
+                supportingText = if (useIsCommon) "Common use, filled in for you. Change it if you take it for something else."
+                    else "Helps if you forget why you take it or lose the prescription.")
             TextInput(dosage, { dosage = it }, "Strength / dose (e.g. 500 mg, 50 mcg)")
             Text("Form", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
             ChoiceChips(MED_FORMS.map { it.first }, form, { k -> MED_FORMS.toMap()[k] ?: k }, { newForm ->
@@ -599,6 +613,8 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
                             isAsNeeded = isAsNeeded,
                             isActive = isActive,
                             notes = notes.trim(),
+                            usedFor = usedFor.trim(),
+                            usedForIsCommon = useIsCommon,
                         ),
                     )
                 },
@@ -641,6 +657,13 @@ fun MedicationDetailScreen(id: Long, back: () -> Unit) {
                     Modifier,
                     if (m.stockCount != null) m.unitLabel else "",
                     accent = if (lowStock) FD.Warning else FD.Text,
+                )
+            }
+            m.useLine()?.let { use ->
+                Text(use, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                if (m.usedFor.isBlank() || m.usedForIsCommon) Text(
+                    "This is the common use, not from your prescription. Tap Edit if you take it for something else, and ask your doctor or pharmacist if you're not sure.",
+                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
                 )
             }
             if (m.instructions.isNotBlank()) Text("Instructions: ${m.instructions}", style = MaterialTheme.typography.bodySmall, color = FD.Accent, modifier = Modifier.padding(top = 8.dp))

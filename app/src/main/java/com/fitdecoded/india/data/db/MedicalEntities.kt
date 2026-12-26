@@ -1,5 +1,6 @@
 package com.fitdecoded.india.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Entity
@@ -10,6 +11,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
+import com.fitdecoded.india.domain.MedicineUses
 import kotlinx.coroutines.flow.Flow
 
 /** Single-row personal medical & emergency (ICE) profile (id is always 1). Stored privately on device. */
@@ -47,7 +49,17 @@ data class Medication(
     val isAsNeeded: Boolean = false,
     val isActive: Boolean = true,
     val notes: String = "",
-)
+    /** What the user takes it for, e.g. "High blood pressure". */
+    @ColumnInfo(defaultValue = "") val usedFor: String = "",
+    /** True when [usedFor] is the medicine's common use filled in by the app, not something the user or a prescription said. */
+    @ColumnInfo(defaultValue = "0") val usedForIsCommon: Boolean = false,
+) {
+    /** Text for screens: the saved use, or the common use for medicines added before this was recorded. Null if unknown. */
+    fun useLine(): String? {
+        val common = if (usedFor.isBlank()) MedicineUses.find(name) else usedFor.takeIf { usedForIsCommon }
+        return common?.let { "Commonly used for: $it" } ?: usedFor.takeIf { it.isNotBlank() }?.let { "Used for: $it" }
+    }
+}
 
 /** Adherence entry for a medication (taken or skipped). */
 @Entity(
