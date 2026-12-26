@@ -358,7 +358,9 @@ private fun ExerciseBlock(
             OutlinedTextField(n, { n = it }, Modifier.fillMaxWidth(), label = { Text("Exercise notes") }, colors = fieldColors())
         }
         Spacer(Modifier.height(6.dp))
-        val type = ex.trackingType
+        // Mobility drills and stretches counted in reps (World's Greatest Stretch…) take no weight: reps only.
+        val type = if (ex.trackingType == "bodyweight_reps" &&
+            (com.fitdecoded.india.domain.Stretches.isYogaOrStretch(ex) || ex.name in com.fitdecoded.india.domain.Stretches.WARMUPS)) "reps_only" else ex.trackingType
         val wHdr = Units.weightUnit(wUnits).uppercase() + " ⇄"
         val wHdrMod = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Switch kg and lb for this exercise") { toggleUnits() }
         val dHdr = Units.distanceUnit(unitSys).uppercase()
@@ -369,6 +371,7 @@ private fun ExerciseBlock(
                 "weight_reps" -> { Text(wHdr, Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "bodyweight_reps" -> { Text("+$wHdr", Modifier.weight(0.95f).then(wHdrMod), style = MaterialTheme.typography.labelSmall, color = FD.Accent); Text("REPS", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
                 "duration" -> Text("SECONDS", Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+                "reps_only" -> Text("REPS", Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
                 else -> { Text(dHdr, Modifier.weight(0.95f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint); Text("MIN", Modifier.weight(0.85f), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
             }
             Text("RPE", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
@@ -444,6 +447,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
         )
     val prevText = prev?.let {
         when (type) {
+            "reps_only" -> it.reps?.let { rp -> "×$rp" }.orEmpty()
             "weight_reps", "bodyweight_reps" -> listOfNotNull(it.weightKg?.takeIf { wt -> wt > 0 }?.let { wt -> "${Units.kgToDisplay(wt, wUnits).trimmed()}${Units.weightUnit(wUnits)}" }, it.reps?.let { rp -> "×$rp" }).joinToString("")
             "duration" -> "${it.durationSec ?: 0}s"
             else -> "${Units.kmToDisplay((it.distanceM ?: 0.0) / 1000, unitSys).trimmed()}${Units.distanceUnit(unitSys)} ${(it.durationSec ?: 0) / 60}m"
@@ -465,6 +469,11 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
     }
     fun toggleDone() {
         val nowDone = !set.completed
+        // An empty set can't be ticked: it would count as done but is dropped when the workout is saved.
+        if (nowDone && (r.toIntOrNull() ?: 0) <= 0 && (d.toIntOrNull() ?: 0) <= 0 && (km.toDoubleOrNull() ?: 0.0) <= 0.0) {
+            actions.toast(when (type) { "duration" -> "Enter the seconds first"; "distance_duration" -> "Enter the distance or minutes first"; else -> "Enter the reps first" })
+            return
+        }
         actions.run { persistSet(nowDone) }
         if (nowDone) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -526,6 +535,7 @@ private fun SetRowUi(i: Int, set: WorkoutSet, prev: SetRow?, type: String, bestW
                 CompactField(r, { r = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} reps")
             }
             "duration" -> CompactField(d, { d = it }, Modifier.weight(1.8f), decimal = false, desc = "Set ${i + 1} seconds")
+            "reps_only" -> CompactField(r, { r = it }, Modifier.weight(1.8f), decimal = false, desc = "Set ${i + 1} reps")
             else -> { CompactField(km, { km = it }, Modifier.weight(0.95f), desc = "Set ${i + 1} distance"); CompactField(d, { d = it }, Modifier.weight(0.85f), decimal = false, desc = "Set ${i + 1} minutes") }
         }
         Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {

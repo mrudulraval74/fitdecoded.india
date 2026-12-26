@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -505,7 +506,25 @@ fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable Ro
 }
 
 @Composable
-fun Modifier.verticalScrollSafe(): Modifier = this.verticalScroll(androidx.compose.foundation.rememberScrollState())
+fun Modifier.verticalScrollSafe(): Modifier {
+    val state = androidx.compose.foundation.rememberScrollState()
+    // Coming back to a page whose content loads a moment later (a plan's exercises, a list) starts with nothing to
+    // scroll, which pulls the saved position to the top. Remember where the user was and go back there once the page
+    // is tall enough (or give up after a moment, or as soon as they scroll themselves).
+    var wanted by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var restored by remember { mutableStateOf(wanted == 0) }
+    LaunchedEffect(state) {
+        if (!restored) launch { kotlinx.coroutines.delay(1500); restored = true }
+        androidx.compose.runtime.snapshotFlow { Triple(state.maxValue, state.value, state.isScrollInProgress) }.collect { (max, v, dragging) ->
+            when {
+                !restored && dragging -> restored = true
+                !restored && max >= wanted -> { state.scrollTo(wanted); restored = true }
+                restored -> wanted = v
+            }
+        }
+    }
+    return this.verticalScroll(state)
+}
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {

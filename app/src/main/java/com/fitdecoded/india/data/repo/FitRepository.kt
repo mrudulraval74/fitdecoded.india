@@ -585,7 +585,9 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         for (exId in exercises.map { it.exerciseId }.distinct()) {
             val before = sessionDao.records(exId).associateBy { it.recordType }
             val after = TrainingMath.personalRecords(exId, sessionDao.exerciseHistory(exId))
-            newPrs += after.count { it.sessionId == sid && com.fitdecoded.india.domain.Hyrox.isImprovement(it.recordType, before[it.recordType]?.value, it.value) }
+            // Only beating an earlier best counts: the first time an exercise is done sets the starting point, so one
+            // set no longer announces "4 new personal records".
+            newPrs += after.count { r -> before[r.recordType]?.let { old -> r.sessionId == sid && com.fitdecoded.india.domain.Hyrox.isImprovement(r.recordType, old.value, r.value) } == true }
             sessionDao.replaceRecords(exId, after)
         }
         newPrs
