@@ -150,6 +150,17 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     title = { androidx.compose.material3.Text("Home screen widgets") },
                     text = {
                         androidx.compose.foundation.layout.Column {
+                            var hide by remember { mutableStateOf(com.fitdecoded.india.widget.WidgetPrefs.hideNumbers(ctx)) }
+                            androidx.compose.foundation.layout.Row(
+                                androidx.compose.ui.Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+                                    androidx.compose.material3.Text("Hide numbers", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                                    androidx.compose.material3.Text("Widgets show no calories or water. Always on with app lock.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                }
+                                androidx.compose.material3.Switch(hide, { hide = it; com.fitdecoded.india.widget.WidgetPrefs.setHideNumbers(ctx, it) })
+                            }
                             com.fitdecoded.india.widget.WidgetPin.options.forEach { o ->
                                 androidx.compose.foundation.layout.Row(
                                     androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 6.dp),

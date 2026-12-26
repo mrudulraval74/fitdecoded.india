@@ -10,6 +10,12 @@ class FitDecodedApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Light/dark switched: redraw the widgets, whose bars and ring are pictures in the old colours. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         com.fitdecoded.india.util.CrashReporter.install(this)

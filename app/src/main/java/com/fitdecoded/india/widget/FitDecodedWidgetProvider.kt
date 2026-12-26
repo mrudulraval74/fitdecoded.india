@@ -13,6 +13,7 @@ import com.fitdecoded.india.ui.components.friendlyMessage
 import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.util.Dates
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -23,6 +24,7 @@ abstract class BaseFitWidget : AppWidgetProvider() {
         val appCtx = context.applicationContext
         appCtx.container.appScope.launch(Dispatchers.IO) {
             try {
+                WidgetPrefs.scheduleMidnight(appCtx)
                 val data = WidgetKit.load(appCtx)
                 appWidgetIds.forEach { WidgetKit.render(appCtx, appWidgetManager, this@BaseFitWidget.javaClass, it, data) }
             } finally {
@@ -39,6 +41,8 @@ abstract class BaseFitWidget : AppWidgetProvider() {
 class FitDecodedWidgetProvider : BaseFitWidget() {
     companion object {
         const val ACTION_WATER_250 = "com.fitdecoded.india.widget.ACTION_WATER_250"
+        const val ACTION_WATER_UNDO = "com.fitdecoded.india.widget.ACTION_WATER_UNDO"
+        const val ACTION_MIDNIGHT = "com.fitdecoded.india.widget.ACTION_MIDNIGHT"
         fun refreshAll(context: Context) = WidgetKit.refreshAll(context)
     }
 }
@@ -53,7 +57,12 @@ class QuickLogWidgetProvider : BaseFitWidget()
  */
 class WidgetWaterReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != FitDecodedWidgetProvider.ACTION_WATER_250) return
+        when (intent.action) {
+            FitDecodedWidgetProvider.ACTION_MIDNIGHT -> { FitDecodedWidgetProvider.refreshAll(context); return }
+            FitDecodedWidgetProvider.ACTION_WATER_UNDO -> { undo(context); return }
+            FitDecodedWidgetProvider.ACTION_WATER_250 -> Unit
+            else -> return
+        }
         val pending = goAsync()
         val appCtx = context.applicationContext
         appCtx.container.appScope.launch(Dispatchers.IO) {
@@ -61,8 +70,32 @@ class WidgetWaterReceiver : BroadcastReceiver() {
                 val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
                 val ml = if (Units.isImperial(unitSys)) 237 else 250
                 runCatching { appCtx.container.repo.addWater(ml, Dates.today(), unitSys) }
-                    .onSuccess { withContext(Dispatchers.Main) { Toast.makeText(appCtx, "Added ${Units.fmtWater(ml, unitSys)} water", Toast.LENGTH_SHORT).show() } }
+                    .onSuccess { id -> WidgetPrefs.rememberGlass(appCtx, id, ml)
+                         withContext(Dispatchers.Main) { Toast.makeText(appCtx, "Added ${Units.fmtWater(ml, unitSys)} water", Toast.LENGTH_SHORT).show() } }
                     .onFailure { t -> withContext(Dispatchers.Main) { Toast.makeText(appCtx, Translator.translate(friendlyMessage(t)), Toast.LENGTH_SHORT).show() } }
+                FitDecodedWidgetProvider.refreshAll(appCtx)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    /** Tapping the amount right after a + removes that glass again. */
+    private fun undo(context: Context) {
+        val pending = goAsync()
+        val appCtx = context.applicationContext
+        appCtx.container.appScope.launch(Dispatchers.IO) {
+            try {
+                val (id, ml) = WidgetPrefs.pendingUndo(appCtx) ?: (null to 0)
+                if (id != null) {
+                    val entry = appCtx.container.repo.lifestyleDao.observeWater(Dates.today()).firstOrNull().orEmpty().firstOrNull { it.id == id }
+                    if (entry != null) {
+                        appCtx.container.repo.lifestyleDao.deleteWater(entry)
+                        val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
+                        withContext(Dispatchers.Main) { Toast.makeText(appCtx, "Removed ${Units.fmtWater(ml, unitSys)} water", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+                WidgetPrefs.clearUndo(appCtx)
                 FitDecodedWidgetProvider.refreshAll(appCtx)
             } finally {
                 pending.finish()

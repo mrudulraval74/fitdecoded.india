@@ -76,6 +76,6 @@ object R {
     fun isExternalEntry(route: String): Boolean =
         // Debug builds only: any screen can be opened from adb, for layout checks on every screen size.
         com.fitdecoded.india.BuildConfig.DEBUG ||
-        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP) ||
+        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP, TARGETS) ||
             Regex("supplement/\\d+").matches(route)
 }

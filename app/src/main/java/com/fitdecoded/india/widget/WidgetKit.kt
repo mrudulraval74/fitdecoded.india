@@ -28,6 +28,8 @@ import com.fitdecoded.india.container
 import com.fitdecoded.india.domain.AdaptiveCoach
 import com.fitdecoded.india.domain.MealType
 import com.fitdecoded.india.domain.Units
+import com.fitdecoded.india.ui.screens.home.activeDays
+import com.fitdecoded.india.ui.screens.home.computeActiveStreak
 import com.fitdecoded.india.ui.screens.home.defaultMeal
 import com.fitdecoded.india.ui.screens.home.nextMealToLog
 import com.fitdecoded.india.ui.screens.train.isScheduledToday
@@ -66,6 +68,8 @@ internal data class WidgetData(
     val planned: PlannedDay?,
     val week: List<Boolean>,
     val todayIndex: Int,
+    val streak: Int = 0,
+    val undoMl: Int? = null,
 ) {
     fun water(ml: Int) = Units.fmtWater(ml, if (imperial) "imperial" else "metric")
     val waterStep get() = if (imperial) "+ 8 oz" else "+ 250 ml"
@@ -112,7 +116,7 @@ internal object WidgetKit {
 
         return WidgetData(
             pro = c.billing.isPro.value,
-            locked = settings.biometricLock,
+            locked = settings.biometricLock || WidgetPrefs.hideNumbers(context),
             imperial = Units.isImperial(settings.unitSystem),
             kcal = totals?.kcal?.toInt() ?: 0,
             calTarget = targets?.let { t ->
@@ -133,6 +137,8 @@ internal object WidgetKit {
             planned = planned,
             week = (0..6).map { (monday + it) in trainedDays },
             todayIndex = date.dayOfWeek.value - 1,
+            streak = runCatching { computeActiveStreak(today, c.repo.activeDays(today)) }.getOrDefault(0),
+            undoMl = WidgetPrefs.pendingUndo(context)?.second,
         )
     }
 
@@ -165,14 +171,32 @@ internal object WidgetKit {
             runCatching {
                 val data = load(appCtx)
                 jobs.forEach { (cls, ids) -> ids.forEach { id -> render(appCtx, mgr, cls, id, data) } }
-            }
+                WidgetPrefs.markUpdated(appCtx)
+            }.onFailure { showStale(appCtx, mgr) }
+        }
+        WidgetPrefs.scheduleMidnight(appCtx)
+    }
+
+    /** Data couldn't be read: keep the last numbers and say when they're from. */
+    fun showStale(context: Context, mgr: AppWidgetManager) {
+        val at = WidgetPrefs.lastUpdated(context) ?: return
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+        mgr.getAppWidgetIds(ComponentName(context, FitDecodedWidgetProvider::class.java)).forEach { id ->
+            mgr.partiallyUpdateAppWidget(id, RemoteViews(context.packageName, R.layout.widget_fitdecoded).apply {
+                setTextViewText(R.id.t_next, "Last updated $time"); setViewVisibility(R.id.t_next, View.VISIBLE)
+            })
+        }
+        mgr.getAppWidgetIds(ComponentName(context, WaterWidgetProvider::class.java)).forEach { id ->
+            mgr.partiallyUpdateAppWidget(id, RemoteViews(context.packageName, R.layout.widget_water).apply {
+                setTextViewText(R.id.ww_sub, "Last updated $time")
+            })
         }
     }
 
     fun render(context: Context, mgr: AppWidgetManager, cls: Class<*>, id: Int, d: WidgetData) {
         val rv = when (cls) {
             WaterWidgetProvider::class.java -> water(context, d)
-            WorkoutWidgetProvider::class.java -> workout(context, d)
+            WorkoutWidgetProvider::class.java -> workout(context, d, mgr.getAppWidgetOptions(id))
             QuickLogWidgetProvider::class.java -> quickLog(context)
             else -> today(context, d, mgr.getAppWidgetOptions(id))
         }
@@ -278,7 +302,18 @@ internal object WidgetKit {
                 setImageViewBitmap(R.id.t_c_bar, Draw.line(context, mw, 5, frac(d.carbs, d.carbTarget), p.carbs, p.off))
                 setImageViewBitmap(R.id.t_f_bar, Draw.line(context, mw, 5, frac(d.fat, d.fatTarget), p.fat, p.off))
             }
-            setOnClickPendingIntent(R.id.t_root, open(context, null, 0))
+            val streakText = when {
+                d.trainedToday && d.streak >= 2 -> "${d.streak}-day streak · trained today ✓"
+                d.trainedToday -> "Trained today ✓"
+                d.streak >= 2 -> "${d.streak}-day streak"
+                else -> null
+            }
+            setTextViewText(R.id.t_streak, streakText ?: "")
+            show(R.id.t_streak, showMain && !free && !medium && streakText != null)
+            setTextViewText(R.id.t_water, d.waterStep)
+            setContentDescription(R.id.t_water, "Add ${d.waterStep.removePrefix("+ ")} of water")
+            setOnClickPendingIntent(R.id.t_water, addWater(context))
+            setOnClickPendingIntent(R.id.t_root, open(context, if (d.calTarget == null && !d.locked) Routes.TARGETS else null, 0))
             setOnClickPendingIntent(R.id.t_snap, open(context, Routes.SNAP, 2))
             setOnClickPendingIntent(R.id.t_search, open(context, Routes.FUEL, 3))
             setOnClickPendingIntent(R.id.t_pro, open(context, Routes.PAYWALL, 4))
@@ -293,7 +328,21 @@ internal object WidgetKit {
     /** Water (free): today's amount and a one-tap glass. */
     private fun water(context: Context, d: WidgetData) = RemoteViews(context.packageName, R.layout.widget_water).apply {
         setTextViewText(R.id.ww_amount, if (d.locked) "Water" else d.water(d.waterMl))
-        setTextViewText(R.id.ww_sub, if (d.locked) LOCKED else d.waterTarget?.let { "of ${d.water(it)}" } ?: "today")
+        setTextViewText(R.id.ww_sub, when {
+            d.locked -> LOCKED
+            d.undoMl != null -> "Added ${d.water(d.undoMl)} · tap to undo"
+            else -> d.waterTarget?.let { "of ${d.water(it)}" } ?: "today"
+        })
+        if (d.undoMl != null) {
+            val undo = PendingIntent.getBroadcast(context, 12,
+                Intent(context, WidgetWaterReceiver::class.java).setAction(FitDecodedWidgetProvider.ACTION_WATER_UNDO),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            setOnClickPendingIntent(R.id.ww_amount, undo); setOnClickPendingIntent(R.id.ww_sub, undo)
+            setContentDescription(R.id.ww_amount, "Undo the last ${d.water(d.undoMl)}")
+        } else {
+            setOnClickPendingIntent(R.id.ww_amount, open(context, Routes.WATER, 5))
+            setOnClickPendingIntent(R.id.ww_sub, open(context, Routes.WATER, 5))
+        }
         setTextViewText(R.id.ww_add, d.waterStep)
         setContentDescription(R.id.ww_add, "Add ${d.waterStep.removePrefix("+ ")} of water")
         setOnClickPendingIntent(R.id.ww_root, open(context, Routes.WATER, 5))
@@ -301,13 +350,15 @@ internal object WidgetKit {
     }
 
     /** Workout (Pro): today's planned day with Start, or the running workout with its timer and sets. */
-    private fun workout(context: Context, d: WidgetData) = RemoteViews(context.packageName, R.layout.widget_workout).apply {
+    private fun workout(context: Context, d: WidgetData, opts: Bundle?) = RemoteViews(context.packageName, R.layout.widget_workout).apply {
+        val short = (opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.takeIf { it > 0 } ?: 160) < 130
         val lime = 0xFFB9F36B.toInt(); val off = 0xFF2F3A3E.toInt()
         val s = d.session
         val live = s != null && !d.locked
         setViewVisibility(R.id.wk_timer, if (live) View.VISIBLE else View.GONE)
         setViewVisibility(R.id.wk_title, if (live) View.GONE else View.VISIBLE)
-        setViewVisibility(R.id.wk_foot, if (live) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.wk_foot, if (live && !short) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.wk_strip, if (short) View.GONE else View.VISIBLE)
         if (live) {
             setChronometer(R.id.wk_timer, SystemClock.elapsedRealtime() - s!!.activeMs, null, s.running)
             setTextViewText(R.id.wk_sub, "${s.name} is ${if (s.running) "running" else "paused"}")
@@ -422,5 +473,37 @@ internal object Draw {
             c.drawText(ch.toString(), r.centerX(), b.height - 3 * dn, text)
         }
         return b
+    }
+}
+
+/** Widget-only settings and small state: hide numbers, the last glass for undo, when data was last read. */
+internal object WidgetPrefs {
+    private fun prefs(c: Context) = c.getSharedPreferences("widget_prefs", Context.MODE_PRIVATE)
+    private const val UNDO_WINDOW_MS = 5 * 60_000L
+
+    fun hideNumbers(c: Context) = prefs(c).getBoolean("hide_numbers", false)
+    fun setHideNumbers(c: Context, hide: Boolean) { prefs(c).edit().putBoolean("hide_numbers", hide).apply(); WidgetKit.refreshAll(c) }
+
+    fun rememberGlass(c: Context, id: Long, ml: Int) =
+        prefs(c).edit().putLong("undo_id", id).putInt("undo_ml", ml).putLong("undo_at", System.currentTimeMillis()).apply()
+    /** The water entry the widget just added, while it can still be undone: (id, ml). */
+    fun pendingUndo(c: Context): Pair<Long, Int>? {
+        val p = prefs(c); val id = p.getLong("undo_id", 0)
+        if (id == 0L || System.currentTimeMillis() - p.getLong("undo_at", 0) > UNDO_WINDOW_MS) return null
+        return id to p.getInt("undo_ml", 0)
+    }
+    fun clearUndo(c: Context) = prefs(c).edit().remove("undo_id").apply()
+
+    fun markUpdated(c: Context) = prefs(c).edit().putLong("last_ok", System.currentTimeMillis()).apply()
+    fun lastUpdated(c: Context) = prefs(c).getLong("last_ok", 0).takeIf { it > 0 }
+
+    /** Wakes the widgets just after midnight so the new day starts at zero without opening the app. */
+    fun scheduleMidnight(c: Context) {
+        val am = c.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val at = LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() + 60_000
+        val pi = PendingIntent.getBroadcast(c, 13,
+            Intent(c, WidgetWaterReceiver::class.java).setAction(FitDecodedWidgetProvider.ACTION_MIDNIGHT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        runCatching { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi) }
     }
 }
