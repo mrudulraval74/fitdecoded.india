@@ -4,7 +4,7 @@
     android:previewLayout="@layout/widget_quick_log"
     android:description="@string/widget_desc_quick"
     android:minWidth="250dp"
-    android:minHeight="70dp"
+    android:minHeight="90dp"
     android:minResizeWidth="250dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"

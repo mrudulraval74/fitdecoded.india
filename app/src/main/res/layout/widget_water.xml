@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="12dp" android:id="@+id/ww_root">
-<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WATER" android:textColor="@color/widget_accent_text" android:textSize="12sp" android:textStyle="bold" />
-<TextView android:id="@+id/ww_amount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="1.2 L" android:textColor="@color/widget_water" android:textSize="20sp" android:textStyle="bold" />
-<TextView android:id="@+id/ww_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="of 2.5 L" android:textColor="@color/widget_muted" android:textSize="12sp" />
-<ProgressBar android:id="@+id/ww_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="6dp" android:max="100" android:progressTint="@color/widget_water" />
-<TextView android:id="@+id/ww_add" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/widget_btn_bg" android:gravity="center" android:minHeight="48dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:textColor="@color/widget_accent_text" android:textSize="13sp" android:textStyle="bold" android:text="+250 ml" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/ww_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/wg_dark_bg" android:clipToOutline="true">
+<ImageView android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="end|bottom" android:adjustViewBounds="true" android:scaleType="fitEnd" android:src="@drawable/widget_bottle" android:importantForAccessibility="no" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+  <TextView android:id="@+id/ww_amount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1.5 L" android:textColor="@color/wg_white" android:textSize="34sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:letterSpacing="-0.04" android:includeFontPadding="false"/>
+  <TextView android:id="@+id/ww_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="of 2.5 L" android:textColor="@color/wg_white_muted" android:textSize="14sp" android:layout_marginTop="4dp" />
+  <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+  <TextView android:id="@+id/ww_add" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@drawable/wg_pill_water" android:gravity="center" android:paddingLeft="16dp" android:paddingRight="16dp" android:text="+ 250 ml" android:textColor="@color/wg_on_water" android:textSize="15sp" android:textStyle="bold" />
 </LinearLayout>
+</FrameLayout>
