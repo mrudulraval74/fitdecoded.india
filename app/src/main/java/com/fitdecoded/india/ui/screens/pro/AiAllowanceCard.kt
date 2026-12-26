@@ -42,7 +42,7 @@ import com.fitdecoded.india.ui.theme.FD
 fun AiAllowanceCard(modifier: Modifier = Modifier) {
     val c = LocalContext.current.container
     val allowance by c.owner.aiAllowance.collectAsStateWithLifecycle()
-    val a = allowance ?: return
+    val a = allowance?.takeIf(::showsCredit) ?: return
     FDCard(padding = 14.dp, modifier = modifier) {
         Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -83,8 +83,11 @@ fun AiCreditChip(nav: (String) -> Unit, modifier: Modifier = Modifier) {
     val allowance by owner.aiAllowance.collectAsStateWithLifecycle()
     val remote by owner.state.collectAsStateWithLifecycle()
     if (!owner.configured || !remote.aiEnabled || remote.blocked) return
-    allowance?.let { AiCreditMenu(it, onPlans = { nav(R.PAYWALL) }, modifier = modifier) }
+    allowance?.takeIf(::showsCredit)?.let { AiCreditMenu(it, onPlans = { nav(R.PAYWALL) }, modifier = modifier) }
 }
+
+/** AI credit, answers and tokens are shown during the free trial and on Pro, not once the trial is over (free). */
+internal fun showsCredit(a: OwnerSync.AiAllowance): Boolean = a.tier != "free"
 
 @Composable
 internal fun AiCreditMenu(a: OwnerSync.AiAllowance, onPlans: () -> Unit, modifier: Modifier = Modifier) {

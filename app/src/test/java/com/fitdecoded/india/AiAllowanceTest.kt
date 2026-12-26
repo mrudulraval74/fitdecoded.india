@@ -10,6 +10,7 @@ import com.fitdecoded.india.ui.screens.pro.allowancePerk
 import com.fitdecoded.india.ui.screens.pro.usageLine
 import com.fitdecoded.india.owner.OwnerSync
 import com.fitdecoded.india.ui.screens.pro.creditNote
+import com.fitdecoded.india.ui.screens.pro.showsCredit
 import com.fitdecoded.india.ui.screens.pro.planName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -111,5 +112,12 @@ class AiAllowanceTest {
         assertEquals("Used up. Pick a plan", creditNote(AiAllowance("trial", "trial", 3.0, 0.0, null, false)))
         assertEquals("Used up. Back next month", creditNote(AiAllowance("free", "month", 5.0, 0.0, null, false)))
         assertEquals("On a lighter model", creditNote(AiAllowance("paid", "month", 40.0, 0.0, null, true)))
+    }
+
+    @Test fun creditShowsOnlyForTrialAndPro() {
+        assertTrue(showsCredit(AiAllowance("trial", "trial", 3.0, 3.0, null, false)))
+        assertTrue(showsCredit(AiAllowance("paid", "month", 40.0, 10.0, null, false)))
+        assertTrue(showsCredit(AiAllowance("weekly", "week", 10.0, 8.0, null, false)))
+        assertEquals(false, showsCredit(AiAllowance("free", "month", 5.0, 5.0, null, false)))
     }
 }
