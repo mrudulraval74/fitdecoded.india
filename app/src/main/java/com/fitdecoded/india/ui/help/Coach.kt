@@ -67,7 +67,11 @@ fun Modifier.coachTarget(id: String): Modifier = composed {
 }
 
 /** The picture slides of the old tour, opened from the App guide. */
-object TourRequests { val slides = mutableStateOf(false) }
+object TourRequests {
+    val slides = mutableStateOf(false)
+    /** The first-day tour is on screen (tourSeen is already true by then), so Today can hold back the First week card. */
+    val coachOpen = mutableStateOf(false)
+}
 
 /** One step: what to point at ([target], or null for a card in the middle), what it is, what to do and what happens. */
 data class CoachStep(val target: String?, val title: String, val text: String, val hint: String? = null)

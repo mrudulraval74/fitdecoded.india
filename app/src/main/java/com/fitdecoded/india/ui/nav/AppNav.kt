@@ -193,6 +193,7 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
                 appCtx.container.settings.setTourSeen(true)
             }
         }
+        LaunchedEffect(coach) { com.fitdecoded.india.ui.help.TourRequests.coachOpen.value = coach }
         if (coach && showBar) com.fitdecoded.india.ui.help.CoachTour(com.fitdecoded.india.ui.help.firstDaySteps) { coach = false }
         val slides by com.fitdecoded.india.ui.help.TourRequests.slides
         AnimatedVisibility(slides, enter = fadeIn(), exit = fadeOut()) {

@@ -54,6 +54,9 @@ fun FirstWeekCard(nav: (String) -> Unit, today: Long, tourSeen: Boolean) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
+    // Remembered before any early return, so the "hidden · Undo" snackbar keeps running after the card goes away.
+    val snack = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
     val version by FirstWeekPrefs.changes.collectAsStateWithLifecycle()
     val p = remember(version, today) { FirstWeekPrefs.snapshot(ctx) }
     if (p.startDay <= 0L || p.finished) return
@@ -89,8 +92,6 @@ fun FirstWeekCard(nav: (String) -> Unit, today: Long, tourSeen: Boolean) {
         FirstWeek.Show.CARD -> Unit
     }
 
-    val snack = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
     var open by rememberSaveable { mutableStateOf(false) }
     fun go(s: Step) = nav(routeFor(s, today))
 
