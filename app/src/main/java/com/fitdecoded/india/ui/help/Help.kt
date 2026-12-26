@@ -80,7 +80,7 @@ val PageTips: Map<String, String> = mapOf(
     R.RECIPE_LIBRARY to "Every recipe shows macros per serving. Open one for ingredients and steps.",
     R.SUPPLEMENTS to "Add what you take with stock count and expiry: you'll get a nudge before it runs out.",
     R.MEDICAL_PROFILE to "Fill in blood group, allergies and an emergency contact. Keep it current: it's what you'd show a first responder.",
-    R.MEDICATIONS to "Add each medicine with its dose times to get a reminder for every dose and a refill alert.",
+    R.MEDICATIONS to "Add each medicine with its dose times to get a reminder for every dose and a refill alert. The app fills in what common medicines are for; change it if yours is for something else.",
     R.CHALLENGES to "Pick a 30, 60 or 100-day challenge and tick it off daily to build a streak. Workouts, daily challenges and finished challenges earn XP that levels you up; every 7 active days earn a streak shield that saves your streak on a missed day.",
     R.COACH_CHAT to "Ask anything about training or food. You can also say things like \"log 2 rotis for lunch\".",
     R.CARE to "Quick first-aid steps and emergency numbers. In an emergency, call 112 first.",
