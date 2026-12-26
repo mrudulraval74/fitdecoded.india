@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.fitdecoded.india.R as AppR
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Exercise
@@ -533,22 +534,34 @@ fun targetText(e: com.fitdecoded.india.data.db.Exercise): Triple<String, String,
     else -> Triple("Reps", "${e.repRangeMin}–${e.repRangeMax}", "")
 }
 
-/** Uses open-library demo photos when available, then falls back to an animated local step guide. */
+/**
+ * Shows real-person photos of the start and the finish when there are any, else an animated step guide.
+ * The photos change by themselves until the user pauses or picks one. With animations turned off on the
+ * phone they stay still. Photos seen once stay on the phone, so they also show without internet.
+ */
 @Composable
 fun ExerciseDemo(exercise: Exercise) {
     val name = exercise.name
     val ctx = LocalContext.current
-    var images by remember(name) { mutableStateOf<List<String>>(emptyList()) }
+    var photos by remember(name) { mutableStateOf<com.fitdecoded.india.data.seed.OpenExercises.Photos?>(null) }
+    val images = photos?.urls.orEmpty()
     var failed by remember(name) { mutableStateOf(false) }
     LaunchedEffect(name) {
-        images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.fitdecoded.india.data.seed.OpenExercises.images(ctx, name)
+        photos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.fitdecoded.india.data.seed.OpenExercises.photos(ctx, name)
         }
     }
     if (images.isNotEmpty() && !failed) {
         var frame by remember(images) { mutableIntStateOf(0) }
         var loadedFrames by remember(images) { mutableStateOf(emptySet<Int>()) }
-        LaunchedEffect(images) { while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size } }
+        var playing by remember(images) { mutableStateOf(animationsOn(ctx)) }
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        LaunchedEffect(images, playing, lifecycle) {
+            // Stops while the app is in the background.
+            if (playing && images.size > 1) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (true) { kotlinx.coroutines.delay(1100); frame = (frame + 1) % images.size }
+            }
+        }
         FDCard(padding = 0.dp) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.medium).background(FD.Panel),
@@ -556,12 +569,12 @@ fun ExerciseDemo(exercise: Exercise) {
             ) {
                 if (frame !in loadedFrames) Text("Loading demo...", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
                 androidx.compose.animation.Crossfade(frame, label = "demo") { f ->
-                    coil.compose.AsyncImage(images[f], "$name demonstration, step ${f + 1}", Modifier.fillMaxSize(),
+                    coil.compose.AsyncImage(images[f], "$name, " + if (images.size == 1) "position" else if (f == 0) "start position" else "finish position", photoLoader(ctx), Modifier.fillMaxSize(),
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         onSuccess = { loadedFrames = loadedFrames + f },
                         onError = { failed = true })
                 }
-                if (frame in loadedFrames) {
+                if (frame in loadedFrames && images.size > 1) {
                     Surface(color = FD.Accent, shape = MaterialTheme.shapes.small, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
                         Text(if (frame == 0) "START" else "FINISH", style = MaterialTheme.typography.labelSmall, color = FD.OnAccent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
@@ -569,11 +582,28 @@ fun ExerciseDemo(exercise: Exercise) {
                 }
             }
         }
-        Text("Demo photos: free-exercise-db (public domain)", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
-    } else {
+        if (images.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FDChip("Start", !playing && frame == 0) { playing = false; frame = 0 }
+            FDChip("Finish", !playing && frame == 1) { playing = false; frame = 1 }
+            Spacer(Modifier.weight(1f))
+            IconButton({ playing = !playing }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause photos" else "Play photos", tint = FD.Accent) }
+        }
+        photos?.note?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
+        Text("Demo photos: free-exercise-db", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
+    } else if (photos != null) {
         ExerciseStepGuide(exercise)
     }
 }
+
+/** False when the user turned animations off in the phone's settings. */
+private fun animationsOn(ctx: android.content.Context): Boolean =
+    android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+
+@Volatile private var photoLoader: coil.ImageLoader? = null
+
+/** GitHub marks its photos as outdated after 5 minutes, so the usual loader would drop them without internet. This one keeps them. */
+private fun photoLoader(ctx: android.content.Context): coil.ImageLoader = photoLoader ?: coil.ImageLoader.Builder(ctx.applicationContext)
+    .respectCacheHeaders(false).build().also { photoLoader = it }
 
 @Composable
 private fun ExerciseStepGuide(exercise: Exercise) {

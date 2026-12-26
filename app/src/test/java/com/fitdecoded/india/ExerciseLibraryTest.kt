@@ -73,4 +73,48 @@ class ExerciseLibraryTest {
     @Test fun youtubeLinkIsAnEncodedSearch() {
         assertEquals("https://www.youtube.com/results?search_query=Farmer%27s+Walk+exercise+proper+form+tutorial", youtubeTutorialUrl("Farmer's Walk"))
     }
+
+    /** Exercises that still show written steps only. Remove a name here when it gets a real picture or clip; never add one for a new exercise without a reason. */
+    private val withoutPhotos = setOf(
+        "Kettlebell Swing", "Burpee", "Pike Push-up", "Side Plank",
+        "Hollow Body Hold", "Wall Sit", "Kettlebell Deadlift", "Clamshell",
+        "Single-leg Calf Raise", "Jumping Jacks", "High Knees", "Bear Crawl",
+        "Suryanamaskar (Sun Salutation)", "Outdoor Cycling", "Swimming (Freestyle)", "Hiking",
+        "Sprint Intervals", "HIIT Circuit", "Tabata Intervals", "Shadow Boxing",
+        "Zumba / Dance Workout", "Aerobics (Step)", "Badminton", "Football",
+        "Cricket (Practice / Match)", "Tennis", "Basketball", "Kabaddi",
+        "Yoga Flow", "Doorway Chest Stretch", "Standing Quadriceps Stretch", "Cobra Pose (Bhujangasana)",
+        "Downward Dog (Adho Mukha Svanasana)", "Kneeling Lat Stretch", "Wall Biceps Stretch", "Wrist Flexor Stretch",
+        "Seated Spinal Twist (Ardha Matsyendrasana)", "Butterfly Stretch (Baddha Konasana)", "Warrior II (Virabhadrasana II)", "Triangle Pose (Trikonasana)",
+        "Thread the Needle", "Happy Baby (Ananda Balasana)", "Tree Pose (Vrikshasana)", "Shavasana (Relaxation Pose)",
+        "Kettlebell Halo", "Kettlebell Halo with Overhead Extension", "HYROX SkiErg 1000 m", "HYROX Burpee Broad Jumps 80 m",
+        "HYROX Wall Balls 100 reps",
+    )
+
+    @Test fun everyExerciseHasRealPhotosExceptTheKnownOnes() {
+        val everything = all + com.fitdecoded.india.domain.Hyrox.exercises()
+        val missing = everything.map { it.name }.filter { OpenExercises.photos(open, it).urls.isEmpty() }.toSet()
+        assertEquals("no photos and not listed", emptySet<String>(), missing - withoutPhotos)
+        assertEquals("listed but has photos now", emptySet<String>(), withoutPhotos - missing)
+    }
+
+    @Test fun photoMatchesPointToRealExercisesAndPhotos() {
+        val matches = com.fitdecoded.india.data.seed.ExercisePhotoMatches
+        val ours = (all + com.fitdecoded.india.domain.Hyrox.exercises()).map { it.name.lowercase() }.toSet()
+        val library = open.associateBy { it.exercise.name }
+        matches.names.forEach { n ->
+            assertTrue("unknown exercise $n", n in ours)
+            assertTrue("$n has its own photos", library.values.none { it.exercise.name.lowercase() == n && it.images.isNotEmpty() })
+            val m = matches.find(n)!!
+            assertEquals("$n -> ${m.library}", 2, library[m.library]?.images?.size)
+        }
+    }
+
+    @Test fun photosStartWithTheStartPosition() {
+        val swapped = OpenExercises.photos(open, "Upright Row").urls
+        assertEquals(listOf("1.jpg", "0.jpg"), swapped.map { it.substringAfterLast('/') })
+        assertEquals(1, OpenExercises.photos(open, "Dead Hang").urls.size)
+        assertEquals(listOf("0.jpg", "1.jpg"), OpenExercises.photos(open, " push-UP ").urls.map { it.substringAfterLast('/') })
+        assertTrue(OpenExercises.photos(open, "My own exercise").urls.isEmpty())
+    }
 }

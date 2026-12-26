@@ -9,3 +9,12 @@ auth_welcome, coach_ai, fasting_habits, fuel_nutrition, health_wellness, home_to
 - **Checked on 16 Dec 2026:** none of the images shows a visible brand logo, trademark, text or a recognisable public figure.
 
 Before adding an image, record its source and licence here. For AI images, record the tool, and check that its terms allow commercial use.
+
+## Exercise photos
+
+The exercise pages load photos of real people from [free-exercise-db](https://github.com/yuhonas/free-exercise-db). They are not stored in the app.
+
+- **Stated licence:** The Unlicense (public domain).
+- **Doubt:** the maintainer writes that the origin of the images is unknown and use is at your own risk ([issue 2](https://github.com/yuhonas/free-exercise-db/issues/2)). In several photos the shirt shows the name Bodybuilding.com (checked on 26 Dec 2026), so another company may own them.
+- **Before release:** get the rights, or replace the photos with a set that is licensed for use in a paid app.
+- `ExercisePhotoMatches.kt` lists which of our own exercises use these photos.
