@@ -211,7 +211,7 @@ fun Modifier.zoomable(key: Any?): Modifier = composed {
 fun Actions.undoable(message: String, undo: suspend () -> Unit) {
     scope.launch {
         snackbar.currentSnackbarData?.dismiss()
-        if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+        if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
             runCatching { undo() }
         }
     }

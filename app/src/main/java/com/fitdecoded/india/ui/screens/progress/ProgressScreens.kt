@@ -127,7 +127,7 @@ fun ProgressScreen(
             bottom = { m ->
                 val goalKg = profile?.targetWeightKg
                 SmallTile(Icons.Default.Flag, goalKg?.let { "Goal: ${Units.fmtWeight(it, unitSys)}" } ?: "Your goals",
-                    if (goalKg != null && weightNow != null) "${Units.fmtWeight(kotlin.math.abs(goalKg - weightNow.weightKg), unitSys)} to go" else "What you're working towards",
+                    if (goalKg != null && weightNow != null) com.fitdecoded.india.domain.GoalText.line(goalKg, weightNow.weightKg, profile?.startWeightKg) { Units.fmtWeight(it, unitSys) } else "What you're working towards",
                     m, strong = true) { nav(R.GOALS) }
             },
         )

@@ -92,8 +92,7 @@ fun WeightHistoryScreen(nav: (String) -> Unit, back: () -> Unit) {
                 val cur = entries.first().weightKg
                 // Same start as the Progress tab: the first weigh-in, falling back to the profile's starting weight.
                 val startKg = entries.minByOrNull { it.timestamp }?.weightKg ?: p.startWeightKg
-                val left = kotlin.math.abs(p.targetWeightKg - cur)
-                val toGo = if (left < 0.05) "goal reached" else "${Units.fmtWeight(left, unitSys)} to go"
+                val toGo = com.fitdecoded.india.domain.GoalText.line(p.targetWeightKg, cur, startKg) { Units.fmtWeight(it, unitSys) }.lowercase()
                 Text("Goal progress: ${Units.fmtWeight(startKg, unitSys, false)} → ${Units.fmtWeight(cur, unitSys, false)} → ${Units.fmtWeight(p.targetWeightKg, unitSys)} ($toGo)",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }

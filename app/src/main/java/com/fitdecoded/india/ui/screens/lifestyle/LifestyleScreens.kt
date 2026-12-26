@@ -169,10 +169,12 @@ fun SleepScreen(back: () -> Unit) {
                 OutlinedButton({ picking = "bed" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Slept", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$bed", color = FD.Text) } }
                 OutlinedButton({ picking = "wake" }, Modifier.weight(1f).heightIn(min = 56.dp)) { Column { Text("Woke", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted); Text("$wake", color = FD.Text) } }
             }
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Woke up", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted, modifier = Modifier.padding(top = 8.dp))
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FDChip("Today", wakeDay == Dates.today()) { wakeDay = Dates.today() }
                 FDChip("Yesterday", wakeDay == Dates.today() - 1) { wakeDay = Dates.today() - 1 }
-                FDChip(Dates.fmtShort(wakeDay), wakeDay < Dates.today() - 1) { pickingWakeDate = true }
+                // Only a date once an older day is picked; "26 Dec" next to "Today" (the same day) was confusing.
+                FDChip(if (wakeDay < Dates.today() - 1) Dates.fmtShort(wakeDay) else "Other day", wakeDay < Dates.today() - 1) { pickingWakeDate = true }
             }
             Text("Duration: ${Dates.fmtDuration((hours * 3_600_000).toLong())}", style = MaterialTheme.typography.titleMedium, color = FD.Accent, modifier = Modifier.padding(vertical = 8.dp))
             RatingRow("Sleep quality", quality, { quality = it }, "Poor", "Great")
@@ -207,7 +209,7 @@ fun SleepScreen(back: () -> Unit) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${((s.sleepEnd - s.sleepStart) / 3_600_000.0).fmt1()} h · quality ${s.quality}/5")
-                        Text("${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Text("Woke ${Dates.fmtDow(s.epochDay)} · ${Dates.fmtTime(s.sleepStart)}–${Dates.fmtTime(s.sleepEnd)}" + if (s.notes.isNotBlank()) " · ${s.notes}" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     }
                     ConfirmDeleteButton("this sleep entry", { actions.run { repo.lifestyleDao.deleteSleep(s) }; actions.undoable("Sleep entry deleted") { repo.lifestyleDao.insertSleep(s) } })
                 }
