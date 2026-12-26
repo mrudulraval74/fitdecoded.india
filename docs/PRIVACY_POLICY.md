@@ -51,7 +51,7 @@ Data obtained through Health Connect is used **only to provide these features to
 
 When you scan a barcode and agree to online lookups, only the **barcode number** is sent to Open Food Facts to fetch the product's nutrition values.
 
-When you open an exercise from the open exercise library, its demonstration photos are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.
+When you open an exercise that has demonstration photos, they are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.
 
 If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.
 
