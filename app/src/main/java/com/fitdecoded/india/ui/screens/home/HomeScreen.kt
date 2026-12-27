@@ -303,9 +303,14 @@ fun HomeScreen(nav: (String) -> Unit) {
         val used = settings?.usedTools.orEmpty()
         val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
         val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
+        val tourSeen = settings?.tourSeen == true && !com.fitdecoded.india.ui.help.TourRequests.coachOpen.value
+        val hasSleepOrRecovery by remember(repo) { repo.lifestyleDao.observeHasSleepOrRecovery() }.collectAsStateWithLifecycle(false)
         val layout = remember(profile?.todayLayout, goal?.primaryGoal) {
             com.fitdecoded.india.domain.TodayLayout.parse(profile?.todayLayout, goal?.primaryGoal?.let { com.fitdecoded.india.domain.Goal.of(it) })
         }
+        // The First week card is on screen (running, and not switched off on the Arrange page).
+        val firstWeekShown = rememberFirstWeekOn(today, tourSeen) &&
+            layout.any { it.card == com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK && it.shown }
 
         // Rows that always show, even with Up next switched off: a running fast and the next dose are time-critical.
         val fastRow: (@Composable () -> Unit)? = fast?.let { f -> {
@@ -434,8 +439,9 @@ fun HomeScreen(nav: (String) -> Unit) {
                 proGuard.isPro -> add { ListRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions") { nav(R.coachChat()) } }
                 else -> add { ListRow(Icons.Default.RocketLaunch, "Start a transformation · PRO", "30–100 days: workouts, meals and reminders") { nav(R.TRANSFORMATION) } }
             }
-            // Readiness from sleep, soreness and training load (Pro)
-            add {
+            // Readiness from sleep, soreness and training load (Pro). Free users see it only once they log sleep or a
+            // recovery check-in, so it isn't a daily Pro advert on an empty score (FIT-53).
+            if (proGuard.isPro || hasSleepOrRecovery) add {
                 val rd = readiness?.takeIf { proGuard.isPro }
                 ListRow(Icons.Default.Bolt, "Readiness" + (rd?.score?.let { " $it%" } ?: ""), rd?.band ?: "One score from sleep, soreness and training",
                     trailing = {
@@ -443,8 +449,9 @@ fun HomeScreen(nav: (String) -> Unit) {
                         else Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint)
                     }) { proGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) { nav(R.RECOVERY) } }
             }
-            // One feature you haven't opened yet, only while someone is still finding their way around (under 10 tried).
-            if (settings != null && notTried.isNotEmpty() && used.size < 10) {
+            // One feature you haven't opened yet, only while someone is still finding their way around (under 10 tried),
+            // and not while the First week card shows, which already leads the way (FIT-53).
+            if (settings != null && notTried.isNotEmpty() && used.size < 10 && !firstWeekShown) {
                 val s = notTried[(today % notTried.size).toInt()]
                 add { ListRow(s.icon, s.title, "New to you · ${allTools.count { it.id in used }} of ${allTools.size} tried",
                     trailing = { LimeButton("Try", { nav(s.route) }) }) { nav(s.route) } }
@@ -470,7 +477,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                     com.fitdecoded.india.domain.TodayLayout.Card.NUTRIENTS -> if (e.shown) Nutrients()
                     // New users only: seven small steps for the first week (FIT-184).
                     com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK -> if (e.shown)
-                        FirstWeekCard(nav, today, tourSeen = settings?.tourSeen == true && !com.fitdecoded.india.ui.help.TourRequests.coachOpen.value)
+                        FirstWeekCard(nav, today, tourSeen = tourSeen)
                     com.fitdecoded.india.domain.TodayLayout.Card.SHORTCUTS -> if (e.shown) Shortcuts()
                     com.fitdecoded.india.domain.TodayLayout.Card.UP_NEXT -> when {
                         e.shown -> UpNext()

@@ -45,6 +45,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
+ * True while the First week card is on Today: started, not finished or hidden, the tour seen and within its 14 days.
+ * Up next leaves out its "New to you" row then, because the First week steps already lead the way (FIT-53).
+ */
+@Composable
+fun rememberFirstWeekOn(today: Long, tourSeen: Boolean): Boolean {
+    val ctx = LocalContext.current
+    val version by FirstWeekPrefs.changes.collectAsStateWithLifecycle()
+    return remember(version, today, tourSeen) {
+        val p = FirstWeekPrefs.snapshot(ctx)
+        p.startDay > 0L && !p.finished && !p.hidden && tourSeen && !FirstWeek.expired(p.startDay, today)
+    }
+}
+
+/**
  * First week card on Today (FIT-184). Closed: "First week · 3 of 7 done", a segmented bar and today's step with Go.
  * "See all" opens every step with its tick. Ticks come from database flows, so they change as soon as the user is back.
  * Shows only for people who finished setup on this version ([FirstWeekPrefs.startDay] set), after the tour.

@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -233,7 +234,11 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
         }
         val parsedKg = value.toDoubleOrNull()?.let { Units.displayToKg(it, unitSys) } ?: 0.0
         // The keyboard covers the Save button, so its ✓ key saves too.
-        NumberField(value, { value = it }, "Weight", Modifier.fillMaxWidth(), wUnit, isError = value.isNotEmpty() && parsedKg !in 25.0..300.0,
+        // The cursor starts in the weight box, so logging a weight is + › Weight › type › Save (FIT-53). Not when the page
+        // opens on the scale camera, which needs the screen first.
+        val weightFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { if (!startWithOcr) runCatching { weightFocus.requestFocus() } }
+        NumberField(value, { value = it }, "Weight", Modifier.fillMaxWidth().focusRequester(weightFocus), wUnit, isError = value.isNotEmpty() && parsedKg !in 25.0..300.0,
             onImeAction = { if (value.toDoubleOrNull() != null) save(false) })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton({ showDate = true }, Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(6.dp)); Text(Dates.relative(day), color = FD.Text) }

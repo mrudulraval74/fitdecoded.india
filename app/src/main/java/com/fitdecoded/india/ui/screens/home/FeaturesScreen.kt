@@ -82,7 +82,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
             )
         }
         item {
-            FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search tools, e.g. creatine, sleep, PDF")
+            FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Find a page, e.g. recipes, reports, settings")  // Same words as Jump to: one feature search (FIT-53)
         }
         if (q.isNotEmpty()) {
             val hits = tools.filter { it.matches(q) }
@@ -151,13 +151,13 @@ private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (
 
 /**
  * Your pinned tools as round icons in one card, four or five to a row so rows fill up and nothing scrolls
- * sideways. Used on Today and at the top of All tools. [onAll] adds an "All features" button at the end.
+ * sideways. Used on Today and at the top of All tools. [onAll] adds an "All tools" button at the end.
  */
 @Composable
 fun ShortcutGrid(tools: List<Tool>, onOpen: (Tool) -> Unit, modifier: Modifier = Modifier, onAll: (() -> Unit)? = null) {
     val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
     val cells = tools.take(MAX_PINNED_TOOLS).map { t ->
         GridItem(t.icon, t.title, pro = !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(t.route) != null) { onOpen(t) }
-    } + listOfNotNull(onAll?.let { GridItem(Icons.Default.Apps, "All features", onClick = it) })
+    } + listOfNotNull(onAll?.let { GridItem(Icons.Default.Apps, "All tools", onClick = it) })
     IconGrid(cells, modifier, columns = if (cells.size <= 4 || cells.size in 7..8) 4 else 5)
 }

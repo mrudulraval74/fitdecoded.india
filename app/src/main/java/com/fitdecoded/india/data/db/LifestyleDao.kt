@@ -46,6 +46,8 @@ interface LifestyleDao {
 
     @Query("SELECT * FROM recovery_entries ORDER BY epochDay DESC, timestamp DESC") fun observeRecovery(): Flow<List<RecoveryEntry>>
     @Query("SELECT * FROM recovery_entries WHERE epochDay = :day ORDER BY timestamp DESC LIMIT 1") fun observeRecoveryOn(day: Long): Flow<RecoveryEntry?>
+    /** True once any sleep or recovery check-in was logged: the Readiness score has something to work with (FIT-53). */
+    @Query("SELECT EXISTS(SELECT 1 FROM sleep_entries) OR EXISTS(SELECT 1 FROM recovery_entries)") fun observeHasSleepOrRecovery(): Flow<Boolean>
     @Query("SELECT * FROM recovery_entries WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay") suspend fun recoveryRange(from: Long, to: Long): List<RecoveryEntry>
     @Insert suspend fun insertRecovery(r: RecoveryEntry): Long
     @Update suspend fun updateRecovery(r: RecoveryEntry)

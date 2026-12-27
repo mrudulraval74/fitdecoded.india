@@ -285,7 +285,7 @@ private val guide = listOf(
         "Sign in or create an account, then finish the 5-step setup: your stats, training, health check, food preferences and daily targets.",
         "The app works offline. Cloud sync is optional and end-to-end encrypted with your sync passphrase.",
         "Four tabs sit at the bottom, two each side of the + Log button: Today, Food, Train and You. You holds Progress, Health and your profile behind one switch.",
-        "All tools lists every feature grouped like the tabs, with search: open it from All features on Today or All tools on your profile. Tap the star on a tool to pin it to Today.",
+        "All tools lists every feature grouped like the tabs, with search: open it from All tools on Today, in + Log or on your profile. Tap the star on a tool to pin it to Today.",
     )),
     GuideSection(Icons.Default.Home, "Home", listOf(
         "The big green card is the next thing to do: log a meal, start your workout or open your daily report.",

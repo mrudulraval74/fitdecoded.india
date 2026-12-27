@@ -58,7 +58,7 @@ private fun JumpSheet(onDismiss: () -> Unit, nav: (String) -> Unit) {
     }
 
     FDBottomSheet(onDismiss = onDismiss, title = "Jump to") {
-        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Any feature, e.g. water, HbA1c, recipes")
+        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Find a page, e.g. recipes, reports, settings")
         if (shown.isEmpty()) {
             Text("No feature matches \"$q\". Try another word.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
         }

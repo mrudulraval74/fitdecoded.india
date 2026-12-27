@@ -175,11 +175,11 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
 
     FDBottomSheet(onDismiss = onDismiss, title = "Log anything", containerColor = FD.Bg) {
         Text("One tap saves, with Undo. Anything else opens its page.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search, e.g. water, creatine, BP")
+        FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Search what to log, e.g. water, weight, BP")  // Only things to log; pages are in Jump to (FIT-53)
         Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
             val links = listOf(
                 GridItem(Icons.Default.History, "Activity log") { go(R.ACTIVITY_LOG) },
-                GridItem(Icons.Default.Apps, "All features") { go(R.features()) },
+                GridItem(Icons.Default.Apps, "All tools") { go(R.features()) },
             )
             if (q.isNotEmpty()) {
                 val hits = (food + quick + pages).matching()
