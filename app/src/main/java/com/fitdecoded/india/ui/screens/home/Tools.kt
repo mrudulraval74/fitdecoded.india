@@ -137,6 +137,7 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
 
     val A = ToolGroup.APP
     add(Tool("profile", A, "Profile", "Height, age, diet & units", Icons.Default.Person, R.EDIT_PROFILE, "edit"))
+    add(Tool("arrange_today", A, "Arrange Today", "Choose and order the cards on Today", Icons.Default.Dashboard, R.ARRANGE_TODAY, "layout order cards home customise customize hide"))
     add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.SETTINGS, "dark mode gujarati hindi"))
     add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification alarm"))
     if (accounts) add(Tool("account", A, "Account & sync", "Encrypted cloud sync", Icons.Default.CloudSync, R.ACCOUNT, "login sign in cloud"))

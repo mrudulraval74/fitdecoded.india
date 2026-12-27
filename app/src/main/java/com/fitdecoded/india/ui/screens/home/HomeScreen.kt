@@ -284,6 +284,48 @@ fun HomeScreen(nav: (String) -> Unit) {
         val nextMeal = nextMealToLog(defaultMeal(), meals.map { MealType.of(it.mealType) }.toSet())
         val logSlot = nextMeal ?: defaultMeal()
         val logTitle = nextMeal?.let { "Log ${it.label.lowercase()}" } ?: "Log food"
+
+        // Everything the cards need is read here, before the cards, so moving a card on the Arrange page (FIT-185)
+        // never moves a remembered value to another card.
+        val stepGoal = settings?.stepGoal ?: 8000
+        val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+        val wGoal = targets?.waterMl ?: 3000
+        val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
+        val allTools = rememberTools()
+        val pinnedTools = remember(allTools, settings?.pinnedTools, goal?.primaryGoal) {
+            val byId = allTools.associateBy { it.id }
+            (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
+        }
+        val fast by remember(repo) { repo.fastingDao.observeActive() }.collectAsStateWithLifecycle(null)
+        val program = settings?.transformation
+        val takenCount = dueDoses.count { it.takenAtMs != null }
+        val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
+        val used = settings?.usedTools.orEmpty()
+        val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
+        val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
+        val layout = remember(profile?.todayLayout, goal?.primaryGoal) {
+            com.fitdecoded.india.domain.TodayLayout.parse(profile?.todayLayout, goal?.primaryGoal?.let { com.fitdecoded.india.domain.Goal.of(it) })
+        }
+
+        // Rows that always show, even with Up next switched off: a running fast and the next dose are time-critical.
+        val fastRow: (@Composable () -> Unit)? = fast?.let { f -> {
+            val elapsed = System.currentTimeMillis() - f.startAt
+            ListRow(Icons.Default.Timer, "Fasting · ${Dates.fmtDuration(elapsed)} of ${f.targetHours}h",
+                if (elapsed >= f.targetHours * 3_600_000L) "Goal reached · tap to end your fast" else "Started ${Dates.fmtTime(f.startAt)} · tap to see or end it") { nav(R.FASTING) }
+        } }
+        val doseRow: (@Composable () -> Unit)? = nextDue?.let { d -> {
+            ListRow(Icons.Default.Vaccines, "Next dose: ${d.title}",
+                "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(d.schedule.hour, d.schedule.minute)}",
+                trailing = {
+                    LimeButton("Take", {
+                        actions.run("Logged ${d.title}", guardKey = "home_dose_${d.schedule.id}") {
+                            com.fitdecoded.india.ui.screens.lifestyle.takeDose(repo, d, sups, today)
+                        }
+                    })
+                }) { nav(R.MEDICATIONS) }
+        } }
+
+        @Composable fun MainCard() {
         BentoTop(
             big = { m ->
                 when {
@@ -336,12 +378,10 @@ fun HomeScreen(nav: (String) -> Unit) {
                 }
             },
         )
+        }
 
         // Water and steps
-        val stepGoal = settings?.stepGoal ?: 8000
-        val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-        val wGoal = targets?.waterMl ?: 3000
-        val wAdd = if (Units.isImperial(unitSys)) 237 to "+8 oz" else 250 to "+250 ml"
+        @Composable fun WaterSteps() {
         BentoRow(
             left = { m ->
                 SmallTile(Icons.Default.WaterDrop, "Water", "${Units.fmtWater(water, unitSys)} of ${Units.fmtWater(wGoal, unitSys)}", m,
@@ -353,8 +393,10 @@ fun HomeScreen(nav: (String) -> Unit) {
                     pill = steps?.takeIf { stepGoal > 0 }?.let { TilePill("${it * 100 / stepGoal}%") }) { nav(R.ACTIVITY) }
             },
         )
+        }
 
         // Protein, carbs, fat and fibre against today's targets
+        @Composable fun Nutrients() {
         val tg = targets
         if (tg == null) ListCard(listOf {
             ListRow(Icons.Default.Tune, "Set your daily targets", "Track protein, carbs and fat against a goal") { nav(R.TARGETS) }
@@ -363,48 +405,23 @@ fun HomeScreen(nav: (String) -> Unit) {
             Triple("Fat", nutrition.fat, tg.fatG.toDouble()), Triple("Fibre", nutrition.fibre, tg.fibreG.toDouble()),
         // Why today's target moved (training day, watch activity), so a changing number never looks random.
         ), note = calTargetNote) { nav(R.FUEL) }
-
-        // New users only: seven small steps for the first week (FIT-184). Below the numbers, so calories stay on top.
-        FirstWeekCard(nav, today, tourSeen = settings?.tourSeen == true && !com.fitdecoded.india.ui.help.TourRequests.coachOpen.value)
-
-        // Shows only when nothing protects the data; "Not now" hides it for a week.
-        BackupReminder(nav)
+        }
 
         // Your shortcuts: the few tools you use most (pinned from All tools), so the other 40+ stay
         // out of the way until you need them.
-        val allTools = rememberTools()
-        val pinnedTools = remember(allTools, settings?.pinnedTools, goal?.primaryGoal) {
-            val byId = allTools.associateBy { it.id }
-            (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
-        }
+        @Composable fun Shortcuts() {
         SectionTitle("Your shortcuts", action = "Edit", onAction = { nav(R.features(EDIT_SHORTCUTS)) })
         ShortcutGrid(pinnedTools, onOpen = { nav(it.route) }, onAll = { nav(R.features()) })
+        }
 
         // Up next: what is due now, one row each.
-        val fast by remember(repo) { repo.fastingDao.observeActive() }.collectAsStateWithLifecycle(null)
-        val program = settings?.transformation
-        val takenCount = dueDoses.count { it.takenAtMs != null }
-        val nextDue = dueDoses.firstOrNull { it.takenAtMs == null && !it.skipped }
-        val used = settings?.usedTools.orEmpty()
-        val notTried = remember(allTools, used) { allTools.filter { it.group != ToolGroup.APP && it.id !in used } }
+        @Composable fun UpNext() {
         ListCard(buildList {
             // A running fast is time-critical, so it shows on Today until it is ended.
-            fast?.let { f ->
-                val elapsed = System.currentTimeMillis() - f.startAt
-                add { ListRow(Icons.Default.Timer, "Fasting · ${Dates.fmtDuration(elapsed)} of ${f.targetHours}h",
-                    if (elapsed >= f.targetHours * 3_600_000L) "Goal reached · tap to end your fast" else "Started ${Dates.fmtTime(f.startAt)} · tap to see or end it") { nav(R.FASTING) } }
-            }
+            fastRow?.let { add(it) }
             // At most one more row: the most useful thing for today, never a Pro upsell first.
             when {
-                nextDue != null -> add { ListRow(Icons.Default.Vaccines, "Next dose: ${nextDue.title}",
-                    "$takenCount of ${dueDoses.size} taken · due ${com.fitdecoded.india.ui.screens.lifestyle.formatScheduleTime(nextDue.schedule.hour, nextDue.schedule.minute)}",
-                    trailing = {
-                        LimeButton("Take", {
-                            actions.run("Logged ${nextDue.title}", guardKey = "home_dose_${nextDue.schedule.id}") {
-                                com.fitdecoded.india.ui.screens.lifestyle.takeDose(repo, nextDue, sups, today)
-                            }
-                        })
-                    }) { nav(R.MEDICATIONS) } }
+                doseRow != null -> add(doseRow)
                 program != null && today <= program.endEpochDay -> {
                     val n = (today - program.startEpochDay + 1).toInt().coerceIn(1, program.lengthDays)
                     val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
@@ -433,11 +450,51 @@ fun HomeScreen(nav: (String) -> Unit) {
                     trailing = { LimeButton("Try", { nav(s.route) }) }) { nav(s.route) } }
             }
         })
+        }
 
-        // Level, streak and badges; a pop-up celebrates anything newly earned.
-        val rewards = rememberRewards(listOf(todaySessions.size, meals.size, activeStreak))
-        rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
+        // The cards in the user's order (FIT-185). key() keeps each card's own state with it when it moves.
+        // The backup reminder (never hidden) goes right after the first card that is on, so it stays near the top.
+        val firstOn = layout.indexOfFirst { it.shown }
+        layout.forEachIndexed { index, e ->
+            androidx.compose.runtime.key(e.card.id) {
+                when (e.card) {
+                    com.fitdecoded.india.domain.TodayLayout.Card.MAIN -> when {
+                        e.shown -> MainCard()
+                        // Off, but a workout is running: its card still shows, because it is time-sensitive.
+                        session != null -> BigTile(Icons.Default.PlayArrow, "Resume workout",
+                            session.name + if (session.status == "paused") " · paused" else " · in progress", Modifier.fillMaxWidth().height(150.dp)) {
+                            nav(if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(session.name)) R.HYROX else R.SESSION)
+                        }
+                    }
+                    com.fitdecoded.india.domain.TodayLayout.Card.WATER_STEPS -> if (e.shown) WaterSteps()
+                    com.fitdecoded.india.domain.TodayLayout.Card.NUTRIENTS -> if (e.shown) Nutrients()
+                    // New users only: seven small steps for the first week (FIT-184).
+                    com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK -> if (e.shown)
+                        FirstWeekCard(nav, today, tourSeen = settings?.tourSeen == true && !com.fitdecoded.india.ui.help.TourRequests.coachOpen.value)
+                    com.fitdecoded.india.domain.TodayLayout.Card.SHORTCUTS -> if (e.shown) Shortcuts()
+                    com.fitdecoded.india.domain.TodayLayout.Card.UP_NEXT -> when {
+                        e.shown -> UpNext()
+                        // Off, but a fast is running or a dose is due: those rows still show.
+                        fastRow != null || doseRow != null -> ListCard(listOfNotNull(fastRow, doseRow))
+                    }
+                    // Level, streak and badges.
+                    com.fitdecoded.india.domain.TodayLayout.Card.REWARDS -> if (e.shown) rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
+                }
+            }
+            // Shows only when nothing protects the data; "Not now" hides it for a week. Never hidden by the layout.
+            if (index == firstOn) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
+        }
+        if (firstOn < 0) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
+
+        // A pop-up celebrates anything newly earned, even with the Rewards card off.
         RewardsCelebration(rewards)
+
+        // Always at the end, so the page can be arranged again even with every card off.
+        TextButton({ nav(R.ARRANGE_TODAY) }, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
+            Icon(Icons.Default.Dashboard, null, Modifier.size(18.dp), tint = FD.Accent2)
+            Spacer(Modifier.width(6.dp))
+            Text("Arrange this page", color = FD.Accent2)
+        }
     }
     }
     }

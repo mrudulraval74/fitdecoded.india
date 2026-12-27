@@ -247,6 +247,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         page(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
         page(R.PROFILE) { ProfileScreen(go) }
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
+        screen(R.ARRANGE_TODAY) { com.fitdecoded.india.ui.screens.home.ArrangeTodayScreen(back) }
         screen(R.GUIDE) {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val sc = rememberCoroutineScope()

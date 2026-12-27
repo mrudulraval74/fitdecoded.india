@@ -1,5 +1,6 @@
 package com.fitdecoded.india.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,6 +32,8 @@ data class UserProfile(
     val mealPreferences: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** The user's order of the cards on Today, see [com.fitdecoded.india.domain.TodayLayout]; empty = the standard order for their goal. */
+    @ColumnInfo(defaultValue = "") val todayLayout: String = "",
 )
 
 /** Goal history: a new row each time the user changes goal, so past goals are preserved. */

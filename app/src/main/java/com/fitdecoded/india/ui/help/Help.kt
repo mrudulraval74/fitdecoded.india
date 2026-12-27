@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 /** One short, practical tip per screen, keyed by navigation route pattern. */
 val PageTips: Map<String, String> = mapOf(
     R.HOME to "Tap + in the middle of the bar to log anything, most things in one tap. The search icon jumps to any feature, and the ⋯ menu has your Activity log of everything you logged.",
+    R.ARRANGE_TODAY to "Switch Today's cards on or off and put them in your order. Hold the handle to drag, or use the arrows. A running workout and doses that are due always show.",
     R.ACTIVITY_LOG to "Everything you logged, newest first. Tap an entry to open it; tap the bin or swipe to delete, with Undo.",
     R.TRAIN to "Tap the big green card to begin today's workout, or to pick your own exercises if you have no plan. Tap a day under your plan to see its exercises, and Muscle map to see what you've trained and your best lifts.",
     R.FUEL to "Log food your way: Snap a meal, Search food, Barcode or Speak a meal. In the diary, tap a meal to add food to it, swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",

@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
         CoachMessage::class, BiomarkerEntry::class, CycleLog::class,
         MedicalProfile::class, Medication::class, MedicationIntake::class, ItemSchedule::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val NAME = "fitdecoded.db"
         /** Future schema changes add explicit Migration objects here; destructive fallback is never enabled. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         fun build(context: Context, name: String = NAME): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
@@ -130,5 +130,12 @@ val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `medications` ADD COLUMN `usedFor` TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE `medications` ADD COLUMN `usedForIsCommon` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v8: the user's own order of the cards on Today (FIT-185). Additive only; empty means the standard order. */
+val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `todayLayout` TEXT NOT NULL DEFAULT ''")
     }
 }

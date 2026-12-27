@@ -66,6 +66,7 @@ object R {
     const val CYCLE = "cycle"
     const val AUTH = "auth"; const val ACCOUNT = "account"
     const val ACTIVITY_LOG = "activity-log"
+    const val ARRANGE_TODAY = "today/arrange"
     const val BACKUP = "settings/backup"; const val PRIVACY = "settings/privacy"; const val ABOUT = "about"; const val GUIDE = "guide"
 
     /**

@@ -15,6 +15,8 @@ interface ProfileDao {
     @Query("SELECT * FROM user_profile WHERE id = 1") fun observe(): Flow<UserProfile?>
     @Query("SELECT * FROM user_profile WHERE id = 1") suspend fun get(): UserProfile?
     @Upsert suspend fun upsert(p: UserProfile)
+    /** Only the Today layout: no target recalculation, nothing else on the profile touched. */
+    @Query("UPDATE user_profile SET todayLayout = :layout, updatedAt = :now WHERE id = 1") suspend fun setTodayLayout(layout: String, now: Long)
 
     @Query("SELECT * FROM fitness_goals WHERE active = 1 ORDER BY startEpochDay DESC LIMIT 1") fun observeGoal(): Flow<FitnessGoal?>
     @Query("SELECT * FROM fitness_goals WHERE active = 1 ORDER BY startEpochDay DESC LIMIT 1") suspend fun currentGoal(): FitnessGoal?

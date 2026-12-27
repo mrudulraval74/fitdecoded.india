@@ -101,6 +101,8 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
         workoutDaysPerWeek = days, preferredWorkoutMinutes = minutes, equipment = equipment.joinToString(","), trainingPreferences = preferences,
         dietType = diet.name, customDiet = customDiet, allergies = allergies, intolerances = intolerances, foodsToAvoid = avoid,
         mealPreferences = mealPrefs, createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+        // Kept on a profile edit, or editing the profile would reset the user's Today layout.
+        todayLayout = existing?.todayLayout ?: "",
     )
 
     companion object {

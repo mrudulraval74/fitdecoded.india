@@ -78,6 +78,17 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-30 | About screen | Version 1.10.2 shown | Device | PASS (`about`) |
 | B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PENDING |
 | B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PENDING |
+| B-33 | Arrange Today: switch a card off (FIT-185) | Card gone from Today at once, still in All tools | Device | PASS (Nothing AIN065, Android 16, v1.11.0 (56), 27 Dec 2026): Water and steps off, Today without it |
+| B-34 | Arrange Today: move with the arrows | Order on Today follows | Device | PASS: Your shortcuts moved above Your first week, Today followed |
+| B-35 | Arrange Today: drag by the handle | Card moves several places in one drag, page doesn't scroll | Device | PASS after fix: first build moved one place then scrolled the page (rows not keyed to their card); fixed, Level and badges dragged up two places |
+| B-36 | Arrange Today: Use the standard order, then Undo | Standard order for the goal, button greyed; Undo brings the user's order back | Device | PASS |
+| B-37 | Arrange Today: order kept after restart | Same order after force-stop and reopen | Device | PASS |
+| B-38 | Arrange Today: every card off | Today still shows date, greeting, week strip, + and "Arrange this page" | Device | PASS |
+| B-39 | Arrange Today: running workout with Next step off | Resume workout card still shows | Device | PASS (empty test workout started, then discarded) |
+| B-40 | Arrange Today at 320 dp with text at 150% | Names and descriptions wrap, nothing cut, arrows and switch whole | Device | PASS after fix: descriptions were cut at 3 lines; limit removed |
+| B-41 | Arrange Today: order rules (standard by goal, new cards at the end, unknown ids skipped, round trip) | As described | Unit | PASS (`TodayLayoutTest`, 10 tests) |
+| B-42 | Arrange Today: order comes to a second phone with sync | Same order on the second phone | Device | BLOCKED: needs a second phone (stored on the profile row, which sync merges column by column) |
+| B-43 | Arrange Today with TalkBack | Rows read name, on/off and position; Move up/down actions work | Manual | PENDING (actions and descriptions are in the code, not yet tried with TalkBack on) |
 
 ## C. Food logging
 
