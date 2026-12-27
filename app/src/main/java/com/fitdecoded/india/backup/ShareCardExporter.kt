@@ -245,7 +245,7 @@ class ShareCardExporter(private val context: Context) {
         val canSaveToGallery: Boolean get() = android.os.Build.VERSION.SDK_INT >= 29
 
         private suspend fun saveToGallery(context: Context, bmp: Bitmap, prefix: String) {
-            check(canSaveToGallery) { "Saving needs Android 10 or newer. Use Share instead." }
+            if (!canSaveToGallery) throw com.fitdecoded.india.data.repo.ValidationException("Saving needs Android 10 or newer. Use Share instead.")
             val values = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "${prefix}_${System.currentTimeMillis()}.png")
                 put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -253,9 +253,9 @@ class ShareCardExporter(private val context: Context) {
                 put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create the image")
+            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw java.io.IOException("Could not create the image")
             try {
-                resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) } ?: error("Could not write the image")
+                resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) } ?: throw java.io.IOException("Could not write the image")
                 values.clear(); values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
             } catch (e: Exception) { resolver.delete(uri, null, null); throw e }

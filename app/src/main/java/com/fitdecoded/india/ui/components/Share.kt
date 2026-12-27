@@ -43,9 +43,11 @@ fun ShareSheet(title: String, onDismiss: () -> Unit, build: suspend AppContainer
     val actions = rememberActions()
     var format by remember { mutableStateOf(Format.POST) }
     fun go(target: Target) {
-        onDismiss()
-        actions.run(success = if (target == Target.SAVE) "Saved to Pictures/FitDecoded" else null, guardKey = "share") {
-            val card = build() ?: error("Nothing to share yet. Log something first.")
+        // Close the sheet only when the card is made. Closing it first ended this composable's coroutine scope, which
+        // cancelled the card while it was being drawn: Share did nothing at all (found in FIT-54 testing).
+        actions.run(success = if (target == Target.SAVE) "Saved to Pictures/FitDecoded" else null, guardKey = "share", onFinally = onDismiss) {
+            // ValidationException so this text reaches the user; error() showed "Something went wrong" (FIT-54).
+            val card = build() ?: throw com.fitdecoded.india.data.repo.ValidationException("Nothing to share yet. Log something first.")
             ShareCardExporter(ctx).shareStats(card, format, target).getOrThrow()
         }
     }

@@ -42,7 +42,11 @@ fun ActivityLogScreen(nav: (String) -> Unit, back: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var hidden by remember { mutableStateOf(emptySet<String>()) }
 
-    val entries by produceState<List<LogEntry>?>(null, days, refresh, units) {
+    // Reload when the page comes back into view: entries added elsewhere meanwhile (the home-screen widget, another
+    // page, sync) showed up only after leaving and reopening the log (found in FIT-54 testing).
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { refresh++ }
+
+    val entries by produceState<List<LogEntry>?>(null, days, refresh, units, today) {
         value = runCatching { loadActivityLog(c.repo, today - days + 1, today, units) }.getOrDefault(emptyList())
     }
 

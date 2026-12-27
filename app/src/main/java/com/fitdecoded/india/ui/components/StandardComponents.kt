@@ -361,7 +361,8 @@ fun FDSearchField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder, color = FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // Two lines so the example words stay readable with large text (130%+ cut them off, FIT-54 N-06).
+        placeholder = { Text(placeholder, color = FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FD.TextMuted) },
         trailingIcon = if (query.isNotEmpty()) {
             { IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear search", tint = FD.TextMuted) } }

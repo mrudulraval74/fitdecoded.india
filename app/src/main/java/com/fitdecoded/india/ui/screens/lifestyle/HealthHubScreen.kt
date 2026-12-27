@@ -85,7 +85,8 @@ fun HealthHubScreen(
                     // Free users can still do the check-in on the same page; the score there shows as Pro.
                     !isPro -> BigTile(Icons.Default.Bolt, "Recovery & readiness", recovery?.let { "Checked in · ${it.overall}/5" } ?: "Check in; the daily score is Pro", m, pro = true) { nav(R.RECOVERY) }
                     rd?.score != null -> BigTile(Icons.Default.Bolt, "Readiness ${rd.score}", "${rd.band} · ${rd.advice.substringBefore(". ").removeSuffix(".")}", m) { nav(R.RECOVERY) }
-                    else -> BigTile(Icons.Default.Bolt, "Check in", rd?.advice ?: "Get today's readiness score", m) { nav(R.RECOVERY) }
+                    // Short line: the engine's advice ("Log sleep, do a recovery check-in, or sync Health Connect…") was cut off with large text.
+                    else -> BigTile(Icons.Default.Bolt, "Check in", "Log sleep or a check-in to get today's score", m) { nav(R.RECOVERY) }
                 }
             },
             top = { m ->

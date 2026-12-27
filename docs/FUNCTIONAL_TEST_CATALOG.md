@@ -58,12 +58,12 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-10 | You tab root | Profile summary & links | Device | PASS (`profile`) |
 | B-11 | Health hub | Health tools | Device | PASS (`health_hub`) |
 | B-12 | Progress screen | Body charts | Device | PASS (`progress`) |
-| B-13 | "+" quick log sheet | Sheet with log actions | Manual | PENDING |
+| B-13 | "+" quick log sheet | Sheet with log actions | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): Water +250 ml then Undo puts it back to 2,250 ml; Start fast then Undo removes the fast |
 | B-14 | All features hub | All tool groups listed | Device | PASS (`features?group=`) |
 | B-15 | Features hub opened on a group | Food group selected | Device | PASS (`features?group=FOOD`) |
 | B-16 | Features search | Matches first, blank shows all | Unit | PASS (`CoachFeaturesTest.searchPutsMatchesFirstAndBlankShowsAll`) |
-| B-17 | Back from a sub-screen returns to the tab | Correct back stack | Manual | PENDING |
-| B-18 | Tab re-select pops to tab root | Root shown | Manual | PENDING |
+| B-17 | Back from a sub-screen returns to the tab | Correct back stack | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): Food (Back first closes the keyboard, then returns to Food), Train › History › Back, You › Measurements › Back |
+| B-18 | Tab re-select pops to tab root | Root shown | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): the bar only shows on tab root pages, so re-tapping the current tab keeps you on its root. It does not scroll back to the top (possible improvement, not a bug) |
 | B-19 | Encoded route arguments (spaces, symbols) | Route round-trips | Unit | PASS (`AuditFixesTest.brandPaletteWcagContrastAndEncodedRoutesWork`) |
 | B-20 | Text/background colours meet WCAG contrast | ≥ 4.5:1 | Unit | PASS (`AuditFixesTest.brandPaletteWcagContrastAndEncodedRoutesWork`) |
 | B-21 | Daily challenge rotates with no repeats in a cycle | New challenge daily | Unit | PASS (`CoachFeaturesTest.dailyChallengeRotatesWithoutRepeatsInACycle`) |
@@ -73,11 +73,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-25 | Activity log lists everything newest first | Timeline | Device | PASS (`activity-log`) |
 | B-26 | Activity log groups meals and totals per day | Correct totals | Unit | PASS (`DailyLogTest.groupsMealsAndTotalsPerDayNewestFirst`) |
 | B-27 | Activity log skips empty meals, keeps activity-only days | Correct days | Unit | PASS (`DailyLogTest.skipsEmptyMealsAndKeepsActivityOnlyDays`) |
-| B-28 | Activity log: delete entry + undo | Entry removed then restored | Manual | PENDING |
+| B-28 | Activity log: delete entry + undo | Entry removed then restored | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): 11 → 10 entries, Undo → 11 |
 | B-29 | How-to guide | Guide, tour, tips | Device | PASS (`guide`) |
 | B-30 | About screen | Version 1.10.2 shown | Device | PASS (`about`) |
 | B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PENDING |
-| B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PENDING |
+| B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): bar hidden while typing in Food search, back when the keyboard closes |
 | B-33 | Arrange Today: switch a card off (FIT-185) | Card gone from Today at once, still in All tools | Device | PASS (Nothing AIN065, Android 16, v1.11.0 (56), 27 Dec 2026): Water and steps off, Today without it |
 | B-34 | Arrange Today: move with the arrows | Order on Today follows | Device | PASS: Your shortcuts moved above Your first week, Today followed |
 | B-35 | Arrange Today: drag by the handle | Card moves several places in one drag, page doesn't scroll | Device | PASS after fix: first build moved one place then scrolled the page (rows not keyed to their card); fixed, Level and badges dragged up two places |
@@ -94,9 +94,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-46 | Old account links (Today sync badge, backup reminder "Cloud sync", Profile tile) | Open Backup & sync with the account part in view | Device | PASS after fix: first try only nudged the heading to the bottom edge; now scrolls it to the top (Today sync badge and Profile tile tried) |
 | B-47 | A shortcut or recent saved as "account" | Shows as Backup & sync, once | Unit + Device | PASS (`MergedToolsTest`, 4 tests); not tried on a phone with an old "account" shortcut |
 | B-48 | Recovery & readiness page (Pro) | Readiness score, advice and "Based on" parts above the check-in | Device | PASS: 60% Steady, advice and "Check-in 60%" shown after a test check-in (deleted afterwards) |
-| B-49 | Recovery & readiness page (free) | Locked readiness card with PRO; the check-in still saves | Device | PENDING: needs a free account (test account is Pro) |
-| B-50 | Health › Today | One Recovery & readiness tile (free users open the page, not the paywall); the old Recovery tile is now Steps | Device | PASS for Pro (Check in tile, Steps tile); free tile PENDING with B-49 |
+| B-49 | Recovery & readiness page (free) | Locked readiness card with PRO; the check-in still saves | Device | BLOCKED: the test install is still Pro after "Cancel test subscription" (Pro also comes from an owner grant), so the free view could not be shown on the phone. Covered by code review: free users get the locked card (ProLockedCard), and the check-in form does not depend on Pro |
+| B-50 | Health › Today | One Recovery & readiness tile (free users open the page, not the paywall); the old Recovery tile is now Steps | Device | PARTLY: PASS for Pro (Check in tile, Steps tile; also fits at font 1.3); free tile not shown on the phone, same reason as B-49 |
 | B-51 | Fitness goals and AI features | Already one page each: Edit profile has no goal picker; Settings › AI and All tools › AI features open the same page | Device | PASS: Edit profile has Activity, Fitness level and Diet but no goal; AI page is one route |
+| B-52 | The day changes at midnight while the app or widget is open | Today, logs and widget move to the new day without reopening | Code + Device | PARTLY (Nothing AIN065, Android 16, 27 Dec 2026): cannot set the phone clock without root. Code: `rememberToday()` wakes at midnight (and at least hourly), screens reload when it changes; the widget sets a midnight alarm (`ACTION_MIDNIGHT`) and refreshes on time or time-zone changes. Seen on the phone: the Activity log reloads when you come back to it |
 
 ## C. Food logging
 
@@ -462,10 +463,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | M-07 | Reminders map to deep-link routes | Correct screen | Unit | PASS (`AuditFixesTest.remindersMapToDeepLinkRoutes`) |
 | M-08 | Reminder notification opens the right screen | Opens screen | Manual | PENDING |
 | M-09 | Settings mesocycle lookup and med reminder masks | Correct | Unit | PASS (`AuditFixesTest.settingsMesocycleLookupAndMedReminderMasksWork`) |
-| M-10 | Home-screen widget shows today | Calories, water | Manual | PENDING |
-| M-11 | Widget +250 ml water | Water updated | Manual | PENDING |
-| M-12 | Widget Snap button opens camera | Camera | Manual | PENDING |
-| M-13 | App shortcuts (long press icon) | Open screens | Manual | PENDING |
+| M-10 | Home-screen widget shows today | Calories, water | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): after logging a 187 kcal food the widget showed 1,937 kcal left (187 of 2,124) and 2,750 ml water |
+| M-11 | Widget +250 ml water | Water updated | Manual | PASS after fixes (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3): "Added 250 ml water", Today showed the new total, widget Undo → "Removed 250 ml water". Bugs found and fixed in 1.11.3: the Activity log stayed stale until reopened (now reloads on return: 12 → 13 entries), and the "What was lunch?" widget cut off its Snap / Search / water buttons (now all three show) |
+| M-12 | Widget Snap button opens camera | Camera | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): widget Snap opens Snap a meal (AI consent first on an account that has not agreed); the Camera button opens the phone camera |
+| M-13 | App shortcuts (long press icon) | Open screens | Manual | PARTLY (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): the three shortcuts (Snap a meal, Log water, Train) are published, and the same intents open Water, Train and Snap from a cold start. A real long-press on the icon was not done |
 | M-14 | Active streak counts consecutive days | Correct | Unit | PASS (`AuditFixesTest.activeStreakCountsConsecutiveDaysFromTodayOrYesterday`) |
 
 ## N. Robustness
@@ -477,7 +478,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | N-03 | Rotate / resize mid-form | Values kept | Manual | PENDING |
 | N-04 | Process death and restore | Back where you were | Manual | PENDING |
 | N-05 | Airplane mode on every network feature | Friendly errors | Manual | PENDING |
-| N-06 | Large text (font scale 1.3) | No clipped text | Manual | PENDING |
+| N-06 | Large text (font scale 1.3) | No clipped text | Manual | PASS after fixes (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3, density 420, font 1.3): Today, + Log, Food, Train, You, Health, Arrange Today, Backup & sync and Recovery & readiness checked. Fixed in 1.11.3: search box hints were cut to one line (now wrap to two), and the Health "Check in" tile cut off its text (now a shorter line) |
 | N-07 | Keyboard doesn't hide form buttons (IME padding) | Buttons visible | Manual | PENDING |
 | N-08 | Release build (R8) runs | No missing classes | Device | PASS (69/69 screens, 0 crashes) |
 | N-09 | Android lint, release variant | No errors | Build | PASS (after fix, see O-01) |
@@ -508,9 +509,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | P-01 | Share icon on Today, Food, Weight, Sleep, Activity, Fasting, Measurements, Nutrition insights, Recipe | Opens the share sheet with Post 4:5 / Story 9:16 / Square 1:1 | Device | PASS (Today, Weight) |
 | P-02 | Share with nothing logged (e.g. Today just after midnight) | "Nothing to share yet" message, no empty card | Device | PASS (no image made; message text not captured) |
 | P-03 | Weight › Share › Story › Save to Photos | 1080×1920 PNG in Pictures/FitDecoded, content centred | Device | PASS |
-| P-04 | Share › Share | System share sheet; image plus caption with app link and #FitDecoded | Manual | PENDING |
-| P-05 | Long recipe or exercise name on a card | Text shrinks to fit, then ends with "…", never runs off the card | Manual | PENDING |
-| P-06 | Save to Photos on Android 9 or older | Button hidden; Share still works | Manual | PENDING |
+| P-04 | Share › Share | System share sheet; image plus caption with app link and #FitDecoded | Manual | PASS after fix (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3): recipe Share opens the system share list with the image and the caption (recipe, video link, app link). In 1.11.2 Share did nothing, because closing the size dialog cancelled the work |
+| P-05 | Long recipe or exercise name on a card | Text shrinks to fit, then ends with "…", never runs off the card | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3): "Moong dal chilla with hung curd" (31 characters, the longest recipe name) fits on one line of the 4:5 card with room to spare. Saved to Photos to check, then deleted |
+| P-06 | Save to Photos on Android 9 or older | Button hidden; Share still works | Manual | BLOCKED: no Android 9 (or older) phone available. Code hides Save to Photos below Android 10 (`canSaveToGallery`) |
 | P-07 | Photos screen (2+ photos) | No "Create progress reel" button (reel removed); "Before & after comparison" still shown | Build | PASS |
 
 ## Q. Large data, navigation and layout (1.10.4)

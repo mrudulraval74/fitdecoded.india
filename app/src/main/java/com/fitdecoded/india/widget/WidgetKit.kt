@@ -332,9 +332,16 @@ internal object WidgetKit {
                     setTextViewText(R.id.t_big, n(d.kcal)); setTextViewText(R.id.t_label, "kcal eaten · set targets in the app")
                 }
                 morning -> {
-                    setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 28f)
                     val meal = (d.nextMeal ?: MealType.BREAKFAST).short()
-                    setTextViewText(R.id.t_big, "What was\n$meal?".let { if (d.nextMeal == null) "What did\nyou eat?" else it })
+                    // Medium height: the question on one smaller line, or the Snap / Search / water buttons were cut off
+                    // at the bottom (found in FIT-54 testing: two 28sp lines + label + 48dp buttons is ~190dp).
+                    if (medium) {
+                        setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 22f)
+                        setTextViewText(R.id.t_big, if (d.nextMeal == null) "What did you eat?" else "What was $meal?")
+                    } else {
+                        setTextViewTextSize(R.id.t_big, TypedValue.COMPLEX_UNIT_SP, 28f)
+                        setTextViewText(R.id.t_big, "What was\n$meal?".let { if (d.nextMeal == null) "What did\nyou eat?" else it })
+                    }
                     setTextViewText(R.id.t_label, "${n(d.calTarget)} kcal to enjoy today")
                     setTextViewText(R.id.t_snap, "Snap")
                 }
