@@ -9,7 +9,7 @@ Run date: 2026-12-20.
 - **Device**: the screen is opened on the phone from a cold start with `am start --es route <route>`, then checked for a crash in logcat, for the right screen content (uiautomator dump), and with a screenshot.
 - **Manual**: needs a person or real hardware (camera, payment, notification timing, Health Connect, second phone, live AI). Listed so a tester can work through them; not run in this pass.
 
-Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
+Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part checked, the rest needs other hardware), `BLOCKED` (cannot run in this build or setup; the reason is given).
 
 ---
 
@@ -20,24 +20,26 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run).
 | A-01 | Cold start shows splash then the right stage | Splash → login / onboarding / Home depending on state | Unit | PASS (`AuditFixesTest.launchStageAlwaysRequiresLoginWhenAuthConfigured`) |
 | A-02 | Several accounts on one phone use normal launch stages | No stage skipped or repeated | Unit | PASS (`AuditFixesTest.multipleAccountsUseNormalLaunchStages`) |
 | A-03 | Signed-in, onboarded user goes straight to Home | Home opens, no login screen | Device | PASS (`home`) |
-| A-04 | Create account with valid email + password | Account created, no confirmation mail needed | Manual | PENDING |
-| A-05 | Create account with a malformed email | Inline validation error, nothing sent | Manual | PENDING |
-| A-06 | Create account with a short password | Validation error | Manual | PENDING |
-| A-07 | Sign in with wrong password | Clear error, stays on sign-in | Manual | PENDING |
-| A-08 | Sign in offline | "Can't reach server" style message, no crash | Manual | PENDING |
-| A-09 | Google sign-in | Account picker, signs in | Manual | PENDING |
-| A-10 | Forgot password request | Reset request accepted (mail needs SMTP) | Manual | PENDING |
-| A-11 | Auth callback deep link `fitdecoded://auth-callback` | Session picked up | Manual | PENDING |
-| A-12 | Restore card shown when the account has a cloud backup | "Welcome back" + restore / skip | Manual | PENDING |
+| A-04 | Create account with valid email + password | Account created, then the "Confirm your email" step (confirmation is on in production) | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): account created, "Confirm your email" page with resend timer, "I've confirmed: sign in" works after confirming |
+| A-05 | Create account with a malformed email | Inline validation error, nothing sent | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): "Enter a full email address, like name@example.com" under the field; button stays off |
+| A-06 | Create account with a short password | Validation error | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): "Use at least 8 characters" under the field; Create account stays off |
+| A-07 | Sign in with wrong password | Clear error, stays on sign-in | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): first try after idle hung ~2 min then said "No internet" (bug FIT-360, fixed); second try said "Wrong email or password." in 5 s and stayed on the page |
+| A-08 | Sign in offline | "Can't reach server" style message, no crash | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): airplane mode on, "No internet connection. Try again when you're online." within 4 s, no crash |
+| A-09 | Google sign-in | Account picker, signs in | Manual | BLOCKED: Google sign-in is hidden in this build because `google.web.client.id` is not set in local.properties. Set it and the Google provider in Supabase, then rerun |
+| A-10 | Forgot password request | Reset request accepted (mail needs SMTP) | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): "If an account exists, a reset link is on its way"; Supabase recorded recovery_sent_at at 17:57:33 UTC. Arrival in the inbox not checked |
+| A-11 | Auth callback deep link `fitdecoded://auth-callback` | Session picked up | Manual | PENDING: needs the owner to open the reset email on the phone, follow the link and set a new password |
+| A-12 | Restore card shown when the account has a cloud backup | "Welcome back" + restore / skip | Manual | PARTLY (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): cloud copy uploaded and confirmed in Supabase storage. Signing back in on the same phone goes straight to Today (correct: data is still here). The restore card shows only on a phone without this account's data, so it needs a second phone or a clean install |
 | A-13 | Onboarding: profile form keeps values on rotate/back | Values kept | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
 | A-14 | Onboarding: metric ↔ imperial switch converts entries | Height/weight converted | Unit | PASS (`AuditFixesTest.onboardingProfileFormSaverAndUnitSwitchingWork`) |
-| A-15 | Onboarding: finishing setup creates no workout plan | Train shows Your exercises and Generate with AI | Manual | Not run on a device |
-| A-16 | Onboarding: required field missing | Snackbar validation message | Manual | PENDING |
-| A-17 | Privacy policy consent shown before use | Must accept to continue | Manual | PENDING |
-| A-18 | Biometric app lock on start | Lock screen; unlock opens app | Manual | PENDING |
-| A-19 | Biometric cancelled | Stays locked, no crash | Manual | PENDING |
+| A-15 | Onboarding: finishing setup creates no workout plan | Train shows Your exercises and Generate with AI | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): new account after setup: Train shows Your exercises, Generate with AI, Workout plans "None yet" |
+| A-16 | Onboarding: required field missing | Snackbar validation message | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): step 1 "Enter your name to continue." / "Enter height between 100 and 250 cm."; step 2 "Pick at least one goal to continue."; step 3 "Pick any that apply, or \"None of these\"."; Continue stays off |
+| A-17 | Privacy policy consent shown before use | Must accept to continue | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): Get started with the boxes unticked stays on the consent page |
+| A-18 | Biometric app lock on start | Lock screen; unlock opens app | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): fingerprint accepted (system log "Succeeded"), app opened. Turning the lock on locked the app at once (bug FIT-361, fixed) |
+| A-19 | Biometric cancelled | Stays locked, no crash | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): Unlock then Back cancels the prompt (system: user cancelled), stays on "FitDecoded is locked", no crash; widgets show "Locked · open the app" |
 | A-20 | App lock off | No lock screen | Device | PASS (`home`) |
 | A-21 | Privacy policy screen opens | Policy text in app theme | Device | PASS (`settings/privacy`) |
+| A-22 | Setup limits: age, height, weight, target | Out-of-range values blocked with a message naming the limit | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): age 17/101 blocked, 18/100 allowed; height 99/251 blocked, 100/250 allowed; weight and target 24/301 blocked, 25/300 allowed; empty target allowed. Age-101 bottom message fixed (bug FIT-362) |
+| A-23 | Setup: rotate and Back in every step | Answers kept | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): step 1 rotated to landscape and back, name, date of birth, gender, height and weight kept; Back from step 2 to 1 and forward kept the answers and the goal |
 
 ## B. Home, navigation & features hub
 

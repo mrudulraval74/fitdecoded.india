@@ -229,7 +229,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                             Text("App lock", style = MaterialTheme.typography.titleSmall)
                             Text(if (canBio) "Require fingerprint/face or screen lock" else "Enable screen lock in phone settings", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                         }
-                        Switch(settings?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { ctx.container.settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                        Switch(settings?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { if (v) com.fitdecoded.india.AppLockEvents.enabledHere.tryEmit(Unit); ctx.container.settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
                     }
                 }
                 FDSettingRow(Icons.Default.Notifications, "Reminders & schedules", "Workout, water, meals, meds & supplements") { nav(R.REMINDERS) }

@@ -76,6 +76,9 @@ class MainActivity : FragmentActivity() {
                 // With the app lock on, the recent-apps preview mustn't show health data either.
                 val lockOn = settings?.biometricLock == true
                 LaunchedEffect(lockOn) { if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
+                // Turning the lock on in Settings mustn't lock the person out on the spot (FIT-52): the switch says so,
+                // and the lock starts the next time the app comes back from the background.
+                LaunchedEffect(Unit) { AppLockEvents.enabledHere.collect { unlocked = true } }
                 LaunchedEffect(settings != null) {
                     val s = settings ?: return@LaunchedEffect
                     if (!s.onboarded) delay(600)
@@ -322,4 +325,9 @@ internal fun resolveLaunchStage(
     authConfigured && !signedIn -> 4
     !onboarded -> 2
     else -> 3
+}
+
+/** Sent by the App lock switch when the person turns the lock on while using the app. */
+object AppLockEvents {
+    val enabledHere = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }

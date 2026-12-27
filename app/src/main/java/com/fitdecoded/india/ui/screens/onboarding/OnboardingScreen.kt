@@ -198,7 +198,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         val imp = Units.isImperial(form.units)
         when {
             form.name.isBlank() -> "Enter your name to continue."
-            Dates.age(form.dob) !in 18..100 -> "FitDecoded is for adults (18+). Check your date of birth."
+            Dates.age(form.dob) !in 18..100 -> if (Dates.age(form.dob) < 18) "FitDecoded is for adults (18+). Check your date of birth." else "Age must be 100 or under. Check your date of birth."
             (form.heightCm ?: 0.0) !in 100.0..250.0 -> if (imp) "Enter height in total inches (39–98 in, e.g. 5'9\" = 69)." else "Enter height between 100 and 250 cm."
             (form.weightKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter current weight between 55 and 660 lb." else "Enter current weight between 25 and 300 kg."
             form.target.isNotBlank() && (form.targetKg ?: 0.0) !in 25.0..300.0 -> if (imp) "Enter target weight between 55 and 660 lb." else "Enter target weight between 25 and 300 kg."

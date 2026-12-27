@@ -85,7 +85,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Fingerprint, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) { Text("App lock", style = MaterialTheme.typography.titleSmall); Text(if (canBio) "Require fingerprint/face or screen lock to open" else "Set up a screen lock on your phone to enable", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
-                        Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
+                        Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { if (v) com.fitdecoded.india.AppLockEvents.enabledHere.tryEmit(Unit); settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
                     }
                 }
                 NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local backups") { nav(R.BACKUP) }

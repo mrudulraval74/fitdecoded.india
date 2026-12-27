@@ -42,7 +42,12 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     val configured: Boolean get() = com.fitdecoded.india.BuildConfig.ACCOUNTS_ENABLED && baseUrl.startsWith("https://") && apiKey.isNotBlank()
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).build()
+    // The ping finds a connection that died while the app sat idle (mobile networks drop them silently); without it
+    // the first sign-in after a while waited the whole read timeout and then said "No internet" (FIT-52, A-07).
+    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS).connectionPool(okhttp3.ConnectionPool(5, 60, TimeUnit.SECONDS)).build()
+    /** Sign-in, sign-up and reset are small requests: answer within about 20 s instead of waiting two minutes. */
+    private val quickHttp = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
     private val jsonType = "application/json".toMediaType()
     private val refreshLock = Mutex()
 
@@ -235,15 +240,22 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     // ---------------- plumbing ----------------
     private fun Request.Builder.bearer(token: String) = header("Authorization", "Bearer $token")
 
-    private suspend fun request(req: Request): Pair<Int, String> = withContext(Dispatchers.IO) {
+    private suspend fun request(req: Request, quick: Boolean = false): Pair<Int, String> = withContext(Dispatchers.IO) {
         if (!configured) throw AuthException("Accounts aren't configured in this build.")
         try {
-            http.newCall(req.newBuilder().header("apikey", apiKey).build()).execute().use { r: Response -> r.code to (r.body?.string().orEmpty()) }
-        } catch (e: IOException) { throw AuthException("No internet connection. Try again when you're online.") }
+            (if (quick) quickHttp else http).newCall(req.newBuilder().header("apikey", apiKey).build()).execute().use { r: Response -> r.code to (r.body?.string().orEmpty()) }
+        } catch (e: java.io.InterruptedIOException) {
+            // A timeout: drop pooled connections so the next try opens a fresh one, and don't blame the user's internet.
+            http.connectionPool.evictAll()
+            throw AuthException("The server took too long to answer. Please try again.")
+        } catch (e: IOException) {
+            http.connectionPool.evictAll()
+            throw AuthException("No internet connection. Try again when you're online.")
+        }
     }
 
     private suspend fun post(path: String, body: JsonObject): JsonObject {
-        val (code, text) = request(Request.Builder().url(baseUrl + path).post(body.toString().toRequestBody(jsonType)).build())
+        val (code, text) = request(Request.Builder().url(baseUrl + path).post(body.toString().toRequestBody(jsonType)).build(), quick = true)
         if (code !in 200..299) {
             val msg = errorText(text)
             if (msg?.contains("Email not confirmed", true) == true || text.contains("email_not_confirmed")) throw EmailNotConfirmedException()
