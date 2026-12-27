@@ -124,8 +124,8 @@ fun FirstWeekCard(nav: (String) -> Unit, today: Long, tourSeen: Boolean) {
                 StepIcon(t, done = false, highlighted = true)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Today: ${t.title}", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(t.sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Today: ${t.title}", style = MaterialTheme.typography.titleSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(t.sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 LimeButton("Go", { go(t) })
@@ -152,7 +152,7 @@ fun FirstWeekCard(nav: (String) -> Unit, today: Long, tourSeen: Boolean) {
                     StepIcon(s, done, highlighted = s == t && !done)
                     Spacer(Modifier.width(12.dp))
                     Text(s.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                        color = if (done) FD.TextMuted else FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        color = if (done) FD.TextMuted else FD.Text, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     Icon(if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null,
                         tint = if (done) FD.Accent else FD.TextFaint, modifier = Modifier.size(22.dp))
                 }

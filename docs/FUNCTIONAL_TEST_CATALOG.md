@@ -40,6 +40,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | A-21 | Privacy policy screen opens | Policy text in app theme | Device | PASS (`settings/privacy`) |
 | A-22 | Setup limits: age, height, weight, target | Out-of-range values blocked with a message naming the limit | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): age 17/101 blocked, 18/100 allowed; height 99/251 blocked, 100/250 allowed; weight and target 24/301 blocked, 25/300 allowed; empty target allowed. Age-101 bottom message fixed (bug FIT-362) |
 | A-23 | Setup: rotate and Back in every step | Answers kept | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): step 1 rotated to landscape and back, name, date of birth, gender, height and weight kept; Back from step 2 to 1 and forward kept the answers and the goal |
+| A-24 | Start pages, goal cards and First week card on a small screen (320 dp wide) with text at 150% | No text cut, ticks and pills whole | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.21 (55), 27 Dec 2026): found cut First week title, cut goal subtitles with the "Popular" pill squeezing the tick, "No ads"/"New phone" pills cut to one word and the big start tiles cutting their subtitle; all fixed (titles and subtitles wrap, pills drop below the icon or shorten, big tiles grow with the text) |
 
 ## B. Home, navigation & features hub
 

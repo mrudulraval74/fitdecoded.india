@@ -189,11 +189,13 @@ fun DarkTile(icon: ImageVector, title: String, sub: String, modifier: Modifier =
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The pill sits at the end of the icon's line, or drops under the icon when that line is too narrow (320 dp
+        // screen, text at 150%: "No ads" was cut to "No", FIT-202). A custom layout so the tile reports the stacked
+        // height to BentoRow and the subtitle below isn't cut.
+        IconPillRow(Modifier.fillMaxWidth()) {
             Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = Color(0xFFB9F36B), modifier = Modifier.size(17.dp))
             }
-            Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
             pill?.let { DotPill(it) }
         }
         Column(Modifier.padding(top = 8.dp)) {
@@ -203,16 +205,67 @@ fun DarkTile(icon: ImageVector, title: String, sub: String, modifier: Modifier =
     }
 }
 
+/** An icon and an optional pill: on one line with the pill at the end when both fit, otherwise the pill under the icon. */
+@Composable
+private fun IconPillRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+    androidx.compose.ui.layout.Layout(content, modifier, object : androidx.compose.ui.layout.MeasurePolicy {
+        override fun androidx.compose.ui.layout.MeasureScope.measure(
+            measurables: List<androidx.compose.ui.layout.Measurable>, constraints: androidx.compose.ui.unit.Constraints,
+        ): androidx.compose.ui.layout.MeasureResult {
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val icon = measurables[0].measure(loose)
+            val pill = measurables.getOrNull(1)?.measure(loose)
+            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else icon.width + gap + (pill?.width ?: 0)
+            val inline = pill == null || icon.width + gap + pill.width <= width
+            val height = when {
+                pill == null -> icon.height
+                inline -> maxOf(icon.height, pill.height)
+                else -> icon.height + gap + pill.height
+            }.coerceIn(constraints.minHeight, constraints.maxHeight)
+            return layout(width, height) {
+                if (pill == null) { icon.place(0, (height - icon.height) / 2); return@layout }
+                if (inline) {
+                    val line = maxOf(icon.height, pill.height)
+                    icon.place(0, (line - icon.height) / 2)
+                    pill.place(width - pill.width, (line - pill.height) / 2)
+                } else {
+                    icon.place(0, 0)
+                    pill.place(0, icon.height + gap)
+                }
+            }
+        }
+
+        private fun h(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, width: Int): Int {
+            val icon = measurables[0]; val pill = measurables.getOrNull(1)
+            val ih = icon.minIntrinsicHeight(width)
+            if (pill == null) return ih
+            val fits = icon.maxIntrinsicWidth(ih) + gap + pill.maxIntrinsicWidth(Int.MAX_VALUE) <= width
+            val ph = pill.minIntrinsicHeight(width)
+            return if (fits) maxOf(ih, ph) else ih + gap + ph
+        }
+        private fun w(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>): Int =
+            measurables.sumOf { it.maxIntrinsicWidth(Int.MAX_VALUE) } + if (measurables.size > 1) gap else 0
+
+        override fun androidx.compose.ui.layout.IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, width: Int) = h(measurables, width)
+        override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, width: Int) = h(measurables, width)
+        override fun androidx.compose.ui.layout.IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, height: Int) =
+            measurables.maxOf { it.minIntrinsicWidth(height) }
+        override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, height: Int) = w(measurables)
+    })
+}
+
 /** "● Popular": a small dark pill with a green dot, for dark cards. */
 @Composable
 private fun DotPill(text: String) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFB9F36B)))
         Spacer(Modifier.width(5.dp))
-        Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        // 2 lines: wider than the whole tile at 320 dp with text at 150% ("New phone" showed as "New").
+        Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -234,10 +287,13 @@ fun SelectTile(icon: ImageVector, title: String, sub: String, selected: Boolean,
                 Box(Modifier.size(30.dp).clip(CircleShape).background(if (selected) Color.White else FD.Accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
                     Icon(icon, null, tint = if (selected) LogoGreen else FD.Accent, modifier = Modifier.size(17.dp))
                 }
-                Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
-                pill?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        color = if (selected) LogoGreen else FD.Accent, modifier = Modifier.padding(end = 6.dp))
+                // The pill gets only the room left between icon and tick, so the tick keeps its full size on narrow
+                // screens and large text (FIT-202, checked at 320 dp with text at 150%).
+                Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                    pill?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = if (selected) LogoGreen else FD.Accent)
+                    }
                 }
                 Box(
                     Modifier.size(26.dp).clip(CircleShape).background(if (selected) LogoGreen else Color.Transparent)
@@ -246,9 +302,12 @@ fun SelectTile(icon: ImageVector, title: String, sub: String, selected: Boolean,
                 ) { if (selected) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
             }
             Column(Modifier.padding(top = 8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall),
-                    color = if (selected) FDBrand.Charcoal else FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = if (selected) Color(0xFF35511D) else FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // 3 lines and line spacing that shrinks with the text: at 320 dp with text at 150% "Healthy weight gain"
+                // was cut and shrunk titles like "Body recomposition" had wide gaps between lines (FIT-202).
+                val titleSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontSize = titleSize, lineHeight = titleSize * 1.25f,
+                    color = if (selected) FDBrand.Charcoal else FD.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = if (selected) Color(0xFF35511D) else FD.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }

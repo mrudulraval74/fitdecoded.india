@@ -81,7 +81,8 @@ fun GymCodeEntry(onLinked: (String) -> Unit = {}) {
 
     val gym = state.gym
     if (gym != null || linked != null) {
-        Text("✓ Linked to ${gym?.name ?: linked}", style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
+        // The link belongs to this install, not the account (FIT-51), so a second account on the phone sees it too.
+        Text("✓ This phone is linked to ${gym?.name ?: linked}", style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
         return
     }
     val until = state.referralOpenUntil

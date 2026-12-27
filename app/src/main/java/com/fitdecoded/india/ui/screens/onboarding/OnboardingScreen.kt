@@ -639,6 +639,8 @@ private fun HealthStep(h: HealthForm, form: ProfileForm) {
             (r.cautions + r.mealNotes).take(4).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
         }
     }
+    // FIT-51: say the answers aren't final, so nobody stalls over a condition they aren't sure of.
+    Text("Not sure? Pick what you know now. You can change these any time in You › Health.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     Disclaimer("This is a safety filter, not a diagnosis. If you have a medical condition or are pregnant, ask your doctor before starting a new exercise programme.")
 }
 

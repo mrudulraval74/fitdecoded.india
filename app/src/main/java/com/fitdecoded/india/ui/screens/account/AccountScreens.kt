@@ -146,7 +146,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
         if (!createMode) {
-            BigTile(Icons.Default.Email, "Continue with email", "Sign in or create an account", Modifier.fillMaxWidth().height(150.dp)) {
+            BigTile(Icons.Default.Email, "Continue with email", "Sign in or create an account", Modifier.fillMaxWidth().heightIn(min = 150.dp).height(IntrinsicSize.Max)) {
                 runCatching { emailFocus.requestFocus() }
             }
             BentoRow(
@@ -270,7 +270,7 @@ private val EMAIL_SHAPE = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
 /** The welcome page (FIT-202 mockup): Get started, Sign in, Private, what you get and the language. */
 @Composable
 private fun WelcomeCards(onStart: () -> Unit, onSignIn: () -> Unit) {
-    BigTile(Icons.Default.AutoAwesome, "Get started", "Set up in about 2 minutes", Modifier.fillMaxWidth().height(170.dp), onClick = onStart)
+    BigTile(Icons.Default.AutoAwesome, "Get started", "Set up in about 2 minutes", Modifier.fillMaxWidth().heightIn(min = 170.dp).height(IntrinsicSize.Max), onClick = onStart)
     BentoRow(
         left = { m -> SmallTile(Icons.AutoMirrored.Filled.Login, "Sign in", "I have an account", m, onClick = onSignIn) },
         right = { m -> DarkTile(Icons.Default.Shield, "Private", "Data stays on phone", m, pill = "No ads") },
