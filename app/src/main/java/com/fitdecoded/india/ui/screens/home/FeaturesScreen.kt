@@ -43,9 +43,9 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
     val byId = remember(tools) { tools.associateBy { it.id } }
     val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
     val goal by c.repo.goal.collectAsStateWithLifecycle(null)
-    val pinnedIds = prefs?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)
+    val pinnedIds = canonicalToolIds(prefs?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal))
     val pinned = pinnedIds.mapNotNull { byId[it] }
-    val recent = prefs?.recentTools.orEmpty().mapNotNull { byId[it] }.filter { it.id !in pinnedIds }.take(3)
+    val recent = canonicalToolIds(prefs?.recentTools.orEmpty()).mapNotNull { byId[it] }.filter { it.id !in pinnedIds }.take(3)
     // "New" badges only once someone has found their way around a little, so a new user isn't shown 50 of them.
     val used = prefs?.usedTools.orEmpty()
     val showNew = used.size >= 3

@@ -388,9 +388,12 @@ internal fun RestoreCard(onSkip: () -> Unit) {
     }, { confirmReplace = false })
 }
 
-/** Account & sync settings: sign in/out, encrypted live sync, conflict handling, account deletion. */
+/**
+ * The account part of Backup & sync (see BackupSyncScreen): sign in/out, encrypted live sync, conflict handling and
+ * account deletion. Shown only when accounts are set up in this build.
+ */
 @Composable
-fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
+fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -400,9 +403,9 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
     var pass by remember { mutableStateOf("") }
     var pass2 by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
-    ScreenScaffold("Account & sync", back) {
+    run {
         val s = session
-        if (!c.auth.configured) { Disclaimer("Accounts aren't configured in this build."); return@ScreenScaffold }
+        if (!c.auth.configured) return
         if (s == null) {
             FDCard {
                 Icon(Icons.Default.CloudSync, null, tint = FD.Accent, modifier = Modifier.size(32.dp))
@@ -411,7 +414,7 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Sign in or create account", { nav(com.fitdecoded.india.ui.nav.R.AUTH) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Login)
             }
-            return@ScreenScaffold
+            return
         }
         FDCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -484,7 +487,6 @@ fun AccountScreen(nav: (String) -> Unit, back: () -> Unit) {
                 }
             }
         }
-        SectionTitle("Account")
         SecondaryButton("Sign out", { confirm = "signout" }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Logout)
         SecondaryButton("Delete account", { confirm = "delete" }, Modifier.fillMaxWidth(), icon = Icons.Default.DeleteForever, color = FD.Error)
         Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Profile › Settings › Privacy & delete data.")

@@ -75,7 +75,7 @@ val PageTips: Map<String, String> = mapOf(
     R.PHOTOS to "Use the same spot, light and pose each time. Photos stay private on this phone with location data removed.",
     R.WATER to "Tap the quick-add buttons through the day: small sips add up.",
     R.SLEEP to "Log bedtime and wake time each morning. Watch the 14-day trend rather than a single night.",
-    R.RECOVERY to "A 20-second check-in each morning keeps your readiness score honest.",
+    R.RECOVERY to "Today's readiness score and what it's based on, then a 20-second check-in that keeps it honest.",
     R.FASTING to "Pick a window like 14:10 or 16:8 and tap Start. You'll get a reminder when the fast ends.",
     R.MEAL_PLAN to "The page starts empty. Tap Generate with AI for a 7-day plan that follows your diet, allergies and targets, or add your own food.",
     R.RECIPE_LIBRARY to "Every recipe shows macros per serving. Open one for ingredients and steps.",
@@ -89,7 +89,8 @@ val PageTips: Map<String, String> = mapOf(
     R.SETTINGS to "Change units, theme and language here. App guide & tour are under About.",
     R.AI_SETTINGS to "Allow or stop AI features. AI is set up by FitDecoded, so there is nothing to configure.",
     R.REMINDERS to "Reminders skip themselves if you've already logged that thing today.",
-    R.BACKUP to "Make an encrypted backup before changing phones. Keep the password safe: it can't be recovered.",
+    R.BACKUP to "Back up to Google Drive or a file before changing phones, or sign in for cloud sync. Keep your backup password safe: it can't be recovered.",
+    R.ACCOUNT to "Back up to Google Drive or a file before changing phones, or sign in for cloud sync. Keep your backup password safe: it can't be recovered.",
     R.FEATURES to "Search for any tool by name. Everything in the app is listed here.",
 )
 
@@ -328,7 +329,7 @@ private val guide = listOf(
     ), R.AI_SETTINGS),
     GuideSection(Icons.Default.Settings, "Settings, backup & privacy", listOf(
         "Settings: units (metric/imperial), theme, language, reminders and app lock.",
-        "Backup & restore makes an encrypted ZIP. Keep the password safe: it cannot be recovered.",
+        "Backup & sync has everything for keeping a copy of your data: Google Drive backup, an encrypted backup file and, if you sign in, cloud sync. Keep the password safe: it cannot be recovered.",
         "Privacy lets you read the policy and delete all your data.",
         "Profile › About has this guide, the app tour and the app version.",
     ), R.SETTINGS),

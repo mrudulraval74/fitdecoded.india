@@ -267,7 +267,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.BIOMARKERS) { com.fitdecoded.india.ui.screens.lifestyle.BiomarkersScreen(back) }
         gated(R.CYCLE) { com.fitdecoded.india.ui.screens.lifestyle.CycleScreen(back) }
         page(R.AUTH) { com.fitdecoded.india.ui.screens.account.AuthScreen(onDone = back, onBack = back) }
-        screen(R.ACCOUNT) { com.fitdecoded.india.ui.screens.account.AccountScreen(go, back) }
+        screen(R.ACCOUNT) { com.fitdecoded.india.ui.screens.profile.BackupSyncScreen(go, back, showAccount = true) }
 
         screen(R.WEIGHT) { WeightHistoryScreen(go, back) }
         screen(R.WEIGHT_ADD, listOf(navArgument("ocr") { type = NavType.BoolType; defaultValue = false })) { AddWeightScreen(it.arguments!!.getBoolean("ocr"), back) }
@@ -359,7 +359,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         screen(R.FEATURES, listOf(navArgument("group") { type = NavType.StringType; defaultValue = "" })) {
             com.fitdecoded.india.ui.screens.home.FeaturesScreen(go, back, it.arguments?.getString("group").orEmpty())
         }
-        screen(R.BACKUP) { BackupScreen(back) }
+        screen(R.BACKUP) { com.fitdecoded.india.ui.screens.profile.BackupSyncScreen(go, back) }
         screen(R.PRIVACY) { PrivacyScreen(back) }
         screen(R.ABOUT) { AboutScreen(back, go) }
     }

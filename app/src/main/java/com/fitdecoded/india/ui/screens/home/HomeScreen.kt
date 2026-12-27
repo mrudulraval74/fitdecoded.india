@@ -294,7 +294,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         val allTools = rememberTools()
         val pinnedTools = remember(allTools, settings?.pinnedTools, goal?.primaryGoal) {
             val byId = allTools.associateBy { it.id }
-            (settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
+            canonicalToolIds(settings?.pinnedTools ?: defaultPinnedFor(goal?.primaryGoal)).mapNotNull { byId[it] }
         }
         val fast by remember(repo) { repo.fastingDao.observeActive() }.collectAsStateWithLifecycle(null)
         val program = settings?.transformation

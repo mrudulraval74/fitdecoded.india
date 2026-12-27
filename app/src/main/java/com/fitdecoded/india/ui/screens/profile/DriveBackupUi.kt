@@ -89,7 +89,7 @@ private fun whenLabel(ms: Long): String = "${Dates.fmtDay(Dates.dayOf(ms))}, " +
     java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0)
 
 /**
- * Settings › Backup & restore › Google Drive. Not connected: what it is and "Connect Google Drive". Connected:
+ * Backup & sync › Google Drive. Not connected: what it is and "Connect Google Drive". Connected:
  * status, last successful backup and its size (read from Drive), Back up now, Restore, nightly backup and
  * Disconnect. Google Drive is optional: nothing else in the app needs it.
  */
@@ -147,7 +147,7 @@ fun DriveBackupCard() {
     SectionTitle("Google Drive")
     FDCard {
         if (!connected) {
-            Text("Backup & Restore", style = MaterialTheme.typography.titleMedium)
+            Text("Back up to Google Drive", style = MaterialTheme.typography.titleMedium)
             Text("Keep your FitDecoded data safe with Google Drive backup.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Connect Google Drive", { connect() }, Modifier.fillMaxWidth(), icon = Icons.Default.CloudUpload)

@@ -71,8 +71,18 @@ const val MAX_PINNED_TOOLS = 10
 fun toolIdForRoute(route: String?): String? = route?.let { routeToTool[it.substringBefore('?')] }
 
 private val routeToTool: Map<String, String> by lazy {
-    buildTools(0L, "breakfast", accounts = true).associate { it.route.substringBefore('?') to it.id }
+    buildTools(0L, "breakfast", accounts = true).associate { it.route.substringBefore('?') to it.id } +
+        (R.ACCOUNT to "backup")  // the account link opens Backup & sync
 }
+
+/**
+ * Tool ids that were merged into another tool (UX tracker A12). Shortcuts and recents saved under an old id open the
+ * tool it became, so nothing a user pinned disappears.
+ */
+val MERGED_TOOL_IDS: Map<String, String> = mapOf("account" to "backup")
+
+/** [ids] with merged tools replaced by the tool they became, keeping the first position of each. */
+fun canonicalToolIds(ids: List<String>): List<String> = ids.map { MERGED_TOOL_IDS[it] ?: it }.distinct()
 
 /** Every tool in the app, in the order shown inside each group (most used first). */
 @Composable
@@ -140,10 +150,11 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("arrange_today", A, "Arrange Today", "Choose and order the cards on Today", Icons.Default.Dashboard, R.ARRANGE_TODAY, "layout order cards home customise customize hide"))
     add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.SETTINGS, "dark mode gujarati hindi"))
     add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification alarm"))
-    if (accounts) add(Tool("account", A, "Account & sync", "Encrypted cloud sync", Icons.Default.CloudSync, R.ACCOUNT, "login sign in cloud"))
     add(Tool("pro", A, "FitDecoded Pro", "Plans & subscription", Icons.Default.WorkspacePremium, R.PAYWALL, "subscription premium"))
     add(Tool("ai_settings", A, "AI features", "Allow or stop AI", Icons.Default.SmartToy, R.AI_SETTINGS, "ai gemini consent"))
-    add(Tool("backup", A, "Backup & restore", "Encrypted backup file", Icons.Default.Backup, R.BACKUP, "restore zip"))
+    // One page for Google Drive backup, the backup file and (when accounts exist) cloud sync; was two tools (A12).
+    add(Tool("backup", A, "Backup & sync", if (accounts) "Google Drive, backup file & cloud sync" else "Google Drive & backup file", Icons.Default.Backup, R.BACKUP,
+        "restore zip drive google new phone" + if (accounts) " account login sign in cloud sync" else ""))
     add(Tool("privacy", A, "Privacy & delete data", "Policy & erase data", Icons.Default.Shield, R.PRIVACY, "delete"))
     add(Tool("about", A, "About", "Developer & app version", Icons.Default.Info, R.ABOUT, "version"))
 }

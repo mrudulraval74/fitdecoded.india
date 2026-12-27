@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import com.fitdecoded.india.ui.screens.account.AccountSyncSection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -88,7 +90,7 @@ fun SettingsScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Switch(s?.biometricLock == true, { v -> actions.run(if (v) "App lock on" else "App lock off") { if (v) com.fitdecoded.india.AppLockEvents.enabledHere.tryEmit(Unit); settings.setBiometric(v) } }, enabled = canBio, colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent))
                     }
                 }
-                NavRow(Icons.Default.Backup, "Backup & restore", "Encrypted local backups") { nav(R.BACKUP) }
+                NavRow(Icons.Default.Backup, "Backup & sync", "Google Drive, backup file and cloud sync") { nav(R.BACKUP) }
                 NavRow(Icons.Default.TableChart, "Export data (CSV)", "All records as spreadsheet files") {
                     actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
                 }
@@ -197,8 +199,35 @@ private fun ReminderTimeDialog(r: ReminderSetting, onDismiss: () -> Unit, onSave
     }, confirmButton = { TextButton({ onSave(r.copy(hour = st.hour, minute = st.minute, intervalHours = interval)) }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
+/**
+ * Backup & sync: one page for every way to keep a copy of your data (UX tracker A12 merged "Account & sync" and
+ * "Backup & restore"). Google Drive backup, a backup file, then the cloud account and live sync. Links to the old
+ * account page open it with the account section in view ([showAccount]).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun BackupScreen(back: () -> Unit) {
+fun BackupSyncScreen(nav: (String) -> Unit, back: () -> Unit, showAccount: Boolean = false) {
+    val c = LocalContext.current.container
+    val accountView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    if (showAccount && c.auth.configured) LaunchedEffect(Unit) { kotlinx.coroutines.delay(350)
+        // A rect taller than the screen makes the list scroll the heading to the top, not just to the bottom edge.
+        accountView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, 100_000f))
+    }
+    ScreenScaffold("Backup & sync", back) {
+        Text("Keep a copy of your data so you can restore it on a new phone. Use one or more of these.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+        // Google Drive (optional): connect, back up, restore, disconnect. Has its own "Google Drive" heading.
+        if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) DriveBackupCard()
+        BackupFileSection()
+        if (c.auth.configured) {
+            SectionTitle("Account & cloud sync", modifier = Modifier.bringIntoViewRequester(accountView))
+            AccountSyncSection(nav)
+        }
+    }
+}
+
+/** The backup-file part of Backup & sync: save an encrypted file of everything, or restore one. */
+@Composable
+private fun ColumnScope.BackupFileSection() {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -213,18 +242,9 @@ fun BackupScreen(back: () -> Unit) {
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { restoreUri = uri; restorePassword = "" ; busy = true
         actions.run(onDone = { busy = false }) { try { pendingRestore = backup.inspect(uri, null) } catch (e: com.fitdecoded.india.backup.BackupException) { if (e.message?.contains("encrypted") == true) pendingRestore = null.also { actions.toast("Encrypted backup: enter its password below") } else throw e } finally { busy = false } } } }
-    ScreenScaffold("Backup & restore", back) {
-        // Google Drive (optional): connect, back up, restore, disconnect. See DriveBackupCard.
-        if (com.fitdecoded.india.BuildConfig.DRIVE_BACKUP_ENABLED) DriveBackupCard()
-        FDHeroBanner(
-            imageRes = AppR.drawable.hero_onboarding_setup,
-            title = "Encrypted local archive",
-            subtitle = "A password-protected file of all your data and photos",
-            badge = "Backup file",
-            height = 100.dp,
-        )
+    run {
+        SectionTitle("Save a backup file")
         Disclaimer("Backups contain your full database and private photos. Store them somewhere safe (e.g. a USB drive or your own cloud folder). With encryption on, nobody can read the file without your password, and it can't be recovered if you forget it.")
-        SectionTitle("Create backup")
         FDCard {
             FDSwitchRow("Encrypt with password", encrypt, { encrypt = it })
             if (encrypt) {
@@ -236,7 +256,7 @@ fun BackupScreen(back: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Save backup file", { createLauncher.launch("FitDecoded_backup_${Dates.date(Dates.today())}.fdbackup") }, Modifier.fillMaxWidth(), enabled = !busy && (!encrypt || password.length >= 8), icon = Icons.Default.Save)
         }
-        SectionTitle("Restore")
+        SectionTitle("Restore a backup file")
         FDCard {
             Text("Restoring replaces ALL current data with the backup. A safety copy of your current data is saved first.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
             Spacer(Modifier.height(8.dp))

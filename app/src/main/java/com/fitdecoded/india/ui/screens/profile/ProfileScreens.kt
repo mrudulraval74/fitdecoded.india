@@ -127,7 +127,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
                     bottom = { m ->
                         when {
                             !accounts -> SmallTile(Icons.Default.Backup, "Backup", "Encrypted, on your phone", m, strong = true) { nav(R.BACKUP) }
-                            sess != null -> SmallTile(Icons.Default.CloudDone, "Account & sync", sess.email ?: "Signed in", m, pill = TilePill("Signed in"), strong = true) { nav(R.ACCOUNT) }
+                            sess != null -> SmallTile(Icons.Default.CloudDone, "Backup & sync", sess.email ?: "Signed in", m, pill = TilePill("Signed in"), strong = true) { nav(R.ACCOUNT) }
                             else -> SmallTile(Icons.Default.CloudOff, "Sign in", "Back up and sync, encrypted", m, strong = true) { nav(R.AUTH) }
                         }
                     },
@@ -238,7 +238,7 @@ fun ProfileScreen(nav: (String) -> Unit, initialTab: String = "Account", onBack:
             }
 
             else -> {
-                FDSettingRow(Icons.Default.Backup, "Backup & restore", "Encrypted local ZIP backups") { nav(R.BACKUP) }
+                FDSettingRow(Icons.Default.Backup, "Backup & sync", "Google Drive, backup file and cloud sync") { nav(R.BACKUP) }
                 FDSettingRow(Icons.Default.TableChart, "Export data (CSV)", "Export workouts, food, vitals, fasting & meds") {
                     actions.run { shareFile(appContext, com.fitdecoded.india.backup.Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
                 }

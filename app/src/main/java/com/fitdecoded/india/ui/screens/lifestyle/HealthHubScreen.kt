@@ -82,9 +82,8 @@ fun HealthHubScreen(
             big = { m ->
                 val rd = readiness?.takeIf { isPro }
                 when {
-                    !isPro -> BigTile(Icons.Default.Bolt, "Daily readiness", "One score from sleep, soreness and training", m, pro = true) {
-                        readinessGuard.run(com.fitdecoded.india.billing.ProPlans.Feature.HABITS) {}
-                    }
+                    // Free users can still do the check-in on the same page; the score there shows as Pro.
+                    !isPro -> BigTile(Icons.Default.Bolt, "Recovery & readiness", recovery?.let { "Checked in · ${it.overall}/5" } ?: "Check in; the daily score is Pro", m, pro = true) { nav(R.RECOVERY) }
                     rd?.score != null -> BigTile(Icons.Default.Bolt, "Readiness ${rd.score}", "${rd.band} · ${rd.advice.substringBefore(". ").removeSuffix(".")}", m) { nav(R.RECOVERY) }
                     else -> BigTile(Icons.Default.Bolt, "Check in", rd?.advice ?: "Get today's readiness score", m) { nav(R.RECOVERY) }
                 }
@@ -123,12 +122,13 @@ fun HealthHubScreen(
                     pill = TilePill(add.second, onClick = { actions.run("Logged ${add.second}", guardKey = "health_water_${add.first}") { repo.addWater(add.first, units = unitSys) } },
                         description = "Add ${add.second}")) { nav(R.WATER) }
             },
+            // Recovery used to have its own tile here too; it is the readiness tile above now (A12), so this is Steps.
             right = { m ->
-                SmallTile(Icons.Default.Spa, "Recovery", recovery?.let { "${it.overall}/5 · energy ${it.energy}/5" } ?: "Check in today", m) { nav(R.RECOVERY) }
+                val stepsNow = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+                SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", stepsNow?.let { "%,d today".format(it) } ?: "None yet today", m) { nav(R.ACTIVITY) }
             },
         )
         SectionTitle("More health tools", action = "See all", onAction = { nav(R.features("HEALTH")) })
-        val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
         IconGrid(listOf(
             GridItem(Icons.Default.Medication, "Supplement tracker", pro = pro(R.SUPPLEMENTS)) { nav(R.SUPPLEMENTS) },
             GridItem(Icons.Default.Vaccines, "Medicines") { nav(R.MEDICATIONS) },
@@ -141,7 +141,6 @@ fun HealthHubScreen(
             GridItem(Icons.Default.LocalHospital, "First aid") { nav(R.CARE) },
             GridItem(Icons.Default.CheckCircle, "Challenges", pro = pro(R.CHALLENGES)) { nav(R.CHALLENGES) },
             GridItem(Icons.AutoMirrored.Filled.Chat, "AI coach", pro = pro(R.coachChat())) { nav(R.coachChat()) },
-            GridItem(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", note = steps?.let { "%,d".format(it) }) { nav(R.ACTIVITY) },
         ))
         EmergencyBar()
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")

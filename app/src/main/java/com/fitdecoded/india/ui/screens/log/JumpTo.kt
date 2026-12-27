@@ -48,7 +48,7 @@ private fun JumpSheet(onDismiss: () -> Unit, nav: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     val byId = remember(tools) { tools.associateBy { it.id } }
-    val recent = prefs?.recentTools.orEmpty().mapNotNull { byId[it] }
+    val recent = com.fitdecoded.india.ui.screens.home.canonicalToolIds(prefs?.recentTools.orEmpty()).mapNotNull { byId[it] }
     val shown = if (q.isEmpty()) (recent + tools.filter { it !in recent }) else tools.filter { it.matches(q) }
 
     fun openTool(t: Tool) {

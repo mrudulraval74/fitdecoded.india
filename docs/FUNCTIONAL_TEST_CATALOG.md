@@ -89,6 +89,14 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-41 | Arrange Today: order rules (standard by goal, new cards at the end, unknown ids skipped, round trip) | As described | Unit | PASS (`TodayLayoutTest`, 10 tests) |
 | B-42 | Arrange Today: order comes to a second phone with sync | Same order on the second phone | Device | BLOCKED: needs a second phone (stored on the profile row, which sync merges column by column) |
 | B-43 | Arrange Today with TalkBack | Rows read name, on/off and position; Move up/down actions work | Manual | PENDING (actions and descriptions are in the code, not yet tried with TalkBack on) |
+| B-44 | All tools › Account & app (1.11.2, FIT-368) | One "Backup & sync" tool; no separate "Account & sync" | Device | PASS: All tools shows 50 features (was 51); searching "sync" or "backup" finds one Backup & sync |
+| B-45 | Backup & sync page | Google Drive card, then Save / Restore a backup file, then Account & cloud sync | Device | PASS: in that order; the Drive card keeps its own Google Drive heading |
+| B-46 | Old account links (Today sync badge, backup reminder "Cloud sync", Profile tile) | Open Backup & sync with the account part in view | Device | PASS after fix: first try only nudged the heading to the bottom edge; now scrolls it to the top (Today sync badge and Profile tile tried) |
+| B-47 | A shortcut or recent saved as "account" | Shows as Backup & sync, once | Unit + Device | PASS (`MergedToolsTest`, 4 tests); not tried on a phone with an old "account" shortcut |
+| B-48 | Recovery & readiness page (Pro) | Readiness score, advice and "Based on" parts above the check-in | Device | PASS: 60% Steady, advice and "Check-in 60%" shown after a test check-in (deleted afterwards) |
+| B-49 | Recovery & readiness page (free) | Locked readiness card with PRO; the check-in still saves | Device | PENDING: needs a free account (test account is Pro) |
+| B-50 | Health › Today | One Recovery & readiness tile (free users open the page, not the paywall); the old Recovery tile is now Steps | Device | PASS for Pro (Check in tile, Steps tile); free tile PENDING with B-49 |
+| B-51 | Fitness goals and AI features | Already one page each: Edit profile has no goal picker; Settings › AI and All tools › AI features open the same page | Device | PASS: Edit profile has Activity, Fitness level and Diet but no goal; AI page is one route |
 
 ## C. Food logging
 

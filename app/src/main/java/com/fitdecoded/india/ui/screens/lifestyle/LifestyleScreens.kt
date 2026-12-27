@@ -229,15 +229,22 @@ fun SleepScreen(back: () -> Unit) {
     }
 }
 
+/**
+ * Recovery & readiness: today's readiness score and what it is made of (Pro), then the daily check-in and its history.
+ * One page for both (UX tracker A12); Health › Today and the Today page link here.
+ */
 @Composable
 fun RecoveryScreen(back: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val actions = rememberActions()
     val entries by repo.lifestyleDao.observeRecovery().collectAsStateWithLifecycle(emptyList())
+    val guard = com.fitdecoded.india.ui.screens.pro.rememberProGuard()
+    var readiness by remember { mutableStateOf<com.fitdecoded.india.domain.ReadinessEngine.Readiness?>(null) }
+    LaunchedEffect(entries.firstOrNull()?.id, guard.isPro) { if (guard.isPro) readiness = runCatching { repo.computeReadinessToday() }.getOrNull() }
     var soreness by remember { mutableIntStateOf(2) }; var fatigue by remember { mutableIntStateOf(2) }; var energy by remember { mutableIntStateOf(3) }
     var motivation by remember { mutableIntStateOf(3) }; var overall by remember { mutableIntStateOf(3) }
     var sore by remember { mutableStateOf(setOf<String>()) }; var rest by remember { mutableStateOf(false) }; var notes by remember { mutableStateOf("") }
-    ScreenScaffold("Recovery check-in", back) {
+    ScreenScaffold("Recovery & readiness", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,
             title = "How do you feel today?",
@@ -245,6 +252,10 @@ fun RecoveryScreen(back: () -> Unit) {
             badge = "Recovery",
             height = 100.dp,
         )
+        if (guard.isPro) ReadinessCard(readiness)
+        else com.fitdecoded.india.ui.screens.pro.ProLockedCard(com.fitdecoded.india.billing.ProPlans.Feature.HABITS, guard,
+            title = "Daily readiness score", text = "One score from your sleep, check-ins, watch and training load. The check-in below is free.")
+        SectionTitle("Today's check-in")
         FDCard {
             RatingRow("Muscle soreness", soreness, { soreness = it }, "None", "Very sore")
             Spacer(Modifier.height(8.dp)); RatingRow("Fatigue", fatigue, { fatigue = it }, "Fresh", "Exhausted")
@@ -272,6 +283,42 @@ fun RecoveryScreen(back: () -> Unit) {
             }
             }
         } }
+    }
+}
+
+/** Today's readiness: the score, what to do about it, and each signal it was worked out from. */
+@Composable
+private fun ReadinessCard(r: com.fitdecoded.india.domain.ReadinessEngine.Readiness?) {
+    FDCard {
+        Text("Readiness today", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        when {
+            r == null -> Text("Working it out…", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
+            r.score == null -> {
+                Text("No score yet", style = MaterialTheme.typography.titleLarge)
+                Text("Log last night's sleep or the check-in below to get today's score.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+            }
+            else -> {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${r.score}%", style = MaterialTheme.typography.headlineMedium, color = FD.Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Text(r.band, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                Text(r.advice, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                if (r.components.isNotEmpty()) {
+                    HorizontalDivider(color = FD.Border, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Based on", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+                    r.components.forEach { comp ->
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(comp.label, style = MaterialTheme.typography.titleSmall)
+                                Text(comp.detail, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                            }
+                            Text("${comp.score}%", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
