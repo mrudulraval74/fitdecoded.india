@@ -231,7 +231,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             }
         }
     }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScrollSafe().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScrollSafe(part = step).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (step > 0) {
                 val (heroImg, heroBadge, heroTitle) = when (step) {
                     1 -> Triple(AppR.drawable.hero_onboarding_setup, "Step 1 · Baseline", "Personal stats & units")

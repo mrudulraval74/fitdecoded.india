@@ -76,7 +76,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
         }
     }
 
-    ScreenScaffold("AI plan builder", back) {
+    ScreenScaffold("AI plan builder", back, part = draft) {
         val d = draft
         if (d == null) {
             FDHeroCoverCard(

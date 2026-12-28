@@ -492,21 +492,22 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
 /** Space above the first card of a page; a photo at the top takes it back so it touches the bar. */
 internal val PageTopGap = 12.dp
 
-/** Standard screen: top bar + scrollable padded column. */
+/** Standard screen: top bar + scrollable padded column. When [part] changes, the page starts at its top again. */
 @Composable
-fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, contentModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun ScreenScaffold(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, fab: @Composable () -> Unit = {}, bottomPadding: Dp = 96.dp, contentModifier: Modifier = Modifier, part: Any? = null, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { FDTopBar(title, onBack, actions) }, floatingActionButton = fab, containerColor = FD.Clear) { pad ->
         CompositionLocalProvider(LocalHeroBleed provides 16.dp, LocalPageTitle provides title) {
             Column(
-                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe().padding(horizontal = 16.dp).padding(top = PageTopGap, bottom = bottomPadding),
+                Modifier.padding(pad).imePadding().fillMaxSize().then(contentModifier).verticalScrollSafe(part).padding(horizontal = 16.dp).padding(top = PageTopGap, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
             )
         }
     }
 }
 
+/** Vertical scroll that survives leaving the page. [part] is what the page shows now (a setup step, a result): a new part starts at the top. */
 @Composable
-fun Modifier.verticalScrollSafe(): Modifier {
+fun Modifier.verticalScrollSafe(part: Any? = null): Modifier {
     val state = androidx.compose.foundation.rememberScrollState()
     // Coming back to a page whose content loads a moment later (a plan's exercises, a list) starts with nothing to
     // scroll, which pulls the saved position to the top. Remember where the user was and go back there once the page
@@ -522,6 +523,12 @@ fun Modifier.verticalScrollSafe(): Modifier {
                 restored -> wanted = v
             }
         }
+    }
+    // The same scroll state serves every part, so without this the next setup step opened where the last one was left,
+    // which hid the first health conditions.
+    var shownPart by remember { mutableStateOf(part) }
+    LaunchedEffect(part) {
+        if (shownPart != part) { shownPart = part; restored = true; wanted = 0; state.scrollTo(0) }
     }
     return this.verticalScroll(state)
 }
