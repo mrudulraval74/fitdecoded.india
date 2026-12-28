@@ -37,7 +37,7 @@ class CoachEngine(private val repo: FitRepository) {
             else -> "I can answer from your recorded data. Try:\n• How much protein did I consume today?\n• What should I train tomorrow?\n" +
                 "• What are my personal records / bench PR?\n• Show my active workout plan.\n• Am I progressing in weight?\n• Which muscle groups have I neglected?\n• How much weight have I gained this month?\n" +
                 "• Am I meeting my calorie target?\n• Suggest a vegetarian high-protein meal.\n• Compare my last four weeks of workouts.\n• Summarise my fitness progress.\n\n" +
-                "For open-ended questions, allow AI features in Settings › AI features."
+                "For open-ended questions, allow AI features in Settings › Privacy & data › AI features."
         }
     }
 

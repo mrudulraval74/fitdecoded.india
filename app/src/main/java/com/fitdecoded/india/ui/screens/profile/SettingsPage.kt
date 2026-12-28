@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +43,7 @@ import com.fitdecoded.india.owner.GymReferralCard
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.LanguagePicker
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.ui.nav.R
 import com.fitdecoded.india.ui.nav.SettingsSection
 import com.fitdecoded.india.ui.screens.log.JumpButton
@@ -55,8 +57,9 @@ import com.fitdecoded.india.widget.WidgetPrefs
 import kotlinx.coroutines.delay
 
 /**
- * Settings: every setting of the app on one page, in six plain sections and without tabs (FIT-369). Your picture on
- * Today and You, the gear and All tools all open this page; [section] is the part it scrolls to.
+ * Settings: every setting of the app on one page, in six sections that open with a tap, so the closed page needs no
+ * scrolling (FIT-369). Your picture on Today and You, the gear and All tools all open this page; [section] is the part
+ * that is already open.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,6 +77,9 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
     val session by c.auth.session.collectAsStateWithLifecycle()
     val report = LocalIssueReporter.current
     var showWidgets by remember { mutableStateOf(false) }
+    var showLanguages by rememberSaveable { mutableStateOf(false) }
+    // Names of the open sections. Others stay open when one is opened, so nothing moves under the finger.
+    var open by rememberSaveable { mutableStateOf(listOfNotNull(section?.name)) }
 
     // Scroll to the asked section once; coming back from a page opened here keeps the place the user left.
     val anchors = remember { SettingsSection.entries.associateWith { BringIntoViewRequester() } }
@@ -87,7 +93,9 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
         arrived = true
     }
 
-    @Composable fun Heading(s: SettingsSection) = SectionTitle(s.title, Modifier.bringIntoViewRequester(anchors.getValue(s)))
+    @Composable fun Section(s: SettingsSection, icon: ImageVector, summary: String, content: @Composable ColumnScope.() -> Unit) =
+        FoldCard(icon, s.title, summary, s.name in open, { open = if (s.name in open) open - s.name else open + s.name },
+            Modifier.bringIntoViewRequester(anchors.getValue(s)), content)
 
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 32.dp)) {
         FDHeroHeader(
@@ -108,88 +116,94 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
             },
         )
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
-            Heading(SettingsSection.PROFILE)
-            val bmi = profile?.let { p -> latest?.let { BodyCalculator.bmi(it.weightKg, p.heightCm) } }
-            ListCard(listOf(
-                { ListRow(Icons.Default.Person, "Edit profile", "Name, height, activity and diet") { nav(R.EDIT_PROFILE) } },
-                {
-                    ListRow(Icons.Default.Flag, "Fitness goals", GoalMix.label(goal?.goals ?: emptySet()) +
-                        (bmi?.let { " · BMI ${it.fmt1()} (${BodyCalculator.bmiCategory(it)}, estimate)" } ?: "")) { nav(R.GOALS) }
-                },
-                { ListRow(Icons.Default.Tune, "Calorie and macro targets", "Calories, protein, water and calorie cycling") { nav(R.TARGETS) } },
-            ))
-
-            Heading(SettingsSection.PREFERENCES)
-            LanguagePicker()
-            FDCard(padding = 14.dp) {
-                Text("Appearance", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(6.dp))
-                ChoiceChips(ThemeMode.entries, settings?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
-                Spacer(Modifier.height(10.dp))
-                Text("Units", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(6.dp))
-                ChoiceChips(listOf("metric", "imperial"), settings?.unitSystem ?: "metric", { if (it == "imperial") "Imperial (lb, in, fl oz)" else "Metric (kg, cm, ml)" }, { u ->
-                    actions.run {
-                        c.settings.setUnitSystem(u)
-                        repo.profileDao.get()?.let { p -> if (p.units != u) repo.profileDao.upsert(p.copy(units = u)) }
+            Section(SettingsSection.PROFILE, Icons.Default.Person, "Your details, goals and targets") {
+                val bmi = profile?.let { p -> latest?.let { BodyCalculator.bmi(it.weightKg, p.heightCm) } }
+                FoldRows(listOf(
+                    { ListRow(Icons.Default.Person, "Edit profile", "Name, height, activity and diet") { nav(R.EDIT_PROFILE) } },
+                    {
+                        ListRow(Icons.Default.Flag, "Fitness goals", GoalMix.label(goal?.goals ?: emptySet()) +
+                            (bmi?.let { " · BMI ${it.fmt1()} (${BodyCalculator.bmiCategory(it)}, estimate)" } ?: "")) { nav(R.GOALS) }
+                    },
+                    { ListRow(Icons.Default.Tune, "Calorie and macro targets", "Calories, protein, water and calorie cycling") { nav(R.TARGETS) } },
+                ))
+            }
+            Section(SettingsSection.PREFERENCES, Icons.Default.Tune, "Language, appearance, units and widgets") {
+                FoldRows(listOf(
+                    { ListRow(Icons.Default.Translate, "Language", Translator.lang.label) { showLanguages = true } },
+                    {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(4.dp))
+                            ChoiceChips(ThemeMode.entries, settings?.themeMode, { it.label }, { m -> actions.run { c.settings.setThemeMode(m) } })
+                            Spacer(Modifier.height(8.dp))
+                            Text("Units", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(4.dp))
+                            ChoiceChips(listOf("metric", "imperial"), settings?.unitSystem ?: "metric", { if (it == "imperial") "lb, in, fl oz" else "kg, cm, ml" }, { u ->
+                                actions.run {
+                                    c.settings.setUnitSystem(u)
+                                    repo.profileDao.get()?.let { p -> if (p.units != u) repo.profileDao.upsert(p.copy(units = u)) }
+                                }
+                            })
+                        }
+                    },
+                    { ListRow(Icons.Default.Widgets, "Home screen widgets", "Add a widget, or hide its numbers") { showWidgets = true } },
+                ))
+            }
+            Section(SettingsSection.REMINDERS, Icons.Default.Notifications, "Daily reminders and medicine doses") {
+                FoldRows(listOf(
+                    { ListRow(Icons.Default.Notifications, "Daily reminders", "Workout, water, meals, sleep and weight") { nav(R.REMINDERS) } },
+                    { ListRow(Icons.Default.Vaccines, "Medicine and supplement doses", "A time for every dose, and refill alerts") { nav(R.MEDICATIONS) } },
+                ))
+            }
+            Section(SettingsSection.PRIVACY, Icons.Default.Shield, "App lock, AI, watch, backup and export") {
+                FoldRows(listOf(
+                    { AppLockRow(settings?.biometricLock == true) },
+                    { ListRow(Icons.Default.SmartToy, "AI features", if (settings?.cloudAiConsent == true) "Allowed" else "Not allowed") { nav(R.AI_SETTINGS) } },
+                    {
+                        val locked = !isPro && ProPlans.featureForPath(R.HEALTH) != null
+                        ListRow(Icons.Default.Watch, "Watch and Health Connect", "Steps, sleep and heart rate from your watch",
+                            trailing = { if (locked) ProBadge() else Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint) }) { nav(R.HEALTH) }
+                    },
+                    {
+                        ListRow(Icons.Default.Backup, "Backup", if (BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive or an encrypted file" else "An encrypted file with all your data") { nav(R.BACKUP) }
+                    },
+                    {
+                        ListRow(Icons.Default.TableChart, "Export data (CSV)", "Workouts, food, vitals, fasting and medicines") {
+                            actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
+                        }
+                    },
+                    { ListRow(Icons.Default.Shield, "Privacy and delete data", "Policy, usage analytics and reset app") { nav(R.PRIVACY) } },
+                ))
+            }
+            Section(SettingsSection.ACCOUNT, Icons.Default.WorkspacePremium, if (c.auth.configured) "Your plan, sign-in and gym code" else "Your plan") {
+                FoldRows(buildList {
+                    add {
+                        val trial = c.billing.trialAvailable
+                        ListRow(Icons.Default.WorkspacePremium, if (isPro || !trial) "FitDecoded Pro" else "Try Pro free", when {
+                            isPro && c.billing.trialUntil != null && activePlan == null -> "Free trial · manage your plan"
+                            isPro -> "Active · manage your plan"
+                            trial -> "${ProPlans.TRIAL_DAYS} days, no payment details"
+                            else -> "From ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month"
+                        }) { nav(R.PAYWALL) }
+                    }
+                    if (c.auth.configured) add {
+                        val s = session
+                        if (s == null) ListRow(Icons.Default.CloudOff, "Sign in or create account", "Encrypted cloud sync between your phones") { nav(R.AUTH) }
+                        else ListRow(Icons.Default.CloudDone, "Account and cloud sync", listOfNotNull(s.email, "sync, sign out, delete account").joinToString(" · ")) { nav(R.ACCOUNT) }
                     }
                 })
+                GymReferralCard()
             }
-            ListCard(listOf { ListRow(Icons.Default.Widgets, "Home screen widgets", "Add a widget, or hide its numbers") { showWidgets = true } })
-
-            Heading(SettingsSection.REMINDERS)
-            ListCard(listOf(
-                { ListRow(Icons.Default.Notifications, "Daily reminders", "Workout, water, meals, sleep and weight") { nav(R.REMINDERS) } },
-                { ListRow(Icons.Default.Vaccines, "Medicine and supplement doses", "A time for every dose, and refill alerts") { nav(R.MEDICATIONS) } },
-            ))
-
-            Heading(SettingsSection.PRIVACY)
-            ListCard(listOf(
-                { AppLockRow(settings?.biometricLock == true) },
-                { ListRow(Icons.Default.SmartToy, "AI features", if (settings?.cloudAiConsent == true) "Allowed" else "Not allowed") { nav(R.AI_SETTINGS) } },
-                {
-                    val locked = !isPro && ProPlans.featureForPath(R.HEALTH) != null
-                    ListRow(Icons.Default.Watch, "Watch and Health Connect", "Steps, sleep and heart rate from your watch",
-                        trailing = { if (locked) ProBadge() else Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint) }) { nav(R.HEALTH) }
-                },
-                {
-                    ListRow(Icons.Default.Backup, "Backup", if (BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive or an encrypted file" else "An encrypted file with all your data") { nav(R.BACKUP) }
-                },
-                {
-                    ListRow(Icons.Default.TableChart, "Export data (CSV)", "Workouts, food, vitals, fasting and medicines") {
-                        actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
-                    }
-                },
-                { ListRow(Icons.Default.Shield, "Privacy and delete data", "Policy, usage analytics and reset app") { nav(R.PRIVACY) } },
-            ))
-
-            Heading(SettingsSection.ACCOUNT)
-            ListCard(buildList {
-                add {
-                    val trial = c.billing.trialAvailable
-                    ListRow(Icons.Default.WorkspacePremium, if (isPro || !trial) "FitDecoded Pro" else "Try Pro free", when {
-                        isPro && c.billing.trialUntil != null && activePlan == null -> "Free trial · manage your plan"
-                        isPro -> "Active · manage your plan"
-                        trial -> "${ProPlans.TRIAL_DAYS} days, no payment details"
-                        else -> "From ${ProPlans.suggestedPrice(ProPlans.Plan.MONTHLY)} a month"
-                    }) { nav(R.PAYWALL) }
-                }
-                if (c.auth.configured) add {
-                    val s = session
-                    if (s == null) ListRow(Icons.Default.CloudOff, "Sign in or create account", "Encrypted cloud sync between your phones") { nav(R.AUTH) }
-                    else ListRow(Icons.Default.CloudDone, "Account and cloud sync", listOfNotNull(s.email, "sync, sign out, delete account").joinToString(" · ")) { nav(R.ACCOUNT) }
-                }
-            })
-            GymReferralCard()
-
-            Heading(SettingsSection.HELP)
-            ListCard(buildList {
-                add { ListRow(Icons.AutoMirrored.Filled.MenuBook, "How to use the app", "Guide to every tab, app tour and page tips") { nav(R.GUIDE) } }
-                if (report != null) add { ListRow(Icons.Default.Feedback, "Report a problem or send feedback", "Tell us what went wrong") { report() } }
-                add { ListRow(Icons.Default.Info, "About FitDecoded", "Version ${BuildConfig.VERSION_NAME}, developer and social links") { nav(R.ABOUT) } }
-            })
+            Section(SettingsSection.HELP, Icons.AutoMirrored.Filled.MenuBook, "Guide, feedback and app version") {
+                FoldRows(buildList {
+                    add { ListRow(Icons.AutoMirrored.Filled.MenuBook, "How to use the app", "Guide to every tab, app tour and page tips") { nav(R.GUIDE) } }
+                    if (report != null) add { ListRow(Icons.Default.Feedback, "Report a problem or send feedback", "Tell us what went wrong") { report() } }
+                    add { ListRow(Icons.Default.Info, "About FitDecoded", "Version ${BuildConfig.VERSION_NAME}, developer and social links") { nav(R.ABOUT) } }
+                })
+            }
         }
     }
+    if (showLanguages) FDBottomSheet({ showLanguages = false }, title = "Language") { LanguagePicker() }
     if (showWidgets) WidgetsDialog(isPro) { showWidgets = false }
 }
 

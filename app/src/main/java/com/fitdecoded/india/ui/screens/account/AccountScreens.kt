@@ -257,7 +257,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         text = {
             Text("Sign in with the same account. If you used cloud sync, the app offers to bring your data back straight away.\n\n" +
                 "For a Google Drive backup, sign in first, then tap \"New phone? Restore from Google Drive\" on the next page. " +
-                "A backup file can be restored any time from Settings › Backup.")
+                "A backup file can be restored any time from Settings › Privacy & data › Backup.")
         },
         confirmButton = { TextButton({ showRestoreInfo = false; runCatching { emailFocus.requestFocus() } }) { Text("Sign in", color = FD.Accent) } },
         dismissButton = { TextButton({ showRestoreInfo = false }) { Text("Close", color = FD.TextMuted) } },

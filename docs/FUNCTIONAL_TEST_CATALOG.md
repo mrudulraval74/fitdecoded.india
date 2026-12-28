@@ -102,11 +102,12 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-54 | Today › Up next "New to you" (1.11.1, FIT-367) | Hidden while the First week card shows; back when First week is switched off in Arrange, for people who tried under 10 features | Code + Device | PARTLY (Nothing AIN065, Android 16, v1.11.3 (59), 27 Dec 2026, free install): hidden during First week (PASS). With First week switched off it stayed hidden, which is correct for this test account: it has opened more than 10 features, and the row is only for people still finding their way. The code checks the Arrange switch (`firstWeekShown` uses the layout). First week switched back on |
 | B-55 | Settings: every row opens its page, Back returns to Settings (FIT-369) | 12 pages and the widgets window open; Back lands on Settings | Simulated | PASS (simulated phone, Robolectric): all rows. Not yet tried on a real phone |
 | B-56 | Old profile link, picture on Today | Both open the one Settings page | Simulated | PASS (simulated phone) |
-| B-57 | `settings?section=privacy` | Page opens scrolled to Privacy & data | Simulated | PASS (simulated phone, 400 x 860 dp) |
+| B-57 | `settings?section=privacy` | Page opens with Privacy & data open and in view | Simulated | PASS (simulated phone, 400 x 860 dp) |
 | B-58 | Units are set in one place | Edit profile has no units choice; after Imperial it shows lb and in, and saving keeps the height | Simulated | PASS (simulated phone): 162 cm stays 162 cm |
-| B-59 | You › Progress | No third tab row; period chips, weight, stats, photos, measurements in one scroll | Simulated | PASS (simulated phone), light, dark, no data, 320 dp with text at 150% |
+| B-59 | You › Progress | No third tab row. Weight is open; training, nutrition, lifestyle, photos and measurements open with a tap, and their links return to the same open section | Simulated | PASS (simulated phone), light, dark, no data, 320 dp with text at 150%. Page is 1,402 dp long, was 3,210 dp |
 | B-60 | Today on the first day (FIT-203) | Goals instead of 0%, zeros and empty bars, until something is logged | Simulated | PASS (simulated phone) |
 | B-61 | Today, Settings, You, All tools, Activity log, Arrange: touch size, names, contrast | At least 48 dp, every control named, text contrast at least 4.5 to 1 | Simulated | PASS (simulated phone): lowest text contrast 5.3 (light) and 6.3 (dark) |
+| B-62 | Settings: sections closed at first | Six closed rows fit one 400 x 860 dp screen; a tap opens and closes a section; a section link opens that section; Language opens its own window | Simulated | PASS (simulated phone). Page is 537 dp long, was 1,873 dp |
 
 ## C. Food logging
 
