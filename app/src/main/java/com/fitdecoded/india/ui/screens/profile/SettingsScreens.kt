@@ -129,7 +129,7 @@ private fun ReminderTimeDialog(r: ReminderSetting, onDismiss: () -> Unit, onSave
     AlertDialog(onDismiss, containerColor = FD.Panel, title = { Text(Reminders.labels[r.type] ?: "") }, text = {
         Column {
             TimePicker(st)
-            if (r.type == "water") { Text("Repeat every $interval h"); Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 1f..6f, steps = 4, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent)) }
+            if (r.type == "water") { Text("Repeat every $interval h"); Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 1f..6f, steps = 4, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent, inactiveTrackColor = FD.Border)) }
         }
     }, confirmButton = { TextButton({ onSave(r.copy(hour = st.hour, minute = st.minute, intervalHours = interval)) }) { Text("Save", color = FD.Accent) } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }

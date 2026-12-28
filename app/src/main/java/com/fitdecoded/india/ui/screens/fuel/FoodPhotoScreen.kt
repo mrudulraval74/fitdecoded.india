@@ -206,7 +206,7 @@ fun FoodPhotoScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () 
         FDBottomSheet({ pickingFromDb = false }, title = "Pick food from database") {
             FDSearchField(dbQuery, { dbQuery = it }, "Search roti, dal, paneer…")
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.heightIn(max = 340.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f, fill = false).heightIn(max = 340.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 dbFoods.take(30).forEach { f ->
                     val k = f.servingGrams / 100.0
                     FDCard(onClick = {

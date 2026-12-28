@@ -101,6 +101,7 @@ object Translator {
 
     /** The text in the current language, or the English text while its translation is being prepared. */
     fun lookup(text: String): String {
+        if (Phrases.hasKept(text)) return Phrases.aroundKept(text, ::lookup)
         val l = lang
         if (l == Lang.EN || text.isBlank() || !latin.containsMatchIn(text) || text.length > 4000) return text
         glossary(l, text)?.let { return it }
@@ -175,7 +176,7 @@ object Translator {
         }
     }
 
-    private fun glossary(l: Lang, text: String): String? = when (l) {
+    private fun glossary(l: Lang, text: String): String? = Phrases.find(l.code, text.trim()) ?: when (l) {
         Lang.EN -> null
         Lang.HI -> HI
         Lang.GU -> GU
@@ -211,6 +212,9 @@ object Translator {
         "steps & cardio" to "कदम और कार्डियो", "vitals & labs" to "वाइटल्स और लैब", "saved combo" to "सेव किया कॉम्बो", "search food" to "खाना खोजें",
         "snap a meal" to "भोजन की फ़ोटो लें", "barcode" to "बारकोड", "breathing" to "श्वास", "cycle" to "मासिक चक्र",
         "share usage analytics" to "उपयोग की जानकारी साझा करें",
+        "good morning" to "सुप्रभात", "good afternoon" to "नमस्ते", "good evening" to "शुभ संध्या", "appearance" to "थीम",
+        "system" to "फ़ोन जैसा", "light" to "लाइट", "dark" to "डार्क", "preferences" to "पसंद", "your details, goals and targets" to "आपकी जानकारी और लक्ष्य",
+        "log breakfast" to "नाश्ता लॉग करें", "log lunch" to "दोपहर का खाना लॉग करें", "log dinner" to "रात का खाना लॉग करें", "saved combos" to "सेव किए कॉम्बो",
     )
     private val GU = mapOf(
         "home" to "હોમ", "train" to "ટ્રેનિંગ", "fuel" to "આહાર", "progress" to "પ્રગતિ", "profile" to "પ્રોફાઇલ", "settings" to "સેટિંગ્સ",
@@ -236,6 +240,9 @@ object Translator {
         "steps & cardio" to "પગલાં અને કાર્ડિયો", "vitals & labs" to "વાઇટલ્સ અને લેબ", "saved combo" to "સેવ કરેલ કોમ્બો", "search food" to "ખોરાક શોધો",
         "snap a meal" to "ભોજનનો ફોટો લો", "barcode" to "બારકોડ", "breathing" to "શ્વાસ", "cycle" to "માસિક ચક્ર",
         "share usage analytics" to "ઉપયોગની માહિતી શેર કરો",
+        "good morning" to "સુપ્રભાત", "good afternoon" to "નમસ્તે", "good evening" to "શુભ સાંજ", "appearance" to "થીમ",
+        "system" to "ફોન પ્રમાણે", "light" to "લાઇટ", "dark" to "ડાર્ક", "preferences" to "પસંદગીઓ", "your details, goals and targets" to "તમારી વિગતો અને લક્ષ્યો",
+        "log breakfast" to "નાસ્તો લૉગ કરો", "log lunch" to "બપોરનું ભોજન લૉગ કરો", "log dinner" to "રાતનું ભોજન લૉગ કરો", "saved combos" to "સેવ કરેલા કોમ્બો",
     )
 
     // Shorter glossaries for the newer languages: the bottom bar and the most common buttons; ML Kit does the rest.

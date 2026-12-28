@@ -103,7 +103,7 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
     var scanning by remember { mutableStateOf(false) }
     var scannedNote by remember { mutableStateOf<String?>(null) }
     FDBottomSheet(onDismiss, title = if (existing == null) "Add supplement" else "Edit supplement") {
-        Column(Modifier.heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (existing == null) {
                 ScanFromPhotoButtons("Fill from label photo", scanning, { uri ->
                     scanning = true
@@ -448,7 +448,8 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.isUser) Arrangement.End else Arrangement.Start) {
                     Surface(color = if (m.isUser) FD.Accent else FD.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 320.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(m.text, color = if (m.isUser) FD.OnAccent else FD.Text)
+                            if (m.isUser || m.source == "offline") Text(m.text, color = if (m.isUser) FD.OnAccent else FD.Text)
+                            else androidx.compose.material3.Text(remember(m.text) { aiStyled(m.text) }, color = FD.Text)
                             if (!m.isUser && action != null) {
                                 if (m.actionApplied) {
                                     Badge("Applied: ${action.label}", FD.Success)
@@ -472,7 +473,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                                     val foods = repo.foodDao.allFoods()
                                                     val parsed = MealTextParser.parse(action.query, foods)
                                                     if (parsed.matched.isEmpty()) {
-                                                        actions.toast("No food match found; try Fuel Quick Add")
+                                                        actions.toast("No food match found; add it from the Food page")
                                                         return@run
                                                     }
                                                     val items = parsed.matched.map { repo.itemFor(it.food, it.grams, it.servingLabel) }
@@ -522,4 +523,10 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
             { actions.run("Chat cleared", onDone = { confirmingClear = false }) { repo.habitDao.clearCoachMessages() } },
             { confirmingClear = false }, destructive = true)
     }
+}
+
+/** An AI answer without Markdown marks, with its bold parts in bold. */
+private fun aiStyled(raw: String): androidx.compose.ui.text.AnnotatedString {
+    val s = com.fitdecoded.india.domain.AiText.parse(raw)
+    return androidx.compose.ui.text.AnnotatedString(s.text, s.bold.map { androidx.compose.ui.text.AnnotatedString.Range(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), it.first, it.last + 1) })
 }

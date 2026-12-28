@@ -4,6 +4,9 @@ import android.app.Application
 import com.fitdecoded.india.data.prefs.SecureStore
 import com.fitdecoded.india.data.seed.Seeder
 import com.fitdecoded.india.notify.Reminders
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class FitDecodedApp : Application() {
@@ -46,6 +49,11 @@ class FitDecodedApp : Application() {
             launch { container.owner.state.collect { container.billing.recompute(); container.billing.refresh() } }
             // The home-screen widget is Pro: redraw it whenever Pro is gained or lost.
             launch { container.billing.isPro.collect { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this@FitDecodedApp) } }
+            // Signed in, signed out, session ended or another account: the widgets follow at once, not when the app is left.
+            launch {
+                container.auth.session.map { it?.userId }.distinctUntilChanged().drop(1)
+                    .collect { com.fitdecoded.india.widget.FitDecodedWidgetProvider.refreshAll(this@FitDecodedApp) }
+            }
             // When Pro or the trial ends, ask the server again so the AI credit on screen is the free one, not the old one.
             launch {
                 var was = container.billing.isPro.value

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fitdecoded.india.ui.theme.FD
+import kotlin.math.roundToInt
 
 data class ChartPoint(val x: Double, val y: Double, val label: String = "")
 
@@ -150,7 +151,7 @@ fun BarChart(bars: List<Bar>, modifier: Modifier = Modifier, height: Dp = 140.dp
 fun MacroDonut(protein: Double, carbs: Double, fat: Double, modifier: Modifier = Modifier, size: Dp = 110.dp) {
     val p = protein * 4; val c = carbs * 4; val f = fat * 9; val t = p + c + f
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(size).semantics { contentDescription = if (t <= 0) "No macros logged" else "Protein ${(p / t * 100).toInt()}%, carbs ${(c / t * 100).toInt()}%, fat ${(f / t * 100).toInt()}%" }) {
+        Canvas(Modifier.size(size).semantics { contentDescription = if (t <= 0) "No macros logged" else "Protein ${(p / t * 100).roundToInt()}%, carbs ${(c / t * 100).roundToInt()}%, fat ${(f / t * 100).roundToInt()}%" }) {
             val s = 14.dp.toPx()
             val arcSize = Size(this.size.width - s, this.size.height - s)
             val tl = Offset(s / 2, s / 2)
@@ -175,6 +176,6 @@ private fun Legend(name: String, grams: Double, share: Double, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(10.dp)) { drawCircle(color) }
         Spacer(Modifier.width(6.dp))
-        Text("$name  ${grams.toInt()} g · ${(share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = FD.Text)
+        Text("$name  ${grams.roundToInt()} g · ${(share * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = FD.Text)
     }
 }

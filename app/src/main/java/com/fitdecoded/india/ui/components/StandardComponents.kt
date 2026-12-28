@@ -120,7 +120,9 @@ private fun BoxScope.HeaderPhoto(@DrawableRes imageRes: Int) {
 private fun HeaderText(title: String, subtitle: String?, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(title, color = FDBrand.White, style = MaterialTheme.typography.headlineMedium, fontSize = 25.sp, lineHeight = 29.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            // The full width: sized to its own text, a Hindi title could split one word over two lines.
+            modifier = Modifier.fillMaxWidth().semantics { heading() })
         if (!subtitle.isNullOrBlank()) Text(subtitle, color = OnPhotoMuted, style = MaterialTheme.typography.bodySmall, fontSize = 14.sp,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }

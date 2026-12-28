@@ -71,6 +71,19 @@ class Actions(val scope: CoroutineScope, val snackbar: SnackbarHostState, val co
         toastScope.launch { snackbar.showSnackbar(com.fitdecoded.india.ui.i18n.Translator.translate(msg)) }
     }
 
+    /**
+     * Shows "[message] · Undo" and runs [undo] if it's tapped. Not on the caller's scope: the row or card that was
+     * deleted leaves the page at once, and that would close the message with it.
+     */
+    fun undoable(message: String, undo: suspend () -> Unit) {
+        toastScope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val tr = com.fitdecoded.india.ui.i18n.Translator
+            val answer = snackbar.showSnackbar(tr.translate(message), actionLabel = tr.translate("Undo"), duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) runCatching { undo() }.onFailure { toast(friendlyMessage(it)) }
+        }
+    }
+
     private companion object {
         // Survives screen pops so "Saved" toasts finish after onDone = back navigates immediately.
         val toastScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)

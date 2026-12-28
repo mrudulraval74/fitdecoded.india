@@ -65,7 +65,7 @@ fun SessionScreen(nav: (String) -> Unit, pickedExercise: Long?, consumePick: () 
     LaunchedEffect(Unit) { delay(400); loaded = true }
     if (s == null) {
         ScreenScaffold("Workout", back) {
-            if (loaded) EmptyState(Icons.Default.FitnessCenter, "No workout in progress", "Start a workout from TRAIN.", action = "Go to TRAIN") { back() }
+            if (loaded) EmptyState(Icons.Default.FitnessCenter, "No workout in progress", "Start a workout from Train.", action = "Go to Train") { back() }
         }
         return
     }
@@ -620,7 +620,7 @@ private fun FinishDialog(s: WorkoutSession, savedNotes: String, suggestedName: S
                 Text("Unticked sets are dropped; only completed sets are saved.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
             Text("How hard was it? (optional)  ${if (effort > 0) "$effort/10" else ""}", style = MaterialTheme.typography.labelMedium)
-            Slider(effort.toFloat(), { effort = it.toInt() }, valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
+            Slider(effort.toFloat(), { effort = it.toInt() }, valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent, inactiveTrackColor = FD.Border))
             TextInput(notes, { notes = it }, "Notes", singleLine = false)
         }
     }, confirmButton = { TextButton({ onFinish(name, notes, effort.takeIf { it > 0 }) }) { Text("Save workout", color = FD.Accent, fontWeight = FontWeight.Bold) } },

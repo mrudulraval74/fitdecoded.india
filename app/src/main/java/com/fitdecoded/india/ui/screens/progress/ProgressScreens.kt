@@ -503,7 +503,7 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
     ScreenScaffold("Transformation photos", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_progress_transform,
-            title = if (photos.isEmpty()) "No photos yet" else "${photos.size} photos",
+            title = if (photos.isEmpty()) "No photos yet" else "${photos.size} ${if (photos.size == 1) "photo" else "photos"}",
             subtitle = "Private to this app. Location is removed",
             badge = "Progress photos",
             height = 104.dp,
@@ -599,7 +599,7 @@ fun CompareScreen(back: () -> Unit) {
             DragCompare(File(before.filePath), File(after.filePath), slider) { slider = it }
             Text("Drag across the photo: left shows before, right shows after", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
         }
-        Slider(slider, { slider = it }, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
+        Slider(slider, { slider = it }, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent, inactiveTrackColor = FD.Border))
         Text("Before date", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
         ChoiceChips(ofPose.indices.toList(), beforeIdx, { Dates.fmtShort(ofPose[it].epochDay) }, { beforeIdx = it })
         Text("After date", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)

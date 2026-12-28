@@ -1,6 +1,7 @@
 # FitDecoded — Functional Test Catalog
 
-Build under test: `1.10.4` (code 37), release-signed, on the test phone (adb `924ba8ad`).
+Latest pass: `1.11.6` (code 62), 28 Dec 2026; each result names the build it was checked on.
+First pass: `1.10.4` (code 37), release-signed, on the test phone (adb `924ba8ad`).
 Run date: 2026-12-20.
 
 **How each scenario is checked**
@@ -78,7 +79,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-28 | Activity log: delete entry + undo | Entry removed then restored | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): 11 → 10 entries, Undo → 11 |
 | B-29 | How-to guide | Guide, tour, tips | Device | PASS (`guide`) |
 | B-30 | About screen | Version 1.10.2 shown | Device | PASS (`about`) |
-| B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PENDING |
+| B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): dialog opens; nothing was sent |
 | B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): bar hidden while typing in Food search, back when the keyboard closes |
 | B-33 | Arrange Today: switch a card off (FIT-185) | Card gone from Today at once, still in All tools | Device | PASS (Nothing AIN065, Android 16, v1.11.0 (56), 27 Dec 2026): Water and steps off, Today without it |
 | B-34 | Arrange Today: move with the arrows | Order on Today follows | Device | PASS: Your shortcuts moved above Your first week, Today followed |
@@ -90,7 +91,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-40 | Arrange Today at 320 dp with text at 150% | Names and descriptions wrap, nothing cut, arrows and switch whole | Device | PASS after fix: descriptions were cut at 3 lines; limit removed |
 | B-41 | Arrange Today: order rules (standard by goal, new cards at the end, unknown ids skipped, round trip) | As described | Unit | PASS (`TodayLayoutTest`, 10 tests) |
 | B-42 | Arrange Today: order comes to a second phone with sync | Same order on the second phone | Unit | PASS (`SyncMergeTest.todayOrderReachesTheOtherPhoneAlongsideItsOwnProfileEdit`). Not yet tried on two real phones |
-| B-43 | Arrange Today with TalkBack | Rows read name, on/off and position; Move up/down actions work | Manual | FIXED, PENDING on a phone: the actions sat on a row TalkBack never stops at; they are on the card name now, and Move down works in a simulated run |
+| B-43 | Arrange Today with TalkBack | Rows read name, on/off and position; Move up/down actions work | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): TalkBack Actions, Move down works |
 | B-44 | All tools › Account & app (1.11.2, FIT-368) | One "Backup & sync" tool; no separate "Account & sync" | Device | PASS: All tools shows 50 features (was 51); searching "sync" or "backup" finds one Backup & sync |
 | B-45 | Backup & sync page | Google Drive card, then Save / Restore a backup file, then Account & cloud sync | Device | PASS: in that order; the Drive card keeps its own Google Drive heading |
 | B-46 | Old account links (Today sync badge, backup reminder "Cloud sync", Profile tile) | Open Backup & sync with the account part in view | Device | PASS after fix: first try only nudged the heading to the bottom edge; now scrolls it to the top (Today sync badge and Profile tile tried) |
@@ -137,17 +138,17 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | C-20 | Portion scaling (grams/servings) | Macros scale | Unit | PASS (`TrainingMathTest.portionScaling`) |
 | C-21 | Household units (katori, roti) and regional aliases | Converted | Unit | PASS (`MarketGapV4Test.regionalAliasesHouseholdUnitsAndMicronutrientLabelsWork`) |
 | C-22 | Natural-language meal text "2 roti and dal" | Parsed into items | Unit | PASS (`MarketGapV4Test.naturalLanguageParserMatchesIndianAndWeightedItems`) |
-| C-23 | Log a food to breakfast | Diary + Home totals update | Manual | PENDING |
-| C-24 | Edit a logged food quantity | Totals update | Manual | PENDING |
-| C-25 | Delete a logged food | Removed, totals update | Manual | PENDING |
-| C-26 | Log to a past day | Shown on that day only | Manual | PENDING |
+| C-23 | Log a food to breakfast | Diary + Home totals update | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): 128 kcal; Food and Today totals agree |
+| C-24 | Edit a logged food quantity | Totals update | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): amount doubled to 256 kcal |
+| C-25 | Delete a logged food | Removed, totals update | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): popup, then deleted. Undo was missing after the last food of a meal; fixed in 1.11.6 |
+| C-26 | Log to a past day | Shown on that day only | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): logged to yesterday, today unchanged |
 | C-27 | Create custom food | Food edit screen saves | Device | PASS (`food/edit?id=0&barcode=&category=`) |
 | C-28 | Custom food with impossible values | Clamped or rejected | Unit | PASS (`AiFoodGuessTest.clampsImpossibleValuesSoTheFoodCanBeSaved`) |
-| C-29 | Barcode scan of packaged food | Product found / add new | Manual | PENDING |
-| C-30 | Barcode not found → create food with barcode | Prefilled barcode | Manual | PENDING |
+| C-29 | Barcode scan of packaged food | Product found / add new | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): barcode picture from the gallery found Maggi 70 g, 306 kcal; live scanner page opens in the real app |
+| C-30 | Barcode not found → create food with barcode | Prefilled barcode | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): asks before looking up online, then the number is prefilled in the new food |
 | C-31 | FSSAI label OCR (kJ + salt) | Parsed per 100 g | Unit | PASS (`MarketGapV4Test.parsesFssaiNutritionLabelWithKjAndSalt`) |
 | C-32 | Per-serving label (kJ only, salt g) | Parsed | Unit | PASS (`MarketGapV4Test.parsesPerServingLabelWithKjOnlyAndSaltGrams`) |
-| C-33 | Snap a meal: camera opens | Camera starts | Manual | PENDING |
+| C-33 | Snap a meal: camera opens | Camera starts | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): phone camera opens and Back returns; no photo was taken |
 | C-34 | Snap a meal: AI estimate with fenced JSON | Parsed | Unit | PASS (`ParsersAndSafetyTest.foodJsonAcceptsMarkdownFences`) |
 | C-35 | AI food answer with garbage | Friendly error | Unit | PASS (`ParsersAndSafetyTest.foodJsonGarbageThrowsFriendlyError`) |
 | C-36 | AI food answer uses database values for matches | DB macros win | Unit | PASS (`ParsersAndSafetyTest.foodJsonUsesDatabaseValuesForMatchedItems`) |
@@ -155,8 +156,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | C-38 | AI food fallback rejects non-food | Rejected | Unit | PASS (`AiFoodGuessTest.rejectsNonFoodAndGarbage`) |
 | C-39 | AI fallback unknown diet never treated as veg | Safe default | Unit | PASS (`AiFoodGuessTest.unknownDietIsNeverTreatedAsVeg`) |
 | C-40 | Saved combos screen | List of saved meals | Device | PASS (`food/saved`) |
-| C-41 | Save a meal as combo and log it in one tap | Items logged | Manual | PENDING |
-| C-42 | Copy yesterday's meal | Items copied | Manual | PENDING |
+| C-41 | Save a meal as combo and log it in one tap | Items logged | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): saved from Lunch and logged with Log today |
+| C-42 | Copy yesterday's meal | Items copied | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): Copy the day before; 612 kcal copied and totals match |
 | C-43 | Nutrition insights screen | Micros, weekly check-in | Device | PASS (`nutrition/insights`) |
 | C-44 | Missing micronutrient stays empty, never 0 | Null shown as "—" | Unit | PASS (`MarketGapV4Test.micronutrientMissingRemainsNullAndNeverZero`) |
 | C-45 | Micronutrient backfill for staples | Filled | Unit | PASS (`MarketGapV4Test.micronutrientBackfillPopulatesStaples`) |
@@ -179,13 +180,13 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | D-09 | Create recipe | Editor saves | Device | PASS (`recipe/edit?id=0`) |
 | D-10 | Recipe per-serving macros | Total ÷ servings | Unit | PASS (`TrainingMathTest.recipePerServing`) |
 | D-11 | Recipe with 0 servings rejected | Error | Unit | PASS (`TrainingMathTest.recipeRejectsZeroServings`) |
-| D-12 | Log a recipe as a meal | Diary updated | Manual | PENDING |
+| D-12 | Log a recipe as a meal | Diary updated | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): Protein oats bowl added 606 kcal to breakfast |
 | D-13 | AI recipe creator screen | Form opens | Device | PASS (`recipe-ai`) |
 | D-14 | AI recipe: only allowed foods for diet | Filtered | Unit | PASS (`RecipeAiTest.allowedFoodsFollowTheDiet`) |
 | D-15 | AI recipe: outside-list foods dropped | Dropped | Unit | PASS (`RecipeAiTest.foodsOutsideTheAllowedListAreDropped`) |
 | D-16 | AI recipe: unusable answers rejected | Error | Unit | PASS (`RecipeAiTest.unusableAnswersAreRejected`) |
 | D-17 | AI recipe: good answer parsed | Recipe built | Unit | PASS (`RecipeAiTest.parsesAGoodRecipe`) |
-| D-18 | Meal plan page with no plan | Empty page with Generate with AI and Add your own food | Manual | Not run on a device |
+| D-18 | Meal plan page with no plan | Empty page with Generate with AI and Add your own food | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code) |
 | D-19 | AI meal plan day is sized to the calorie target | Within tolerance | Unit | PASS (`MealPlanAiTest.portionsAreSizedToTheTarget`) |
 | D-20 | AI meal plan: unusable answers rejected, nothing made in their place | No plan | Unit | PASS (`MealPlanAiTest.unusableAnswersAreRejected`) |
 | D-21 | Allergy added after the plan was made | Food left out and named | Unit | PASS (`MealPlanAiTest.savedPlanDropsFoodsThatNoLongerFit`) |
@@ -198,17 +199,17 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | ID | Scenario | Expected | Method | Result |
 |---|---|---|---|---|
 | E-01 | Session screen with no workout | "No workout in progress" | Device | PASS (`session`) |
-| E-02 | Start workout from plan day | Session with exercises | Manual | PENDING |
-| E-03 | Log sets (weight × reps) | Saved, volume updates | Manual | PENDING |
+| E-02 | Start workout from plan day | Session with exercises | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5) |
+| E-03 | Log sets (weight × reps) | Saved, volume updates | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): volume 300 kg for 60 kg x 5 |
 | E-04 | Blank sets rejected | Not saved | Unit | PASS (`TrainingMathTest.recordedSetDataRejectsBlankSets`) |
 | E-05 | Volume = Σ weight × reps | Correct | Unit | PASS (`TrainingMathTest.volumeIsSumOfWeightTimesReps`) |
 | E-06 | Volume excludes warm-ups, bodyweight, cardio | Excluded | Unit | PASS (`TrainingMathTest.volumeExcludesWarmupsBodyweightAndCardio`) |
 | E-07 | Set type cycling (warm-up/drop/failure) and RPE 1RM | Correct | Unit | PASS (`MarketGapV4Test.rpeAdjusted1RmAndSetTypeCycling`) |
-| E-08 | Rest timer alert | Notification after rest | Manual | PENDING |
-| E-09 | Swap exercise mid-session | Picker, swap | Manual | PENDING |
+| E-08 | Rest timer alert | Notification after rest | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): live rest notification, then the rest-over alert with the app in the background |
+| E-09 | Swap exercise mid-session | Picker, swap | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5) |
 | E-10 | Add exercise from picker | Exercise added | Device | PASS (`exercises?pick=false`) |
-| E-11 | Finish workout | Saved to history, PRs shown | Manual | PENDING |
-| E-12 | Discard workout | Nothing saved | Manual | PENDING |
+| E-11 | Finish workout | Saved to history, PRs shown | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): warns about unticked sets; summary correct; test workout deleted afterwards |
+| E-12 | Discard workout | Nothing saved | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5) |
 | E-13 | Plate calculator for common loads | Plates per side | Unit | PASS (`NewFeaturesTest.platesForCommonLoads`) |
 | E-14 | Plates round down when not loadable | Rounds down | Unit | PASS (`NewFeaturesTest.platesRoundDownWhenNotLoadable`) |
 | E-15 | Progression adds weight when all sets hit top | +2.5 kg | Unit | PASS (`TrainingMathTest.progressionAddsWeightWhenAllSetsHitTop`) |
@@ -228,7 +229,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | E-29 | Workout history | Past sessions | Device | PASS (`history`) |
 | E-30 | Session detail / missing id | Detail or friendly empty state | Device | PASS (`history/1?prs=0`) |
 | E-31 | Import Strong / Hevy CSV | Workouts imported | Unit | PASS (`MarketGapV4Test.importsStrongAndHevyCsvWorkouts`) |
-| E-32 | Edit a past workout | Saved | Manual | PENDING |
+| E-32 | Edit a past workout | Saved | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): 5 to 8 reps: volume 300 to 480 kg |
 | E-33 | Personal records screen | Best lifts, e1RM | Device | PASS (`records`) |
 | E-34 | Epley 1RM | Correct | Unit | PASS (`TrainingMathTest.epley1rm`) |
 | E-35 | PRs from history | Correct | Unit | PASS (`TrainingMathTest.personalRecordsFromHistory`) |
@@ -259,7 +260,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | F-02 | Plan detail / missing id | Days & exercises or empty state | Device | PASS (`plan/1`) |
 | F-03 | Template weekdays spread across week | Spread | Unit | PASS (`PlanBuilderTest.defaultTemplateWeekdaysDistributeAcrossWeek`) |
 | F-04 | Next non-empty plan day skips rest days | Correct | Unit | PASS (`PlanBuilderTest.nextNonEmptyPlanDaySkipsRestAndEmptyDays`) |
-| F-05 | Plan editor adds warm-up | Warm-up day block | Manual | PENDING |
+| F-05 | Plan editor adds warm-up | Warm-up day block | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): 4 warm-up and stretch items added |
 | F-06 | AI plan builder screen | Form opens | Device | PASS (`plan-builder`) |
 | F-07 | Builds requested days for every schedule | N days | Unit | PASS (`PlanBuilderTest.buildsTheRequestedNumberOfDaysForEverySchedule`) |
 | F-08 | Session length controls exercise count | Correct | Unit | PASS (`PlanBuilderTest.sessionLengthControlsExerciseCount`) |
@@ -273,7 +274,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | F-16 | AI plan validation keeps only library exercises | Clamped | Unit | PASS (`PlanBuilderTest.validateKeepsOnlyLibraryExercisesAndClampsNumbers`) |
 | F-17 | AI plan with too few days rejected | Rejected | Unit | PASS (`PlanBuilderTest.validateRejectsPlansWithTooFewDays`) |
 | F-18 | Mesocycle phases cover every day, deload last week | Correct | Unit | PASS (`TransformationTest.phasesCoverEveryDayWithoutGaps`) |
-| F-19 | Activate a built plan | Train tab shows it | Manual | PENDING |
+| F-19 | Activate a built plan | Train tab shows it | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): checked with a ready-made plan |
 | F-20 | Transformation program screen | 30–100 days setup | Device | PASS (`transformation`) |
 | F-21 | Transformation: today's session or rest | Correct | Unit | PASS (`TransformationTest.dayFindsTodaysSessionOrRest`) |
 | F-22 | Transformation: expected weight follows safe rate | Stops at target | Unit | PASS (`TransformationTest.expectedWeightFollowsSafeRateAndStopsAtTarget`) |
@@ -291,8 +292,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 |---|---|---|---|---|
 | G-01 | Weight history | Trend chart | Device | PASS (`weight`) |
 | G-02 | Add weight | Form opens | Device | PASS (`weight/add?ocr=false`) |
-| G-03 | Weight saved updates Home and trend | Updated | Manual | PENDING |
-| G-04 | Scale photo reading (OCR) | Value prefilled | Manual | PENDING |
+| G-03 | Weight saved updates Home and trend | Updated | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code) |
+| G-04 | Scale photo reading (OCR) | Value prefilled | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): 78.6 kg read from a test picture of a display, not a real scale |
 | G-05 | Scale picks largest decimal reading | Correct | Unit | PASS (`ParsersAndSafetyTest.scalePicksLargestDecimalReading`) |
 | G-06 | Scale fixes OCR confusions (O→0, l→1) | Fixed | Unit | PASS (`ParsersAndSafetyTest.scaleFixesCommonOcrConfusions`) |
 | G-07 | Scale rejects implausible values | Rejected | Unit | PASS (`ParsersAndSafetyTest.scaleRejectsImplausibleValues`) |
@@ -310,13 +311,13 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | G-19 | Relative fat mass estimate | Correct | Unit | PASS (`NewFeaturesTest.relativeFatMass`) |
 | G-20 | Progress photos | Timeline | Device | PASS (`photos`) |
 | G-21 | Before & after compare | Two-photo view | Device | PASS (`photos/compare`) |
-| G-22 | Add a progress photo (camera/gallery) | Saved privately | Manual | PENDING |
+| G-22 | Add a progress photo (camera/gallery) | Saved privately | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): from the gallery; stored in private storage |
 | G-23 | Reports screen | PDF & CSV options | Device | PASS (`reports`) |
 | G-24 | Report period: daily stepping back | Correct dates | Unit | PASS (`ReportPeriodTest.dailySteppingBack`) |
 | G-25 | Weekly starts Monday, never past today | Correct | Unit | PASS (`ReportPeriodTest.weeklyStartsMondayAndNeverPassesToday`) |
 | G-26 | Monthly/yearly calendar boundaries | Correct | Unit | PASS (`ReportPeriodTest.monthlyAndYearlyUseCalendarBoundaries`) |
-| G-27 | Export PDF report and share | PDF opens | Manual | PENDING |
-| G-28 | Export CSV | File shared | Manual | PENDING |
+| G-27 | Export PDF report and share | PDF opens | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): share sheet opens; both PDF pages read and checked |
+| G-28 | Export CSV | File shared | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): share sheet opens; zip holds 19 CSV files |
 | G-29 | Fitness goals | Goal list | Device | PASS (`profile/goals`) |
 | G-30 | Goal mix: fat loss + muscle = recomposition | Correct | Unit | PASS (`GoalMixTest.fatLossWithMuscleOrStrengthIsRecomposition`) |
 | G-31 | Contradictory goals explained | Message | Unit | PASS (`GoalMixTest.contradictoryGoalsAreExplained`) |
@@ -326,11 +327,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | ID | Scenario | Expected | Method | Result |
 |---|---|---|---|---|
 | H-01 | Water screen | Today's water, quick add | Device | PASS (`water`) |
-| H-02 | Add 250 ml | Total +250 | Manual | PENDING |
+| H-02 | Add 250 ml | Total +250 | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): delete and Undo too |
 | H-03 | Water target bounded | Within limits | Unit | PASS (`BodyCalculatorTest.waterTargetIsBounded`) |
 | H-04 | Units round-trip (water, distance, weight, length) | Lossless | Unit | PASS (`AuditFixesTest.unitsRoundTripWaterDistanceWeightLength`) |
 | H-05 | Sleep screen | Hours, quality, trend | Device | PASS (`sleep`) |
-| H-06 | Log sleep twice same day upserts | One entry per day | Manual | PENDING |
+| H-06 | Log sleep twice same day upserts | One entry per day | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): second save replaced the first |
 | H-07 | Recovery & readiness | Score | Device | PASS (`recovery`) |
 | H-08 | Readiness reflects sleep, HRV, ACWR | Correct | Unit | PASS (`MarketGapV4Test.readinessReflectsSleepHrvAndAcwr`) |
 | H-09 | Steps & cardio | Daily steps | Device | PASS (`activity`) |
@@ -339,10 +340,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-12 | Supplements list | Stock & reminders | Device | PASS (`supplements`) |
 | H-13 | Supplement detail / missing id | Detail or empty state | Device | PASS (`supplement/1`) |
 | H-14 | Supplement falls back to Other category | Correct | Unit | PASS (`DocumentScanTest.supplementFallsBackToOtherCategory`) |
-| H-15 | Supplement stock decreases when taken | Stock −1 | Manual | PENDING |
+| H-15 | Supplement stock decreases when taken | Stock −1 | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): 30 to 29 |
 | H-16 | Fasting timer | 12–20 h presets | Device | PASS (`fasting`) |
-| H-17 | Start/stop fast, streak | Saved, streak | Manual | PENDING |
-| H-18 | Fasting end alert | Notification | Manual | PENDING |
+| H-17 | Start/stop fast, streak | Saved, streak | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): streak 1, 16.0 h |
+| H-18 | Fasting end alert | Notification | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): 8 s after the end time |
 | H-19 | Vitals & blood tests | BP, sugar, HbA1c | Device | PASS (`biomarkers`) |
 | H-20 | BP classification and unit conversion | Correct | Unit | PASS (`MarketGapV4Test.biomarkersClassifyBloodPressureAndUnitsConvertRoundTrip`) |
 | H-21 | Lab report keeps known tests and BP pairs | Correct | Unit | PASS (`DocumentScanTest.reportKeepsKnownTestsAndBloodPressurePairs`) |
@@ -351,7 +352,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-24 | Cycle tracker | Optional log | Device | PASS (`cycle`) |
 | H-25 | Cycle tracker detects period starts and phases | Correct | Unit | PASS (`MarketGapV4Test.cycleTrackerDetectsPeriodStartsAndPhases`) |
 | H-26 | Watch & Health Connect screen | Permissions & sync | Device | PASS (`health`) |
-| H-27 | Grant Health Connect permissions and sync | Data imported | Manual | PENDING |
+| H-27 | Grant Health Connect permissions and sync | Data imported | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): today's steps from Health Connect show on Train; the permission question itself was not repeated |
 | H-28 | Health Connect meal type case-insensitive | Mapped | Unit | PASS (`AuditFixesTest.healthConnectMealTypeIsCaseInsensitive`) |
 | H-29 | Health Connect meal timestamp respects day | Correct day | Unit | PASS (`AuditFixesTest.healthConnectMealTimestampRespectsEpochDay`) |
 | H-30 | Challenges & habits | 30/60/100-day | Device | PASS (`challenges`) |
@@ -372,7 +373,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | I-03 | Add medicine | Editor | Device | PASS (`medical/medication/0`) |
 | I-04 | Medicine needs a name | Validation | Unit | PASS (`DocumentScanTest.medicationNeedsAName`) |
 | I-05 | Medicine reminder next trigger and schedule order | Correct | Unit | PASS (`AuditFixesTest.medRemindersNextTriggerAndDailyScheduleSortCorrectly`) |
-| I-06 | Medicine reminder fires and reschedules after reboot | Notification | Manual | PENDING |
+| I-06 | Medicine reminder fires and reschedules after reboot | Notification | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): fires (29 s late, exact alarms not allowed) and is set again for the next day; alarms come back after a force stop. A real restart was not done |
 | I-07 | Health & first aid | Guides, emergency numbers | Device | PASS (`care`) |
 | I-08 | Care topic | Guide content | Device | PASS (`care/sleep`) |
 | I-09 | Care guides complete and unique | Valid | Unit | PASS (`CoachFeaturesTest.careGuidesAreCompleteAndUnique`) |
@@ -407,11 +408,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | J-12 | Adaptive coach bounded deficit nudge | Bounded | Unit | PASS (`MarketGapV4Test.adaptiveCoachProposesBoundedDeficitNudge`) |
 | J-13 | Adaptive coach waits after recent check-in | Waits | Unit | PASS (`MarketGapV4Test.adaptiveCoachWaitsWhenCheckedInRecently`) |
 | J-14 | AI coach chat screen | Chat opens | Device | PASS (`coach/chat?q=`) |
-| J-15 | AI coach answers a question (live Gemini) | Reply | Manual | PENDING |
+| J-15 | AI coach answers a question (live Gemini) | Reply | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5 and 1.11.6): answers in about 10 s. Fixed in 1.11.6: raw ** marks, old page names, and today's water, steps and sleep were not given to the AI, so it said no water was logged |
 | J-16 | AI features settings (consent on/off) | Toggle | Device | PASS (`settings/ai`) |
-| J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual | PENDING |
+| J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): coach answers offline; Create recipe shows a message that points to Settings instead of the consent dialog |
 | J-18 | Ollama URL only on private network | Public http blocked | Unit | PASS (`ParsersAndSafetyTest.ollamaPlainHttpOnlyOnPrivateNetwork`) |
-| J-19 | AI timeout shows friendly error | Error, no hang | Manual | PENDING |
+| J-19 | AI timeout shows friendly error | Error, no hang | Manual | PARTLY: limits and messages read in the code (coach 45 s, recipe 60 s, plans 90 s); a real slow answer was not forced |
 
 ## K. Pro, plans & payments
 
@@ -452,14 +453,14 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | L-13 | Backup encryption round-trip | Restored equal | Unit | PASS (`ParsersAndSafetyTest.backupEncryptionRoundTrip`) |
 | L-14 | Wrong backup password rejected | Error | Unit | PASS (`ParsersAndSafetyTest.backupWrongPasswordRejected`) |
 | L-15 | Tampered backup detected | Error | Unit | PASS (`ParsersAndSafetyTest.backupTamperingDetected`) |
-| L-16 | Export and restore backup file on device | Data back | Manual | PENDING |
+| L-16 | Export and restore backup file on device | Data back | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, test copy): file export and restore |
 | L-17 | Backup reminder shows when data is unprotected | Shown | Unit | PASS (`BackupReminderTest.showsWhenDataIsUnprotected`) |
 | L-18 | Backup reminder hidden when cloud sync on | Hidden | Unit | PASS (`BackupReminderTest.hiddenWhenCloudSyncOn`) |
 | L-19 | Backup reminder "Not now" hides for a week | Hidden 7 days | Unit | PASS (`BackupReminderTest.notNowHidesItForAWeek`) |
 | L-20 | Drive backup hidden (feature flag off) | No Drive option | Device | PASS (`settings/backup`) |
 | L-21 | Drive backup carries settings | Correct | Unit | PASS (`EasierUiTest.driveBackupCarriesSettingsAndKeepsTheBackupEntries`) |
 | L-22 | Sync reconcile & plan auto-fill slots | Correct | Unit | PASS (`AuditFixesTest.syncReconcileAndPlanAutoFillSlotsWorkCleanly`) |
-| L-23 | Privacy: delete all data | Confirm, data erased | Manual | PENDING |
+| L-23 | Privacy: delete all data | Confirm, data erased | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): all tables empty, photos and alarms gone |
 | L-24 | Delete account | Server account removed | Manual | PENDING |
 | L-25 | Sign out | Back to login, local data handled | Manual | PENDING |
 
@@ -469,16 +470,17 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 |---|---|---|---|---|
 | M-01 | Edit profile | Height, age, diet, units | Device | PASS (`profile/edit`) |
 | M-02 | Settings | Language, theme, units, lock | Device | PASS (`settings`) |
-| M-03 | Switch theme dark/light | Whole app follows | Manual | PENDING |
-| M-04 | Switch language (Hindi, Gujarati) | Text translated | Manual | PENDING |
-| M-05 | Switch units kg ↔ lb | All screens convert | Manual | PENDING |
+| M-03 | Switch theme dark/light | Whole app follows | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): Today, Food, Train and You looked at in light |
+| M-04 | Switch language (Hindi, Gujarati) | Text translated | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): after fixes in 1.11.6: "left" was translated as "gave up", the person's name was translated, a Hindi title broke in two |
+| M-05 | Switch units kg ↔ lb | All screens convert | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): weight, water and workout; stored values unchanged after switching back |
 | M-06 | Reminders screen | Workout, water, meal, dose | Device | PASS (`settings/reminders`) |
 | M-07 | Reminders map to deep-link routes | Correct screen | Unit | PASS (`AuditFixesTest.remindersMapToDeepLinkRoutes`) |
-| M-08 | Reminder notification opens the right screen | Opens screen | Manual | PENDING |
+| M-08 | Reminder notification opens the right screen | Opens screen | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): medicine reminder opens Medicines |
 | M-09 | Settings mesocycle lookup and med reminder masks | Correct | Unit | PASS (`AuditFixesTest.settingsMesocycleLookupAndMedReminderMasksWork`) |
 | M-10 | Home-screen widget shows today | Calories, water | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): after logging a 187 kcal food the widget showed 1,937 kcal left (187 of 2,124) and 2,750 ml water |
 | M-11 | Widget +250 ml water | Water updated | Manual | PASS after fixes (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3): "Added 250 ml water", Today showed the new total, widget Undo → "Removed 250 ml water". Bugs found and fixed in 1.11.3: the Activity log stayed stale until reopened (now reloads on return: 12 → 13 entries), and the "What was lunch?" widget cut off its Snap / Search / water buttons (now all three show) |
 | M-12 | Widget Snap button opens camera | Camera | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): widget Snap opens Snap a meal (AI consent first on an account that has not agreed); the Camera button opens the phone camera |
+| M-12a | Widgets after sign-out or changing account | Only the signed-in account's data; nothing when signed out | Unit + Device | PASS after fix (Nothing AIN065, Android 16, 28 Dec 2026, v1.11.6 test copy with two pretend accounts): A 1,250 ml, B 0 ml, back to A 1,250 ml; Undo only for the account that added the glass; signed out shows "Sign in to see your day" and the water button opens the app. Fixed: signed-out widgets showed the first account's numbers and could add water to it |
 | M-13 | App shortcuts (long press icon) | Open screens | Manual | PARTLY (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): the three shortcuts (Snap a meal, Log water, Train) are published, and the same intents open Water, Train and Snap from a cold start. A real long-press on the icon was not done |
 | M-14 | Active streak counts consecutive days | Correct | Unit | PASS (`AuditFixesTest.activeStreakCountsConsecutiveDaysFromTodayOrYesterday`) |
 
@@ -488,13 +490,14 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 |---|---|---|---|---|
 | N-01 | Every screen opens from cold start without a crash | No `FATAL EXCEPTION` | Device | PASS (69/69 screens, 0 crashes) |
 | N-02 | Screens with a non-existent id show an empty state | No crash | Device | PASS (69/69 screens, 0 crashes) |
-| N-03 | Rotate / resize mid-form | Values kept | Manual | PENDING |
-| N-04 | Process death and restore | Back where you were | Manual | PENDING |
-| N-05 | Airplane mode on every network feature | Friendly errors | Manual | PENDING |
+| N-03 | Rotate / resize mid-form | Values kept | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): typed weight kept |
+| N-04 | Process death and restore | Back where you were | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): running workout and rest timer back after the process was killed |
+| N-05 | Airplane mode on every network feature | Friendly errors | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.6 with the network blocked for this app only): start, food search, coach and AI recipe checked. The coach answers offline in 5 s. AI recipe blamed the diet instead of the connection; fixed in the final 1.11.6 build. Sign-in offline is A-08 |
 | N-06 | Large text (font scale 1.3) | No clipped text | Manual | PASS after fixes (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.3, density 420, font 1.3): Today, + Log, Food, Train, You, Health, Arrange Today, Backup & sync and Recovery & readiness checked. Fixed in 1.11.3: search box hints were cut to one line (now wrap to two), and the Health "Check in" tile cut off its text (now a shorter line) |
-| N-07 | Keyboard doesn't hide form buttons (IME padding) | Buttons visible | Manual | PENDING |
+| N-07 | Keyboard doesn't hide form buttons (IME padding) | Buttons visible | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): after a fix in 1.11.6: Save and Cancel lost their labels in sheets |
 | N-08 | Release build (R8) runs | No missing classes | Device | PASS (69/69 screens, 0 crashes) |
 | N-09 | Android lint, release variant | No errors | Build | PASS (after fix, see O-01) |
+| N-10 | Tap the back arrow several times quickly on a page opened from Today | Stops on Today, all tabs still work | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): after a fix in 1.11.6; before, Today was closed too, leaving an empty page until a restart |
 
 ## O. Changes made in this pass (1.10.3)
 
@@ -502,17 +505,17 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 |---|---|---|---|---|
 | O-01 | Pro card on You tab after buying during a trial | Switches from "free trial" to "active" right away (lint `StateFlowValueCalledInComposition` fixed) | Build (lint) | PASS |
 | O-02 | Swipe a food left | "Delete <food>?" popup; Cancel keeps it | Device | PASS (swiped Adai, cancelled, still logged) |
-| O-03 | Swipe a food left → Delete | Food removed, Undo snackbar | Manual | PENDING |
-| O-04 | Swipe water / sleep / recovery / activity / activity-log rows | Popup before delete | Manual | PENDING |
-| O-05 | Swipe a weight entry | Same "Delete entry?" dialog as the delete button (asked once) | Manual | PENDING |
-| O-06 | Swipe a workout set left | "Delete set N?" popup; swipe right still ticks done with no popup | Manual | PENDING |
-| O-07 | Set menu "Delete set", "Remove exercise", "Remove last set" | Popup before delete | Manual | PENDING |
-| O-08 | One-tap delete icons (doses, purchases, reminders, vitals, cycle, plan days/exercises, food "Remove") | Popup before delete | Manual | PENDING |
-| O-09 | Swipe sideways: meal plan days, add-food tabs, weight chart periods, insights range, recipe meal filter, first-aid groups | Moves to previous / next | Manual | PENDING |
+| O-03 | Swipe a food left → Delete | Food removed, Undo snackbar | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): Undo was missing for the last food of a meal, fixed in 1.11.6 |
+| O-04 | Swipe water / sleep / recovery / activity / activity-log rows | Popup before delete | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): water and sleep rows, with Undo; recovery and activity not swiped |
+| O-05 | Swipe a weight entry | Same "Delete entry?" dialog as the delete button (asked once) | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code) |
+| O-06 | Swipe a workout set left | "Delete set N?" popup; swipe right still ticks done with no popup | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): after a fix in 1.11.6: some right swipes ticked and unticked at once; now 10 of 10 |
+| O-07 | Set menu "Delete set", "Remove exercise", "Remove last set" | Popup before delete | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5): Remove exercise and Remove last set; the set menu item was not opened |
+| O-08 | One-tap delete icons (doses, purchases, reminders, vitals, cycle, plan days/exercises, food "Remove") | Popup before delete | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): plan day, plan exercise, purchase, supplement dose and reminder; vitals and cycle not checked |
+| O-09 | Swipe sideways: meal plan days, add-food tabs, weight chart periods, insights range, recipe meal filter, first-aid groups | Moves to previous / next | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): weight chart periods only |
 | O-10 | Train: next plan day | "UP NEXT" badge, no second Start (hero has Start workout) | Device | PASS |
-| O-11 | Train with no plan | One Coach pick button; header link "Ready-made plans" (empty state keeps "Build my plan") | Manual | PENDING |
-| O-12 | Train › Muscles & PRs | No repeated Personal records / All plans buttons | Manual | PENDING |
-| O-13 | You › Account | "All tools" only as header icon (no duplicate card) | Manual | PENDING |
+| O-11 | Train with no plan | One Coach pick button; header link "Ready-made plans" (empty state keeps "Build my plan") | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): one Coach pick button |
+| O-12 | Train › Muscles & PRs | No repeated Personal records / All plans buttons | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): Personal records page |
+| O-13 | You › Account | "All tools" only as header icon (no duplicate card) | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): no duplicate card |
 | O-14 | Progress photos | One compare button (top-bar duplicate removed) | Manual | PENDING |
 
 ## P. Social sharing (1.10.4; progress reel removed)

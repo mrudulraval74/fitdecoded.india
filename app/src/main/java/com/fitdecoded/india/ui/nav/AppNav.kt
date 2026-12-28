@@ -219,7 +219,9 @@ private fun issueReportPageName(route: String?): String {
 @Composable
 private fun Graph(nav: NavHostController, modifier: Modifier) {
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
-    val back: () -> Unit = { nav.popBackStack() }
+    // Never past Today: a quick second tap on the back arrow removed Today as well, which left an empty page and a
+    // Today tab that did nothing until the app was restarted.
+    val back: () -> Unit = { if (nav.previousBackStackEntry != null) nav.popBackStack() }
     // After a meal is logged, close every food-logging screen that is open (search, snap, barcode) and land
     // where the user started: Today when they came from the home page, the Fuel diary when they came from there.
     val loggingRoutes = setOf(R.FOOD_ADD, R.FOOD_PHOTO, R.BARCODE)
@@ -291,7 +293,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id, prs -> nav.navigate(R.yoga(id, prs)) { popUpTo(R.SESSION) { inclusive = true } } }
         }
         screen(R.EXERCISES, listOf(navArgument("pick") { type = NavType.BoolType; defaultValue = false })) {
-            ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); nav.popBackStack() }, back)
+            ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); back() }, back)
         }
         screen(R.EXERCISE, listOf(navArgument("id") { type = NavType.LongType })) { ExerciseDetailScreen(it.arguments!!.getLong("id"), go, back) }
         gated(R.EXERCISE_EDIT, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { ExerciseEditScreen(it.arguments!!.getLong("id"), back) }
@@ -348,7 +350,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         )) { e ->
             val a = e.arguments!!
             com.fitdecoded.india.ui.screens.train.ChallengePlansScreen(a.getInt("days"), a.getLong("challenge"), a.getString("name").orEmpty(), a.getString("habits").orEmpty(),
-                nav = go, started = { nav.popBackStack(); go(R.TRANSFORMATION) }, back = back)
+                nav = go, started = { back(); go(R.TRANSFORMATION) }, back = back)
         }
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }

@@ -195,7 +195,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         val kcalLeft = calTarget?.let { (it - nutrition.kcal).toInt() }
         FDHeroHeader(
             imageRes = com.fitdecoded.india.R.drawable.hero_auth_welcome,
-            title = if (firstName.isBlank()) hello else "$hello, $firstName",
+            title = if (firstName.isBlank()) hello else "$hello, ${com.fitdecoded.india.ui.i18n.Phrases.keep(firstName)}",
             subtitle = when {
                 kcalLeft == null -> Dates.fmtDow(today)
                 kcalLeft >= 0 -> "%,d kcal left today".format(kcalLeft)

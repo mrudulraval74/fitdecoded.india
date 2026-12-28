@@ -26,7 +26,8 @@ class CoachEngine(private val repo: FitRepository) {
             s.contains("protein") && (s.contains("today") || s.contains("consum") || s.contains("eat")) && !s.contains("meal") && !s.contains("suggest") -> proteinToday()
             s.contains("calorie") || s.contains("kcal") -> calorieTarget()
             (s.contains("workout") || s.contains("train")) && (s.contains("tomorrow") || s.contains("next") || s.contains("today") || s.contains("should") || s.contains("suggest")) -> nextWorkout()
-            s.contains("pr") || s.contains("personal record") || s.contains("bench") || s.contains("squat") || s.contains("deadlift") -> personalRecordsQuery(s)
+            asksForWater(s) -> waterToday()
+            asksForRecords(s) -> personalRecordsQuery(s)
             s.contains("plan") && (s.contains("active") || s.contains("my") || s.contains("split") || s.contains("routine")) -> activePlanQuery()
             s.contains("neglect") || (s.contains("muscle") && (s.contains("miss") || s.contains("which"))) -> neglected()
             s.contains("compare") || s.contains("four weeks") || s.contains("4 weeks") -> compareWeeks()
@@ -37,13 +38,13 @@ class CoachEngine(private val repo: FitRepository) {
             else -> "I can answer from your recorded data. Try:\n• How much protein did I consume today?\n• What should I train tomorrow?\n" +
                 "• What are my personal records / bench PR?\n• Show my active workout plan.\n• Am I progressing in weight?\n• Which muscle groups have I neglected?\n• How much weight have I gained this month?\n" +
                 "• Am I meeting my calorie target?\n• Suggest a vegetarian high-protein meal.\n• Compare my last four weeks of workouts.\n• Summarise my fitness progress.\n\n" +
-                "For open-ended questions, allow AI features in Settings › Privacy & data › AI features."
+                NEEDS_AI_HINT
         }
     }
 
     private suspend fun personalRecordsQuery(q: String): String {
         val records = repo.sessionDao.allRecords()
-        if (records.isEmpty()) return "No personal records yet. Complete working sets in TRAIN to start setting PRs."
+        if (records.isEmpty()) return "No personal records yet. Complete working sets in Train to start setting PRs."
         val allEx = repo.exerciseDao.all().associateBy { it.id }
         val filtered = records.filter { r ->
             val n = allEx[r.exerciseId]?.name?.lowercase().orEmpty()
@@ -68,15 +69,22 @@ class CoachEngine(private val repo: FitRepository) {
     }
 
     private suspend fun activePlanQuery(): String {
-        val plan = repo.planDao.active() ?: return "You don't have an active workout plan yet. Open TRAIN › AI plan builder or Plans to create one."
+        val plan = repo.planDao.active() ?: return "You don't have an active workout plan yet. Open Train › AI plan builder or Plans to create one."
         val days = repo.planDao.days(plan.id)
         val lines = days.joinToString("\n") { d -> "• ${d.name}" + if (d.isRestDay) " (Rest)" else "" }
         return "Active plan: ${plan.name} (${plan.daysPerWeek} days/week):\n$lines"
     }
 
+    private suspend fun waterToday(): String {
+        val ml = repo.lifestyleDao.waterTotal(Dates.today())
+        val target = repo.profileDao.targets()?.waterMl
+        if (ml <= 0) return "You haven't logged any water today." + (target?.let { " Your target is $it ml." } ?: "") + " Log it with + Log › Water."
+        return "You've logged $ml ml of water today." + (target?.let { if (ml >= it) " That meets your $it ml target ✔" else " ${it - ml} ml to go to your $it ml target." } ?: "")
+    }
+
     private suspend fun proteinToday(): String {
         val d = repo.mealDao.dailyTotals(Dates.today(), Dates.today()).firstOrNull()
-            ?: return "You haven't logged any food today, so I can't tell your protein intake yet (no data, which isn't the same as zero). Log a meal in FUEL."
+            ?: return "You haven't logged any food today, so I can't tell your protein intake yet (no data, which isn't the same as zero). Log a meal in Food."
         val t = repo.profileDao.targets()
         val items = repo.mealDao.itemsInRange(Dates.today(), Dates.today()).sortedByDescending { it.protein }.take(3)
         val top = items.joinToString { "${it.name} ${it.protein.fmt1()} g" }
@@ -106,7 +114,7 @@ class CoachEngine(private val repo: FitRepository) {
         val lines = r.exercises.joinToString("\n") { e ->
             "• ${e.exercise.name}: ${e.sets} × ${e.repMin}–${e.repMax}" + (e.suggestedWeightKg?.let { " @ ${TrainingMath.fmt(it)} kg" } ?: "") + ", rest ${e.restSeconds}s"
         }
-        return "Suggested next workout: ${r.title} (${r.focus.joinToString()}).\n$lines\nWhy: ${r.explanation}\nOpen TRAIN › Coach to accept, edit or reject."
+        return "Suggested next workout: ${r.title} (${r.focus.joinToString()}).\n$lines\nWhy: ${r.explanation}\nOpen Train › Coach pick to accept, edit or reject."
     }
 
     private suspend fun neglected(): String {
@@ -163,7 +171,7 @@ class CoachEngine(private val repo: FitRepository) {
 
     private suspend fun weightProgress(): String {
         val all = repo.weightDao.all()
-        if (all.size < 2) return if (all.isEmpty()) "No weight entries yet. Add one from HOME or PROGRESS." else "Only one weight entry (${all[0].weightKg.fmt1()} kg on ${Dates.fmtDay(all[0].epochDay)}). Add more to see a trend."
+        if (all.size < 2) return if (all.isEmpty()) "No weight entries yet. Add one with + Log › Weight." else "Only one weight entry (${all[0].weightKg.fmt1()} kg on ${Dates.fmtDay(all[0].epochDay)}). Add more to see a trend."
         val p = repo.profileDao.get()
         val goal = Goal.of(repo.profileDao.currentGoal()?.primaryGoal)
         val first = all.first(); val last = all.last()
@@ -223,6 +231,13 @@ class CoachEngine(private val repo: FitRepository) {
             g?.let { appendLine("Goals: ${GoalMix.label(it.goals)} (calorie plan: ${Goal.of(it.primaryGoal).label})") }
             t?.let { appendLine("Targets: ${it.calories} kcal (${it.caloriesMin}-${it.caloriesMax}), protein ${it.proteinG} g, carbs ${it.carbsG} g, fat ${it.fatG} g, fibre ${it.fibreG} g, water ${it.waterMl} ml.") }
             appendLine("Today's food: " + (todayN?.let { "${it.kcal.fmt0()} kcal, P ${it.protein.fmt0()} g, C ${it.carbs.fmt0()} g, F ${it.fat.fmt0()} g, fibre ${it.fibre.fmt0()} g" } ?: "nothing logged"))
+            // Today's own numbers: without them the AI took "no average" to mean nothing was logged today.
+            val water = repo.lifestyleDao.waterTotal(today)
+            appendLine("Today's water: " + if (water > 0) "$water ml" else "nothing logged")
+            val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(repo.lifestyleDao.activityRange(today, today))
+            appendLine("Today's steps: " + (steps?.toString() ?: "no data"))
+            val slept = repo.lifestyleDao.sleepRange(today, today).lastOrNull()
+            appendLine("Last night's sleep: " + (slept?.let { "${((it.sleepEnd - it.sleepStart) / 3_600_000.0).fmt1()} h, quality ${it.quality}/5" } ?: "no data"))
             appendLine("Weights last 60 days: ${weights.ifBlank { "none" }}")
             appendLine("Nutrition last 30 days: ${r.nutrition.daysLogged} days logged" + (r.nutrition.avgKcal?.let { ", avg ${it.fmt0()} kcal, avg protein ${r.nutrition.avgProtein!!.fmt0()} g" } ?: ""))
             appendLine("Workouts last 30 days: ${r.workouts.sessions} sessions, ${r.workouts.totalSets} sets, volume ${r.workouts.totalVolume.fmt0()} kg. Sets by muscle: ${r.workouts.muscleSets}. Recent: ${sessions.ifBlank { "none" }}")
@@ -247,4 +262,14 @@ class CoachEngine(private val repo: FitRepository) {
     }
 
     private fun signed(v: Double) = (if (v > 0) "+" else "") + v.fmt1()
+
+    companion object {
+        internal const val NEEDS_AI_HINT = "For open-ended questions, allow AI features in Settings › Privacy & data › AI features."
+        private val RECORDS = Regex("""\b(prs?|personal records?|personal bests?|bench|squat|deadlift)\b""")
+        private val WATER = Regex("""\b(water|hydrat\w*)\b""")
+
+        /** Whole words only: "progress" and "April" also hold the letters "pr". */
+        internal fun asksForRecords(q: String) = RECORDS.containsMatchIn(q.lowercase())
+        internal fun asksForWater(q: String) = WATER.containsMatchIn(q.lowercase())
+    }
 }

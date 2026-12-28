@@ -70,17 +70,52 @@ internal data class WidgetData(
     val todayIndex: Int,
     val streak: Int = 0,
     val undoMl: Int? = null,
+    /** Nobody is signed in: no numbers are read or shown, and every button only opens the app. */
+    val signedOut: Boolean = false,
 ) {
     fun water(ml: Int) = Units.fmtWater(ml, if (imperial) "imperial" else "metric")
+    val lockText get() = if (signedOut) "Sign in to see your day" else "Locked · open the app"
+    val waterButton get() = if (signedOut) "Sign in" else waterStep
+    val waterButtonDescription get() = if (signedOut) "Open the app to sign in" else "Add ${waterStep.removePrefix("+ ")} of water"
     val waterStep get() = if (imperial) "+ 8 oz" else "+ 250 ml"
     val weekDays get() = week.count { it }
+
+    companion object {
+        fun signedOut(pro: Boolean, todayIndex: Int) = WidgetData(
+            pro = pro, locked = true, imperial = false, kcal = 0, calTarget = null, protein = 0, proteinTarget = null,
+            carbs = 0, carbTarget = null, fat = 0, fatTarget = null, waterMl = 0, waterTarget = null, nextMeal = null,
+            trainedToday = false, session = null, planned = null, week = List(7) { false }, todayIndex = todayIndex, signedOut = true,
+        )
+    }
 }
+
+/** Accounts are on in this build but nobody is signed in, so there is no one whose data the widgets may show or change. */
+internal fun widgetsSignedOut(accountsOn: Boolean, userId: String?) = accountsOn && userId == null
+
+internal fun widgetsSignedOut(context: Context): Boolean =
+    context.container.auth.let { widgetsSignedOut(it.configured, it.session.value?.userId) }
+
+/** A glass can be undone for a few minutes, and only by the account it was added to: entry ids repeat between accounts. */
+internal fun canUndoGlass(id: Long, addedAt: Long, addedBy: String?, account: String, now: Long, windowMs: Long) =
+    id != 0L && now - addedAt <= windowMs && addedBy == account
 
 internal object WidgetKit {
     const val EXTRA_START_DAY = "widget_start_plan_day"
     const val EXTRA_START_NAME = "widget_start_plan_name"
 
+    /** Reads everything for the account signed in now; read again if the account changed halfway, so two never mix. */
     suspend fun load(context: Context): WidgetData {
+        val auth = context.container.auth
+        while (true) {
+            val user = auth.session.value?.userId
+            val data = if (widgetsSignedOut(context))
+                WidgetData.signedOut(context.container.billing.isPro.value, LocalDate.ofEpochDay(Dates.today()).dayOfWeek.value - 1)
+            else read(context)
+            if (auth.session.value?.userId == user) return data
+        }
+    }
+
+    private suspend fun read(context: Context): WidgetData {
         val c = context.container
         val today = Dates.today()
         val totals = c.repo.mealDao.observeDayTotals(today).firstOrNull()
@@ -204,7 +239,7 @@ internal object WidgetKit {
         val rv = when (cls) {
             WaterWidgetProvider::class.java -> water(context, d, mgr.getAppWidgetOptions(id), id)
             WorkoutWidgetProvider::class.java -> workout(context, d, mgr.getAppWidgetOptions(id))
-            QuickLogWidgetProvider::class.java -> quickLog(context)
+            QuickLogWidgetProvider::class.java -> quickLog(context, d)
             else -> today(context, d, mgr.getAppWidgetOptions(id), id)
         }
         mgr.updateAppWidget(id, rv)
@@ -235,7 +270,6 @@ internal object WidgetKit {
         animating = true
     }
 
-    private const val LOCKED = "Locked · open the app"
     private fun n(v: Int) = "%,d".format(v)
 
     // ---- Colours for the drawn parts, following light and dark mode ----
@@ -281,7 +315,7 @@ internal object WidgetKit {
                     Draw.rings(context, 150, before.zip(now).map { (a, b) -> ease(a, b, i) }.zip(colors), p.off)
                 })
             when {
-                d.locked -> { setTextViewText(R.id.ws_kcal, "–"); setTextViewText(R.id.ws_sub, "Locked") }
+                d.locked -> { setTextViewText(R.id.ws_kcal, "–"); setTextViewText(R.id.ws_sub, if (d.signedOut) "Sign in" else "Locked") }
                 left == null -> { setTextViewText(R.id.ws_kcal, n(d.kcal)); setTextViewText(R.id.ws_sub, "kcal eaten") }
                 left >= 0 -> { setTextViewText(R.id.ws_kcal, n(left)); setTextViewText(R.id.ws_sub, "kcal left") }
                 else -> { setTextViewText(R.id.ws_kcal, n(-left)); setTextViewText(R.id.ws_sub, "kcal over") }
@@ -326,7 +360,7 @@ internal object WidgetKit {
             val morning = d.kcal == 0 && d.calTarget != null && !d.locked
             when {
                 d.locked -> {
-                    setTextViewText(R.id.t_big, "Today"); setTextViewText(R.id.t_label, LOCKED)
+                    setTextViewText(R.id.t_big, "Today"); setTextViewText(R.id.t_label, d.lockText)
                 }
                 d.calTarget == null -> {
                     setTextViewText(R.id.t_big, n(d.kcal)); setTextViewText(R.id.t_label, "kcal eaten · set targets in the app")
@@ -411,9 +445,9 @@ internal object WidgetKit {
             }
             setTextViewText(R.id.t_streak, streakText ?: "")
             show(R.id.t_streak, showMain && !free && !medium && streakText != null)
-            setTextViewText(R.id.t_water, d.waterStep)
-            setContentDescription(R.id.t_water, "Add ${d.waterStep.removePrefix("+ ")} of water")
-            setOnClickPendingIntent(R.id.t_water, addWater(context))
+            setTextViewText(R.id.t_water, d.waterButton)
+            setContentDescription(R.id.t_water, d.waterButtonDescription)
+            setOnClickPendingIntent(R.id.t_water, if (d.signedOut) open(context, null, 0) else addWater(context))
             setOnClickPendingIntent(R.id.t_root, open(context, if (d.calTarget == null && !d.locked) Routes.TARGETS else null, 0))
             setOnClickPendingIntent(R.id.t_snap, open(context, Routes.SNAP, 2))
             setOnClickPendingIntent(R.id.t_search, open(context, Routes.FUEL, 3))
@@ -462,7 +496,7 @@ internal object WidgetKit {
         setViewVisibility(R.id.ww_left, if (wide && !short && !d.locked && toGo != null) View.VISIBLE else View.GONE)
         setTextViewText(R.id.ww_amount, if (d.locked) "Water" else d.water(d.waterMl))
         setTextViewText(R.id.ww_sub, when {
-            d.locked -> LOCKED
+            d.locked -> d.lockText
             d.undoMl != null -> SpannableStringBuilder().append("↶ Undo", StyleSpan(android.graphics.Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             else -> d.waterTarget?.let { "of ${d.water(it)}" } ?: "today"
         })
@@ -484,10 +518,10 @@ internal object WidgetKit {
             setOnClickPendingIntent(R.id.ww_amount, open(context, Routes.WATER, 5))
             setOnClickPendingIntent(R.id.ww_sub, open(context, Routes.WATER, 5))
         }
-        setTextViewText(R.id.ww_add, d.waterStep)
-        setContentDescription(R.id.ww_add, "Add ${d.waterStep.removePrefix("+ ")} of water")
+        setTextViewText(R.id.ww_add, d.waterButton)
+        setContentDescription(R.id.ww_add, d.waterButtonDescription)
         setOnClickPendingIntent(R.id.ww_root, open(context, Routes.WATER, 5))
-        setOnClickPendingIntent(R.id.ww_add, addWater(context))
+        setOnClickPendingIntent(R.id.ww_add, if (d.signedOut) open(context, null, 0) else addWater(context))
     }
 
     /** Workout (Pro): today's planned day with Start, or the running workout with its timer and sets. */
@@ -516,7 +550,7 @@ internal object WidgetKit {
                 else -> "Ready to train"
             })
             setTextViewText(R.id.wk_sub, when {
-                d.locked -> LOCKED
+                d.locked -> d.lockText
                 d.trainedToday -> "${d.weekDays} ${if (d.weekDays == 1) "day" else "days"} trained this week"
                 p != null -> "${p.exercises} exercises, ${p.minutes} min"
                 else -> "Make a plan in the app"
@@ -524,6 +558,7 @@ internal object WidgetKit {
             setImageViewBitmap(R.id.wk_strip, Draw.week(context, 300, 52, if (d.locked) List(7) { false } else d.week, d.todayIndex, lime, 0xFF2F3437.toInt()))
         }
         val (label, route) = when {
+            d.signedOut -> "Sign in" to null
             !d.pro -> "Pro" to Routes.PAYWALL
             s != null -> "Resume" to Routes.SESSION
             d.trainedToday -> "Open" to Routes.TRAIN
@@ -537,15 +572,15 @@ internal object WidgetKit {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         else setOnClickPendingIntent(R.id.wk_btn, open(context, route, 6))
-        setContentDescription(R.id.wk_btn, if (!d.pro) "Unlock the workout widget with Pro" else "$label workout")
+        setContentDescription(R.id.wk_btn, if (d.signedOut) "Open the app to sign in" else if (!d.pro) "Unlock the workout widget with Pro" else "$label workout")
         setOnClickPendingIntent(R.id.wk_root, open(context, if (s != null) Routes.SESSION else Routes.TRAIN, 7))
     }
 
     /** Quick log (free): one tap to each logging screen. */
-    private fun quickLog(context: Context) = RemoteViews(context.packageName, R.layout.widget_quick_log).apply {
+    private fun quickLog(context: Context, d: WidgetData) = RemoteViews(context.packageName, R.layout.widget_quick_log).apply {
         setOnClickPendingIntent(R.id.ql_snap, open(context, Routes.SNAP, 9))
         setOnClickPendingIntent(R.id.ql_food, open(context, Routes.FUEL, 8))
-        setOnClickPendingIntent(R.id.ql_water, addWater(context))
+        setOnClickPendingIntent(R.id.ql_water, if (d.signedOut) open(context, null, 0) else addWater(context))
         setOnClickPendingIntent(R.id.ql_weight, open(context, Routes.WEIGHT, 10))
         setOnClickPendingIntent(R.id.ql_train, open(context, Routes.TRAIN, 11))
     }
@@ -687,11 +722,13 @@ internal object WidgetPrefs {
     fun setHideNumbers(c: Context, hide: Boolean) { prefs(c).edit().putBoolean("hide_numbers", hide).apply(); WidgetKit.refreshAll(c) }
 
     fun rememberGlass(c: Context, id: Long, ml: Int) =
-        prefs(c).edit().putLong("undo_id", id).putInt("undo_ml", ml).putLong("undo_at", System.currentTimeMillis()).apply()
+        prefs(c).edit().putLong("undo_id", id).putInt("undo_ml", ml).putLong("undo_at", System.currentTimeMillis())
+            .putString("undo_account", c.container.localStorageNamespace).apply()
     /** The water entry the widget just added, while it can still be undone: (id, ml). */
     fun pendingUndo(c: Context): Pair<Long, Int>? {
         val p = prefs(c); val id = p.getLong("undo_id", 0)
-        if (id == 0L || System.currentTimeMillis() - p.getLong("undo_at", 0) > UNDO_WINDOW_MS) return null
+        if (!canUndoGlass(id, p.getLong("undo_at", 0), p.getString("undo_account", null), c.container.localStorageNamespace,
+                System.currentTimeMillis(), UNDO_WINDOW_MS)) return null
         return id to p.getInt("undo_ml", 0)
     }
     fun clearUndo(c: Context) = prefs(c).edit().remove("undo_id").apply()

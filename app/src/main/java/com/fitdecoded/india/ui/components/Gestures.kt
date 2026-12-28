@@ -1,6 +1,8 @@
 package com.fitdecoded.india.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -12,8 +14,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -141,13 +142,14 @@ fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Sh
     val haptics = LocalHapticFeedback.current
     val delete by rememberUpdatedState(onDelete)
     var asking by remember { mutableStateOf(false) }
+    val once = remember { OncePerTouch() }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        if (v == SwipeToDismissBoxValue.EndToStart) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (confirm) asking = true else delete() }
+        if (v == SwipeToDismissBoxValue.EndToStart && once.take()) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (confirm) asking = true else delete() }
         false
     }, positionalThreshold = { it * 0.4f })
     if (asking) DeleteConfirm(what, onDelete) { asking = false }
     SwipeToDismissBox(
-        state, modifier = modifier, enableDismissFromStartToEnd = false,
+        state, modifier = modifier.then(once.modifier), enableDismissFromStartToEnd = false,
         backgroundContent = {
             // Only while a swipe is under way: drawn all the time, the red showed through rows as they faded in on scroll.
             if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
@@ -159,6 +161,21 @@ fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Sh
     ) { content() }
 }
 
+/**
+ * One action per touch: the swipe box can ask to confirm the same swipe more than once, and a second call would undo
+ * the first (a set ticked and unticked again). [take] is true only the first time after a finger goes down.
+ */
+private class OncePerTouch {
+    private var used = false
+    fun take(): Boolean = !used.also { used = true }
+    val modifier = Modifier.pointerInput(this) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            used = false
+        }
+    }
+}
+
 /** Swipe right for [onRight] (e.g. tick a set done) and left for [onLeft] (e.g. delete it). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,8 +183,9 @@ fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = 
     val haptics = LocalHapticFeedback.current
     val right by rememberUpdatedState(onRight)
     var asking by remember { mutableStateOf(false) }
+    val once = remember { OncePerTouch() }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        when (v) {
+        if (v != SwipeToDismissBoxValue.Settled && once.take()) when (v) {
             SwipeToDismissBoxValue.StartToEnd -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); right() }
             // Left is a delete, so it asks first.
             SwipeToDismissBoxValue.EndToStart -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); asking = true }
@@ -178,7 +196,7 @@ fun SwipeBothWays(onRight: () -> Unit, onLeft: () -> Unit, rightDone: Boolean = 
     if (asking) DeleteConfirm(leftWhat, onLeft) { asking = false }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     SwipeToDismissBox(
-        state, modifier = modifier,
+        state, modifier = modifier.then(once.modifier),
         backgroundContent = {
             val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             if (state.dismissDirection != SwipeToDismissBoxValue.Settled) Box(
@@ -205,14 +223,4 @@ fun Modifier.zoomable(key: Any?): Modifier = composed {
         // Only claim one-finger drags while zoomed, so the page still scrolls and swipes normally at 1×.
         .transformable(state, canPan = { scale > 1f })
         .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-}
-
-/** Shows "[message] · Undo" and runs [undo] if it's tapped. */
-fun Actions.undoable(message: String, undo: suspend () -> Unit) {
-    scope.launch {
-        snackbar.currentSnackbarData?.dismiss()
-        if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-            runCatching { undo() }
-        }
-    }
 }

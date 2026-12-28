@@ -62,7 +62,7 @@ private fun JumpSheet(onDismiss: () -> Unit, nav: (String) -> Unit) {
         if (shown.isEmpty()) {
             Text("No feature matches \"$q\". Try another word.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
         }
-        LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (q.isEmpty() && recent.isNotEmpty()) item { Text("Recent first", style = MaterialTheme.typography.labelMedium, color = FD.TextFaint) }
             items(shown, key = { it.id }) { t ->
                 Surface(onClick = { openTool(t) }, color = FD.Clear, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {

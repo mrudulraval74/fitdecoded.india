@@ -102,7 +102,7 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
             imageRes = AppR.drawable.hero_profile_identity,
             title = "Settings",
             subtitle = profile?.let { p ->
-                listOf(p.name, "${Dates.age(p.dateOfBirthEpochDay)} yrs", Units.fmtHeight(p.heightCm, settings?.unitSystem), DietType.of(p.dietType).label)
+                listOf(p.name.let { if (it.isBlank()) "" else com.fitdecoded.india.ui.i18n.Phrases.keep(it) }, "${Dates.age(p.dateOfBirthEpochDay)} yrs", Units.fmtHeight(p.heightCm, settings?.unitSystem), DietType.of(p.dietType).label)
                     .filter { it.isNotBlank() }.joinToString(" · ")
             },
             leading = {

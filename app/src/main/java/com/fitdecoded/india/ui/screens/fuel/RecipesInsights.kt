@@ -132,7 +132,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
         FDBottomSheet({ picking = false }, title = "Add ingredient") {
             FDSearchField(query, { query = it }, "Search foods")
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.heightIn(max = 360.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f, fill = false).heightIn(max = 360.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 search.take(30).forEach { f: FoodItem ->
                     TextButton({
                         ingredients += RecipeIngredient(recipeId = 0, foodId = f.id, name = f.name, grams = f.servingGrams, kcalPer100 = f.kcalPer100,

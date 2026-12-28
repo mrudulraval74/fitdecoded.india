@@ -220,6 +220,7 @@ class MainActivity : FragmentActivity() {
         if (dayId <= 0L) return
         val name = intent.getStringExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_NAME) ?: "Workout"
         intent.removeExtra(com.fitdecoded.india.widget.WidgetKit.EXTRA_START_DAY)
+        if (com.fitdecoded.india.widget.widgetsSignedOut(this)) return
         val repo = container.repo
         container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { if (repo.sessionDao.open() == null) repo.startSession(name, dayId) }

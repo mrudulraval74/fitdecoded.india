@@ -69,6 +69,11 @@ class WidgetWaterReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         appCtx.container.appScope.launch(Dispatchers.IO) {
             try {
+                if (widgetsSignedOut(appCtx)) {
+                    withContext(Dispatchers.Main) { Toast.makeText(appCtx, "Sign in to log water", Toast.LENGTH_SHORT).show() }
+                    FitDecodedWidgetProvider.refreshAll(appCtx)
+                    return@launch
+                }
                 val unitSys = runCatching { appCtx.container.settings.current().unitSystem }.getOrNull()
                 val ml = if (Units.isImperial(unitSys)) 237 else 250
                 runCatching { appCtx.container.repo.addWater(ml, Dates.today(), unitSys) }
@@ -88,6 +93,7 @@ class WidgetWaterReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         appCtx.container.appScope.launch(Dispatchers.IO) {
             try {
+                if (widgetsSignedOut(appCtx)) { FitDecodedWidgetProvider.refreshAll(appCtx); return@launch }
                 val (id, ml) = WidgetPrefs.pendingUndo(appCtx) ?: (null to 0)
                 if (id != null) {
                     val entry = appCtx.container.repo.lifestyleDao.observeWater(Dates.today()).firstOrNull().orEmpty().firstOrNull { it.id == id }

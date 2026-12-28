@@ -196,7 +196,7 @@ object Transformation {
         val s = d.session ?: return null
         val base = "Day ${d.dayNumber} of $lengthDays · ${s.name}"
         val detail = if (s.exerciseCount > 0) " (${s.exerciseCount} exercises)" else ""
-        return base + detail + if (d.isDeload) ". Deload week: go lighter today." else ". Your session is ready in TRAIN."
+        return base + detail + if (d.isDeload) ". Deload week: go lighter today." else ". Your session is ready in Train."
     }
 
     /** Training days spread across the week for [daysPerWeek] sessions (ISO weekdays). */

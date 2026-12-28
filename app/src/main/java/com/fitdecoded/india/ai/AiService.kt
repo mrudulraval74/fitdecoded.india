@@ -342,8 +342,9 @@ class AiService(
         val deadline = System.currentTimeMillis() + 60_000L
         for (attempt in 0..1) {
             val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1_000L)
-            val raw = runCatching { kotlinx.coroutines.withTimeout(remaining) { c.generate(RecipeAi.system(diet) + " " + HealthContext.RULES, health + "\n" + RecipeAi.prompt(request, meal, allowed), json = true) } }.getOrNull()
-                ?: break // Network timeout or transport error — avoid stacking another blocking call
+            // The client's own message (no internet, AI credit used up) goes to the user as it is; don't blame their request for it.
+            val raw = kotlinx.coroutines.withTimeoutOrNull(remaining) { c.generate(RecipeAi.system(diet) + " " + HealthContext.RULES, health + "\n" + RecipeAi.prompt(request, meal, allowed), json = true) }
+                ?: throw AiException("The AI took too long to make your recipe. Please try again.")
             RecipeAi.parse(raw, allowed, diet, meal)?.let { return it }
         }
         throw AiException("The AI couldn't make a recipe that fits your diet this time. Try again or reword your request.")
@@ -451,7 +452,9 @@ class AiService(
             "start with: call 112 or 108 now (Tele-MANAS 14416 for mental-health crises). Only mention common over-the-counter medicines such as paracetamol or ORS and say to follow the label; " +
             "never give prescription drugs, antibiotics or doses beyond the label. Advise no training with fever or chest symptoms. " +
             HealthContext.RULES + " " +
-            "Be warm, concise and practical, with short bullet points. Use kg, cm, kcal, g." + com.fitdecoded.india.ui.i18n.Translator.aiInstruction()
+            "Answer only what was asked, in as few words as it needs; don't add sections on other topics. Don't bring up the user's medicines or conditions unless the question is about them or your suggestion depends on them. " +
+            "The app's pages are called Today, Food, Train and You; use those names. " +
+            "Be warm, concise and practical, with short bullet points where they help. Write plain text without Markdown marks such as ** or #. Use kg, cm, kcal, g." + com.fitdecoded.india.ui.i18n.Translator.aiInstruction()
         val recentHistory = history.takeLast(6).joinToString("\n") { m ->
             "${if (m.isUser) "User" else "Coach"}: ${m.text.take(280)}"
         }
@@ -461,7 +464,7 @@ class AiService(
             "QUESTION: $question"
         return runCatching {
             kotlinx.coroutines.withTimeout(45_000L) { CoachAnswer(c.generate(system, prompt), providerName(), action) }
-        }.getOrElse { CoachAnswer("$offline\n\n(AI unavailable: ${it.message ?: "timed out"}. Answer from the offline coach.)", "offline", action) }
+        }.getOrElse { CoachAnswer("${offline.removeSuffix(CoachEngine.NEEDS_AI_HINT).trimEnd()}\n\n(AI unavailable: ${(it.message ?: "timed out").trimEnd('.')}. Answer from the offline coach.)", "offline", action) }
     }
 
     /** Generic short text generation for insights; returns null when AI is not available. */

@@ -237,7 +237,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     1 -> Triple(AppR.drawable.hero_onboarding_setup, "Step 1 · Baseline", "Personal stats & units")
                     2 -> Triple(AppR.drawable.hero_train_workout, "Step 2 · Training", "Your workout blueprint")
                     3 -> Triple(AppR.drawable.hero_health_wellness, "Step 3 · Health check", "Conditions, medicines & vitals")
-                    4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Fuel", "Diet, allergies & staples")
+                    4 -> Triple(AppR.drawable.hero_fuel_nutrition, "Step 4 · Food", "Diet, allergies & staples")
                     5 -> Triple(AppR.drawable.hero_coach_ai, "Step 5 · Launch", "Daily targets & habits")
                     else -> Triple(AppR.drawable.hero_coach_ai, "Step 6 · Try Pro", "${com.fitdecoded.india.billing.ProPlans.TRIAL_DAYS} days of Pro, free")
                 }
@@ -386,9 +386,9 @@ fun FitnessStep(form: ProfileForm, showGoal: Boolean = true, showLevel: Boolean 
         if (loc == "home" && "Full gym" in form.equipment) form.equipment = (form.equipment - "Full gym").ifEmpty { setOf("Bodyweight only") }
     })
     Label("Workout days per week: ${form.days}")
-    Slider(form.days.toFloat(), { form.days = it.toInt() }, valueRange = 1f..7f, steps = 5, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
+    Slider(form.days.toFloat(), { form.days = it.toInt() }, valueRange = 1f..7f, steps = 5, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent, inactiveTrackColor = FD.Border))
     Label("Preferred workout duration: ${form.minutes} min")
-    Slider(form.minutes.toFloat(), { form.minutes = (it / 15).toInt() * 15 }, valueRange = 15f..150f, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent))
+    Slider(form.minutes.toFloat(), { form.minutes = (it / 15).toInt() * 15 }, valueRange = 15f..150f, colors = SliderDefaults.colors(thumbColor = FD.Accent, activeTrackColor = FD.Accent, inactiveTrackColor = FD.Border))
     Label("Available equipment")
     MultiChips(EQUIPMENT, form.equipment, { it }, { e ->
         form.equipment = when {

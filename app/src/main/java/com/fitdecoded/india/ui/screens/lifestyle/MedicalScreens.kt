@@ -550,7 +550,7 @@ fun MedicationDialog(existing: Medication?, onDismiss: () -> Unit, onSave: (Medi
         onDismiss = onDismiss,
         title = if (existing == null) "Add medication" else "Edit medication",
     ) {
-        Column(Modifier.heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (existing == null) {
                 ScanFromPhotoButtons("Fill from strip / prescription", scanning, { uri ->
                     scanning = true
@@ -854,7 +854,7 @@ private fun ScheduleDialog(
         onDismiss = onDismiss,
         title = if (existing == null) "Add dose reminder" else "Edit reminder",
     ) {
-        Column(Modifier.heightIn(max = 500.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 500.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(Triple("Morning 8:00", 8, 0), Triple("Lunch 13:00", 13, 0), Triple("Night 21:00", 21, 0)).forEach { (lbl, h, m) ->
                     FDChip(lbl, st.hour == h && st.minute == m) {

@@ -41,7 +41,7 @@ fun SavedMealsScreen(back: () -> Unit) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_fuel_nutrition,
             title = "Your usual meals",
-            subtitle = if (meals.isEmpty()) "Log a whole meal in 1 tap" else "${meals.size} combos · log a whole meal in 1 tap",
+            subtitle = if (meals.isEmpty()) "Log a whole meal in 1 tap" else "${meals.size} ${if (meals.size == 1) "combo" else "combos"} · log a whole meal in 1 tap",
             badge = "Combos",
             height = 100.dp,
         )
@@ -58,7 +58,7 @@ fun SavedMealsScreen(back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${mealLabel(m.mealType)} · ${kcal.fmt0()} kcal · P ${p.fmt0()} g · ${items.size} items", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
+                        Text("${mealLabel(m.mealType)} · ${kcal.fmt0()} kcal · P ${p.fmt0()} g · ${items.size} ${if (items.size == 1) "item" else "items"}", style = MaterialTheme.typography.bodySmall, color = FD.Accent)
                     }
                     IconButton({ renaming = m }) { Icon(Icons.Default.Edit, "Rename combo", tint = FD.TextMuted) }
                     IconButton({ deleting = m }) { Icon(Icons.Default.DeleteOutline, "Delete combo", tint = FD.TextFaint) }
@@ -94,7 +94,7 @@ fun SavedMealsScreen(back: () -> Unit) {
             }
             FDSearchField(q, { q = it }, "Search foods to add")
             Spacer(Modifier.height(6.dp))
-            Column(Modifier.heightIn(max = 180.dp).verticalScrollSafe()) {
+            Column(Modifier.weight(1f, fill = false).heightIn(max = 180.dp).verticalScrollSafe()) {
                 foods.take(25).forEach { f ->
                     TextButton({ basket += repo.itemFor(f, f.servingGrams, "1 × ${f.servingName}") }, Modifier.fillMaxWidth()) {
                         Text("+ ${f.name} (${f.servingName})", color = FD.Text, modifier = Modifier.fillMaxWidth())

@@ -506,7 +506,7 @@ private fun ScannedReportSheet(rows: List<ScanRow>, day: Long, lab: String, onDa
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
         SecondaryButton("Date: ${Dates.fmtDay(day)}", { pickingDate = true }, Modifier.fillMaxWidth(), icon = Icons.Default.CalendarToday)
         if (lab.isNotBlank()) Text("Source: $lab", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        Column(Modifier.heightIn(max = 380.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 380.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { r ->
                 val spec = Biomarkers.byKey(r.type) ?: return@forEach
                 Row(verticalAlignment = Alignment.CenterVertically) {

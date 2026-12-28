@@ -123,14 +123,14 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 val planDays = program?.let { repo.programPlanDays(it.planId) }.orEmpty()
                 if (program != null && planDays.isNotEmpty()) com.fitdecoded.india.domain.Transformation.workoutReminder(
                     com.fitdecoded.india.domain.Transformation.day(program, today, planDays), program.lengthDays)
-                else "Ready to train? Your next workout is waiting in TRAIN."
+                else "Ready to train? Your next workout is waiting in Train."
             }
             "meals" -> {
                 val loggedKcal = repo.mealDao.dailyTotals(today, today).firstOrNull()?.kcal ?: 0.0
                 val calTarget = repo.profileDao.targets()?.calories ?: 1500
                 when {
-                    loggedKcal <= 0 -> "Don't forget to log today's meals in FUEL."
-                    hour >= 17 && loggedKcal < calTarget * 0.4 -> "You've logged ${loggedKcal.toInt()} kcal so far today — remember to log dinner and snacks in FUEL."
+                    loggedKcal <= 0 -> "Don't forget to log today's meals in Food."
+                    hour >= 17 && loggedKcal < calTarget * 0.4 -> "You've logged ${loggedKcal.toInt()} kcal so far today — remember to log dinner and snacks in Food."
                     else -> null
                 }
             }
