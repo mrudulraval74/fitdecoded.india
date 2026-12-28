@@ -146,9 +146,9 @@ private fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool>
     add(Tool("guide", C, "How to use the app", "Guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE, "help tutorial"))
 
     val A = ToolGroup.APP
-    add(Tool("profile", A, "Profile", "Height, age, diet & units", Icons.Default.Person, R.EDIT_PROFILE, "edit"))
+    add(Tool("profile", A, "Profile", "Name, height, age & diet", Icons.Default.Person, R.EDIT_PROFILE, "edit"))
     add(Tool("arrange_today", A, "Arrange Today", "Choose and order the cards on Today", Icons.Default.Dashboard, R.ARRANGE_TODAY, "layout order cards home customise customize hide"))
-    add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.SETTINGS, "dark mode gujarati hindi"))
+    add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.settings(com.fitdecoded.india.ui.nav.SettingsSection.PREFERENCES), "dark mode gujarati hindi"))
     add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification alarm"))
     add(Tool("pro", A, "FitDecoded Pro", "Plans & subscription", Icons.Default.WorkspacePremium, R.PAYWALL, "subscription premium"))
     add(Tool("ai_settings", A, "AI features", "Allow or stop AI", Icons.Default.SmartToy, R.AI_SETTINGS, "ai gemini consent"))

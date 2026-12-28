@@ -24,6 +24,6 @@ fun AiConsentDialog(onDismiss: () -> Unit, onAgreed: () -> Unit = {}) {
     }) {
         Text("AI reads meal and scale photos, answers coach questions and builds plans and recipes. It's included with FITDECODED, so there's nothing to set up.\n\n" +
             "To do that, the photo (location removed) or a summary of your fitness and health data (diet, allergies, conditions, medicines, vitals, lab results) is sent to Google's Gemini AI. " +
-            "Nothing is sent until you tap Analyse or Ask. You can turn this off anytime in Profile › Settings › AI features.", color = FD.TextMuted)
+            "Nothing is sent until you tap Analyse or Ask. You can turn this off anytime in Settings › Privacy & data › AI features.", color = FD.TextMuted)
     }
 }

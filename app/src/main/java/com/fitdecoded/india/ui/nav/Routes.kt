@@ -1,5 +1,13 @@
 package com.fitdecoded.india.ui.nav
 
+/** The parts of the one Settings page (FIT-369), in page order. [key] is used in links, so don't rename it. */
+enum class SettingsSection(val key: String, val title: String) {
+    PROFILE("profile", "Profile"), PREFERENCES("preferences", "Preferences"), REMINDERS("reminders", "Reminders"),
+    PRIVACY("privacy", "Privacy & data"), ACCOUNT("account", "Account & Pro"), HELP("help", "Help & about");
+
+    companion object { fun of(key: String?): SettingsSection? = entries.firstOrNull { it.key == key } }
+}
+
 object R {
     fun encodeArg(raw: String): String = java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
     fun decodeArg(raw: String): String = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
@@ -49,7 +57,8 @@ object R {
     const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat?q={q}"
     fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
     const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"
-    const val SETTINGS = "settings"; const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
+    const val SETTINGS = "settings?section={section}"; fun settings(section: SettingsSection? = null) = "settings?section=${section?.key.orEmpty()}"
+    const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
     const val FEATURES = "features?group={group}"
     /** All tools; [group] is a ToolGroup name (e.g. "FOOD") to open on that group. */
     fun features(group: String = "") = "features?group=$group"

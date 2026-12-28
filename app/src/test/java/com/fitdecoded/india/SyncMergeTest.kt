@@ -60,6 +60,21 @@ class SyncMergeTest {
         assertEquals(setOf(1L, 2L), rows(r, items).values.map { it["mealId"] }.toSet())
     }
 
+    /** The Today order is one column of the profile row, so it reaches a second phone and survives an edit made there (FIT-185). */
+    @Test fun todayOrderReachesTheOtherPhoneAlongsideItsOwnProfileEdit() {
+        val table = TableSchema("user_profile", listOf("id", "name", "todayLayout"), listOf("id"), autoId = false)
+        val base = mapOf("id" to 1L, "name" to "Asha", "todayLayout" to "")
+        val order = com.fitdecoded.india.domain.TodayLayout.run { encode(move(standard(null), 0, 2), null) }
+        assertTrue(order.isNotEmpty())
+        val r = SyncMerge.merge(listOf(table), snap(table to listOf(base)),
+            local = snap(table to listOf(base + ("name" to "Asha R"))),
+            cloud = snap(table to listOf(base + ("todayLayout" to order))))
+        val merged = rows(r, table).getValue(listOf(1L))
+        assertEquals(order, merged["todayLayout"])
+        assertEquals("Asha R", merged["name"])
+        assertTrue(r.changedLocal)
+    }
+
     @Test fun editsOnDifferentFieldsAreCombined() {
         val p = mapOf("id" to 1L, "name" to "Asha", "heightCm" to 160.0, "weightKg" to 70.0)
         val r = SyncMerge.merge(

@@ -112,7 +112,7 @@ class AiService(
 
     // ---------------- Food photo recognition ----------------
     suspend fun analyseFood(image: Uri, dietNote: String): List<DetectedFood> {
-        val c = client(vision = true, feature = "food_photo") ?: throw AiException("Food photo recognition needs AI. Allow AI features in Profile › Settings › AI features, or add foods manually.")
+        val c = client(vision = true, feature = "food_photo") ?: throw AiException("Food photo recognition needs AI. Allow AI features in Settings › Privacy & data › AI features, or add foods manually.")
         val bmp = withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1280) }
             ?: throw AiException("Couldn't read that image")
         val foods = repo.foodDao.allFoods()
@@ -129,7 +129,7 @@ class AiService(
     // ---------------- Typed food not in the database ----------------
     /** Estimates one typed food (e.g. "kaju kari nu shaak 1 katori"). Only the text is sent, never photos or history. */
     suspend fun estimateTypedFood(description: String, dietNote: String): com.fitdecoded.india.domain.AiFoodGuess {
-        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need AI. Allow AI features in Profile › Settings › AI features, or create the food yourself.")
+        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need AI. Allow AI features in Settings › Privacy & data › AI features, or create the food yourself.")
         val raw = c.generate(com.fitdecoded.india.domain.AiFoodGuesses.SYSTEM_PROMPT, com.fitdecoded.india.domain.AiFoodGuesses.prompt(description, dietNote), json = true)
         return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)
             ?: throw AiException("The AI couldn't estimate \"${description.trim()}\". Try adding a quantity (e.g. 1 katori) or create the food yourself.")
@@ -216,7 +216,7 @@ class AiService(
             )
             is Availability.NeedsConsent -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
                 null,
-                "Couldn't read a weight on-device. Allow AI features in Profile › Settings › AI features for an AI fallback, or enter it manually.",
+                "Couldn't read a weight on-device. Allow AI features in Settings › Privacy & data › AI features for an AI fallback, or enter it manually.",
             )
             is Availability.Ready -> {
                 val localResult = local?.let { ScaleReadResult(it.reading, farHint(it.reading)) }
@@ -259,7 +259,7 @@ class AiService(
      */
     suspend fun generateWorkoutPlan(c: com.fitdecoded.india.domain.PlanBuilder.Choices, library: List<com.fitdecoded.india.data.db.Exercise>): com.fitdecoded.india.domain.PlanBuilder.Draft {
         val client = client(vision = false, feature = "workout_plan")
-            ?: throw AiException("Workout plans for challenges are made with AI, which is off right now. Allow AI features in Profile › Settings › AI features.")
+            ?: throw AiException("Workout plans for challenges are made with AI, which is off right now. Allow AI features in Settings › Privacy & data › AI features.")
         return askForPlan(client, c, library) ?: throw AiException("The AI couldn't finish your workout plan this time. Please try again.")
     }
 
@@ -335,7 +335,7 @@ class AiService(
     // ---------------- Recipes ----------------
     /** Creates a recipe that fits [diet], using only the user's foods. Tries twice; throws with a friendly message if AI is off or fails. */
     suspend fun generateRecipe(request: String, meal: String?, diet: com.fitdecoded.india.domain.DietType, foods: List<com.fitdecoded.india.data.db.FoodItem>): RecipeAi.Generated {
-        val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Profile › Settings › AI features to create new recipes. The recipe library works offline.")
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Allow AI features in Settings › Privacy & data › AI features to create new recipes. The recipe library works offline.")
         val allowed = RecipeAi.offered(RecipeAi.allowedFoods(foods.filter { !it.isCustom || it.kcalPer100 > 0 }, diet), request)
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 60_000L
@@ -358,7 +358,7 @@ class AiService(
         kcal: Int, proteinG: Int?, healthNotes: List<String>,
     ): com.fitdecoded.india.domain.MealPlanner.SavedPlan {
         // Counted under "recipes" on the server, whose answer limit is long enough for a full week.
-        val c = client(vision = false, feature = "recipes") ?: throw AiException("Meal plans are made with AI, which is off right now. Allow AI features in Profile › Settings › AI features.")
+        val c = client(vision = false, feature = "recipes") ?: throw AiException("Meal plans are made with AI, which is off right now. Allow AI features in Settings › Privacy & data › AI features.")
         val health = runCatching { HealthContext.build(repo) }.getOrDefault("")
         val deadline = System.currentTimeMillis() + 90_000L
         for (attempt in 0..1) {

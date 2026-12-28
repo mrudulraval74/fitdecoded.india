@@ -144,7 +144,7 @@ fun PhotoDetailScreen(id: Long, nav: (String) -> Unit, back: () -> Unit) {
                 is AiService.Availability.NeedsConsent -> PrimaryButton("Turn on AI to analyse", { askAiConsent = true }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
                 else -> {
                     Text(when (av) { is AiService.Availability.NeedsKey -> "Add your AI key to enable photo analysis."
-                        is AiService.Availability.NeedsConsent -> "Allow AI features in Profile › Settings › AI features to enable photo analysis."
+                        is AiService.Availability.NeedsConsent -> "Allow AI features in Settings › Privacy & data › AI features to enable photo analysis."
                         else -> "AI is paused right now. Try again later." }, style = MaterialTheme.typography.bodySmall, color = FD.Warning)
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("Set up AI", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.Settings)

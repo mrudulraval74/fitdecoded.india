@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -396,11 +400,37 @@ fun ListCard(rows: List<@Composable () -> Unit>, modifier: Modifier = Modifier) 
     if (rows.isEmpty()) return
     Column(modifier.cardEnter().fillMaxWidth().clip(TileShape).background(FD.Card)) {
         rows.forEachIndexed { i, row ->
-            if (i > 0) HorizontalDivider(color = FD.Border.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+            if (i > 0) RowDivider()
             row()
         }
     }
 }
+
+@Composable
+private fun RowDivider() = HorizontalDivider(color = FD.Border.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 14.dp))
+
+/**
+ * A section that folds: closed it is one row with a name and a short summary, and a tap on the row shows [content]
+ * under it. Keeps long pages short without another row of tabs.
+ */
+@Composable
+fun FoldCard(
+    icon: ImageVector, title: String, sub: String?, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.cardEnter().fillMaxWidth().clip(TileShape).background(FD.Card)) {
+        // The click sits here and not on the row, so TalkBack reads the name, the summary and open or closed as one item.
+        Box(Modifier.clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open", onClick = onToggle)
+            .semantics { heading(); stateDescription = if (open) "Expanded" else "Collapsed" }) {
+            ListRow(icon, title, sub, trailing = { Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = FD.TextMuted) })
+        }
+        if (open) content()
+    }
+}
+
+/** Rows inside an open [FoldCard], with a thin line above each. */
+@Composable
+fun FoldRows(rows: List<@Composable () -> Unit>) = rows.forEach { row -> RowDivider(); row() }
 
 /** A row in a [ListCard]: round icon, title, one line, and a value, button or arrow at the end. */
 @Composable
@@ -416,8 +446,9 @@ fun ListRow(
         RoundIcon(icon, 38.dp, tint)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Room for large text and longer languages on a 320 dp phone; only very long names a user typed are cut.
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         trailing()

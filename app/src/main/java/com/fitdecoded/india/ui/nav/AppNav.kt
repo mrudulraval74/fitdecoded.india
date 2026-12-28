@@ -49,8 +49,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Four labelled tabs around a raised + button: Today · Food · [+ Log] · Train · You.
- * + opens "Log anything" (Snap is its first tile). "You" holds Progress, Health and the profile behind one
- * switch; [aliases] are the other routes that show the same tab, so old links still land on it.
+ * + opens "Log anything" (Snap is its first tile). "You" holds Progress and Health behind one switch;
+ * [aliases] are the other routes that show the same tab, so old links still land on it.
  */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val aliases: Set<String> = emptySet()) {
     fun owns(r: String?) = r == route || r in aliases
@@ -59,7 +59,7 @@ private val tabs = listOf(
     Tab(R.HOME, "Today", Icons.Default.Home),
     Tab(R.FUEL, "Food", Icons.Default.Restaurant),
     Tab(R.TRAIN, "Train", Icons.Default.FitnessCenter),
-    Tab(R.PROGRESS, "You", Icons.Default.Person, aliases = setOf(R.HEALTH_HUB, R.PROFILE)),
+    Tab(R.PROGRESS, "You", Icons.Default.Person, aliases = setOf(R.HEALTH_HUB)),
 )
 private fun isTabRoot(r: String?) = tabs.any { it.owns(r) }
 /** Pages that show the bottom bar: the tab roots. */
@@ -245,7 +245,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         page(R.FUEL) { FuelScreen(go) }
         page(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
         page(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
-        page(R.PROFILE) { ProfileScreen(go) }
+        page(R.PROFILE) { SettingsPage(go, back) }  // old name of the Settings page, kept for saved links
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
         screen(R.ARRANGE_TODAY) { com.fitdecoded.india.ui.screens.home.ArrangeTodayScreen(back) }
         screen(R.GUIDE) {
@@ -353,7 +353,9 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         screen(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
-        screen(R.SETTINGS) { ProfileScreen(go, initialTab = "Settings", onBack = back) }
+        composable(R.SETTINGS, listOf(navArgument("section") { type = NavType.StringType; defaultValue = "" })) { e ->
+            PageEnter { SettingsPage(go, back, SettingsSection.of(e.arguments?.getString("section"))) }
+        }
         screen(R.AI_SETTINGS) { AiSettingsScreen(back) }
         screen(R.REMINDERS) { RemindersScreen(back) }
         screen(R.FEATURES, listOf(navArgument("group") { type = NavType.StringType; defaultValue = "" })) {
@@ -361,7 +363,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         }
         screen(R.BACKUP) { com.fitdecoded.india.ui.screens.profile.BackupSyncScreen(go, back) }
         screen(R.PRIVACY) { PrivacyScreen(back) }
-        screen(R.ABOUT) { AboutScreen(back, go) }
+        screen(R.ABOUT) { AboutScreen(back) }
     }
 }
 
