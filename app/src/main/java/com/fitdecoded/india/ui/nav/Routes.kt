@@ -83,9 +83,9 @@ object R {
      * other app, so only the places our own notifications, widget and shortcuts open are accepted, never a
      * screen with arguments that could act on the user's data or AI allowance.
      */
-    fun isExternalEntry(route: String): Boolean =
+    fun isExternalEntry(route: String, anyScreen: Boolean = com.fitdecoded.india.BuildConfig.DEBUG): Boolean =
         // Debug builds only: any screen can be opened from adb, for layout checks on every screen size.
-        com.fitdecoded.india.BuildConfig.DEBUG ||
+        anyScreen ||
         route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP, TARGETS) ||
             Regex("supplement/\\d+").matches(route)
 }

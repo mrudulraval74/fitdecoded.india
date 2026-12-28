@@ -100,6 +100,10 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     /** Saves the order of the cards on Today (FIT-185). It lives on the profile so it syncs and is backed up with it. */
     suspend fun setTodayLayout(raw: String) = profileDao.setTodayLayout(raw, System.currentTimeMillis())
 
+    /** Saves the training experience and fitness level picked in Generate with AI, so they are asked only once. */
+    suspend fun setTrainingLevel(experience: String, fitnessLevel: String) =
+        profileDao.setTrainingLevel(experience, fitnessLevel, System.currentTimeMillis())
+
     suspend fun updateProfile(p: UserProfile) { validateProfile(p); profileDao.upsert(p.copy(updatedAt = System.currentTimeMillis())); recalculateTargets(force = false) }
 
     suspend fun changeGoal(goals: Set<Goal>) = db.withTransaction {

@@ -41,6 +41,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | A-22 | Setup limits: age, height, weight, target | Out-of-range values blocked with a message naming the limit | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): age 17/101 blocked, 18/100 allowed; height 99/251 blocked, 100/250 allowed; weight and target 24/301 blocked, 25/300 allowed; empty target allowed. Age-101 bottom message fixed (bug FIT-362) |
 | A-23 | Setup: rotate and Back in every step | Answers kept | Device | PASS (Nothing AIN065, Android 16, v1.10.20 (54), 26 Dec 2026): step 1 rotated to landscape and back, name, date of birth, gender, height and weight kept; Back from step 2 to 1 and forward kept the answers and the goal |
 | A-24 | Start pages, goal cards and First week card on a small screen (320 dp wide) with text at 150% | No text cut, ticks and pills whole | Device | PASS after fix (Nothing AIN065, Android 16, v1.10.21 (55), 27 Dec 2026): found cut First week title, cut goal subtitles with the "Popular" pill squeezing the tick, "No ads"/"New phone" pills cut to one word and the big start tiles cutting their subtitle; all fixed (titles and subtitles wrap, pills drop below the icon or shorten, big tiles grow with the text) |
+| A-25 | Setup step 2 has no experience or fitness level question (FIT-375) | Neither shown; saved as not answered | Unit | PASS (`TrainingLevelTest.setupSavesNoLevelTheUserDidNotPick`); phone check to do |
+| A-26 | Health check explains PCOS / PCOD, osteoporosis and gout, and says answers can be changed later (FIT-376) | Shown under the list; saved text unchanged | Unit | PASS (`HealthScreeningTest.lessFamiliarConditionsAreExplainedWithoutChangingWhatIsSaved`); phone check to do |
 
 ## B. Home, navigation & features hub
 
@@ -281,6 +283,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | F-24b | Phases for any challenge length (7–365 days) | Every day covered | Unit | PASS (`TransformationTest.phasesCoverAnyChallengeLength`) |
 | F-24c | Challenge with AI plans: AI off or fails | Nothing starts, current plans and goal stay | Device | NOT RUN (passed on a simulated phone with a stand-in AI) |
 | F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
+| F-26 | Generate with AI asks experience and fitness level once, with nothing picked (FIT-375) | Build is off until both are answered; next time one line with Change | Unit | PASS (`TrainingLevelTest.newUserIsAskedWithNothingPicked`, `savedAnswersAreNotAskedAgain`); phone check to do |
 
 ## G. Body, weight & progress
 

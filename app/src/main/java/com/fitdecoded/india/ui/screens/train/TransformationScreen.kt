@@ -99,6 +99,7 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
     var workoutPlan by remember { mutableStateOf<Pair<PlanBuilder.Choices, PlanBuilder.Draft>?>(null) }
     val needsConsent by produceState(false, settings?.cloudAiConsent) { value = c.ai.availability() is com.fitdecoded.india.ai.AiService.Availability.NeedsConsent }
     var prefilled by remember { mutableStateOf(false) }
+    val level = remember { TrainingLevelState() }
     val health by produceState<com.fitdecoded.india.domain.HealthScreening.Result?>(null) {
         value = runCatching { com.fitdecoded.india.domain.HealthScreening.load(c.repo) }.getOrNull()
     }
@@ -109,6 +110,7 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
         days = p.workoutDaysPerWeek.coerceIn(2, 6)
         minutes = listOf(30, 45, 60, 75, 90).minBy { kotlin.math.abs(it - p.preferredWorkoutMinutes) }
         location = if (p.trainingLocation == "home") "home" else "gym"
+        level.load(p.experience, p.fitnessLevel)
         prefilled = true
     }
     var canNotify by remember { mutableStateOf(Reminders.canNotify(ctx)) }
@@ -131,6 +133,7 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
     }
     SectionTitle("Goal")
     MultiChips(Goal.entries.toList(), goals, { it.label }, { g -> goals = if (g in goals) goals - g else goals + g })
+    TrainingLevelQuestions(level)
     SectionTitle("Training days per week")
     ChoiceChips((2..6).toList(), days, { "$it days" }, { days = it })
     SectionTitle("Session length")
@@ -175,18 +178,20 @@ private fun TransformationSetup(fixedDays: Int? = null, challenge: ProgramChalle
         PrimaryButton("Allow AI features", { nav(R.AI_SETTINGS) }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
         return
     }
+    TrainingLevelHint(level)
     PrimaryButton("Make my plans with AI", { replacePlan {
         val p = profile ?: return@replacePlan
         val choices = PlanBuilder.Choices(
-            goals = goals, experience = p.experience.ifBlank { "beginner" }, daysPerWeek = days, minutes = minutes,
+            goals = goals, experience = level.experience, daysPerWeek = days, minutes = minutes,
             location = location, equipment = p.equipment.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            notes = p.trainingPreferences, healthAvoid = health?.exerciseAvoid.orEmpty(),
+            notes = p.trainingPreferences, healthAvoid = health?.exerciseAvoid.orEmpty(), fitnessLevel = level.fitness,
         )
         actions.run("Your workout and meal plans are ready", guardKey = "start_transformation", onDone = started) {
+            level.save(repo)
             startTransformation(length, goals, choices, p.targetWeightKg.takeIf { it > 0 }, reminders, hour, minute, challenge, mealRequest,
                 workoutPlan?.takeIf { it.first == choices }?.second) { workoutPlan = choices to it }
         }
-    } }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && profile != null, icon = Icons.Default.AutoAwesome)
+    } }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && level.answered && profile != null, icon = Icons.Default.AutoAwesome)
     Disclaimer("AI-made plans can be wrong, so review them before you start. General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor first.")
 }
 

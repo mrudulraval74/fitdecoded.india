@@ -53,6 +53,20 @@ The real minimum is **about 9 answers and 7 taps of Continue**, plus leaving the
 * Possible stumbling points for a lay person: "PCOS / PCOD", "Gout / high uric acid" and "Osteoporosis" have no explanation, and nothing says that an answer can be changed later.
 * **Proposed decision: KEEP**, with one small change: add "You can change these later in Health" under the list. Confirm with the 5-person test.
 
+## Owner decisions (27 Dec 2026)
+
+All five proposals were agreed (comment on FIT-51). What was done:
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Keep sign-in first | Nothing to change; look again with closed test numbers |
+| 2 | Move experience and fitness level into "Generate with AI": ask once, save, preselect nothing | FIT-375 |
+| 3 | Keep the optional labels | Nothing to change; decision 2 closes the gap |
+| 4 | Keep email confirmation on, send through Brevo | FIT-158. The owner confirmed on 28 Dec that password reset and sign-up emails arrive |
+| 5 | "You can change these later in Health" under the list, and short explanations of PCOS / PCOD, gout and osteoporosis | FIT-376 |
+
+The gym link wording ("This phone is linked to …") went out in 1.10.21 for setup, and Settings now says the same.
+
 ## Other observations
 
 * **Gym link is per phone, not per account.** A new account on a phone that was already linked to a gym shows "✓ Linked to MP Fiteness" at step 5. That's on purpose: the server ties the gym code to the install, so a new account can't reopen the code window. The owner may want it worded as "This phone is linked to …".
@@ -63,4 +77,4 @@ The real minimum is **about 9 answers and 7 taps of Continue**, plus leaving the
 1. Run setup with **5 people who don't know the app**; note where they stop or ask, and time each step.
 2. Compare the steps with 2–3 popular fitness apps.
 3. In the owner console, compare **installs** with **signed-in users** once the closed test has users.
-4. Agree or change the decisions above; accepted changes become new stories in epic FIT-1.
+4. ~~Agree or change the decisions above.~~ Done, see "Owner decisions".

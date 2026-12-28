@@ -294,6 +294,7 @@ class AiService(
         val prompt = buildString {
             appendLine("Goals: ${c.goals.joinToString { it.label }}")
             appendLine("Experience: ${c.experience}")
+            if (c.fitnessLevel.isNotBlank()) appendLine("Current fitness level: ${c.fitnessLevel}")
             appendLine("Training days per week: ${c.daysPerWeek}")
             appendLine("Session length: ${c.minutes} minutes")
             appendLine("Location: ${c.location}; equipment: ${c.equipment.joinToString().ifBlank { "bodyweight only" }}")
