@@ -33,7 +33,8 @@ object HealthContext {
             val w = repo.weightDao.latest()?.weightKg ?: it.startWeightKg
             val bmi = if (it.heightCm > 0) w / ((it.heightCm / 100) * (it.heightCm / 100)) else null
             lines += "Body: age ${Dates.age(it.dateOfBirthEpochDay)}, ${it.gender ?: "gender not set"}, ${it.heightCm.fmt0()} cm, ${w.fmt1()} kg" +
-                (bmi?.let { b -> ", BMI ${b.fmt1()}" } ?: "") + ", target ${it.targetWeightKg.fmt1()} kg, activity ${it.activityLevel.lowercase().replace('_', ' ')}, ${it.experience}."
+                (bmi?.let { b -> ", BMI ${b.fmt1()}" } ?: "") + ", target ${it.targetWeightKg.fmt1()} kg, activity ${it.activityLevel.lowercase().replace('_', ' ')}" +
+                (it.experience.takeIf { s -> s.isNotBlank() }?.let { s -> ", $s" } ?: "") + "."
             lines += "Diet type: ${DietType.of(it.dietType).label}" + (it.customDiet.takeIf { s -> s.isNotBlank() }?.let { s -> " ($s)" } ?: "") + "."
             lines += "Allergies: ${it.allergies.ifBlank { "none recorded" }}. Intolerances: ${it.intolerances.ifBlank { "none recorded" }}. " +
                 "Foods to avoid: ${it.foodsToAvoid.ifBlank { "none recorded" }}." +

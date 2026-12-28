@@ -219,7 +219,7 @@ class CoachEngine(private val repo: FitRepository) {
         val weights = repo.weightDao.range(today - 60, today).joinToString { "${Dates.date(it.epochDay)}:${it.weightKg.fmt1()}" }
         val sessions = r.workouts.sessionsList.takeLast(12).joinToString("; ") { "${Dates.date(it.epochDay)} ${it.name} ${it.accumulatedActiveMs / 60000}min" }
         return buildString {
-            p?.let { appendLine("Profile: age ${Dates.age(it.dateOfBirthEpochDay)}, height ${it.heightCm} cm, target ${it.targetWeightKg} kg, diet ${DietType.of(it.dietType).label}, experience ${it.experience}, trains ${it.workoutDaysPerWeek} days/week at ${it.trainingLocation}, equipment: ${it.equipment}. Allergies: ${it.allergies.ifBlank { "none recorded" }}.") }
+            p?.let { appendLine("Profile: age ${Dates.age(it.dateOfBirthEpochDay)}, height ${it.heightCm} cm, target ${it.targetWeightKg} kg, diet ${DietType.of(it.dietType).label}, experience ${it.experience.ifBlank { "not recorded" }}, trains ${it.workoutDaysPerWeek} days/week at ${it.trainingLocation}, equipment: ${it.equipment}. Allergies: ${it.allergies.ifBlank { "none recorded" }}.") }
             g?.let { appendLine("Goals: ${GoalMix.label(it.goals)} (calorie plan: ${Goal.of(it.primaryGoal).label})") }
             t?.let { appendLine("Targets: ${it.calories} kcal (${it.caloriesMin}-${it.caloriesMax}), protein ${it.proteinG} g, carbs ${it.carbsG} g, fat ${it.fatG} g, fibre ${it.fibreG} g, water ${it.waterMl} ml.") }
             appendLine("Today's food: " + (todayN?.let { "${it.kcal.fmt0()} kcal, P ${it.protein.fmt0()} g, C ${it.carbs.fmt0()} g, F ${it.fat.fmt0()} g, fibre ${it.fibre.fmt0()} g" } ?: "nothing logged"))

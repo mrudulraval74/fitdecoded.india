@@ -23,6 +23,7 @@ object PlanBuilder {
         val mesocycleWeeks: Int = 4,     // 4 | 6 | 8 week block with scheduled deload
         /** Exercise keywords to leave out because of health conditions ([HealthScreening.Result.exerciseAvoid]). */
         val healthAvoid: Set<String> = emptySet(),
+        val fitnessLevel: String = "",   // low | average | good | excellent; empty = not answered. Only the AI uses it
     )
 
     data class Item(val exercise: Exercise, val sets: Int, val repMin: Int, val repMax: Int, val restSeconds: Int)

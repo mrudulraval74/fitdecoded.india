@@ -17,6 +17,9 @@ interface ProfileDao {
     @Upsert suspend fun upsert(p: UserProfile)
     /** Only the Today layout: no target recalculation, nothing else on the profile touched. */
     @Query("UPDATE user_profile SET todayLayout = :layout, updatedAt = :now WHERE id = 1") suspend fun setTodayLayout(layout: String, now: Long)
+    /** Only the two training answers: no target recalculation, nothing else on the profile touched. */
+    @Query("UPDATE user_profile SET experience = :experience, fitnessLevel = :fitnessLevel, updatedAt = :now WHERE id = 1")
+    suspend fun setTrainingLevel(experience: String, fitnessLevel: String, now: Long)
 
     @Query("SELECT * FROM fitness_goals WHERE active = 1 ORDER BY startEpochDay DESC LIMIT 1") fun observeGoal(): Flow<FitnessGoal?>
     @Query("SELECT * FROM fitness_goals WHERE active = 1 ORDER BY startEpochDay DESC LIMIT 1") suspend fun currentGoal(): FitnessGoal?

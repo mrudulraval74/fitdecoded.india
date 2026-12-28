@@ -110,4 +110,14 @@ class HealthScreeningTest {
             healthAvoid = screen(Input(conditions = "heart condition")).exerciseAvoid)
         assertEquals(listOf("Leg Press"), PlanBuilder.allowedExercises(c, lib).map { it.name })
     }
+
+    /** The explanations in setup must stay out of the label: the label is saved and read back by keyword. */
+    @Test fun lessFamiliarConditionsAreExplainedWithoutChangingWhatIsSaved() {
+        val explained = HealthScreening.Condition.entries.filter { it.explanation != null }
+        assertEquals(setOf("PCOS / PCOD", "Osteoporosis", "Gout / high uric acid"), explained.map { it.label }.toSet())
+        explained.forEach { c ->
+            assertFalse(c.label.contains(c.explanation!!))
+            assertEquals(setOf(c), screen(Input(conditions = c.label)).conditions)
+        }
+    }
 }

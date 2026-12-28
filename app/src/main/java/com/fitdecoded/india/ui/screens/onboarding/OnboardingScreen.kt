@@ -64,8 +64,9 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
     // New users start with no goal picked, so a single tap means exactly that goal (not muscle gain plus it).
     var goals by mutableStateOf(if (p == null) emptySet() else setOf(Goal.MUSCLE_GAIN))
     val planGoal get() = GoalMix.planGoal(goals)
-    var experience by mutableStateOf(p?.experience ?: "beginner")
-    var fitnessLevel by mutableStateOf(p?.fitnessLevel ?: "average")
+    // Not asked in setup: "" until the user answers in Generate with AI (or Edit profile).
+    var experience by mutableStateOf(p?.experience ?: "")
+    var fitnessLevel by mutableStateOf(p?.fitnessLevel ?: "")
     var location by mutableStateOf(p?.trainingLocation ?: "gym")
     var days by mutableIntStateOf(p?.workoutDaysPerWeek ?: 4)
     var minutes by mutableIntStateOf(p?.preferredWorkoutMinutes ?: 60)
@@ -146,6 +147,8 @@ class ProfileForm(p: UserProfile? = null, initialUnits: String = p?.units ?: "me
 }
 
 val EQUIPMENT = listOf("Full gym", "Barbell", "Dumbbell", "Machine", "Cable", "Kettlebell", "Resistance bands", "Pull-up bar", "Treadmill", "Bike", "Bodyweight only")
+val EXPERIENCE_LEVELS = listOf("beginner", "intermediate", "advanced")
+val FITNESS_LEVELS = listOf("low", "average", "good", "excellent")
 
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
@@ -246,7 +249,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     actions.run(onDone = { step = 1 }, guardKey = "accept_policy") { settings.acceptPolicy(healthData = true) }
                 }
                 1 -> PersonalStep(form)
-                2 -> FitnessStep(form)
+                2 -> FitnessStep(form, showLevel = false)
                 3 -> HealthStep(health, form)
                 4 -> NutritionStep(form)
                 5 -> TargetsStep(
@@ -365,15 +368,17 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
 }
 
 @Composable
-fun FitnessStep(form: ProfileForm, showGoal: Boolean = true) {
+fun FitnessStep(form: ProfileForm, showGoal: Boolean = true, showLevel: Boolean = true) {
     var showOptional by rememberSaveable { mutableStateOf(form.preferences.isNotBlank()) }
     Text("Your training", style = MaterialTheme.typography.headlineMedium)
     if (showGoal) {
         Label("Your goals (pick one or more)")
         GoalPicker(form.goals) { form.goals = it }
     }
-    Label("Training experience"); ChoiceChips(listOf("beginner", "intermediate", "advanced"), form.experience, { it.replaceFirstChar { c -> c.uppercase() } }, { form.experience = it })
-    Label("Current fitness level"); ChoiceChips(listOf("low", "average", "good", "excellent"), form.fitnessLevel, { it.replaceFirstChar { c -> c.uppercase() } }, { form.fitnessLevel = it })
+    if (showLevel) {
+        Label("Training experience"); ChoiceChips(EXPERIENCE_LEVELS, form.experience, { it.replaceFirstChar { c -> c.uppercase() } }, { form.experience = it })
+        Label("Current fitness level"); ChoiceChips(FITNESS_LEVELS, form.fitnessLevel, { it.replaceFirstChar { c -> c.uppercase() } }, { form.fitnessLevel = it })
+    }
     Label("Where do you train?"); ChoiceChips(listOf("gym", "home"), form.location, { if (it == "gym") "Gym" else "Home" }, { loc ->
         form.location = loc
         if (loc == "home" && "Full gym" in form.equipment) form.equipment = (form.equipment - "Full gym").ifEmpty { setOf("Bodyweight only") }
@@ -612,6 +617,13 @@ private fun HealthStep(h: HealthForm, form: ProfileForm) {
         if (h.conditions.isNotEmpty()) h.none = false
     })
     FDChip("None of these", h.none) { h.none = !h.none; if (h.none) h.conditions = emptySet() }
+    // FIT-51: say the answers aren't final, so nobody stalls over a condition they aren't sure of.
+    Text("Not sure? Pick what you know now. You can change these later in Health.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HealthScreening.Condition.entries.mapNotNull { it.explanation }.forEach {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        }
+    }
     TextInput(h.other, { h.other = it }, "Other conditions (optional), e.g. migraine, epilepsy")
     TextInput(h.injuries, { h.injuries = it }, "Injuries or pain (optional), e.g. bad left knee, lower back pain")
     TextInput(h.medicines, { h.medicines = it }, "Regular medicines (optional, comma separated)")
@@ -641,8 +653,6 @@ private fun HealthStep(h: HealthForm, form: ProfileForm) {
             (r.cautions + r.mealNotes).take(4).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
         }
     }
-    // FIT-51: say the answers aren't final, so nobody stalls over a condition they aren't sure of.
-    Text("Not sure? Pick what you know now. You can change these any time in You › Health.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
     Disclaimer("This is a safety filter, not a diagnosis. If you have a medical condition or are pregnant, ask your doctor before starting a new exercise programme.")
 }
 

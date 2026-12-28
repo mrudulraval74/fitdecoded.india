@@ -23,8 +23,12 @@ import com.fitdecoded.india.util.Dates
  */
 object HealthScreening {
 
-    /** Screening questions asked during onboarding (PAR-Q style) and their keywords in the conditions text. */
-    enum class Condition(val label: String, val keywords: List<String>) {
+    /**
+     * Screening questions asked during onboarding (PAR-Q style) and their keywords in the conditions text.
+     * [explanation] says in plain words what a less familiar name means. It is only shown, never saved: the saved
+     * text is [label], which [matches] reads back.
+     */
+    enum class Condition(val label: String, val keywords: List<String>, val explanation: String? = null) {
         HEART("Heart condition", listOf("heart", "cardiac", "angina", "arrhythm", "stent", "bypass", "pacemaker", "valve")),
         CHEST_PAIN("Chest pain during activity", listOf("chest pain")),
         DIZZINESS("Dizziness or fainting", listOf("dizz", "faint", "syncope", "blackout")),
@@ -35,11 +39,11 @@ object HealthScreening {
         THYROID("Thyroid", listOf("thyroid", "hypothyroid", "hyperthyroid")),
         KIDNEY("Kidney disease", listOf("kidney", "renal", "ckd", "dialysis")),
         PREGNANCY("Pregnant or recently gave birth", listOf("pregnan", "postpartum", "post-partum", "gave birth")),
-        PCOS("PCOS / PCOD", listOf("pcos", "pcod")),
+        PCOS("PCOS / PCOD", listOf("pcos", "pcod"), "PCOS / PCOD: a hormone condition that can affect periods and weight"),
         JOINTS("Joint, back or bone problem", listOf("arthritis", "joint", "slip disc", "slipped disc", "disc", "sciatica", "spondyl")),
-        OSTEOPOROSIS("Osteoporosis", listOf("osteopor", "osteopen")),
+        OSTEOPOROSIS("Osteoporosis", listOf("osteopor", "osteopen"), "Osteoporosis: weak bones that break easily"),
         HERNIA("Hernia", listOf("hernia")),
-        GOUT("Gout / high uric acid", listOf("gout", "uric")),
+        GOUT("Gout / high uric acid", listOf("gout", "uric"), "Gout: sudden, painful joint swelling"),
         ;
 
         fun matches(text: String) = keywords.any { it in text }

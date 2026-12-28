@@ -36,7 +36,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
     val goalRow by c.repo.goal.collectAsStateWithLifecycle(null)
 
     var goals by remember { mutableStateOf(setOf<Goal>()) }
-    var experience by remember { mutableStateOf("beginner") }
+    val level = remember { TrainingLevelState() }
     var days by remember { mutableIntStateOf(4) }
     var minutes by remember { mutableIntStateOf(60) }
     var location by remember { mutableStateOf("gym") }
@@ -58,7 +58,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
         val p = profile ?: return@LaunchedEffect
         if (prefilled) return@LaunchedEffect
         goals = goalRow?.let { GoalMix.selected(it.primaryGoal, it.secondaryGoal) } ?: setOf(Goal.GENERAL_FITNESS)
-        experience = p.experience.ifBlank { "beginner" }
+        level.load(p.experience, p.fitnessLevel)
         days = p.workoutDaysPerWeek.coerceIn(2, 6)
         minutes = p.preferredWorkoutMinutes.coerceIn(20, 120)
         location = if (p.trainingLocation == "home") "home" else "gym"
@@ -66,11 +66,14 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
         notes = p.trainingPreferences
         prefilled = true
     }
-    val choices = PlanBuilder.Choices(goals, experience, days, minutes, location, equipment, focus, limits, notes, mesoWeeks,
-        healthAvoid = health?.exerciseAvoid.orEmpty())
+    val choices = PlanBuilder.Choices(goals, level.experience, days, minutes, location, equipment, focus, limits, notes, mesoWeeks,
+        healthAvoid = health?.exerciseAvoid.orEmpty(), fitnessLevel = level.fitness)
 
     fun build() {
-        actions.run { draft = ai.buildPlan(choices, repo.exerciseDao.all()) }
+        actions.run {
+            level.save(repo)
+            draft = ai.buildPlan(choices, repo.exerciseDao.all())
+        }
     }
 
     ScreenScaffold("AI plan builder", back) {
@@ -88,8 +91,7 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
             }
             SectionTitle("Goals")
             MultiChips(Goal.entries.toList(), goals, { it.label }, { g -> goals = if (g in goals) goals - g else goals + g })
-            SectionTitle("Experience")
-            ChoiceChips(listOf("beginner", "intermediate", "advanced"), experience, { it.replaceFirstChar(Char::uppercase) }, { experience = it })
+            TrainingLevelQuestions(level)
             SectionTitle("Days per week")
             ChoiceChips((2..6).toList(), days, { "$it days" }, { days = it })
             SectionTitle("Mesocycle length (with deload)")
@@ -117,7 +119,8 @@ fun PlanBuilderScreen(nav: (String) -> Unit, back: () -> Unit) {
             SectionTitle("Injuries or limits (optional)")
             TextInput(limits, { limits = it }, "e.g. bad knee, lower back pain")
             TextInput(notes, { notes = it }, "Preferences, e.g. no running, likes supersets", singleLine = false)
-            PrimaryButton("Build my plan", { build() }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty(), icon = Icons.Default.AutoAwesome)
+            TrainingLevelHint(level)
+            PrimaryButton("Build my plan", { build() }, Modifier.fillMaxWidth(), enabled = goals.isNotEmpty() && level.answered, icon = Icons.Default.AutoAwesome)
             Disclaimer("General fitness guidance, not medical advice. If you have an injury or a health condition, check with a doctor or physiotherapist first.")
         } else {
             FDCard {

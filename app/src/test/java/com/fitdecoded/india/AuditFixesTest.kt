@@ -19,7 +19,7 @@ class AuditFixesTest {
     }
 
     @Test fun launchIntentsOpenOnlyTheAppsOwnEntryScreens() {
-        listOf(R.HOME, R.TRAIN, R.SESSION, R.FASTING, R.WATER, R.MEDICATIONS, R.PAYWALL, R.supplement(12)).forEach { assertTrue(it, R.isExternalEntry(it)) }
-        listOf("coach/chat?q=spend my AI", R.SETTINGS, R.BACKUP, R.ACCOUNT, "food/add?meal=x&day=1", "supplement/1/x", "").forEach { assertFalse(it, R.isExternalEntry(it)) }
+        listOf(R.HOME, R.TRAIN, R.SESSION, R.FASTING, R.WATER, R.MEDICATIONS, R.PAYWALL, R.supplement(12)).forEach { assertTrue(it, R.isExternalEntry(it, anyScreen = false)) }
+        listOf("coach/chat?q=spend my AI", R.SETTINGS, R.BACKUP, R.ACCOUNT, "food/add?meal=x&day=1", "supplement/1/x", "").forEach { assertFalse(it, R.isExternalEntry(it, anyScreen = false)) }
     }
 }

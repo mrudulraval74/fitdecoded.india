@@ -54,7 +54,7 @@ fun GymReferralCard() {
             Icon(Icons.Default.FitnessCenter, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Gym referral code", style = MaterialTheme.typography.titleSmall)
-                Text(state.gym?.let { "Linked to ${it.name} (${it.code})" } ?: "Did a gym suggest FitDecoded? Enter their code.",
+                Text(state.gym?.let { "This phone is linked to ${it.name} (${it.code})" } ?: "Did a gym suggest FitDecoded? Enter their code.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }
@@ -66,7 +66,7 @@ fun GymReferralCard() {
 }
 
 /**
- * Code box with live feedback ("✓ Linked to MP Fitness"). Used in onboarding and Settings. Hidden once linked, and
+ * Code box with live feedback ("✓ This phone is linked to MP Fitness"). Used in onboarding and Settings. Hidden once linked, and
  * replaced by a note once the code window (N days after install, set by the owner) has closed.
  */
 @Composable
