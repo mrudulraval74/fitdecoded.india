@@ -36,11 +36,11 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
 
     val picture: @Composable () -> Unit = {
         ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Open profile, goals and account") { nav(R.PROFILE) })
+            .clickable(role = Role.Button, onClickLabel = "Open profile and settings") { nav(R.settings()) })
     }
     val actions: @Composable RowScope.() -> Unit = {
         com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
-        HeroIconButton(Icons.Default.Settings, "Settings") { nav(R.SETTINGS) }
+        HeroIconButton(Icons.Default.Settings, "Settings") { nav(R.settings()) }
     }
     val switch: @Composable () -> Unit = { SegmentBar(YouSection.entries, section, { it.label }, { section = it }) }
     when (section) {

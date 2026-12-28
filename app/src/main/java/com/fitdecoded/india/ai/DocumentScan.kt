@@ -33,7 +33,7 @@ data class ScannedMedication(
  * Nothing is saved automatically: every screen shows what was read so the user can correct it first.
  */
 object DocumentScan {
-    private const val NEEDS_AI = "Reading photos needs AI. Allow AI features in Profile › Settings › AI features, or enter the values by hand."
+    private const val NEEDS_AI = "Reading photos needs AI. Allow AI features in Settings › AI features, or enter the values by hand."
 
     private suspend fun ask(ai: AiService, image: Uri, system: String, prompt: String): JsonObject {
         val c = ai.client(vision = true, feature = "document_scan") ?: throw AiException(NEEDS_AI)

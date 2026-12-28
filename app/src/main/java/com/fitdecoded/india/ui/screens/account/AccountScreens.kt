@@ -489,7 +489,7 @@ fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
         }
         SecondaryButton("Sign out", { confirm = "signout" }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Logout)
         SecondaryButton("Delete account", { confirm = "delete" }, Modifier.fillMaxWidth(), icon = Icons.Default.DeleteForever, color = FD.Error)
-        Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Profile › Settings › Privacy & delete data.")
+        Disclaimer("Deleting your account removes it and your cloud copy from the server. Data on this phone stays until you clear it in Settings › Privacy & delete data.")
     }
     when (confirm) {
         "cloud" -> ConfirmDialog("Use cloud data?", "Data on this phone will be replaced by the cloud copy. A safety copy is kept on this phone. The app will restart.", "Replace & restart",

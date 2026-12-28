@@ -312,12 +312,14 @@ fun DeveloperCredit(onClick: () -> Unit) {
 }
 
 @Composable
-fun PersonalStep(form: ProfileForm, showWeight: Boolean = true) {
+fun PersonalStep(form: ProfileForm, showWeight: Boolean = true, showUnits: Boolean = true) {
     var showDate by remember { mutableStateOf(false) }
     val imp = Units.isImperial(form.units)
     Text("About you", style = MaterialTheme.typography.headlineMedium)
-    Text("Units", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
-    ChoiceChips(listOf("metric", "imperial"), form.units, { if (it == "imperial") "Imperial (lb, in)" else "Metric (kg, cm)" }, { form.switchUnits(it) })
+    if (showUnits) {
+        Text("Units", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+        ChoiceChips(listOf("metric", "imperial"), form.units, { if (it == "imperial") "Imperial (lb, in)" else "Metric (kg, cm)" }, { form.switchUnits(it) })
+    }
     TextInput(
         value = form.name,
         onValueChange = { form.name = it },

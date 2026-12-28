@@ -23,8 +23,10 @@ fun LanguagePicker() {
             androidx.compose.material3.Text("Language · भाषा · ભાષા", style = MaterialTheme.typography.titleSmall)
         }
         Spacer(Modifier.height(10.dp))
-        // Three per row, or two on narrow screens, so every name fits; the last row is padded so chips keep the same width.
-        val perRow = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 3
+        // Three per row, two on narrow screens or with large text, one with both, so every name fits; the last row is padded so chips keep the same width.
+        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+        val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+        val perRow = if (narrow && largeText) 1 else if (narrow || largeText) 2 else 3
         Translator.Lang.entries.chunked(perRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { l ->

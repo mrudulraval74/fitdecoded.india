@@ -57,8 +57,7 @@ val PageTips: Map<String, String> = mapOf(
     R.TRAIN to "Tap the big green card to begin today's workout, or to pick your own exercises if you have no plan. Tap a day under your plan to see its exercises, and Muscle map to see what you've trained and your best lifts.",
     R.FUEL to "Log food your way: Snap a meal, Search food, Barcode or Speak a meal. In the diary, tap a meal to add food to it, swipe sideways to change the day, and use a meal's ⋯ menu for photo, barcode, quick add and copy.",
     R.HEALTH_HUB to "You › Health: the big card is your readiness from sleep, soreness and stress. Tap Take to log a dose. Medicines, Medical ID, fasting, breathing and more are in the icons below.",
-    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with + Add on the Photos card, and see or compare them side by side in Body & Photos.",
-    R.PROFILE to "Edit your stats, goals and targets here. Settings covers units, theme, reminders, AI, backup and privacy.",
+    R.PROGRESS to "Log weight often: the trend line smooths daily swings. Add progress photos with + Add on the Photos card, and see or compare them under Photos further down.",
     R.FOOD_ADD to "Search Indian and packaged foods, pick a portion, then Add. Recent and saved meals appear first so repeats take one tap.",
     R.FOOD_PHOTO to "Take a clear photo from above in good light. Check the total, tap any item to fix it, then Log: AI estimates can be off.",
     R.BARCODE to "Hold the barcode steady inside the frame. If a product isn't found, you can type its label values once and it's saved for next time.",
@@ -86,7 +85,7 @@ val PageTips: Map<String, String> = mapOf(
     R.CHALLENGES to "Pick a 30, 60 or 100-day challenge, let the AI make its workout and meal plan, and tick it off daily to build a streak. Workouts, daily challenges and finished challenges earn XP that levels you up; every 7 active days earn a streak shield that saves your streak on a missed day.",
     R.COACH_CHAT to "Ask anything about training or food. You can also say things like \"log 2 rotis for lunch\".",
     R.CARE to "Quick first-aid steps and emergency numbers. In an emergency, call 112 first.",
-    R.SETTINGS to "Change units, theme and language here. App guide & tour are under About.",
+    R.SETTINGS to "Every setting is on this page: profile, language, theme and units, reminders, privacy and data, your account and Pro, and help.",
     R.AI_SETTINGS to "Allow or stop AI features. AI is set up by FitDecoded, so there is nothing to configure.",
     R.REMINDERS to "Reminders skip themselves if you've already logged that thing today.",
     R.BACKUP to "Back up to Google Drive or a file before changing phones, or sign in for cloud sync. Keep your backup password safe: it can't be recovered.",
@@ -161,11 +160,11 @@ private data class TourPage(
 
 private val tourPages = listOf(
     TourPage(AppR.drawable.hero_auth_welcome, "Welcome", "Your fitness, decoded.",
-        "A quick tour of the tabs, the + Log button and how plans stay safe for you. It takes under a minute, and you can replay it any time from About.",
+        "A quick tour of the tabs, the + Log button and how plans stay safe for you. It takes under a minute, and you can replay it any time from Settings › How to use the app.",
         listOf(
             Icons.Default.Lock to "Your health data stays on this phone",
             Icons.Default.Lightbulb to "Each screen shows a short tip the first time",
-            Icons.AutoMirrored.Filled.MenuBook to "Full how-to guide under Profile › About",
+            Icons.AutoMirrored.Filled.MenuBook to "Full how-to guide under Settings › Help & about",
         )),
     TourPage(AppR.drawable.hero_home_today, "Today", "Your day at a glance",
         "What to do now, calories, protein, carbs and fat, your workout, water and steps, and what's up next.",
@@ -210,15 +209,15 @@ private val tourPages = listOf(
             Icons.Default.Assessment to "Export PDF or CSV reports",
         )),
     TourPage(AppR.drawable.hero_coach_ai, "Coach", "Help whenever you need it",
-        "Ask the AI coach, find any feature with the search icon at the top of each tab, and open the app guide from About.",
+        "Ask the AI coach, find any feature with the search icon at the top of each tab, and open the app guide from Settings.",
         listOf(
             Icons.Default.SmartToy to "AI is included: allow it the first time you use it",
             Icons.Default.Search to "The search icon jumps to any of 50+ features",
-            Icons.AutoMirrored.Filled.MenuBook to "You › About › How to use FitDecoded",
+            Icons.AutoMirrored.Filled.MenuBook to "Settings › Help & about › How to use the app",
         )),
 )
 
-/** Full-screen swipeable tour shown on first visit; also reachable from About › Replay app tour. */
+/** Full-screen swipeable tour shown on first visit; also reachable from the App guide. */
 @Composable
 fun AppTour(onDone: () -> Unit) {
     val pager = rememberPagerState { tourPages.size }
@@ -328,11 +327,11 @@ private val guide = listOf(
         "If Gemini is busy, the app retries automatically. If it still fails, try again in a minute or log manually.",
     ), R.AI_SETTINGS),
     GuideSection(Icons.Default.Settings, "Settings, backup & privacy", listOf(
-        "Settings: units (metric/imperial), theme, language, reminders and app lock.",
+        "Tap your picture on Today or You to open Settings. Everything is on that one page: profile, language, theme, units, reminders, app lock, AI, your account and Pro.",
         "Backup & sync has everything for keeping a copy of your data: Google Drive backup, an encrypted backup file and, if you sign in, cloud sync. Keep the password safe: it cannot be recovered.",
         "Privacy lets you read the policy and delete all your data.",
-        "Profile › About has this guide, the app tour and the app version.",
-    ), R.SETTINGS),
+        "Settings › Help & about has this guide, the app tour and the app version.",
+    ), R.settings()),
 )
 
 @Composable

@@ -45,7 +45,7 @@ fun FastingScreen(back: () -> Unit) {
     var customEndMs by remember { mutableStateOf<Long?>(null) }
 
     fun beginFast() {
-        actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Profile › Settings › Reminders)", guardKey = "start_fast") {
+        actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Settings › Reminders)", guardKey = "start_fast") {
             if (repo.fastingDao.active() != null) return@run
             val start = (customStartMs ?: System.currentTimeMillis()).coerceAtMost(System.currentTimeMillis())
             repo.fastingDao.insert(FastingSession(startAt = start, targetHours = plan))

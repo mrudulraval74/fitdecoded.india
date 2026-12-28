@@ -81,14 +81,7 @@ fun ArrangeTodayScreen(back: () -> Unit) {
                         .onSizeChanged { heights[e.card] = it.height }
                         .graphicsLayer { if (held) { translationY = dragOffset; shadowElevation = 12f } }
                         .background(if (held) FD.CardRaised else FD.Card)
-                        .heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-                        .semantics(mergeDescendants = false) {
-                            stateDescription = if (e.shown) "On, position ${index + 1} of ${entries.size}" else "Off, position ${index + 1} of ${entries.size}"
-                            customActions = buildList {
-                                if (index > 0) add(CustomAccessibilityAction("Move up") { save(TodayLayout.move(entries, index, index - 1)); true })
-                                if (index < entries.lastIndex) add(CustomAccessibilityAction("Move down") { save(TodayLayout.move(entries, index, index + 1)); true })
-                            }
-                        },
+                        .heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Drag handle: long-press, then move. The row swaps with its neighbour once it passes half of it.
@@ -113,7 +106,18 @@ fun ArrangeTodayScreen(back: () -> Unit) {
                         },
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Default.DragHandle, "Hold to drag $title", tint = FD.TextFaint) }
-                    Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                    // One stop for TalkBack: name, on or off, position, and Move up / Move down as actions. It has to be on a
+                    // merging node: on the row itself, which only groups its children, TalkBack never reached it.
+                    Column(
+                        Modifier.weight(1f).padding(end = 4.dp)
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (e.shown) "On, position ${index + 1} of ${entries.size}" else "Off, position ${index + 1} of ${entries.size}"
+                                customActions = buildList {
+                                    if (index > 0) add(CustomAccessibilityAction("Move up") { save(TodayLayout.move(entries, index, index - 1)); true })
+                                    if (index < entries.lastIndex) add(CustomAccessibilityAction("Move down") { save(TodayLayout.move(entries, index, index + 1)); true })
+                                }
+                            },
+                    ) {
                         // No line limit: at 320 dp with text at 150% the descriptions need 4 to 5 lines.
                         Text(e.card.title, style = MaterialTheme.typography.titleSmall, color = if (e.shown) FD.Text else FD.TextFaint)
                         Text(e.card.sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)

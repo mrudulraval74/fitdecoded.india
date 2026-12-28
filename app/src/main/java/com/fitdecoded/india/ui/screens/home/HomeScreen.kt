@@ -105,6 +105,7 @@ fun HomeScreen(nav: (String) -> Unit) {
     }
 
     var loggedDays by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var historyLoaded by remember { mutableStateOf(false) }
     var nutritionDays by remember { mutableIntStateOf(0) }
     var tip by remember { mutableStateOf<WorkoutRecommender.Recommendation?>(null) }
     var activeStreak by remember { mutableIntStateOf(0) }
@@ -115,6 +116,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         loggedDays = mealDays.toSet()
         nutritionDays = mealDays.count { it > today - 7 }
         activeStreak = computeActiveStreak(today, repo.activeDays(today))
+        historyLoaded = true
         scheduledTodayDay = repo.planDao.active()?.let { pl ->
             val training = repo.planDao.days(pl.id).filter { !it.isRestDay && repo.planDao.dayExercises(it.id).isNotEmpty() }
             training.firstOrNull { com.fitdecoded.india.ui.screens.train.isScheduledToday(it.weekdays, dow) }
@@ -200,7 +202,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 else -> "%,d kcal over your target today".format(-kcalLeft)
             },
             leading = {
-                ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile") { nav(R.PROFILE) })
+                ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile and settings") { nav(R.settings()) })
             },
             actions = {
                 StreakChip(activeStreak) { nav(R.CHALLENGES) }
@@ -312,6 +314,9 @@ fun HomeScreen(nav: (String) -> Unit) {
         val firstWeekShown = rememberFirstWeekOn(today, tourSeen) &&
             layout.any { it.card == com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK && it.shown }
 
+        // Nothing logged yet, ever (in the last 90 days): show goals and what to do first instead of zeros and empty bars.
+        val firstDay = historyLoaded && loggedDays.isEmpty() && activeStreak == 0 && nutrition.kcal <= 0
+
         // Rows that always show, even with Up next switched off: a running fast and the next dose are time-critical.
         val fastRow: (@Composable () -> Unit)? = fast?.let { f -> {
             val elapsed = System.currentTimeMillis() - f.startAt
@@ -365,7 +370,8 @@ fun HomeScreen(nav: (String) -> Unit) {
             },
             top = { m ->
                 val eaten = kotlin.math.round(nutrition.kcal).toInt()
-                SmallTile(Icons.Default.LocalFireDepartment, "%,d kcal eaten".format(eaten),
+                if (firstDay && calTarget != null) SmallTile(Icons.Default.LocalFireDepartment, "%,d kcal".format(calTarget), "Your goal for today", m) { nav(R.FUEL) }
+                else SmallTile(Icons.Default.LocalFireDepartment, "%,d kcal eaten".format(eaten),
                     calTarget?.let { "of %,d today".format(it) } ?: "Open your food diary", m,
                     pill = calTarget?.takeIf { it > 0 }?.let { TilePill("${eaten * 100 / it}%") }) { nav(R.FUEL) }
             },
@@ -389,12 +395,12 @@ fun HomeScreen(nav: (String) -> Unit) {
         @Composable fun WaterSteps() {
         BentoRow(
             left = { m ->
-                SmallTile(Icons.Default.WaterDrop, "Water", "${Units.fmtWater(water, unitSys)} of ${Units.fmtWater(wGoal, unitSys)}", m,
+                SmallTile(Icons.Default.WaterDrop, "Water", if (firstDay && water == 0) "Goal: ${Units.fmtWater(wGoal, unitSys)}" else "${Units.fmtWater(water, unitSys)} of ${Units.fmtWater(wGoal, unitSys)}", m,
                     pill = TilePill(wAdd.second, onClick = { actions.run("Logged ${wAdd.second}", guardKey = "home_water_${wAdd.first}") { repo.addWater(wAdd.first, units = unitSys) } },
                         onLongClick = { waterPicker = true }, longClickLabel = "Choose amount", description = "Add ${wAdd.second}")) { nav(R.WATER) }
             },
             right = { m ->
-                SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", (steps?.let { "%,d".format(it) } ?: "–") + " of %,d".format(stepGoal), m,
+                SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", if (firstDay && steps == null) "Goal: %,d".format(stepGoal) else (steps?.let { "%,d".format(it) } ?: "–") + " of %,d".format(stepGoal), m,
                     pill = steps?.takeIf { stepGoal > 0 }?.let { TilePill("${it * 100 / stepGoal}%") }) { nav(R.ACTIVITY) }
             },
         )
@@ -405,6 +411,8 @@ fun HomeScreen(nav: (String) -> Unit) {
         val tg = targets
         if (tg == null) ListCard(listOf {
             ListRow(Icons.Default.Tune, "Set your daily targets", "Track protein, carbs and fat against a goal") { nav(R.TARGETS) }
+        }) else if (firstDay) ListCard(listOf {
+            ListRow(Icons.Default.Tune, "Your daily targets", "${tg.proteinG} g protein · ${tg.carbsG} g carbs · ${tg.fatG} g fat · ${tg.fibreG} g fibre") { nav(R.FUEL) }
         }) else MacroStrip(listOf(
             Triple("Protein", nutrition.protein, tg.proteinG.toDouble()), Triple("Carbs", nutrition.carbs, tg.carbsG.toDouble()),
             Triple("Fat", nutrition.fat, tg.fatG.toDouble()), Triple("Fibre", nutrition.fibre, tg.fibreG.toDouble()),

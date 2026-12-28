@@ -416,8 +416,9 @@ fun ListRow(
         RoundIcon(icon, 38.dp, tint)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Room for large text and longer languages on a 320 dp phone; only very long names a user typed are cut.
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         trailing()
