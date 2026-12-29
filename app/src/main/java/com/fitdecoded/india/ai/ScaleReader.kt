@@ -54,7 +54,20 @@ object SevenSegmentScaleReader {
      * Attempts to read a scale display from [bitmap]. The photo is also tried turned 90°, 180° and 270° when the
      * upright pass isn't sure, because people often shoot the scale sideways or from the far side.
      */
-    fun read(bitmap: Bitmap): ScaleReading? {
+    fun read(bitmap: Bitmap): ScaleReading? = readGrids(gridsOf(bitmap))
+
+    /** The number on a display that shows less than a person weighs, such as "0.0" before stepping on. Null when not sure. */
+    fun readIdle(bitmap: Bitmap): Double? = idleOf(gridsOf(bitmap))
+
+    internal fun readIdlePixels(pixels: IntArray, w: Int, h: Int): Double? = idleOf(listOf(Triple(pixels, w, h)))
+
+    private fun idleOf(grids: List<Triple<IntArray, Int, Int>>): Double? {
+        val votes = grids.flatMap { (p, w, h) -> listOf(false, true).flatMap { collectVotes(p, w, h, it, idle = true) } }
+        val top = votes.groupBy { Math.round(it.kg * 100) }.values.maxByOrNull { it.size } ?: return null
+        return if (top.size >= 3 && top.size * 3 >= votes.size * 2) top.first().kg else null
+    }
+
+    private fun gridsOf(bitmap: Bitmap): List<Triple<IntArray, Int, Int>> {
         val grids = SIZES.map { size ->
             val scaled = downscaleForVision(bitmap, size)
             val w = scaled.width
@@ -64,7 +77,7 @@ object SevenSegmentScaleReader {
             if (scaled !== bitmap) scaled.recycle()
             Triple(pixels, w, h)
         }.distinctBy { it.second to it.third }
-        return readGrids(grids)
+        return grids
     }
 
     /** Reads [pixels] in all four orientations and keeps the most confident reading. */
@@ -158,7 +171,7 @@ object SevenSegmentScaleReader {
     }
 
     /** Reads the display with several stroke widths, contrasts and gap widths; each success is one vote. */
-    private fun collectVotes(pixels: IntArray, w: Int, h: Int, brightForeground: Boolean): List<Vote> {
+    private fun collectVotes(pixels: IntArray, w: Int, h: Int, brightForeground: Boolean, idle: Boolean = false): List<Vote> {
         if (w < 24 || h < 16 || pixels.size < w * h) return emptyList()
         val lum = channel(pixels, brightForeground)
         val dim = max(w, h)
@@ -174,14 +187,14 @@ object SevenSegmentScaleReader {
                 dots.filter { it.area >= 4 && it.area >= it.w * it.h * 0.5 }
             }
             for (reach in listOf(1, 2)) {
-                decodeRows(raw, label(raw, w, h, morphMax(raw, w, h, reach)), specks, lum, w, h, brightForeground)?.let { votes += it }
+                decodeRows(raw, label(raw, w, h, morphMax(raw, w, h, reach)), specks, lum, w, h, brightForeground, idle)?.let { votes += it }
             }
         }
         return votes
     }
 
     /** Finds rows of same-height shapes and returns the clearest row in which every shape is a digit. */
-    private fun decodeRows(raw: ByteArray, labels: Labels, specks: List<Comp>, lum: IntArray, w: Int, h: Int, brightForeground: Boolean): Vote? {
+    private fun decodeRows(raw: ByteArray, labels: Labels, specks: List<Comp>, lum: IntArray, w: Int, h: Int, brightForeground: Boolean, idle: Boolean): Vote? {
         val shapes = labels.comps
             .filter { it.h >= 14 && it.h <= h * 0.85 && it.w <= it.h * 0.95 && it.w >= it.h * 0.05 }
             .sortedBy { it.x0 }
@@ -208,13 +221,13 @@ object SevenSegmentScaleReader {
                     (it.x0 - z.x1 in 0..a.h * 45 / 100 || a.x0 - it.x1 in 0..a.h * 45 / 100)
             }
             if (cut) continue
-            val vote = decodeRow(row, raw, labels, specks, lum, w, h, brightForeground) ?: continue
+            val vote = decodeRow(row, raw, labels, specks, lum, w, h, brightForeground, idle) ?: continue
             if (best == null || vote.hasDot && !best.hasDot || vote.hasDot == best.hasDot && vote.clarity > best.clarity) best = vote
         }
         return best
     }
 
-    private fun decodeRow(row: List<Comp>, raw: ByteArray, labels: Labels, specks: List<Comp>, lum: IntArray, w: Int, h: Int, brightForeground: Boolean): Vote? {
+    private fun decodeRow(row: List<Comp>, raw: ByteArray, labels: Labels, specks: List<Comp>, lum: IntArray, w: Int, h: Int, brightForeground: Boolean, idle: Boolean): Vote? {
         var chars: String? = null
         var clarity = 0.0
         for (slant in SLANTS) {
@@ -251,8 +264,10 @@ object SevenSegmentScaleReader {
         if (dotAfter.size == 1) {
             val shown = text.substring(0, dotAfter[0] + 1) + "." + text.substring(dotAfter[0] + 1)
             val kg = shown.toDouble()
-            return if (kg in 25.0..300.0 && text.length - dotAfter[0] - 1 in 1..2) Vote(kg, shown, clarity, true) else null
+            val fits = if (idle) kg < 25.0 else kg in 25.0..300.0
+            return if (fits && text.length - dotAfter[0] - 1 in 1..2) Vote(kg, shown, clarity, true) else null
         }
+        if (idle) return null
         // Missed the tiny point: "784" can only be 78.4 and "7665" 76.65, but keep these as weak votes.
         val whole = text.toInt()
         val kg = when {

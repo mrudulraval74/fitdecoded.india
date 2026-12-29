@@ -163,6 +163,7 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
     var photo by remember { mutableStateOf<Uri?>(null) }
     var reading by remember { mutableStateOf<ScaleReading?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var filled by remember { mutableStateOf("") } // what the last photo put in the box
     var ocrNote by remember { mutableStateOf<String?>(null) }
     var duplicate by remember { mutableStateOf<WeightEntry?>(null) }
     var bigChange by remember { mutableStateOf<com.fitdecoded.india.data.db.WeightEntry?>(null) }
@@ -171,12 +172,16 @@ fun AddWeightScreen(startWithOcr: Boolean, back: () -> Unit) {
 
     val picker = rememberImagePicker { uri ->
         photo = uri; scanning = true; ocrNote = null; reading = null
+        // A number from the previous photo must not stay when this one can't be read; a typed number does.
+        if (value == filled) value = ""
+        filled = ""
         actions.run(onDone = { scanning = false }) {
             try {
                 val res = ai.readScaleDetailed(uri)
                 reading = res.reading
                 if (res.reading != null) {
                     value = fmtScaleWeight(Units.kgToDisplay(res.reading.weightKg, unitSys))
+                    filled = value
                     ocrNote = res.hint
                 } else {
                     ocrNote = res.hint ?: "Couldn't read a weight from this photo. Enter it manually. (Tip: fill the frame with the display and avoid glare.)"

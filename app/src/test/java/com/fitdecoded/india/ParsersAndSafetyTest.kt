@@ -148,6 +148,34 @@ class ParsersAndSafetyTest {
         }
     }
 
+    @Test fun scaleIgnoresPrintedDivisionLabel() {
+        // "Max 180 kg d=100 g" above a display showing Err, 0.0 or 0.1 was saved as 100 kg.
+        val print = listOf("Max 180 kg d=100 g" to 20, "Max" to 20, "180" to 20, "kg" to 20, "d=100" to 20, "g" to 20, "Eagle" to 40)
+        assertNull(ScaleParser.best(print, "Max 180 kg d=100 g\nEagle"))
+        assertNull(ScaleParser.best(listOf("Mox 180 kg d=1O0 g" to 20, "180" to 20, "d=1O0" to 20, "100" to 20), "Mox 180 kg d=1O0 g"))
+        assertNull(ScaleParser.best(listOf("d = 100g" to 20, "100g" to 20), "d = 100g"))
+        // Real readings next to that print still come through, 100.0 kg included.
+        assertEquals(74.95, ScaleParser.best(print + ("74.95" to 90), "Max 180 kg d=100 g\n74.95 kg")!!.weightKg, 0.001)
+        assertEquals(100.0, ScaleParser.best(print + ("100.0" to 90), "Max 180 kg d=100 g\n100.0 kg")!!.weightKg, 0.001)
+    }
+
+    @Test fun printedWholeNumbersAreNotOfferedAsAWeight() {
+        fun ocr(kg: Double, recent: Double?, text: String = "$kg") = ScaleParser.choose(listOf(ScaleReading(kg, 0.66, text, "ocr")), recent)!!
+        assertTrue(ScaleParser.isPrintedNumber(ocr(100.0, 78.4, "Eagle 100")))
+        assertFalse(ScaleParser.isPrintedNumber(ocr(100.0, 78.4, "100.0 kg")))
+        assertFalse(ScaleParser.isPrintedNumber(ocr(78.0, 78.4)))
+        assertFalse(ScaleParser.isPrintedNumber(ocr(95.4, 78.4)))
+        assertFalse(ScaleParser.isPrintedNumber(ocr(100.0, null)))
+    }
+
+    @Test fun recognisesDisplaysWithoutAWeight() {
+        for (s in listOf("Err", "0.0", "0.1 kg", "--", "0,0")) assertTrue(s, ScaleParser.isIdleDisplay(s))
+        for (s in listOf("74.95", "", null, "78.4 kg", "abc")) assertFalse("$s", ScaleParser.isIdleDisplay(s))
+        assertFalse(ScaleParser.showsError(listOf("Eagle", "Max", "kg")))
+        // A real weight is never reported as an empty scale.
+        assertNull(SevenSegmentScaleReader.readIdlePixels(paleGlowingDisplay(0b1100110), 400, 480))
+    }
+
     @Test fun sevenSegmentReaderNeverSkipsAnUnreadableDigit() {
         // The last digit shows a pattern that is no digit: 78 must not come out as a clear weight.
         val r = SevenSegmentScaleReader.readPixels(paleGlowingDisplay(0b1010101), 400, 480)

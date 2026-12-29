@@ -146,6 +146,7 @@ class AiService(
         val segReading = bmp?.let { withContext(Dispatchers.Default) { SevenSegmentScaleReader.read(it) } }
 
         val candidates = mutableListOf<ScaleReading>()
+        var errorShown = false
         segReading?.let { candidates += it }
 
         /** Runs one ML Kit pass and adds its best weight. The input's rotation tells ML Kit how far to turn the photo upright. */
@@ -168,6 +169,7 @@ class AiService(
                     }
                 }
             }
+            if (ScaleParser.showsError(tokens.map { it.first })) errorShown = true
             ScaleParser.best(tokens, result.text)?.let { candidates += it.copy(rawText = result.text.take(200)) }
         }
 
@@ -197,8 +199,15 @@ class AiService(
             runCatching { runMlKit(input) }
         }
 
-        val local = ScaleParser.choose(candidates, recentKg)
+        val local = ScaleParser.choose(candidates, recentKg)?.takeUnless(ScaleParser::isPrintedNumber)
         if (local != null && settled()) return ScaleReadResult(local.reading)
+
+        // Nobody on the scale yet, or an error: say so instead of guessing a weight (and don't use up an AI read).
+        if (local == null) {
+            val idle = bmp?.let { withContext(Dispatchers.Default) { SevenSegmentScaleReader.readIdle(it) } }
+            if (idle != null) return ScaleReadResult(null, ScaleParser.idleHint("${idle} kg"))
+            if (errorShown) return ScaleReadResult(null, ScaleParser.idleHint("Err"))
+        }
 
         fun farHint(r: ScaleReading) = "Read ${"%.1f".format(java.util.Locale.US, r.weightKg)} kg, which is far from your last weigh-in" +
             (recentKg?.let { " (${"%.1f".format(java.util.Locale.US, it)} kg)" } ?: "") +
@@ -231,7 +240,8 @@ class AiService(
                         "Read the exact weight number shown on the digital display of a bathroom scale (including both decimal digits if shown, e.g. 76.65). " +
                             "The photo may be sideways or upside down: turn it in your head before reading. The display may have light or dark digits. " +
                             "Ignore numbers printed on the scale body, such as the maximum capacity (e.g. 'MAX 180kg') or the division ('d=100g'). " +
-                            "Return ONLY JSON {\"weight\":number|null,\"unit\":\"kg\"|\"lb\",\"confidence\":number 0-1}.",
+                            "If the display shows an error, dashes, or 0.0, the weight is null. " +
+                            "Return ONLY JSON {\"display\":string (exactly what the display shows, e.g. \"76.65\", \"0.0\", \"Err\", or \"\" if unreadable),\"weight\":number|null,\"unit\":\"kg\"|\"lb\",\"confidence\":number 0-1}.",
                         "What exact weight does the scale display show?",
                         toBase64(aiBmp),
                         json = true,
@@ -239,14 +249,18 @@ class AiService(
                 } catch (e: Exception) {
                     return localResult ?: ScaleReadResult(null, "On-device scan missed and AI fallback failed (${e.message ?: "error"}). Enter weight manually.")
                 }
+                val answer = runCatching { lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject }.getOrNull()
                 val parsed = runCatching {
-                    val o = lenientJson.parseToJsonElement(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).jsonObject
+                    val o = answer ?: return@runCatching null
                     val w = o["weight"]?.jsonPrimitive?.doubleOrNull ?: return@runCatching null
                     val kg = if (o["unit"]?.jsonPrimitive?.content == "lb") w * 0.453592 else w
                     if (kg !in 25.0..300.0) null else ScaleReading(kg, (o["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.5).coerceIn(0.0, 1.0), raw.take(200), "ai")
                 }.getOrNull()
                 when {
                     parsed != null && ScaleParser.plausible(parsed.weightKg, recentKg) -> ScaleReadResult(parsed)
+                    // The AI saw the display and it holds no weight, so an unlikely number read from elsewhere in the photo is wrong.
+                    parsed == null && local?.farFromRecent != false && ScaleParser.isIdleDisplay(answer?.get("display")?.jsonPrimitive?.content) ->
+                        ScaleReadResult(null, ScaleParser.idleHint(answer?.get("display")?.jsonPrimitive?.content.orEmpty().trim().take(12)))
                     localResult != null -> localResult
                     parsed != null -> ScaleReadResult(parsed.copy(confidence = minOf(parsed.confidence, 0.4)), farHint(parsed))
                     else -> ScaleReadResult(null, "Couldn't find a valid weight reading in this photo. Enter manually.")
@@ -486,13 +500,38 @@ object ScaleParser {
     /** Usual maximum loads printed on bathroom scales. A whole number like this with no decimal is most likely that label. */
     private val commonCapacities = setOf(120, 125, 130, 136, 150, 160, 180, 200, 220, 250, 300)
 
+    /** The scale's step size printed next to the maximum: "d=100 g", "d = 0.1kg". Text recognition often splits it up. */
+    private val divisionLabel = Regex("""\bd\s*[=:-]\s*[\d.,]*""", RegexOption.IGNORE_CASE)
+    private val gramsLabel = Regex("""\b\d{2,3}\s*g(?:m|rams?)?\b""", RegexOption.IGNORE_CASE)
+    private val wholeNumber = Regex("""(?<![\d.,])\d{2,3}(?![\d.,]*\d)""")
+    private fun isLabel(text: String) = capacityWord.containsMatchIn(text) || divisionLabel.containsMatchIn(text) || gramsLabel.containsMatchIn(text)
+
+    /** A whole number that text recognition found and that can't be today's weight is print on the scale, not the display. */
+    fun isPrintedNumber(c: Choice): Boolean = c.reading.method == "ocr" && c.reading.weightKg % 1.0 == 0.0 &&
+        (c.farFromRecent || c.reading.confidence <= 0.35) &&
+        // "100.0" with its decimal comes from the display.
+        !Regex("${c.reading.weightKg.toInt()}\\s?[.,]\\s?0").containsMatchIn(c.reading.rawText)
+
+    fun showsError(texts: List<String>): Boolean = texts.any { Regex("""\s*e\s?rr(?:or)?\s*\d?\s*""", RegexOption.IGNORE_CASE).matches(it) }
+
+    /** What the AI says the display shows: an error, dashes or almost zero. */
+    fun isIdleDisplay(shown: String?): Boolean {
+        val s = shown?.trim()?.lowercase()?.removeSuffix("kg")?.removeSuffix("lb")?.trim().orEmpty()
+        return s.isNotEmpty() && (showsError(listOf(s)) || s.all { it in "-_. " } || s.replace(',', '.').toDoubleOrNull()?.let { it < 25 } == true)
+    }
+
+    fun idleHint(shown: String) = "The scale shows $shown, so there's no weight to read yet. " +
+        (if (showsError(listOf(shown))) "Step off, wait for 0.0, then step on again" else "Step on and wait until the number stops changing") + ", and take a new photo."
+
     private data class Cand(val kg: Double, val h: Int, val hasDecimal: Boolean, val capacityLike: Boolean)
 
     fun best(tokens: List<Pair<String, Int>>, contextText: String = ""): ScaleReading? {
         val combinedContext = (contextText + " " + tokens.joinToString(" ") { it.first }).lowercase()
         val isLb = Regex("""\b(lb|lbs)\b""").containsMatchIn(combinedContext) &&
             !Regex("""\bkg\b""").containsMatchIn(combinedContext)
-        val labelledCapacities = capacityLabel.findAll(combinedContext).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet()
+        val labelledCapacities = capacityLabel.findAll(combinedContext).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet() +
+            // Every whole number in the printed line, because its words also arrive one by one ("d=100", "g").
+            (contextText.lines() + tokens.map { it.first }).filter(::isLabel).flatMap { l -> wholeNumber.findAll(l.replace(Regex("(?<=\\d)[Oo]"), "0")).mapNotNull { it.value.toIntOrNull() } }
 
         fun normalizeToken(t: String): String {
             if (t.none { it.isDigit() } && !t.any { it in "OoIlSBZ" && t.any { ch -> ch == '.' || ch == ',' } }) {
@@ -508,7 +547,7 @@ object ScaleParser {
 
         val parsed = tokens.flatMap { (t, h) ->
             // "MAX 180kg" printed on the glass is the scale's limit, never the reading.
-            if (capacityWord.containsMatchIn(t)) return@flatMap emptyList()
+            if (isLabel(t)) return@flatMap emptyList()
             val cleaned = normalizeToken(t)
             val explicit = num.findAll(cleaned).mapNotNull { m ->
                 val dec = m.groupValues[2]
