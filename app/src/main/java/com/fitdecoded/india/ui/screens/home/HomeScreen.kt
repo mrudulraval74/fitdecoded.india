@@ -2,6 +2,7 @@ package com.fitdecoded.india.ui.screens.home
 
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,11 +220,15 @@ fun HomeScreen(nav: (String) -> Unit) {
         }
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
 
-        WeekStrip(today, loggedDays) { d -> com.fitdecoded.india.ui.screens.fuel.FuelDiaryDay.requested.value = d; nav(R.FUEL) }
+        // The day picked in the week strip: null is today. A new day (midnight) starts on today again.
+        var pickedDay by androidx.compose.runtime.saveable.rememberSaveable(today) { mutableStateOf<Long?>(null) }
+        var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        val pastDay = pickedDay?.takeIf { it < today }
+        WeekStrip(today, pastDay ?: today, loggedDays, weekOffset, { weekOffset = it }) { d -> pickedDay = d.takeIf { it < today } }
 
         com.fitdecoded.india.owner.OwnerNotices()
 
-        com.fitdecoded.india.ui.screens.pro.AiCreditChip(nav, Modifier.align(Alignment.End))
+        if (pastDay == null) com.fitdecoded.india.ui.screens.pro.AiCreditChip(nav, Modifier.align(Alignment.End))
 
         // Sync conflict / update: one-tap resolution, with a confirmation guard.
         val syncStatus by c.sync.status.collectAsStateWithLifecycle()
@@ -467,48 +473,52 @@ fun HomeScreen(nav: (String) -> Unit) {
         })
         }
 
-        // The cards in the user's order (FIT-185). key() keeps each card's own state with it when it moves.
-        // The backup reminder (never hidden) goes right after the first card that is on, so it stays near the top.
-        val firstOn = layout.indexOfFirst { it.shown }
-        layout.forEachIndexed { index, e ->
-            androidx.compose.runtime.key(e.card.id) {
-                when (e.card) {
-                    com.fitdecoded.india.domain.TodayLayout.Card.MAIN -> when {
-                        e.shown -> MainCard()
-                        // Off, but a workout is running: its card still shows, because it is time-sensitive.
-                        session != null -> BigTile(Icons.Default.PlayArrow, "Resume workout",
-                            session.name + if (session.status == "paused") " · paused" else " · in progress", Modifier.fillMaxWidth().height(150.dp)) {
-                            nav(if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(session.name)) R.HYROX else R.SESSION)
-                        }
-                    }
-                    com.fitdecoded.india.domain.TodayLayout.Card.WATER_STEPS -> if (e.shown) WaterSteps()
-                    com.fitdecoded.india.domain.TodayLayout.Card.NUTRIENTS -> if (e.shown) Nutrients()
-                    // New users only: seven small steps for the first week (FIT-184).
-                    com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK -> if (e.shown)
-                        FirstWeekCard(nav, today, tourSeen = tourSeen)
-                    com.fitdecoded.india.domain.TodayLayout.Card.SHORTCUTS -> if (e.shown) Shortcuts()
-                    com.fitdecoded.india.domain.TodayLayout.Card.UP_NEXT -> when {
-                        e.shown -> UpNext()
-                        // Off, but a fast is running or a dose is due: those rows still show.
-                        fastRow != null || doseRow != null -> ListCard(listOfNotNull(fastRow, doseRow))
-                    }
-                    // Level, streak and badges.
-                    com.fitdecoded.india.domain.TodayLayout.Card.REWARDS -> if (e.shown) rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
-                }
-            }
-            // Shows only when nothing protects the data; "Not now" hides it for a week. Never hidden by the layout.
-            if (index == firstOn) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
-        }
-        if (firstOn < 0) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
-
         // A pop-up celebrates anything newly earned, even with the Rewards card off.
         RewardsCelebration(rewards)
 
-        // Always at the end, so the page can be arranged again even with every card off.
-        TextButton({ nav(R.ARRANGE_TODAY) }, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
-            Icon(Icons.Default.Dashboard, null, Modifier.size(18.dp), tint = FD.Accent2)
-            Spacer(Modifier.width(6.dp))
-            Text("Arrange this page", color = FD.Accent2)
+        // An earlier day picked in the week strip: that day's log, here on Today, instead of today's cards.
+        if (pastDay != null) PastDayView(pastDay, nav) { pickedDay = null; weekOffset = 0 }
+        else {
+            // The cards in the user's order (FIT-185). key() keeps each card's own state with it when it moves.
+            // The backup reminder (never hidden) goes right after the first card that is on, so it stays near the top.
+            val firstOn = layout.indexOfFirst { it.shown }
+            layout.forEachIndexed { index, e ->
+                androidx.compose.runtime.key(e.card.id) {
+                    when (e.card) {
+                        com.fitdecoded.india.domain.TodayLayout.Card.MAIN -> when {
+                            e.shown -> MainCard()
+                            // Off, but a workout is running: its card still shows, because it is time-sensitive.
+                            session != null -> BigTile(Icons.Default.PlayArrow, "Resume workout",
+                                session.name + if (session.status == "paused") " · paused" else " · in progress", Modifier.fillMaxWidth().height(150.dp)) {
+                                nav(if (com.fitdecoded.india.domain.Hyrox.isHyroxSession(session.name)) R.HYROX else R.SESSION)
+                            }
+                        }
+                        com.fitdecoded.india.domain.TodayLayout.Card.WATER_STEPS -> if (e.shown) WaterSteps()
+                        com.fitdecoded.india.domain.TodayLayout.Card.NUTRIENTS -> if (e.shown) Nutrients()
+                        // New users only: seven small steps for the first week (FIT-184).
+                        com.fitdecoded.india.domain.TodayLayout.Card.FIRST_WEEK -> if (e.shown)
+                            FirstWeekCard(nav, today, tourSeen = tourSeen)
+                        com.fitdecoded.india.domain.TodayLayout.Card.SHORTCUTS -> if (e.shown) Shortcuts()
+                        com.fitdecoded.india.domain.TodayLayout.Card.UP_NEXT -> when {
+                            e.shown -> UpNext()
+                            // Off, but a fast is running or a dose is due: those rows still show.
+                            fastRow != null || doseRow != null -> ListCard(listOfNotNull(fastRow, doseRow))
+                        }
+                        // Level, streak and badges.
+                        com.fitdecoded.india.domain.TodayLayout.Card.REWARDS -> if (e.shown) rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
+                    }
+                }
+                // Shows only when nothing protects the data; "Not now" hides it for a week. Never hidden by the layout.
+                if (index == firstOn) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
+            }
+            if (firstOn < 0) androidx.compose.runtime.key("backup") { BackupReminder(nav) }
+
+            // Always at the end, so the page can be arranged again even with every card off.
+            TextButton({ nav(R.ARRANGE_TODAY) }, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
+                Icon(Icons.Default.Dashboard, null, Modifier.size(18.dp), tint = FD.Accent2)
+                Spacer(Modifier.width(6.dp))
+                Text("Arrange this page", color = FD.Accent2)
+            }
         }
     }
     }
@@ -530,54 +540,58 @@ private fun StreakChip(days: Int, onClick: () -> Unit) {
 
 /**
  * A week, Monday to Sunday. A filled dot marks days with food logged; today is highlighted.
- * Tap a day to open its Fuel diary; swipe right for earlier weeks (the last 12), left to come back. The strip follows
+ * Tap a day to see it here on Today ([selected] is marked); swipe right for earlier weeks (the last 12), left to come back. The strip follows
  * the finger and each week slides in, with the dates and "Back to this week" shown while looking at an earlier one.
  */
 @Composable
-private fun WeekStrip(today: Long, loggedDays: Set<Long>, onOpenDay: (Long) -> Unit) {
-    var weekOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+private fun WeekStrip(today: Long, selected: Long, loggedDays: Set<Long>, weekOffset: Int, onWeek: (Int) -> Unit, onPickDay: (Long) -> Unit) {
     val monday = today - (Dates.date(today).dayOfWeek.value - 1) + 7L * weekOffset
     Column(Modifier.fillMaxWidth().coachTarget("week")) {
     androidx.compose.animation.AnimatedVisibility(weekOffset != 0) {
         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (weekOffset == -1) "Last week · ${Dates.fmtShort(monday)} – ${Dates.fmtShort(monday + 6)}" else "${Dates.fmtShort(monday)} – ${Dates.fmtShort(monday + 6)}",
                 style = MaterialTheme.typography.labelLarge, color = FD.TextMuted, modifier = Modifier.weight(1f))
-            androidx.compose.material3.TextButton({ weekOffset = 0 }) { Text("Back to this week", color = FD.Accent) }
+            androidx.compose.material3.TextButton({ onWeek(0) }) { Text("Back to this week", color = FD.Accent) }
         }
     }
     Row(
         Modifier.fillMaxWidth().swipeSideways(
-            onPrevious = if (weekOffset > -12) ({ weekOffset-- }) else null,
-            onNext = if (weekOffset < 0) ({ weekOffset++ }) else null,
+            onPrevious = if (weekOffset > -12) ({ onWeek(weekOffset - 1) }) else null,
+            onNext = if (weekOffset < 0) ({ onWeek(weekOffset + 1) }) else null,
             follow = true,
         ).slideOnChange(weekOffset.toLong()),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         (0 until 7).forEach { i ->
             val d = monday + i
-            val isToday = d == today
+            val isSelected = d == selected
             val logged = d in loggedDays
             val future = d > today
             val date = Dates.date(d)
             Column(
                 Modifier.width(42.dp).clip(RoundedCornerShape(16.dp))
-                    .then(if (isToday) Modifier.background(FD.Strong) else Modifier)
-                    .then(if (!future) Modifier.clickable(onClickLabel = "Open food diary") { onOpenDay(d) } else Modifier)
+                    .then(when {
+                        isSelected -> Modifier.background(FD.Strong)
+                        d == today -> Modifier.border(1.dp, FD.Border, RoundedCornerShape(16.dp)) // still easy to find while another day is shown
+                        else -> Modifier
+                    })
+                    .then(if (!future) Modifier.clickable(onClickLabel = "Show this day") { onPickDay(d) } else Modifier)
                     .padding(vertical = 5.dp)
                     .semantics(mergeDescendants = true) {
+                        this.selected = isSelected
                         contentDescription = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) +
                             if (logged) ", food logged" else if (future) "" else ", nothing logged"
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val ink = if (isToday) FD.OnStrong else if (future) FD.TextFaint else FD.TextMuted
+                val ink = if (isSelected) FD.OnStrong else if (future) FD.TextFaint else FD.TextMuted
                 Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall, color = ink)
                 Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    color = if (isToday) FD.OnStrong else if (future) FD.TextFaint else FD.Text)
+                    color = if (isSelected) FD.OnStrong else if (future) FD.TextFaint else FD.Text)
                 Spacer(Modifier.height(2.dp))
                 Box(Modifier.size(5.dp).clip(CircleShape).background(when {
-                    logged && isToday -> if (FD.isDark) FD.OnStrong else FD.AccentFill
+                    logged && isSelected -> if (FD.isDark) FD.OnStrong else FD.AccentFill
                     logged -> FD.Accent
                     else -> androidx.compose.ui.graphics.Color.Transparent
                 }))

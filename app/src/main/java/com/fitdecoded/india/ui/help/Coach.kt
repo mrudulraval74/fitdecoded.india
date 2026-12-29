@@ -79,7 +79,7 @@ data class CoachStep(val target: String?, val title: String, val text: String, v
 /** The first-day tour of the main screen and bottom bar. */
 val firstDaySteps = listOf(
     CoachStep(null, "Welcome to FitDecoded", "A quick tour of where everything is. It takes 30 seconds, and you can skip it at any time."),
-    CoachStep("week", "Your week", "Each day shows a dot when you've logged food. Tap a day to open what you ate. Swipe left or right to see other weeks.",
+    CoachStep("week", "Your week", "Each day shows a dot when you've logged food. Tap a day to see its food, workout, water and steps. Swipe left or right to see other weeks.",
         "Swipe or tap a day"),
     CoachStep("log", "Log anything", "The + button is the fastest way to add water, a meal, your weight, a workout or a supplement. One tap saves, and Undo is always there.",
         "Tap + to log"),
