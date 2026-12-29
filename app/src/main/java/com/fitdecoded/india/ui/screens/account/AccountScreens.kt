@@ -69,10 +69,13 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var offerRestore by remember { mutableStateOf(false) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    // FIT-202: a welcome page first (Get started / Sign in), then the email page. Opened from Account (Back shown),
+    // it goes straight to the email page.
+    var welcome by rememberSaveable { mutableStateOf(onBack == null) }
     val callback by c.auth.callback.collectAsStateWithLifecycle()
     LaunchedEffect(callback) {
         when (val cb = callback) {
-            is SupabaseAuth.Callback.Notice -> { pending = null; createMode = false; cb.email?.let { email = it }; password = ""; confirm = ""; info = cb.message }
+            is SupabaseAuth.Callback.Notice -> { pending = null; createMode = false; welcome = false; cb.email?.let { email = it }; password = ""; confirm = ""; info = cb.message }
             is SupabaseAuth.Callback.Failed -> { pending = null; createMode = false; info = null }
             else -> {}
         }
@@ -86,9 +89,6 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         }
     }
 
-    // FIT-202: a welcome page first (Get started / Sign in), then the email page. Opened from Account (Back shown),
-    // it goes straight to the email page.
-    var welcome by rememberSaveable { mutableStateOf(onBack == null) }
     val emailFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var showRestoreInfo by remember { mutableStateOf(false) }
     val googleOn = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
