@@ -437,7 +437,7 @@ fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
                 } else {
                     Text("Turn on sync", style = MaterialTheme.typography.titleMedium)
                     Text("Choose a sync passphrase. Your data is encrypted on this phone with it before upload, so nobody else (not even the server) can read it. " +
-                        "You'll need it to restore on another phone. It can't be recovered if forgotten.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        "If you've used sync before, enter the same passphrase as last time. You'll need it to restore on another phone. It can't be recovered if forgotten.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(10.dp))
                     var passErr by remember { mutableStateOf<String?>(null) }
                     FDPasswordField(pass, { pass = it; passErr = null }, "Sync passphrase (8+ characters)",
@@ -458,6 +458,23 @@ fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
                         Icon(if (conflict) Icons.Default.Warning else Icons.Default.CloudDownload, null, tint = if (conflict) FD.Warning else FD.Accent)
                         Spacer(Modifier.width(8.dp))
                         Text(if (conflict) "Sync conflict" else "Update available", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (status.needsPassphrase) {
+                        Text("Your cloud data is locked with a different sync passphrase than the one on this phone. Nothing is lost. " +
+                            "Enter the passphrase you used before, and both copies are combined. This phone then uses that passphrase too.",
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Spacer(Modifier.height(10.dp))
+                        FDPasswordField(pass, { pass = it }, "Earlier sync passphrase",
+                            errorText = if (pass.isNotEmpty() && pass.length < 8) "Minimum 8 characters" else null)
+                        Spacer(Modifier.height(10.dp))
+                        PrimaryButton("Unlock and combine both", { actions.run(guardKey = "sync_unlock") { sync.unlock(pass); pass = "" } },
+                            Modifier.fillMaxWidth(), enabled = pass.length >= 8, icon = Icons.Default.LockOpen)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Can't remember it? You can replace the cloud copy with this phone's data. The locked copy is saved on this phone first.",
+                            style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton("Keep this phone's data", { confirm = "phone" }, Modifier.fillMaxWidth(), icon = Icons.Default.PhoneAndroid)
+                        return@FDCard
                     }
                     Text(status.message.orEmpty() + " Try combining again, or choose one copy to keep. The other copy is saved as a safety backup on this phone.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
@@ -494,7 +511,7 @@ fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
     when (confirm) {
         "cloud" -> ConfirmDialog("Use cloud data?", "Data on this phone will be replaced by the cloud copy. A safety copy is kept on this phone. The app will restart.", "Replace & restart",
             { actions.run { sync.applyCloud(); restartApp(ctx) } }, { confirm = null })
-        "phone" -> ConfirmDialog("Keep this phone's data?", "The cloud copy will be replaced by this phone's data.", "Keep this phone",
+        "phone" -> ConfirmDialog("Keep this phone's data?", "The cloud copy will be replaced by this phone's data. A copy of the old cloud data is saved on this phone first.", "Keep this phone",
             { actions.run("Cloud updated") { sync.keepThisPhone() } }, { confirm = null })
         "off" -> ConfirmDialog("Turn off sync?", "Changes will stop uploading. Your cloud copy stays until you delete your account.", "Turn off",
             { c.sync.disable() }, { confirm = null })

@@ -225,8 +225,12 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
         val token = accessToken(); val uid = _session.value!!.userId
         val body = buildJsonObject { put("prefix", uid); put("limit", 10) }
         val (code, text) = request(Request.Builder().url("$baseUrl/storage/v1/object/list/$BUCKET").post(body.toString().toRequestBody(jsonType)).bearer(token).build())
-        if (code !in 200..299) return null
-        val arr = runCatching { json.parseToJsonElement(text) as kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
+        // Null means "no cloud copy yet" and lets sync upload over whatever is there, so a failed check must never
+        // look like that: a server hiccup would have replaced another device's data with this phone's.
+        if (text.contains("Bucket not found", true)) throw AuthException("Cloud sync isn't set up on the server yet. The developer needs to run the Supabase setup script.")
+        if (code !in 200..299) throw AuthException("Couldn't check the cloud copy (error $code). Will try again shortly.")
+        val arr = runCatching { json.parseToJsonElement(text) as kotlinx.serialization.json.JsonArray }.getOrNull()
+            ?: throw AuthException("Couldn't check the cloud copy. Will try again shortly.")
         val o = arr.map { it.jsonObject }.firstOrNull { it["name"]?.jsonPrimitive?.content == FILE } ?: return null
         val size = o["metadata"]?.let { it as? JsonObject }?.get("size")?.jsonPrimitive?.longOrNull ?: 0
         return CloudInfo(size, o["updated_at"]?.jsonPrimitive?.content.orEmpty())

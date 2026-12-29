@@ -39,6 +39,9 @@ data class BackupManifest(
 /** A backup problem with a message that can be shown to the user as it is. */
 open class BackupException(message: String) : Exception(message)
 
+/** The password doesn't open this encrypted data (or the data is damaged: encryption can't tell the two apart). */
+class WrongPasswordException : BackupException("Wrong password or damaged backup")
+
 /**
  * Backup format: a ZIP with manifest.json, the Room database file and private images.
  * Optional encryption: "FDENC1" + salt(16) + iv(12) + AES-256-GCM(zip), key = PBKDF2-HMAC-SHA256(password, 210k iterations).
@@ -75,6 +78,16 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         val dir = File(context.filesDir, safetyFolder).apply { mkdirs() }
         dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(2)?.forEach { it.delete() } // keep last 3
         File(dir, "before_restore_${System.currentTimeMillis()}.fdbackup").also { out -> withTempZip { zip, _ -> zip.copyTo(out, overwrite = true) } }
+    }
+
+    /**
+     * Keeps the cloud copy exactly as downloaded (still encrypted) before this phone's data replaces it, so choosing
+     * "Keep this phone's data" can never be the end of the other copy. The last 3 are kept.
+     */
+    suspend fun saveReplacedCloudCopy(raw: ByteArray): File = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, safetyFolder + "_cloud").apply { mkdirs() }
+        dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(2)?.forEach { it.delete() }
+        File(dir, "cloud_before_replace_${System.currentTimeMillis()}.fdbackup").also { it.writeBytes(raw) }
     }
 
     /** Builds the backup ZIP in a temporary file, hands it to [use] and deletes it. Kept on disk so photos don't fill the memory. */
@@ -255,6 +268,6 @@ object BackupCrypto {
         return try {
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
                 .doFinal(data, o + 28, data.size - o - 28) // no full-size copy of the input
-        } catch (e: AEADBadTagException) { throw BackupException("Wrong password or damaged backup") }
+        } catch (e: AEADBadTagException) { throw WrongPasswordException() }
     }
 }
