@@ -17,14 +17,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.ui.screens.home.Tool
+import com.fitdecoded.india.ui.screens.home.rememberSearchTargets
 import com.fitdecoded.india.ui.screens.home.rememberTools
+import com.fitdecoded.india.ui.screens.home.searchTools
 import com.fitdecoded.india.ui.theme.FD
 import kotlinx.coroutines.launch
 
 /**
- * "Jump to": a search icon on every tab's header that opens any of the app's features by name or by
- * what it does ("creatine", "BP", "recipes"). Recently opened ones are listed first, so going back and
+ * "Jump to": a search icon on every tab's header that opens any of the app's features and settings by name or by
+ * what it does ("creatine", "BP", "widgets"). Recently opened ones are listed first, so going back and
  * forth between pages is two taps.
  *
  * [onPhoto] = true draws the translucent round button used on photo headers.
@@ -44,16 +47,17 @@ fun JumpButton(nav: (String) -> Unit, onPhoto: Boolean = false) {
 private fun JumpSheet(onDismiss: () -> Unit, nav: (String) -> Unit) {
     val c = LocalContext.current.container
     val tools = rememberTools()
+    val targets = rememberSearchTargets(tools)
     val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     val byId = remember(tools) { tools.associateBy { it.id } }
     val recent = com.fitdecoded.india.ui.screens.home.canonicalToolIds(prefs?.recentTools.orEmpty()).mapNotNull { byId[it] }
-    val shown = if (q.isEmpty()) (recent + tools.filter { it !in recent }) else tools.filter { it.matches(q) }
+    val shown = if (q.isEmpty()) (recent + tools.filter { it !in recent }) else searchTools(targets, q, Translator::lookup)
 
     fun openTool(t: Tool) {
         // App-wide scope: the sheet (and its scope) closes as soon as we navigate.
-        c.appScope.launch { c.settings.recordToolUse(t.id) }
+        if (!t.searchOnly) c.appScope.launch { c.settings.recordToolUse(t.id) }
         nav(t.route)
     }
 

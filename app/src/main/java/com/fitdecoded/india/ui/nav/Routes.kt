@@ -8,6 +8,13 @@ enum class SettingsSection(val key: String, val title: String) {
     companion object { fun of(key: String?): SettingsSection? = entries.firstOrNull { it.key == key } }
 }
 
+/** A setting of the Settings page that opens by itself when a link names it. [key] is used in links, so don't rename it. */
+enum class SettingsItem(val key: String) {
+    LANGUAGE("language"), WIDGETS("widgets");
+
+    companion object { fun of(key: String?): SettingsItem? = entries.firstOrNull { it.key == key } }
+}
+
 object R {
     fun encodeArg(raw: String): String = java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
     fun decodeArg(raw: String): String = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
@@ -57,7 +64,10 @@ object R {
     const val CHALLENGES = "challenges"; const val COACH_CHAT = "coach/chat?q={q}"
     fun coachChat(q: String = "") = "coach/chat?q=" + android.net.Uri.encode(q)
     const val CARE = "care"; const val CARE_TOPIC = "care/{id}"; fun careTopic(id: String) = "care/$id"
-    const val SETTINGS = "settings?section={section}"; fun settings(section: SettingsSection? = null) = "settings?section=${section?.key.orEmpty()}"
+    const val SETTINGS = "settings?section={section}&item={item}"
+    /** The Settings page with [section] open, and [item] opened on top of it. */
+    fun settings(section: SettingsSection? = null, item: SettingsItem? = null) =
+        "settings?section=${section?.key.orEmpty()}" + item?.let { "&item=${it.key}" }.orEmpty()
     const val AI_SETTINGS = "settings/ai"; const val REMINDERS = "settings/reminders"
     const val FEATURES = "features?group={group}"
     /** All tools; [group] is a ToolGroup name (e.g. "FOOD") to open on that group. */

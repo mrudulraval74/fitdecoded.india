@@ -218,7 +218,8 @@ private fun issueReportPageName(route: String?): String {
 
 @Composable
 private fun Graph(nav: NavHostController, modifier: Modifier) {
-    val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
+    // Today is always at the bottom of the stack, so going there is going back; a second copy never loads its data.
+    val go: (String) -> Unit = { if (it == R.HOME) nav.popBackStack(R.HOME, inclusive = false) else nav.navigate(it) { launchSingleTop = true } }
     // Never past Today: a quick second tap on the back arrow removed Today as well, which left an empty page and a
     // Today tab that did nothing until the app was restarted.
     val back: () -> Unit = { if (nav.previousBackStackEntry != null) nav.popBackStack() }
@@ -355,8 +356,11 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         gated(R.COACH_CHAT, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { CoachChatScreen(go, back, it.arguments?.getString("q").orEmpty()) }
         screen(R.CARE) { com.fitdecoded.india.ui.screens.care.CareScreen(go, back) }
         screen(R.CARE_TOPIC, listOf(navArgument("id") { type = NavType.StringType })) { com.fitdecoded.india.ui.screens.care.CareTopicScreen(it.arguments?.getString("id").orEmpty(), go, back) }
-        composable(R.SETTINGS, listOf(navArgument("section") { type = NavType.StringType; defaultValue = "" })) { e ->
-            PageEnter { SettingsPage(go, back, SettingsSection.of(e.arguments?.getString("section"))) }
+        composable(R.SETTINGS, listOf(
+            navArgument("section") { type = NavType.StringType; defaultValue = "" },
+            navArgument("item") { type = NavType.StringType; defaultValue = "" },
+        )) { e ->
+            PageEnter { SettingsPage(go, back, SettingsSection.of(e.arguments?.getString("section")), SettingsItem.of(e.arguments?.getString("item"))) }
         }
         screen(R.AI_SETTINGS) { AiSettingsScreen(back) }
         screen(R.REMINDERS) { RemindersScreen(back) }
