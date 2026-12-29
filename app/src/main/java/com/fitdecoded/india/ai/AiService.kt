@@ -171,7 +171,7 @@ class AiService(
             ScaleParser.best(tokens, result.text)?.let { candidates += it.copy(rawText = result.text.take(200)) }
         }
 
-        fun settled(): Boolean = ScaleParser.choose(candidates, recentKg)?.let { !it.farFromRecent && it.reading.confidence >= 0.80 } == true
+        fun settled(): Boolean = ScaleParser.choose(candidates, recentKg)?.let { !it.farFromRecent && it.reading.confidence >= ScaleParser.CLEAR } == true
 
         if (bmp != null) {
             runCatching { runMlKit(InputImage.fromBitmap(bmp, 0)) }
@@ -198,28 +198,31 @@ class AiService(
         }
 
         val local = ScaleParser.choose(candidates, recentKg)
-        if (local != null && !local.farFromRecent) return ScaleReadResult(local.reading)
+        if (local != null && settled()) return ScaleReadResult(local.reading)
 
         fun farHint(r: ScaleReading) = "Read ${"%.1f".format(java.util.Locale.US, r.weightKg)} kg, which is far from your last weigh-in" +
             (recentKg?.let { " (${"%.1f".format(java.util.Locale.US, it)} kg)" } ?: "") +
             ". Check it matches the display. Tip: hold the phone straight above the display, not from the side, and ignore the MAX label."
 
-        // Optional AI fallback when local computer vision could not extract digits, or only found an unlikely number.
+        fun checkHint(c: ScaleParser.Choice) = if (c.farFromRecent) farHint(c.reading) else
+            "Not sure about this number. Check every digit and the decimal point against the display. Tip: move closer so the display fills the photo."
+
+        // Optional AI fallback when local computer vision could not extract digits, wasn't sure, or only found an unlikely number.
         return when (val avail = availability()) {
-            Availability.Offline -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
+            Availability.Offline -> local?.let { ScaleReadResult(it.reading, checkHint(it)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Fill the frame with just the display and avoid glare, or enter manually.",
             )
-            is Availability.NeedsKey -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
+            is Availability.NeedsKey -> local?.let { ScaleReadResult(it.reading, checkHint(it)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Enter it manually.",
             )
-            is Availability.NeedsConsent -> local?.let { ScaleReadResult(it.reading, farHint(it.reading)) } ?: ScaleReadResult(
+            is Availability.NeedsConsent -> local?.let { ScaleReadResult(it.reading, checkHint(it)) } ?: ScaleReadResult(
                 null,
                 "Couldn't read a weight on-device. Allow AI features in Settings › Privacy & data › AI features for an AI fallback, or enter it manually.",
             )
             is Availability.Ready -> {
-                val localResult = local?.let { ScaleReadResult(it.reading, farHint(it.reading)) }
+                val localResult = local?.let { ScaleReadResult(it.reading, checkHint(it)) }
                 val aiBmp = bmp ?: withContext(Dispatchers.IO) { com.fitdecoded.india.util.ImageStore(context).decodeScaled(image, 1024) }
                     ?: return localResult ?: ScaleReadResult(null, "Couldn't decode image for AI reading.")
                 val c = client(vision = true, feature = "scale_read") ?: return localResult ?: ScaleReadResult(null)
@@ -539,22 +542,30 @@ object ScaleParser {
     fun plausible(kg: Double, recentKg: Double?): Boolean =
         recentKg == null || kotlin.math.abs(kg - recentKg) <= maxOf(8.0, recentKg * 0.15)
 
+    /** Readings below this confidence are double-checked and shown with a request to compare them with the display. */
+    const val CLEAR = 0.80
+
     data class Choice(val reading: ScaleReading, val farFromRecent: Boolean)
 
     /**
      * Chooses among on-device readings (7-segment and ML Kit passes). Readings close to the last weigh-in
      * win over far ones, two readings that agree within 0.06 kg boost each other, and a reading far from the
      * last weigh-in is kept only when nothing else was read, with its confidence capped.
+     *
+     * ML Kit is made for printed text and often takes a display's 7 for a 1 (78.7 read as 78.1). So the 7-segment
+     * reader wins when the two disagree and it saw a decimal point, and ML Kit alone never counts as a clear reading.
      */
     fun choose(candidates: List<ScaleReading>, recentKg: Double?): Choice? {
         if (candidates.isEmpty()) return null
         val near = candidates.filter { plausible(it.weightKg, recentKg) }
         val pool = near.ifEmpty { candidates }
-        var best = pool.maxBy { it.confidence }
+        var best = pool.filter { it.method == "7seg" && it.confidence >= 0.65 }.maxByOrNull { it.confidence } ?: pool.maxBy { it.confidence }
         val agree = pool.filter { kotlin.math.abs(it.weightKg - best.weightKg) <= 0.06 }
         if (agree.map { it.method }.distinct().size >= 2) {
             val chosen = agree.firstOrNull { it.method == "ocr" && it.rawText.contains('.') } ?: best
             best = chosen.copy(confidence = maxOf(agree.maxOf { it.confidence }, 0.94))
+        } else if (best.method == "ocr") {
+            best = best.copy(confidence = minOf(best.confidence, 0.74))
         }
         val far = near.isEmpty()
         if (far) best = best.copy(confidence = minOf(best.confidence, 0.4))

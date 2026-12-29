@@ -126,6 +126,44 @@ class ParsersAndSafetyTest {
         assertEquals(76.5, lcdRes.weightKg, 0.001)
     }
 
+    /** A glowing white screen with pale blue, narrow digits, a dark frame close above them and a dim photo around it. */
+    private fun paleGlowingDisplay(last: Int, w: Int = 400, h: Int = 480): IntArray {
+        val px = IntArray(w * h) { 0xFF6E6A62.toInt() }
+        for (y in 150..260) for (x in 90..320) px[y * w + x] = 0xFFD8F0FF.toInt()
+        for (y in 0 until h) for (x in 0..50) px[y * w + x] = 0xFF101018.toInt()  // a dark sock
+        val pale = 0xFF86B0D8.toInt()
+        drawSegs(px, w, 140, 156, 32, 92, 0b0100111, pale)  // 7 (hooked)
+        drawSegs(px, w, 184, 156, 32, 92, 0b1111111, pale)  // 8
+        for (y in 243..248) for (x in 221..226) px[y * w + x] = pale  // '.'
+        drawSegs(px, w, 232, 156, 32, 92, last, pale)
+        return px
+    }
+
+    @Test fun sevenSegmentReaderReadsPaleDigitsOnAGlowingScreen() {
+        // This kind of display showed 78.4 and was read as 86; 78.7 was read as 78.1.
+        for ((bits, kg) in listOf(0b1100110 to 78.4, 0b0100111 to 78.7, 0b0000111 to 78.7, 0b0000110 to 78.1, 0b0111111 to 78.0)) {
+            val r = SevenSegmentScaleReader.readPixels(paleGlowingDisplay(bits), 400, 480)!!
+            assertEquals(kg, r.weightKg, 0.001)
+            assertTrue("$kg should be a clear reading, was ${r.confidence}", r.confidence >= ScaleParser.CLEAR)
+        }
+    }
+
+    @Test fun sevenSegmentReaderNeverSkipsAnUnreadableDigit() {
+        // The last digit shows a pattern that is no digit: 78 must not come out as a clear weight.
+        val r = SevenSegmentScaleReader.readPixels(paleGlowingDisplay(0b1010101), 400, 480)
+        assertTrue("$r", r == null || r.confidence < ScaleParser.CLEAR)
+    }
+
+    @Test fun scaleChoicePrefersSegmentReaderOverTextRecognition() {
+        val seg = ScaleReading(78.7, 0.82, "78.7", "7seg")
+        val ocr = ScaleReading(78.1, 0.88, "78.1", "ocr")
+        assertEquals(78.7, ScaleParser.choose(listOf(ocr, seg), 78.4)!!.reading.weightKg, 0.001)
+        // Text recognition alone is kept but not presented as certain.
+        val alone = ScaleParser.choose(listOf(ocr), 78.4)!!
+        assertEquals(78.1, alone.reading.weightKg, 0.001)
+        assertTrue(alone.reading.confidence < ScaleParser.CLEAR)
+    }
+
     // ---- AI food JSON ----
     @Test fun foodJsonAcceptsMarkdownFences() {
         val raw = "Here you go:\n```json\n{\"items\":[{\"name\":\"Dal tadka\",\"grams\":200,\"kcal\":240,\"protein\":11,\"carbs\":30,\"fat\":8,\"fibre\":6,\"confidence\":0.7}]}\n```"
