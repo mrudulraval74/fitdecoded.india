@@ -82,8 +82,7 @@ object SevenSegmentScaleReader {
                     r = elect(votes)
                     if (r != null && r.confidence >= SURE) break
                 }
-                // Stop once the number is certain, and don't study a turned photo closely when its small copy shows nothing.
-                if (r != null && r.confidence >= SURE || turns != 0 && votes.isEmpty()) break
+                if (r != null && r.confidence >= SURE) break // Certain: no need to study the larger copy.
             }
             if (r == null) continue
             // The photo as taken gets a small edge, so a turned pass wins only with a clearly better read.
