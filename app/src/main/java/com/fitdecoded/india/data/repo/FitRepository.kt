@@ -252,6 +252,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
             if (!isSupplementFood(type, customName, item)) return@forEach
             val s = sups.firstOrNull { SupplementLink.matches(it.name, item.name) } ?: return@forEach
             supplementDao.insertIntake(SupplementIntake(supplementId = s.id, epochDay = day, amount = s.servingSize))
+            onSupplementStock?.invoke(s.id)
         }
     }
 
@@ -784,18 +785,40 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     }
 
     // ---------- Supplements ----------
-    suspend fun saveSupplement(s: Supplement): Long {
+    /** Called with a supplement's ID after its stock changed (a dose or a new pack), for the reorder notification. */
+    @Volatile var onSupplementStock: ((Long) -> Unit)? = null
+
+    /** [haveNow] is the amount the user has when adding a supplement; it becomes the first stock entry. */
+    suspend fun saveSupplement(s: Supplement, haveNow: Double? = null): Long = db.withTransaction {
         require(s.name.isNotBlank(), "Supplement name is required")
         require(s.servingSize > 0, "Serving size must be greater than 0")
         if (supplementDao.all().any { it.id != s.id && it.name.trim().equals(s.name.trim(), ignoreCase = true) })
             throw ValidationException("${s.name.trim()} is already in your supplements")
-        return if (s.id == 0L) supplementDao.insert(s) else { supplementDao.update(s); s.id }
+        val id = if (s.id == 0L) supplementDao.insert(s) else { supplementDao.update(s); s.id }
+        if (haveNow != null && haveNow > 0)
+            supplementDao.insertPurchase(SupplementPurchase(supplementId = id, purchaseEpochDay = Dates.today(), cost = null, quantity = haveNow, expiryEpochDay = null))
+        id
+    }
+
+    /** Sets the amount left to what the user counted, by adding an entry for the difference (which can be negative). */
+    suspend fun setSupplementLeft(id: Long, left: Double) {
+        require(left >= 0, "Amount left can't be negative")
+        db.withTransaction {
+            val today = Dates.today()
+            val now = supplementDao.stock().firstOrNull { it.supplementId == id }?.left
+            // Today's doses count from the first entry on, so they are added back to leave exactly what was counted.
+            val change = if (now == null) left + supplementDao.intakeRange(today, today).filter { it.supplementId == id }.sumOf { it.amount } else left - now
+            if (now == null || kotlin.math.abs(change) >= 0.005)
+                supplementDao.insertPurchase(SupplementPurchase(supplementId = id, purchaseEpochDay = today, cost = null, quantity = change, expiryEpochDay = null))
+        }
+        onSupplementStock?.invoke(id)
     }
     suspend fun addPurchase(p: SupplementPurchase) {
         require(p.quantity > 0, "Quantity must be greater than 0")
         p.cost?.let { require(it >= 0, "Cost can't be negative") }
         p.expiryEpochDay?.let { require(it >= p.purchaseEpochDay, "Expiry must be after the purchase date") }
         supplementDao.insertPurchase(p)
+        onSupplementStock?.invoke(p.supplementId)
     }
     /**
      * Logs a dose and adds it to the diary's Supplements meal. Returns the dose with its ID, for Undo.
@@ -810,7 +833,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
         val saved = i.copy(id = supplementDao.insertIntake(i))
         addSupplementFood(saved)
         saved
-    }
+    }.also { onSupplementStock?.invoke(it.supplementId) }
 
     /** Removes a dose and the diary entry it made. */
     suspend fun deleteIntake(i: SupplementIntake) = db.withTransaction {

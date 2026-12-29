@@ -60,7 +60,16 @@ class AppContainer(context: Context) {
     private fun imagesFor(id: String): ImageStore = imageStores.computeIfAbsent(id) {
         ImageStore(appContext, if (it == "legacy") "images" else "$it/images")
     }
-    private fun repoFor(id: String): FitRepository = repositories.computeIfAbsent(id) { FitRepository(dbFor(it), imagesFor(it)) }
+    private fun repoFor(id: String): FitRepository = repositories.computeIfAbsent(id) { ns ->
+        FitRepository(dbFor(ns), imagesFor(ns)).also { r ->
+            r.onSupplementStock = { id ->
+                appScope.launch {
+                    kotlinx.coroutines.delay(1_500) // lets the dose finish saving, and a quick Undo come first
+                    com.fitdecoded.india.notify.StockAlerts.check(appContext, r, id, ns)
+                }
+            }
+        }
+    }
     private fun backupFor(id: String): BackupManager = backups.computeIfAbsent(id) {
         BackupManager(appContext, dbFor(it), imagesFor(it), dbNameFor(it))
     }

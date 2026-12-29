@@ -66,7 +66,10 @@ interface LifestyleDao {
     suspend fun deleteImportedWorkoutsExcept(from: Long, to: Long, keep: List<String>): Int
 }
 
-data class SupplementStock(val supplementId: Long, val purchased: Double, val consumed: Double)
+/** [packs] is how many stock entries exist: with none, the amount left is unknown, not 0. Doses from before the first entry don't count. */
+data class SupplementStock(val supplementId: Long, val purchased: Double, val consumed: Double, val packs: Int = 0) {
+    val left: Double? get() = if (packs > 0) purchased - consumed else null
+}
 
 @Dao
 interface SupplementDao {
@@ -88,12 +91,16 @@ interface SupplementDao {
     @Delete suspend fun deleteIntake(i: SupplementIntake)
     @Query("""SELECT s.id supplementId,
               COALESCE((SELECT SUM(quantity) FROM supplement_purchases p WHERE p.supplementId = s.id),0) purchased,
-              COALESCE((SELECT SUM(amount) FROM supplement_intake i WHERE i.supplementId = s.id),0) consumed
+              COALESCE((SELECT SUM(amount) FROM supplement_intake i WHERE i.supplementId = s.id
+                AND i.epochDay >= (SELECT MIN(purchaseEpochDay) FROM supplement_purchases p WHERE p.supplementId = s.id)),0) consumed,
+              (SELECT COUNT(*) FROM supplement_purchases p WHERE p.supplementId = s.id) packs
               FROM supplements s""")
     fun observeStock(): Flow<List<SupplementStock>>
     @Query("""SELECT s.id supplementId,
               COALESCE((SELECT SUM(quantity) FROM supplement_purchases p WHERE p.supplementId = s.id),0) purchased,
-              COALESCE((SELECT SUM(amount) FROM supplement_intake i WHERE i.supplementId = s.id),0) consumed
+              COALESCE((SELECT SUM(amount) FROM supplement_intake i WHERE i.supplementId = s.id
+                AND i.epochDay >= (SELECT MIN(purchaseEpochDay) FROM supplement_purchases p WHERE p.supplementId = s.id)),0) consumed,
+              (SELECT COUNT(*) FROM supplement_purchases p WHERE p.supplementId = s.id) packs
               FROM supplements s""")
     suspend fun stock(): List<SupplementStock>
 }
