@@ -581,6 +581,8 @@ fun FDBottomSheet(
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             }
             content()
+            // The sheet is its own window above the page, so the page's messages (such as a failed photo scan) were hidden behind it.
+            SnackbarHost(LocalSnackbar.current) { Snackbar(it, containerColor = FD.CardRaised, contentColor = FD.Text, actionColor = FD.Accent) }
         }
     }
 }

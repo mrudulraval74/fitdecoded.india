@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +54,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val stock by repo.supplementDao.observeStock().collectAsStateWithLifecycle(emptyList())
     val todayIntake by repo.supplementDao.observeIntakeOn(Dates.today()).collectAsStateWithLifecycle(emptyList())
     val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold("Supplement tracker", back, actions = {
         TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = com.fitdecoded.india.ui.theme.FDBrand.NeonLime) }
     }) {
@@ -93,11 +94,11 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
 
 @Composable
 fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supplement) -> Unit) {
-    var name by remember { mutableStateOf(existing?.name ?: "") }; var brand by remember { mutableStateOf(existing?.brand ?: "") }
-    var cat by remember { mutableStateOf(existing?.category ?: "whey") }; var serving by remember { mutableStateOf(existing?.servingSize?.exact() ?: "1") }
-    var unit by remember { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by remember { mutableStateOf(existing?.userDirectedDose ?: "") }
-    var reorder by remember { mutableStateOf(existing?.reorderThreshold?.exact() ?: "5") }
-    var isActive by remember { mutableStateOf(existing?.isActive ?: true) }
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }; var brand by rememberSaveable { mutableStateOf(existing?.brand ?: "") }
+    var cat by rememberSaveable { mutableStateOf(existing?.category ?: "whey") }; var serving by rememberSaveable { mutableStateOf(existing?.servingSize?.exact() ?: "1") }
+    var unit by rememberSaveable { mutableStateOf(existing?.servingUnit ?: "scoop") }; var dose by rememberSaveable { mutableStateOf(existing?.userDirectedDose ?: "") }
+    var reorder by rememberSaveable { mutableStateOf(existing?.reorderThreshold?.exact() ?: "5") }
+    var isActive by rememberSaveable { mutableStateOf(existing?.isActive ?: true) }
     val ctx = LocalContext.current
     val actions = rememberActions()
     var scanning by remember { mutableStateOf(false) }
@@ -106,13 +107,13 @@ fun SupplementDialog(existing: Supplement?, onDismiss: () -> Unit, onSave: (Supp
         Column(Modifier.weight(1f, fill = false).heightIn(max = 460.dp).verticalScrollSafe(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (existing == null) {
                 ScanFromPhotoButtons("Fill from label photo", scanning, { uri ->
-                    scanning = true
+                    scanning = true; scannedNote = null
                     actions.run(guardKey = "scan_supplement", onFinally = { scanning = false }) {
                         val r = com.fitdecoded.india.ai.DocumentScan.readSupplementLabel(ctx.container.ai, uri)
                         name = r.name; if (r.brand.isNotBlank()) brand = r.brand; cat = r.category
                         r.servingSize?.let { serving = it.exact() }; unit = r.servingUnit
                         if (r.directions.isNotBlank()) dose = "Label: " + r.directions
-                        scannedNote = "Filled from the label" + (r.packQuantity?.let { " · pack has about ${it.exact()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
+                        scannedNote = (if (r.onDevice) "Read on your phone without AI" else "Filled from the label") + (r.packQuantity?.let { " · pack has about ${it.exact()} ${r.servingUnit} (add it as a purchase to track stock)" } ?: "") + ". Check each field."
                     }
                 }, busyLabel = "Reading label…")
                 scannedNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Accent) }
