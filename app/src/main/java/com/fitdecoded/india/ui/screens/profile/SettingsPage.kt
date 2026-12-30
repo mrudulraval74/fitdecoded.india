@@ -45,6 +45,7 @@ import com.fitdecoded.india.ui.i18n.LanguagePicker
 import com.fitdecoded.india.ui.i18n.Text
 import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.nav.SettingsItem
 import com.fitdecoded.india.ui.nav.SettingsSection
 import com.fitdecoded.india.ui.screens.log.JumpButton
 import com.fitdecoded.india.ui.screens.pro.ProBadge
@@ -55,15 +56,16 @@ import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.widget.WidgetPin
 import com.fitdecoded.india.widget.WidgetPrefs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Settings: every setting of the app on one page, in six sections that open with a tap, so the closed page needs no
  * scrolling (FIT-369). Your picture on Today and You, the gear and All tools all open this page; [section] is the part
- * that is already open.
+ * that is already open, and [item] a setting to open on top of it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSection? = null) {
+fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSection? = null, item: SettingsItem? = null) {
     val ctx = LocalContext.current
     val c = ctx.container
     val repo = c.repo
@@ -84,13 +86,29 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
     // Scroll to the asked section once; coming back from a page opened here keeps the place the user left.
     val anchors = remember { SettingsSection.entries.associateWith { BringIntoViewRequester() } }
     var arrived by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!arrived && section != null && section != SettingsSection.PROFILE) {
+    suspend fun arriveAt(s: SettingsSection?, i: SettingsItem?) {
+        when (i) {
+            SettingsItem.LANGUAGE -> showLanguages = true
+            SettingsItem.WIDGETS -> showWidgets = true
+            null -> Unit
+        }
+        if (s != null) {
             delay(350) // let the cards above get their final height first
             // A rect taller than the screen puts the heading at the top, not just inside the bottom edge.
-            anchors.getValue(section).bringIntoView(Rect(0f, 0f, 1f, 100_000f))
+            anchors.getValue(s).bringIntoView(Rect(0f, 0f, 1f, 100_000f))
         }
-        arrived = true
+    }
+    LaunchedEffect(Unit) {
+        if (!arrived) { arrived = true; arriveAt(section.takeIf { it != SettingsSection.PROFILE }, item) }
+    }
+    // A Jump to result that is on this same page: open it here, a link to the page already showing would do nothing.
+    val scope = rememberCoroutineScope()
+    fun jump(route: String) {
+        if (route.substringBefore('?') != R.SETTINGS.substringBefore('?')) return nav(route)
+        fun arg(name: String) = route.substringAfter("$name=", "").substringBefore('&')
+        val s = SettingsSection.of(arg("section"))
+        if (s != null && s.name !in open) open = open + s.name
+        scope.launch { arriveAt(s, SettingsItem.of(arg("item"))) }
     }
 
     @Composable fun Section(s: SettingsSection, icon: ImageVector, summary: String, content: @Composable ColumnScope.() -> Unit) =
@@ -111,7 +129,7 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
                 ProfilePhotoButton(profile?.name)
             },
             actions = {
-                JumpButton(nav, onPhoto = true)
+                JumpButton(::jump, onPhoto = true)
                 MoreMenu(listOf(MenuEntry("All tools", Icons.Default.Apps) { nav(R.features()) }), onHero = true)
             },
         )

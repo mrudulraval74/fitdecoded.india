@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.Translator
 import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.ui.theme.FDRadius
 
@@ -40,6 +41,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
     val c = LocalContext.current.container
     val actions = rememberActions()
     val tools = rememberTools()
+    val targets = rememberSearchTargets(tools)
     val byId = remember(tools) { tools.associateBy { it.id } }
     val prefs by c.settings.settings.collectAsStateWithLifecycle(null)
     val goal by c.repo.goal.collectAsStateWithLifecycle(null)
@@ -56,7 +58,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
     var editing by rememberSaveable { mutableStateOf(initialGroup == EDIT_SHORTCUTS) }
 
     fun open(t: Tool) {
-        actions.run { settings.recordToolUse(t.id) }
+        if (!t.searchOnly) actions.run { settings.recordToolUse(t.id) }
         nav(t.route)
     }
     fun togglePin(t: Tool) {
@@ -68,7 +70,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
         }
     }
     val isPro = com.fitdecoded.india.ui.screens.pro.rememberIsPro()
-    fun row(t: Tool): @Composable () -> Unit = { ToolRow(t, t.id in pinnedIds, { open(t) }, { togglePin(t) }, isNew = showNew && t.id !in used) }
+    fun row(t: Tool): @Composable () -> Unit = { ToolRow(t, t.id in pinnedIds, { open(t) }, if (t.searchOnly) null else ({ togglePin(t) }), isNew = showNew && !t.searchOnly && t.id !in used) }
     fun cell(t: Tool) = GridItem(t.icon, t.title, note = if (showNew && t.id !in used) "New" else null, noteAccent = true,
         pro = !isPro && com.fitdecoded.india.billing.ProPlans.featureForPath(t.route) != null) { open(t) }
 
@@ -85,7 +87,7 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
             FDSearchField(query = query, onQueryChange = { query = it }, placeholder = "Find a page, e.g. recipes, reports, settings")  // Same words as Jump to: one feature search (FIT-53)
         }
         if (q.isNotEmpty()) {
-            val hits = tools.filter { it.matches(q) }
+            val hits = searchTools(targets, q, Translator::lookup)
             if (hits.isEmpty()) item {
                 FDCard { EmptyState(Icons.Default.SearchOff, "No tool found", "Try another word, like water, weight or report.", action = "Clear search", onAction = { query = "" }) }
             } else {
@@ -128,9 +130,9 @@ fun FeaturesScreen(nav: (String) -> Unit, back: () -> Unit, initialGroup: String
 /** Opens [FeaturesScreen] with every tool as a row and its star, to choose the shortcuts on Today. */
 const val EDIT_SHORTCUTS = "SHORTCUTS"
 
-/** One tool as a compact row: icon, name, what it does, and a star to pin it to Today. */
+/** One tool as a compact row: icon, name, what it does, and a star to pin it to Today (none when [onTogglePin] is null). */
 @Composable
-private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: () -> Unit, isNew: Boolean = false) {
+private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (() -> Unit)?, isNew: Boolean = false) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(start = 13.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundIcon(t.icon)
         Spacer(Modifier.width(12.dp))
@@ -141,7 +143,7 @@ private fun ToolRow(t: Tool, pinned: Boolean, onOpen: () -> Unit, onTogglePin: (
             }
             Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onTogglePin) {
+        if (onTogglePin != null) IconButton(onTogglePin) {
             Icon(if (pinned) Icons.Default.Star else Icons.Default.StarBorder,
                 if (pinned) "Remove ${t.title} from Today" else "Pin ${t.title} to Today",
                 tint = if (pinned) FD.Accent else FD.TextFaint)
