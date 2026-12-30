@@ -125,7 +125,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
         )
     } else null
-    // A day picked elsewhere (e.g. tapping a day in Today's week strip) opens here.
+    // A day picked elsewhere (an earlier day shown on Today) opens here.
     val askedDay by FuelDiaryDay.requested
     LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
