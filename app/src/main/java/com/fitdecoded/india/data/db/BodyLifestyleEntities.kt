@@ -84,7 +84,7 @@ data class RecoveryEntry(
 data class ActivityEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val epochDay: Long,
-    val type: String,                 // steps | walking | running | cycling | cardio | other
+    val type: String,                 // steps | treadmill | walking | running | cycling | cardio | other
     val steps: Int? = null,
     val distanceKm: Double? = null,
     val durationMin: Int? = null,

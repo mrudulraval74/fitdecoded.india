@@ -287,7 +287,7 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
                     Out("fd-activity-${a.id}", a.epochDay, "${a.timestamp}|${a.durationMin}|${a.type}") {
                         ExerciseSessionRecord(startTime = Instant.ofEpochMilli(start), startZoneOffset = offset(start),
                             endTime = Instant.ofEpochMilli(end), endZoneOffset = offset(end),
-                            exerciseType = exerciseType(a.type), title = a.type.replaceFirstChar { c -> c.uppercase() }, metadata = meta(it))
+                            exerciseType = if (a.type == "treadmill") treadmillType(a) else exerciseType(a.type), title = a.type.replaceFirstChar { c -> c.uppercase() }, metadata = meta(it))
                     }
                 }
             exported += export(client, ExerciseSessionRecord::class, "exercise", fromDay, today, gym + cardio)
@@ -372,6 +372,13 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "cycling"
         else -> "cardio"
+    }
+
+    /** Health Connect only has a treadmill type for running, so a treadmill walk goes in as walking. */
+    private fun treadmillType(a: ActivityEntry): Int {
+        val km = a.distanceKm; val min = a.durationMin ?: 0
+        return if (km != null && min > 0 && com.fitdecoded.india.domain.TreadmillMath.isRun(km * 60 / min)) ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
+        else ExerciseSessionRecord.EXERCISE_TYPE_WALKING
     }
 
     private fun exerciseType(label: String) = when (label) {

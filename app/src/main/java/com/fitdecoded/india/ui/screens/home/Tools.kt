@@ -116,7 +116,7 @@ internal fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool
     add(Tool("records", T, "Personal records", "Best lifts & estimated 1RM", Icons.Default.EmojiEvents, R.RECORDS, "pr prs 1rm max strength best"))
     add(Tool("yoga", T, "Yoga & mobility", "Guided flows and stretches", Icons.Default.SelfImprovement, R.yoga(), "stretch flexibility"))
     add(Tool("hyrox", T, "HYROX race sim", "Runs + 8 stations with splits", Icons.Default.Timer, R.HYROX, "race"))
-    add(Tool("activity", T, "Steps & cardio", "Daily steps and cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY, "walk walking run running jog cycle cycling activity pedometer kadam"))
+    add(Tool("activity", T, "Steps & cardio", "Daily steps and cardio log", Icons.AutoMirrored.Filled.DirectionsWalk, R.ACTIVITY, "treadmill walk walking run running jog cycle cycling activity pedometer kadam"))
 
     val B = ToolGroup.BODY
     add(Tool("weight", B, "Weight", "Trend, goal date & scale photo", Icons.Default.MonitorWeight, R.WEIGHT, "scale bmi weigh kg vajan wajan goal weight"))

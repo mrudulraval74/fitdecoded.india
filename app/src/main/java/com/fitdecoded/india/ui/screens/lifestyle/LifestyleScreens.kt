@@ -336,10 +336,7 @@ fun ActivityScreen(back: () -> Unit) {
         if (hasPerm) actions.run("Health Connect connected") { settings.setHealthConnect(true); HealthConnectSync(appContext, repo).sync() } else actions.toast("Permission not granted. Manual entry still works.")
     }
     LaunchedEffect(Unit) { hasPerm = runCatching { hc.hasPermissions() }.getOrDefault(false) }
-    val dUnit = Units.distanceUnit(prefs?.unitSystem)
     val unitSys = prefs?.unitSystem
-    var type by remember { mutableStateOf("walking") }
-    var steps by remember { mutableStateOf("") }; var km by remember { mutableStateOf("") }; var min by remember { mutableStateOf("") }; var kcal by remember { mutableStateOf("") }
     ScreenScaffold("Activity", back, actions = {
         ShareButton("Share my steps") {
             val today = Dates.today()
@@ -385,32 +382,15 @@ fun ActivityScreen(back: () -> Unit) {
         }
         StepGoalCard(entries)
         SectionTitle("Add manually")
-        FDCard {
-            ChoiceChips(listOf("walking", "running", "cycling", "cardio", "steps"), type, { it.replaceFirstChar { c -> c.uppercase() } }, { type = it }, scrollable = true)
-            Spacer(Modifier.height(8.dp))
-            if (type == "steps") NumberField(steps, { steps = it }, "Steps", Modifier.fillMaxWidth(), decimal = false)
-            else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(min, { min = it }, "Duration", Modifier.weight(1f), "min", decimal = false); NumberField(km, { km = it }, "Distance", Modifier.weight(1f), dUnit) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NumberField(steps, { steps = it }, "Steps (optional)", Modifier.weight(1f), decimal = false); NumberField(kcal, { kcal = it }, "Active kcal (optional)", Modifier.weight(1f)) }
-            }
-            if (type == "steps" && entries.any { it.epochDay == Dates.today() && it.source == "health_connect" && it.type == "steps" })
-                Text("Health Connect already reports today's steps; manual steps for today won't be added on top.", style = MaterialTheme.typography.bodySmall, color = FD.Warning)
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton("Save", {
-                actions.run("Activity saved", guardKey = "save_activity", onDone = { steps = ""; km = ""; min = ""; kcal = "" }) {
-                    val distKm = km.toDoubleOrNull()?.let { Units.displayToKm(it, unitSys) }
-                    repo.saveActivity(ActivityEntry(epochDay = Dates.today(), type = type, steps = steps.toIntOrNull(), distanceKm = distKm, durationMin = min.toIntOrNull(), activeKcal = kcal.toDoubleOrNull()))
-                }
-            }, Modifier.fillMaxWidth())
-        }
+        AddActivityCard(entries, unitSys)
         SectionTitle("History")
         if (entries.isEmpty()) EmptyState(Icons.AutoMirrored.Filled.DirectionsWalk, "No activity yet", "Log walks, runs, rides and steps.")
         entries.take(40).forEach { a -> key(a.id) {
             val row: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().background(FD.Bg).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${Units.fmtDistance(it, unitSys)}" }).joinToString(""))
-                    Text(Dates.fmtDow(a.epochDay) + if (a.source == "health_connect") " · Health Connect" else "", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                    Text(a.type.replaceFirstChar { it.uppercase() } + listOfNotNull(a.steps?.let { " · $it steps" }, a.durationMin?.let { " · $it min" }, a.distanceKm?.let { " · ${Units.fmtDistance(it, unitSys)}" }, a.activeKcal?.takeIf { it > 0 }?.let { " · ${it.roundToInt()} kcal" }).joinToString(""))
+                    Text(Dates.fmtDow(a.epochDay) + (if (a.source == "health_connect") " · Health Connect" else "") + (if (a.type == "treadmill" && a.notes.isNotBlank()) " · ${a.notes}" else ""), style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 }
                 if (a.source == "manual") ConfirmDeleteButton("this activity", { actions.run { repo.lifestyleDao.deleteActivity(a) }; actions.undoable("Activity deleted") { c.repo.lifestyleDao.insertActivity(a) } })
             }

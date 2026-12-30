@@ -148,7 +148,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         LogTile("Weight", Icons.Default.MonitorWeight, FD.Warning, R.weightAdd(), keywords = "scale kg"),
         LogTile("Scale photo", Icons.Default.PhotoCamera, FD.Warning, R.weightAdd(ocr = true), keywords = "weight ocr"),
         LogTile("Workout", Icons.Default.FitnessCenter, FD.Accent, R.TRAIN, keywords = "gym train session"),
-        LogTile("Steps & cardio", Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, R.ACTIVITY, keywords = "walk run cycle"),
+        LogTile("Steps & cardio", Icons.AutoMirrored.Filled.DirectionsWalk, FD.Accent, R.ACTIVITY, keywords = "treadmill walk run cycle"),
         LogTile("Sleep", Icons.Default.Bedtime, FD.Accent2, R.SLEEP, keywords = "rest"),
         LogTile("Recovery", Icons.Default.Spa, FD.Accent2, R.RECOVERY, keywords = "soreness readiness"),
         LogTile("Measure", Icons.Default.Straighten, FD.Warning, R.MEASUREMENTS, keywords = "measurements waist chest"),
