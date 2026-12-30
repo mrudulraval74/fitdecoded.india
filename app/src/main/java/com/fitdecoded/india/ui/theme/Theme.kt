@@ -38,10 +38,14 @@ data class Palette(
     val carbs: Color, val fat: Color, val fibre: Color, val water: Color,
     /** Card and inner-tile gradient stops, top-lit edge and shadow. */
     val cardTop: Color, val cardBottom: Color, val tileTop: Color, val tileBottom: Color, val edge: Color, val shadow: Color,
-    /** Selected chips and segments and full-width buttons: charcoal on light pages, lime on dark ones. */
+    /** Selected chips and segments and full-width buttons: lime with charcoal ink in both themes. */
     val strong: Color, val onStrong: Color,
     /** The mint card in a card grid, and the fill of thin progress bars. */
     val mintCard: Color, val bar: Color,
+    /** Page headers and the strip behind the status bar, with the text and round buttons on them. */
+    val header: Color, val onHeader: Color, val onHeaderMuted: Color, val headerButton: Color,
+    /** The circle and icon of tool grids and lists. */
+    val iconCircle: Color, val icon: Color,
 )
 
 /** Standard FitDecoded design tokens: Charcoal `#101719`, Neon Lime `#B8F36B`, White `#FFFFFF`. */
@@ -49,8 +53,6 @@ object FDBrand {
     val Charcoal = Color(0xFF101719)
     val NeonLime = Color(0xFFB8F36B)
     val White = Color(0xFFFFFFFF)
-    /** Page headers and the strip behind the status bar, the same in both themes. */
-    val Header = Color(0xFF070B0C)
 }
 
 /** Modern redesign radii: soft, generous corners. */
@@ -74,9 +76,11 @@ val DarkPalette = Palette(
     cardTop = Color(0xFF172226), cardBottom = Color(0xFF151F22), tileTop = Color(0xFF1E2B2F), tileBottom = Color(0xFF1B272B),
     edge = FDBrand.White, shadow = Color.Black,
     strong = FDBrand.NeonLime, onStrong = FDBrand.Charcoal, mintCard = Color(0xFF14483B), bar = Color(0xFF8FD43F),
+    header = Color(0xFF070B0C), onHeader = FDBrand.White, onHeaderMuted = Color(0xFFD3DCDA), headerButton = Color(0xB82A3335),
+    iconCircle = Color(0xFF1E2B2F), icon = FDBrand.White,
 )
 
-/** Light mode: high-contrast `#101719` Charcoal text/buttons + `#B8F36B` Neon Lime fills + accessible `#2F6B00` readable green accents on `#FFFFFF`. */
+/** Light mode: light page headers, high-contrast `#101719` Charcoal text + `#B8F36B` Neon Lime fills + accessible `#2F6B00` readable green accents on `#FFFFFF`. */
 val LightPalette = Palette(
     isDark = false,
     bg = Color(0xFFECEFED), bgSecondary = Color(0xFFF1F5F3), card = FDBrand.White, cardRaised = Color(0xFFEEF2F0), panel = FDBrand.White,
@@ -88,7 +92,9 @@ val LightPalette = Palette(
     carbs = Color(0xFF11679A), fat = Color(0xFF8D5700), fibre = Color(0xFF6B3AA8), water = Color(0xFF0E6BA3),
     cardTop = FDBrand.White, cardBottom = FDBrand.White, tileTop = Color(0xFFF1F5F3), tileBottom = Color(0xFFF1F5F3),
     edge = FDBrand.Charcoal, shadow = Color(0xFF859690),
-    strong = FDBrand.Charcoal, onStrong = FDBrand.White, mintCard = Color(0xFFCBEEDF), bar = Color(0xFF6DB51E),
+    strong = FDBrand.NeonLime, onStrong = FDBrand.Charcoal, mintCard = Color(0xFFCBEEDF), bar = Color(0xFF6DB51E),
+    header = Color(0xFFF0F5F1), onHeader = FDBrand.Charcoal, onHeaderMuted = Color(0xFF394745), headerButton = Color(0xE6FFFFFF),
+    iconCircle = Color(0xFFE3F6CB), icon = Color(0xFF2F6B00),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
@@ -121,6 +127,12 @@ object FD {
     val OnStrong get() = palette.onStrong
     val MintCard get() = palette.mintCard
     val Bar get() = palette.bar
+    val Header get() = palette.header
+    val OnHeader get() = palette.onHeader
+    val OnHeaderMuted get() = palette.onHeaderMuted
+    val HeaderButton get() = palette.headerButton
+    val IconCircle get() = palette.iconCircle
+    val Icon get() = palette.icon
     val TextMuted get() = palette.textMuted
     val TextFaint get() = palette.textFaint
     val Border get() = palette.border
@@ -185,7 +197,7 @@ private val shapes = Shapes(
 )
 
 @Composable
-fun FitDecodedTheme(mode: ThemeMode = ThemeMode.SYSTEM, darkStatusBar: Boolean = false, content: @Composable () -> Unit) {
+fun FitDecodedTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val dark = when (mode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.SYSTEM -> isSystemInDarkTheme() }
     val p = if (dark) DarkPalette else LightPalette
     // Set before children read FD.*; stabilises after one pass when the mode changes.
@@ -193,7 +205,7 @@ fun FitDecodedTheme(mode: ThemeMode = ThemeMode.SYSTEM, darkStatusBar: Boolean =
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
         (view.context as? android.app.Activity)?.window?.let { w ->
-            WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !dark && !darkStatusBar; isAppearanceLightNavigationBars = !dark }
+            WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
         }
     }
     MaterialTheme(colorScheme = remember(p) { schemeFor(p) }, typography = typography, shapes = shapes, content = content)

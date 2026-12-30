@@ -57,7 +57,7 @@ fun ExerciseEditScreen(id: Long, back: () -> Unit) {
         }
     }
     ScreenScaffold(if (id == 0L) "Custom exercise" else "Edit exercise", back, actions = {
-        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) com.fitdecoded.india.ui.theme.FDBrand.NeonLime else com.fitdecoded.india.ui.theme.FDBrand.White.copy(alpha = 0.5f)) }
+        TextButton({ save() }, enabled = e.name.isNotBlank()) { Text("Save", color = if (e.name.isNotBlank()) FD.Accent else FD.OnHeader.copy(alpha = 0.5f)) }
         if (e.isCustom && id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete exercise") }
     }) {
         TextInput(e.name, { e = e.copy(name = it) }, "Name")

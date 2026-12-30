@@ -62,7 +62,7 @@ fun SupplementsScreen(nav: (String) -> Unit, back: () -> Unit) {
     val schedules by repo.itemSchedules.collectAsStateWithLifecycle(emptyList())
     var adding by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold("Supplement tracker", back, actions = {
-        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = com.fitdecoded.india.ui.theme.FDBrand.NeonLime) }
+        TextButton({ nav(R.MEDICATIONS) }) { Text("Schedule", color = FD.Accent) }
     }) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_health_wellness,

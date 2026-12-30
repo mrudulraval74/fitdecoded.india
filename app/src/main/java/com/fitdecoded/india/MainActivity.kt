@@ -63,9 +63,9 @@ class MainActivity : FragmentActivity() {
         setContent {
             val session by c.auth.session.collectAsStateWithLifecycle()
             val appearance by c.settings.settings.collectAsStateWithLifecycle(null)
-            // Every page after the splash and lock screens starts with a dark header, so the status bar matches it.
-            var darkHeader by remember { mutableStateOf(false) }
-            FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM, darkStatusBar = darkHeader) {
+            // Every page after the splash and lock screens starts with a header, and the strip behind the status bar continues it.
+            var showHeader by remember { mutableStateOf(false) }
+            FitDecodedTheme(appearance?.themeMode ?: com.fitdecoded.india.ui.theme.ThemeMode.SYSTEM) {
                 val settings by c.settings.settings.collectAsStateWithLifecycle(null)
                 val callback by c.auth.callback.collectAsStateWithLifecycle()
                 val routeToOpen by pendingRoute.collectAsStateWithLifecycle()
@@ -104,7 +104,7 @@ class MainActivity : FragmentActivity() {
                 // Content keeps clear of the camera cutout in landscape and stays a readable width on tablets,
                 // foldables and phones turned sideways; the background still fills the screen.
                 AppBackground {
-                if (darkHeader) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(com.fitdecoded.india.ui.theme.FDBrand.Header))
+                if (showHeader) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(com.fitdecoded.india.ui.theme.FD.Header))
                 // The bottom bar reaches the screen's edge, behind the system's own navigation.
                 if (com.fitdecoded.india.ui.nav.tabBarShown.value) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .windowInsetsBottomHeight(WindowInsets.systemBars.union(WindowInsets.displayCutout)).background(FD.Panel))
@@ -127,7 +127,7 @@ class MainActivity : FragmentActivity() {
                         signedIn = session != null,
                         onboarded = s?.onboarded == true,
                     )
-                    SideEffect { darkHeader = stage >= 2 }
+                    SideEffect { showHeader = stage >= 2 }
                     AnimatedContent(stage, label = "stage", transitionSpec = {
                         (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
                             (fadeOut(tween(260)) + scaleOut(tween(360), targetScale = 1.08f))

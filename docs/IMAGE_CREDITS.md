@@ -8,6 +8,11 @@ auth_welcome, coach_ai, fasting_habits, fuel_nutrition, health_wellness, home_to
 - **No stock photos:** the app contains no stock or third-party photos. Photos tried on 16 Dec 2026 were removed before release.
 - **Checked on 16 Dec 2026:** none of the images shows a visible brand logo, trademark, text or a recognisable public figure.
 
+Light mode uses a light twin of each photo, `hero_light_*.webp` (added on 30 Dec 2026):
+
+- **Cut from the dark photo above, on a light background:** auth_welcome, fasting_habits, fuel_nutrition, health_wellness, onboarding_setup, progress_transform, train_workout. No new source or licence applies.
+- **Drawn in code as 3D scenes for this app (three.js, no outside models or textures):** coach_ai, home_today, profile_identity.
+
 The share cards use four pictures in the same folder, `share_*.webp`. Each is cut from one of the hero photos above, so no new source or licence applies:
 
 | Picture | Cut from |

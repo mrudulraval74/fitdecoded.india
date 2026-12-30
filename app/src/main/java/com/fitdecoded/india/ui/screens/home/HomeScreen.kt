@@ -544,12 +544,12 @@ fun HomeScreen(nav: (String) -> Unit) {
 /** 🔥 streak: days in a row with a meal or workout logged (shields cover a missed day). Shown from day 0 so starting one feels like a goal. */
 @Composable
 private fun StreakChip(days: Int, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = androidx.compose.ui.graphics.Color(0xFF2A3335).copy(alpha = 0.72f),
+    Surface(onClick = onClick, shape = CircleShape, color = FD.HeaderButton,
         modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "$days day streak" }) {
         Row(Modifier.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.LocalFireDepartment, null, tint = if (days > 0) FDBrand.NeonLime else FDBrand.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.LocalFireDepartment, null, tint = if (days > 0) FD.Accent else FD.OnHeader.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = FDBrand.White)
+            Text("$days", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = FD.OnHeader)
         }
     }
 }
@@ -607,7 +607,7 @@ private fun WeekStrip(today: Long, selected: Long, loggedDays: Set<Long>, weekOf
                     color = if (isSelected) FD.OnStrong else if (future) FD.TextFaint else FD.Text)
                 Spacer(Modifier.height(2.dp))
                 Box(Modifier.size(5.dp).clip(CircleShape).background(when {
-                    logged && isSelected -> if (FD.isDark) FD.OnStrong else FD.AccentFill
+                    logged && isSelected -> FD.OnStrong
                     logged -> FD.Accent
                     else -> androidx.compose.ui.graphics.Color.Transparent
                 }))
