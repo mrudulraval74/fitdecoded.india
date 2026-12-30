@@ -30,6 +30,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fitdecoded.india.ui.theme.FD
 import kotlinx.coroutines.launch
@@ -38,9 +42,9 @@ import kotlinx.coroutines.launch
  * Swipe sideways on this area: right for [onPrevious], left for [onNext] (pass null to disable a direction).
  * Used for days, report periods, tabs and photos. Rows that scroll sideways themselves keep their own swipes.
  * With [follow], the area moves with the finger (and only stretches a little where there's nothing more), then
- * springs back, so it's clear a swipe is being taken.
+ * springs back, so it's clear a swipe is being taken. With [slide], only the parts marked [DaySlide.content] move.
  */
-fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, follow: Boolean = false): Modifier = composed {
+fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, follow: Boolean = false, slide: DaySlide? = null): Modifier = composed {
     val prev by rememberUpdatedState(onPrevious)
     val next by rememberUpdatedState(onNext)
     val haptics = LocalHapticFeedback.current
@@ -52,7 +56,7 @@ fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, fol
         var dragged = 0f
         detectHorizontalDragGestures(
             onDragStart = { dragged = 0f },
-            onDragCancel = { settle() },
+            onDragCancel = { settle(); slide?.settle() },
             onDragEnd = {
                 // A narrow strip needs less travel than a whole page.
                 val threshold = minOf(maxThreshold, size.width * 0.18f)
@@ -62,16 +66,19 @@ fun Modifier.swipeSideways(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, fol
                     else -> null
                 }
                 if (action != null) { action(); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                else slide?.settle()
                 settle()
             },
         ) { change, dx ->
             dragged += dx; change.consume()
+            val open = if (dragged > 0) prev != null else next != null
+            slide?.drag(dragged * if (open) 0.6f else 0.12f)
             if (follow) {
-                val open = if (dragged > 0) prev != null else next != null
                 scope.launch { offset.snapTo(dragged * if (open) 0.45f else 0.12f) }
             }
         }
     }.then(if (follow) Modifier.graphicsLayer { translationX = offset.value } else Modifier)
+        .then(if (slide != null) Modifier.onSizeChanged { slide.width = it.width.toFloat() } else Modifier)
 }
 
 /**
@@ -97,6 +104,66 @@ fun Modifier.slideOnChange(key: Long): Modifier = composed {
         // Until the animation starts, keep the new content off to the side, so it never flashes in place first.
         if (current != shown) { translationX = (if (current > shown) 1f else -1f) * px; alpha = 0.2f }
         else { translationX = shift.value; alpha = fade.value }
+    }
+}
+
+/**
+ * Moves only the parts of a page that belong to one day, so the header and buttons stay still. The old day slides
+ * right out, the day changes while nothing is showing, and the new one slides in from the other side. Nothing fades:
+ * fading the whole page looked like the app was blinking.
+ */
+@Stable
+class DaySlide(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val shift = androidx.compose.animation.core.Animatable(0f)
+    private var job: kotlinx.coroutines.Job? = null
+    private var pending: (() -> Unit)? = null
+    internal var width = 1080f
+
+    /** Put this on each part that shows the day. */
+    val content: Modifier = Modifier.graphicsLayer { translationX = shift.value }
+
+    internal fun drag(to: Float) { applyPending(); job?.cancel(); job = scope.launch { shift.snapTo(to) } }
+
+    internal fun settle() { job?.cancel(); job = scope.launch { shift.animateTo(0f, androidx.compose.animation.core.tween(180)) } }
+
+    /** [dir] is 1 for a later day and -1 for an earlier one; [change] picks the day. Quick repeats each still count. */
+    fun go(dir: Int, change: () -> Unit) {
+        applyPending()
+        pending = change
+        job?.cancel()
+        job = scope.launch {
+            shift.animateTo(-dir * width, androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            applyPending()
+            kotlinx.coroutines.delay(60) // the new day's entries load while nothing is on screen
+            shift.snapTo(dir * width)
+            shift.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        }
+    }
+
+    private fun applyPending() { pending?.let { pending = null; it() } }
+}
+
+@Composable
+fun rememberDaySlide(): DaySlide { val scope = rememberCoroutineScope(); return remember { DaySlide(scope) } }
+
+/** Names the day for a moment after it changes, wherever the page is scrolled to. */
+@Composable
+fun DayChangedLabel(day: Long, modifier: Modifier = Modifier) {
+    var last by remember { mutableLongStateOf(day) }
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(day) {
+        if (day == last) return@LaunchedEffect
+        last = day; show = true
+        kotlinx.coroutines.delay(1500)
+        show = false
+    }
+    androidx.compose.animation.AnimatedVisibility(show, modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = FD.Strong, contentColor = FD.OnStrong,
+            border = androidx.compose.foundation.BorderStroke(1.dp, FD.OnStrong.copy(alpha = 0.3f)), shadowElevation = 6.dp) {
+            com.fitdecoded.india.ui.i18n.Text(com.fitdecoded.india.util.Dates.relative(day),
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

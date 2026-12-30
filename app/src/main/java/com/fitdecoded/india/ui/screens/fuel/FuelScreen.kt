@@ -129,10 +129,12 @@ fun FuelScreen(nav: (String) -> Unit) {
     val askedDay by FuelDiaryDay.requested
     LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
-    // The page follows the finger and the new day slides in from the side it came from.
-    val daySwipe = Modifier.swipeSideways(onPrevious = { day-- }, onNext = if (day < Dates.today()) ({ day++ }) else null, follow = true)
-        .slideOnChange(day)
-    Column(Modifier.fillMaxSize().then(daySwipe).verticalScrollSafe().padding(bottom = 16.dp)) {
+    // Only the day's own parts move; the header and tools are the same every day, so they stay still.
+    val daySlide = rememberDaySlide()
+    fun previousDay() = daySlide.go(-1) { day-- }
+    fun nextDay() = daySlide.go(1) { day = (day + 1).coerceAtMost(Dates.today()) }
+    Box(Modifier.fillMaxSize().swipeSideways(onPrevious = { previousDay() }, onNext = if (day < Dates.today()) ({ nextDay() }) else null, slide = daySlide)) {
+    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
         var sharingFood by remember { mutableStateOf(false) }
         if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food", onDismiss = { sharingFood = false }) {
             if (totals.kcal <= 0) emptyList() else {
@@ -194,6 +196,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             ),
             note = listOfNotNull(ringTargetNote ?: adjusted, if (estimated) "Includes estimates (AI photos or approximate recipes)." else null).joinToString("\n"),
             noteColor = if (estimated) FD.Warning else FD.TextFaint,
+            modifier = daySlide.content,
         )
 
         SectionTitle("More food tools", action = "See all", onAction = { nav(R.features("FOOD")) })
@@ -260,9 +263,9 @@ fun FuelScreen(nav: (String) -> Unit) {
         // meals with food are listed under it, and "All meals" also shows the empty ones with their ⋯ options.
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Food diary", style = MaterialTheme.typography.titleLarge, fontSize = 17.sp, modifier = Modifier.weight(1f).semantics { heading() })
-            IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day", tint = FD.Accent) }
+            IconButton({ previousDay() }) { Icon(Icons.Default.ChevronLeft, "Previous day", tint = FD.Accent) }
             Text(Dates.relative(day), style = MaterialTheme.typography.labelLarge, color = FD.Accent)
-            IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) {
+            IconButton({ if (day < Dates.today()) nextDay() }, enabled = day < Dates.today()) {
                 Icon(Icons.Default.ChevronRight, "Next day", tint = if (day < Dates.today()) FD.Accent else FD.TextFaint.copy(alpha = 0.4f))
             }
         }
@@ -272,6 +275,7 @@ fun FuelScreen(nav: (String) -> Unit) {
         val itemsByMeal = rememberGroups(items) { it.mealId }
         val slots = MealType.entries.filter { it != MealType.CUSTOM }
         fun itemsIn(type: MealType, custom: String) = meals.firstOrNull { it.mealType == type.name && it.customName == custom }?.let { itemsByMeal[it.id] }.orEmpty()
+        Column(daySlide.content, verticalArrangement = Arrangement.spacedBy(BentoGap)) {
         IconGrid(slots.map { type ->
             val kcal = itemsIn(type, "").sumOf { it.kcal }
             val logged = itemsIn(type, "").isNotEmpty()
@@ -299,6 +303,7 @@ fun FuelScreen(nav: (String) -> Unit) {
             SecondaryButton("New meal", { customMealName = "" }, Modifier.weight(1f), icon = Icons.Default.Add)
             SecondaryButton("Supplement", { nav(R.foodAdd("CUSTOM:" + SUPPLEMENTS_MEAL, day)) }, Modifier.weight(1f), icon = Icons.Default.Medication)
         }
+        }
         viewMealPhoto?.let { path ->
             FDDialog("Meal photo", { viewMealPhoto = null }, "Close", onConfirm = { viewMealPhoto = null }, dismissLabel = null) {
                 coil.compose.AsyncImage(
@@ -310,6 +315,8 @@ fun FuelScreen(nav: (String) -> Unit) {
             }
         }
     }
+    }
+    DayChangedLabel(day, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp))
     }
 
     editItem?.let { item ->
