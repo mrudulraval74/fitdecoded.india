@@ -4,7 +4,7 @@ import java.security.SecureRandom
 
 /** What a new account password must have. Signing in is not checked, so passwords made before these rules still work. */
 object PasswordRules {
-    const val MIN = 10
+    const val MIN = 8
     /** The server's hashing reads only the first 72 bytes. */
     const val MAX_BYTES = 72
 
@@ -32,10 +32,10 @@ object PasswordRules {
         else -> Strength.GOOD
     }
 
-    /** A random password that is easy to copy by hand: four groups of four, without look-alikes such as 0 and O. */
+    /** A random password that is easy to copy by hand: three groups of four, without look-alikes such as 0 and O. */
     fun suggest(random: SecureRandom = SecureRandom()): String {
         while (true) {
-            val p = (1..4).joinToString("-") { (1..4).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("") }
+            val p = (1..3).joinToString("-") { (1..4).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("") }
             if (p.any { it.isDigit() } && problem(p, "") == null) return p
         }
     }
