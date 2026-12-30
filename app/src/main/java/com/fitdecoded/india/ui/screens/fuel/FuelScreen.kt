@@ -47,6 +47,22 @@ import com.fitdecoded.india.util.trimmed
 import com.fitdecoded.india.util.fmt1
 import com.fitdecoded.india.util.trimmed
 
+/** Everything the Food page shows about one day. */
+private class DayLog(
+    val meals: List<Meal>, val items: List<MealItem>, val totals: DailyNutrition,
+    val sessions: List<com.fitdecoded.india.data.db.WorkoutSession>, val health: List<com.fitdecoded.india.data.db.HealthMetric>,
+)
+
+@Composable
+private fun rememberDayLog(repo: com.fitdecoded.india.data.repo.FitRepository, day: Long): DayLog {
+    val meals by remember(day) { repo.mealDao.observeDay(day) }.collectAsStateWithLifecycle(emptyList())
+    val items by remember(day) { repo.mealDao.observeDayItems(day) }.collectAsStateWithLifecycle(emptyList())
+    val totals by remember(day) { repo.mealDao.observeDayTotals(day) }.collectAsStateWithLifecycle(DailyNutrition(0.0, 0.0, 0.0, 0.0, 0.0))
+    val sessions by remember(day) { repo.sessionDao.observeCompletedOn(day) }.collectAsStateWithLifecycle(emptyList())
+    val health by remember(day) { repo.healthDao.observeRange(day, day) }.collectAsStateWithLifecycle(emptyList())
+    return DayLog(meals, items, totals, sessions, health)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FuelScreen(nav: (String) -> Unit) {
@@ -58,13 +74,10 @@ fun FuelScreen(nav: (String) -> Unit) {
     val today = rememberToday()
     var lastToday by rememberSaveable { mutableLongStateOf(today) }
     LaunchedEffect(today) { if (today != lastToday) { if (day == lastToday) day = today; lastToday = today } }
-    val meals by remember(day) { repo.mealDao.observeDay(day) }.collectAsStateWithLifecycle(emptyList())
-    val items by remember(day) { repo.mealDao.observeDayItems(day) }.collectAsStateWithLifecycle(emptyList())
-    val totals by remember(day) { repo.mealDao.observeDayTotals(day) }.collectAsStateWithLifecycle(DailyNutrition(0.0, 0.0, 0.0, 0.0, 0.0))
+    val log = rememberDayLog(repo, day)
+    val meals = log.meals; val items = log.items; val totals = log.totals
     val targets by repo.targets.collectAsStateWithLifecycle(null)
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
-    val todaySessions by remember(day) { repo.sessionDao.observeCompletedOn(day) }.collectAsStateWithLifecycle(emptyList())
-    val dayHealth by remember(day) { repo.healthDao.observeRange(day, day) }.collectAsStateWithLifecycle(emptyList())
 
     var editItem by remember { mutableStateOf<MealItem?>(null) }
     var removingItem by remember { mutableStateOf<MealItem?>(null) }
@@ -102,38 +115,25 @@ fun FuelScreen(nav: (String) -> Unit) {
     }
     val actions = rememberActions()
 
-    val effectiveCalTarget = targets?.let { t ->
-        val activeKcal = dayHealth.firstOrNull { it.type == "active_kcal" }?.value
+    /** That day's calorie target, with cycling and activity counted in. */
+    fun targetFor(d: DayLog): Int? = targets?.let { t ->
         AdaptiveCoach.effectiveDailyCalories(
             baseKcal = t.calories,
-            trainedToday = todaySessions.isNotEmpty(),
+            trainedToday = d.sessions.isNotEmpty(),
             cyclingEnabled = settings?.calorieCyclingEnabled == true,
             cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
-            activeKcal = activeKcal,
+            activeKcal = d.health.firstOrNull { it.type == "active_kcal" }?.value,
             activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
         )
     }
-
-    val ringTarget = effectiveCalTarget ?: targets?.calories
-    val ringTargetNote = if (day == Dates.today()) targets?.let { t ->
-        AdaptiveCoach.targetBreakdown(
-            baseKcal = t.calories,
-            trainedToday = todaySessions.isNotEmpty(),
-            cyclingEnabled = settings?.calorieCyclingEnabled == true,
-            cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
-            activeKcal = dayHealth.firstOrNull { it.type == "active_kcal" }?.value,
-            activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
-        )
-    } else null
+    val ringTarget = targetFor(log)
     // A day picked elsewhere (an earlier day shown on Today) opens here.
     val askedDay by FuelDiaryDay.requested
     LaunchedEffect(askedDay) { askedDay?.let { day = it.coerceAtMost(Dates.today()); FuelDiaryDay.requested.value = null } }
     // Swipe right for the day before, left for the next day (never past today), like flipping diary pages.
     // Only the day's own parts move; the header and tools are the same every day, so they stay still.
-    val daySlide = rememberDaySlide()
-    fun previousDay() = daySlide.go(-1) { day-- }
-    fun nextDay() = daySlide.go(1) { day = (day + 1).coerceAtMost(Dates.today()) }
-    Box(Modifier.fillMaxSize().swipeSideways(onPrevious = { previousDay() }, onNext = if (day < Dates.today()) ({ nextDay() }) else null, slide = daySlide)) {
+    val daySlide = rememberDaySlide(day)
+    Box(Modifier.fillMaxSize().swipeDays(daySlide, today) { day = it }) {
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
         var sharingFood by remember { mutableStateOf(false) }
         if (sharingFood) com.fitdecoded.india.ui.components.ShareSheet("Share my food", onDismiss = { sharingFood = false }) {
@@ -175,10 +175,11 @@ fun FuelScreen(nav: (String) -> Unit) {
             big = { m -> BigTile(Icons.Default.PhotoCamera, "Snap a meal", "Photo or packet label", m, pro = pro(snap)) { nav(snap) } },
             top = { m -> SmallTile(Icons.Default.Search, "Search food", "1 lakh+ foods", m) { FoodSearchFocus.request(); nav(R.foodAdd(slot, day)) } },
             bottom = { m ->
-                val rem = ringTarget?.let { (it - totals.kcal).toInt() }
+                val eaten by androidx.compose.animation.core.animateFloatAsState(totals.kcal.toFloat(), androidx.compose.animation.core.tween(350), label = "eaten")
+                val rem = ringTarget?.let { (it - eaten).toInt() }
                 SmallTile(Icons.Default.LocalFireDepartment,
-                    when { rem == null -> "%,d kcal".format(totals.kcal.toInt()); rem >= 0 -> "%,d kcal left".format(rem); else -> "%,d kcal over".format(-rem) },
-                    if (ringTarget == null) "Tap to set your target" else "%,d of %,d eaten".format(totals.kcal.toInt(), ringTarget),
+                    when { rem == null -> "%,d kcal".format(eaten.toInt()); rem >= 0 -> "%,d kcal left".format(rem); else -> "%,d kcal over".format(-rem) },
+                    if (ringTarget == null) "Tap to set your target" else "%,d of %,d eaten".format(eaten.toInt(), ringTarget),
                     m, pill = TilePill(Dates.relative(day)), strong = true) { nav(R.TARGETS) }
             },
         )
@@ -187,7 +188,21 @@ fun FuelScreen(nav: (String) -> Unit) {
             right = { m -> SmallTile(Icons.Default.Bookmark, "Saved combos", "One-tap meals", m, pro = pro(R.SAVED_MEALS)) { nav(R.SAVED_MEALS) } },
         )
         // Macros against each target, with why today's target moved and whether estimates are included.
-        val estimated = items.any { it.isEstimate }
+        DayPages(daySlide) { d ->
+        val dayLog = rememberDayLog(repo, d)
+        val totals = dayLog.totals
+        val ringTarget = targetFor(dayLog)
+        val ringTargetNote = if (d == today) targets?.let { t ->
+            AdaptiveCoach.targetBreakdown(
+                baseKcal = t.calories,
+                trainedToday = dayLog.sessions.isNotEmpty(),
+                cyclingEnabled = settings?.calorieCyclingEnabled == true,
+                cyclingBonusKcal = settings?.calorieCyclingBonusKcal ?: 250,
+                activeKcal = dayLog.health.firstOrNull { it.type == "active_kcal" }?.value,
+                activeCreditPct = settings?.activeCalorieCreditPct ?: 0,
+            )
+        } else null
+        val estimated = dayLog.items.any { it.isEstimate }
         val adjusted = if (ringTarget != null && targets != null && ringTarget != targets!!.calories) "Adjusted target: $ringTarget kcal (base ${targets!!.calories} kcal · cycling/activity)" else null
         MacroStrip(
             listOf(
@@ -196,8 +211,8 @@ fun FuelScreen(nav: (String) -> Unit) {
             ),
             note = listOfNotNull(ringTargetNote ?: adjusted, if (estimated) "Includes estimates (AI photos or approximate recipes)." else null).joinToString("\n"),
             noteColor = if (estimated) FD.Warning else FD.TextFaint,
-            modifier = daySlide.content,
         )
+        }
 
         SectionTitle("More food tools", action = "See all", onAction = { nav(R.features("FOOD")) })
         IconGrid(listOf(
@@ -263,19 +278,22 @@ fun FuelScreen(nav: (String) -> Unit) {
         // meals with food are listed under it, and "All meals" also shows the empty ones with their ⋯ options.
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Food diary", style = MaterialTheme.typography.titleLarge, fontSize = 17.sp, modifier = Modifier.weight(1f).semantics { heading() })
-            IconButton({ previousDay() }) { Icon(Icons.Default.ChevronLeft, "Previous day", tint = FD.Accent) }
-            Text(Dates.relative(day), style = MaterialTheme.typography.labelLarge, color = FD.Accent)
-            IconButton({ if (day < Dates.today()) nextDay() }, enabled = day < Dates.today()) {
+            IconButton({ day-- }) { Icon(Icons.Default.ChevronLeft, "Previous day", tint = FD.Accent) }
+            DayName(day, MaterialTheme.typography.labelLarge, FD.Accent)
+            IconButton({ if (day < Dates.today()) day++ }, enabled = day < Dates.today()) {
                 Icon(Icons.Default.ChevronRight, "Next day", tint = if (day < Dates.today()) FD.Accent else FD.TextFaint.copy(alpha = 0.4f))
             }
         }
         var viewMealPhoto by remember { mutableStateOf<String?>(null) }
         var allMeals by rememberSaveable { mutableStateOf(false) }
+        val slots = MealType.entries.filter { it != MealType.CUSTOM }
+        DayPages(daySlide) { day ->
+        val dayLog = rememberDayLog(repo, day)
+        val meals = dayLog.meals; val items = dayLog.items
         val customMeals = remember(meals) { meals.filter { it.mealType == MealType.CUSTOM.name } }
         val itemsByMeal = rememberGroups(items) { it.mealId }
-        val slots = MealType.entries.filter { it != MealType.CUSTOM }
         fun itemsIn(type: MealType, custom: String) = meals.firstOrNull { it.mealType == type.name && it.customName == custom }?.let { itemsByMeal[it.id] }.orEmpty()
-        Column(daySlide.content, verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(BentoGap)) {
         IconGrid(slots.map { type ->
             val kcal = itemsIn(type, "").sumOf { it.kcal }
             val logged = itemsIn(type, "").isNotEmpty()
@@ -302,6 +320,7 @@ fun FuelScreen(nav: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("New meal", { customMealName = "" }, Modifier.weight(1f), icon = Icons.Default.Add)
             SecondaryButton("Supplement", { nav(R.foodAdd("CUSTOM:" + SUPPLEMENTS_MEAL, day)) }, Modifier.weight(1f), icon = Icons.Default.Medication)
+        }
         }
         }
         viewMealPhoto?.let { path ->
