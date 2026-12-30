@@ -97,3 +97,16 @@ It applies `20261216000000_feature_usage_and_request_logs.sql` with `db query --
 ## Privacy
 
 The app sends only: the random install ID, app and phone version, language, Pro status and plan, purchase records, the account email (if signed in) and the gym code (if entered). It never sends health data. The privacy policy (section 5b) says this.
+
+## Internet search for foods that aren't in the list
+
+"Search with AI" on a typed food (feature `food_web`) lets Gemini use Google Search. It needs `ai-proxy` deployed
+(`npx supabase functions deploy ai-proxy --no-verify-jwt`); with an older `ai-proxy` the app still gets a plain estimate.
+No migration is needed.
+
+- Google gives the project 5,000 free searches a month, then charges $14 per 1,000. One lookup can run more than one search.
+- The first 2,000 lookups a month are counted as free (`ai.web_search_free_lookups`). After that each search is taken from the
+  user's AI allowance at `ai.web_search_usd` (0.014). Both are optional `app_config` rows; without them these defaults apply.
+- Switch it off alone under AI › features, "Internet search for foods not in the list": foods are then estimated without a search.
+- Searched answers are never put in the shared answer cache, and the app must show the websites and Google's search suggestions
+  with them. Both are Google's terms for this tool.

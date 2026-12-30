@@ -25,7 +25,7 @@ import com.fitdecoded.india.util.fmt0
 import kotlin.math.roundToInt
 
 /**
- * "Can't find it? Ask AI": estimates a typed food that isn't in the database, shows the numbers, and on
+ * "Not in the list?": the AI searches the internet for a typed food that isn't in the database, shows the numbers and the websites, and on
  * confirmation saves it as the user's own food (so it is found offline next time, and syncs) and logs one serving.
  */
 @Composable
@@ -40,16 +40,16 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
     val diet = DietType.of(profile?.dietType)
 
     FDCard(padding = 12.dp) {
-        Text("Can't find it? Ask AI", style = MaterialTheme.typography.titleSmall)
+        Text("Not in the list? Search the internet with AI", style = MaterialTheme.typography.titleSmall)
         when (availability) {
             null -> Unit
             is AiService.Availability.Ready -> {
                 val g = guess
                 if (g == null) {
-                    Text("AI estimates the calories for \"$q\" and saves it as your own food, so next time it's in search.",
+                    Text("AI looks up the calories for \"$q\" online and shows where they came from. Save it once and it's in your list next time.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     Spacer(Modifier.height(8.dp))
-                    PrimaryButton(if (busy) "Estimating…" else "Estimate \"$q\"", {
+                    PrimaryButton(if (busy) "Searching the internet…" else "Search \"$q\" with AI", {
                         busy = true
                         actions.run(guardKey = "ai_food_estimate", onFinally = { busy = false }) {
                             guess = ai.estimateTypedFood(q, diet.label)
@@ -59,7 +59,9 @@ fun AiFoodFallbackCard(query: String, mealKey: String, day: Long, profile: UserP
                     Text(g.name, style = MaterialTheme.typography.titleMedium)
                     Text("${g.grams.roundToInt()} g · ${g.kcal.fmt0()} kcal · P ${g.protein.fmt0()} g · C ${g.carbs.fmt0()} g · F ${g.fat.fmt0()} g",
                         style = MaterialTheme.typography.bodyMedium)
-                    Text("AI-generated estimate (${(g.confidence * 100).roundToInt()}% confidence); it may be wrong. Real values depend on ingredients, oil and portion.",
+                    val web = g.web
+                    if (web != null) AiWebSources(web)
+                    Text("${if (web != null) "Found by AI on the internet" else "AI-generated estimate, not found online"} (${(g.confidence * 100).roundToInt()}% confidence); it may be wrong. Real values depend on ingredients, oil and portion.",
                         style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                     val clash = when (diet) {
                         DietType.VEGAN -> g.diet != "vegan"

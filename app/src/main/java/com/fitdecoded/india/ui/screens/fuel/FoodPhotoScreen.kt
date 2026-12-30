@@ -32,7 +32,8 @@ import com.fitdecoded.india.util.trimmed
 
 /** Editable row; editing grams rescales nutrition proportionally relative to the latest edited macros & portion. */
 class EditableFood(name: String, grams: Double, val kcal0: Double, val p0: Double, val c0: Double, val f0: Double, val fi0: Double, val grams0: Double, val confidence: Double?,
-    val foodId: Long? = null, val portion: String = "") {
+    val foodId: Long? = null, portion: String = "") {
+    var portion by mutableStateOf(portion)
     var name by mutableStateOf(name)
     var grams by mutableStateOf(grams.trimmed())
     var kcal by mutableStateOf(kcal0.fmt0()); var protein by mutableStateOf(p0.fmt1()); var carbs by mutableStateOf(c0.fmt1())
@@ -267,6 +268,13 @@ private fun ColumnScope.FoodEditorFields(r: EditableFood, onRemove: () -> Unit) 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(r.grams, { r.rescale(it) }, "Portion", Modifier.weight(1f), "g")
             NumberField(r.kcal, { r.updateKcal(it) }, "Calories", Modifier.weight(1f), "kcal")
+        }
+        // Loose foods are the hardest to judge from a photo: one tap sets the weight of a handful, katori or cup.
+        val quick = remember(r.name) { com.fitdecoded.india.domain.LooseFoods.quickAmounts(r.name) }
+        if (quick.isNotEmpty()) Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            quick.forEach { (label, g) ->
+                FDChip("$label ${g.trimmed()} g", r.grams == g.trimmed()) { r.rescale(g.trimmed()); r.portion = "1 ${label.lowercase()}" }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(r.protein, { r.updateProtein(it) }, "Protein", Modifier.weight(1f), "g")
