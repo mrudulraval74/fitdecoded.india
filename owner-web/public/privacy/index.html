@@ -5,7 +5,7 @@ h1{font-size:1.7rem}h2{font-size:1.15rem;margin-top:1.8em}a{color:#3b6d11}code{b
 table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}
 footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <h1>FitDecoded — Privacy Policy</h1>
-<p><strong>Effective date:</strong> 22 December 2026
+<p><strong>Effective date:</strong> 30 December 2026
 <strong>App:</strong> FitDecoded (Android, package <code>com.fitdecoded.india</code>)
 <strong>Developer:</strong> VERIQON TECHNOLOGIES — https://veriqontechnologies.in/</p>
 <p>FitDecoded is a fitness, nutrition and body-progress tracker built to be <strong>local-first</strong>: your data is stored on your phone, and nothing leaves it unless you turn on a feature that needs to, after we tell you what will be sent.</p>
@@ -33,6 +33,7 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <li>AI uses <strong>Google Gemini</strong>, which processes requests for us as a service provider. Nothing is sent until you give explicit consent, either the first time you use an AI feature or in <em>Settings › AI features</em>, where you can also withdraw it, and then only when you tap Analyse, Scan, Generate or Ask. Body-photo analysis asks for confirmation <strong>every time</strong>.</li>
 <li><strong>What is sent:</strong> the photo (with location data removed) or the text you typed. For coach answers, workout plans and recipes, the app also sends a short <strong>health summary</strong> so the advice is safe for you: age, gender, height, weight and goal, diet type, allergies and foods to avoid, training notes and injuries, medical conditions, drug allergies and past surgeries, medicines and supplements, your latest vitals and lab results, 7-day averages of resting heart rate, heart-rate variability, sleep, steps and blood oxygen (which may come from Health Connect), and today's readiness score. Your name, email, phone number and emergency contacts are never included.</li>
 <li>We use Google's paid Gemini API, under which Google doesn't use your requests to train its models. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, account ID if you're signed in, feature, model, token count, cost estimate, time and a salted one-way hash of your network address used to stop abuse). Your photo, question and health summary are <strong>not</strong> stored on our server. Answers to typed-food estimates (for example "2 roti, 100 g paneer"), which are the same for everyone, are kept in a shared cache for up to 30 days without any link to you, so a repeat request is faster.</li>
+<li><strong>Internet search for a food that isn't in the list:</strong> when you tap Search with AI on a food you typed, Google Gemini may use Google Search to find its nutrition values. Only the food text you typed and your diet type are sent, never your health summary. Google keeps that text and the answer for 30 days to provide and test this search. These answers are not put in our shared cache. The app shows you the websites used; opening one takes you to that site, which has its own privacy policy.</li>
 <li>If you <strong>report an AI answer</strong> (the Report link under it), that answer's text and your optional note are sent to our server so we can review it. Nothing else is included.</li>
 <li>Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.</li>
 </ul>
@@ -95,7 +96,7 @@ footer{margin-top:40px;color:#666;font-size:.9rem}</style></head><body>
 <li><strong>Account and encrypted sync file:</strong> until you delete your account, then deleted straight away.</li>
 <li><strong>Network-address hashes</strong> (free trial and AI abuse checks, issue-report spam limits): 7 days.</li>
 <li><strong>Server request logs</strong> (function, install ID, app version, result and timing): 30 days.</li>
-<li><strong>Shared answer cache</strong> for typed-food estimates: 30 days.</li>
+<li><strong>Shared answer cache</strong> for typed-food estimates made without an internet search: 30 days.</li>
 <li><strong>AI usage records:</strong> 13 months, for monthly cost accounting and fair-use limits.</li>
 <li><strong>Crash reports, app-issue reports and reported AI answers:</strong> 12 months.</li>
 <li><strong>Optional usage analytics counts:</strong> 12 months.</li>

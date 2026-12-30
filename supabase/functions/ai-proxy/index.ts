@@ -1,7 +1,7 @@
 // ai-proxy: the app's built-in AI. The Gemini key lives only here (secret GEMINI_API_KEY), never in the APK.
 //
 // POST JSON { device_id, feature, system, prompt, image_base64?, json? }
-//   -> { text, model, cached?, allowance: { tier, period, limit_inr, left_inr, resets_at, cheap_mode } }
+//   -> { text, model, cached?, sources?, search_html?, allowance: { tier, period, limit_inr, left_inr, resets_at, cheap_mode } }
 //
 // Each account has an AI allowance in rupees (see _shared/allowance.ts): trial ₹3 in total, free ₹5 a month,
 // Weekly ₹10 a week, every other paid plan ₹40 a month. Each call's real cost is deducted. A paid account that runs
@@ -11,6 +11,7 @@
 //   * capped "thinking" per model (ai.thinking_level);
 //   * input size and output-token caps per feature; the coach sends only the last few messages (app side);
 //   * a shared cache for answers that are the same for everyone (typed foods), never for personal requests;
+//   * internet search only for typed foods that aren't in the app's list (food_web), only with allowance left;
 //   * duplicate protection (a double tap is paid once) and retries across models;
 //   * temporary fair-use limits per minute / hour / day against spam and scripts, not permanent locks;
 //   * a shared monthly ceiling on trial and free AI spend; paid accounts are never held back by it;
@@ -20,6 +21,7 @@
 import { admin, cors, fail, hashIp, isUuid, json, loadConfig, num, sha256, withRequestLog } from "../_shared/util.ts";
 import { monthStart, stopMessage, summary, underFreeCeiling, usePremium } from "../_shared/allowance.ts";
 import { allowanceFor, freeTierSpend } from "../_shared/account.ts";
+import { DEFAULT_FREE_LOOKUPS, DEFAULT_SEARCH_USD, mayUseWeb, PLAIN_FEATURE, searchCostInr, WEB_FEATURE, webResult } from "../_shared/webSearch.ts";
 
 const MAX_PROMPT = 60_000;
 const MAX_IMAGE_B64 = 4_000_000;
@@ -51,7 +53,8 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const cfg = await loadConfig(db);
   if (cfg["ai.enabled"] === false) return fail("AI is switched off right now. Please try again later.", 403, { code: "disabled" });
   const features = (cfg["ai.features"] ?? {}) as Record<string, boolean>;
-  if (features[feature] === false) return fail("This AI feature is switched off right now.", 403, { code: "feature_disabled" });
+  // Switching off "Internet search" only (food_web) still answers, as a plain estimate; see mayUseWeb below.
+  if (features[feature === WEB_FEATURE ? PLAIN_FEATURE : feature] === false) return fail("This AI feature is switched off right now.", 403, { code: "feature_disabled" });
 
   const { data: dev } = await db.from("devices").select("blocked,ai_limit_override,user_id,device_hash").eq("id", deviceId).maybeSingle();
   if (!dev) return fail("Open the app with internet once, then try again.", 403, { code: "unknown_device" });
@@ -149,9 +152,11 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
   const models = [...new Set([...(premium ? [premiumModel!] : []), main, ...fallbacks])];
   const caps = (cfg["ai.max_output_tokens"] ?? {}) as Record<string, number>;
   const maxOut = num(caps[feature] ?? caps["default"], 2048);
+  let web = mayUseWeb(feature, features[WEB_FEATURE] !== false, decision.action === "full", overBudget);
 
   // ── Shared cache: only requests that are the same for everyone (no image, feature listed) ──
-  const cacheable = !image && strList(cfg["ai.cache_features"]).includes(feature);
+  // Answers from an internet search are never shared between users (Google's terms), so they aren't cached.
+  const cacheable = !image && !web && strList(cfg["ai.cache_features"]).includes(feature === WEB_FEATURE ? PLAIN_FEATURE : feature);
   const cacheKey = cacheable ? await sha256(`${feature}|${models[0]}|${wantJson}|${system}|${prompt}`) : null;
   if (cacheKey) {
     const ttlH = num(cfg["ai.cache_ttl_hours"], 720);
@@ -188,9 +193,11 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
           systemInstruction: system ? { parts: [{ text: system }] } : undefined,
           contents: [{ role: "user", parts: [...(image ? [{ inline_data: { mime_type: "image/jpeg", data: image } }] : []), { text: prompt }] }],
           generationConfig: {
-            temperature: 0.3, maxOutputTokens: cap, ...(wantJson ? { responseMimeType: "application/json" } : {}),
-            ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
+            temperature: 0.3, maxOutputTokens: cap, ...(wantJson && !web ? { responseMimeType: "application/json" } : {}),
+            ...(thinking ? { thinkingConfig: { thinkingLevel: web && thinking === "minimal" ? "low" : thinking } } : {}),
           },
+          // JSON mode is left out with search (not every model takes both); the app finds the JSON in the text.
+          ...(web ? { tools: [{ google_search: {} }] } : {}),
         });
         let resp: Response;
         try {
@@ -208,7 +215,8 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
           const u = data.usageMetadata ?? {};
           const inTok = Number(u.promptTokenCount ?? 0);
           const outTok = Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0);
-          const inr = costInr(cfg, model, inTok, outTok);
+          const found = web ? webResult(cand) : null;
+          const inr = costInr(cfg, model, inTok, outTok) + (found?.queries ? await searchInr(db, cfg, found.queries) : 0);
           await db.from("ai_usage").insert({
             device_id: deviceId, user_id: userId, feature, model, input_tokens: inTok, output_tokens: outTok,
             cost_usd: inr / num(cfg["fx.usd_inr"], 84), cost_inr: inr, ok: !!answer, economy,
@@ -225,6 +233,7 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
           const left = Math.max(0, Math.round((decision.leftInr - inr) * 100) / 100);
           // This answer's tokens and cost, so the app's "used so far" line moves without waiting for the next sync.
           return json({ text: answer, model, used_today: usedToday + 1, limit,
+            ...(found?.sources.length ? { sources: found.sources, search_html: found.searchHtml } : {}),
             usage: { input_tokens: inTok, output_tokens: outTok, cost_inr: inr },
             allowance: { ...allowanceInfo, left_inr: left, spent_inr: Math.round(((decision.spentInr ?? 0) + inr) * 100) / 100,
               cheap_mode: allowanceInfo.cheap_mode || (isPaid && left <= 0) } });
@@ -235,6 +244,8 @@ Deno.serve(withRequestLog("ai-proxy", async (req) => {
           await logError(db, deviceId, userId, feature, model, "Gemini credits depleted (402): top up billing in AI Studio", started, !!image);
           return fail("AI is temporarily unavailable. Please try again later.", 503, { code: "provider_billing" });
         }
+        // The search part has its own daily limit at Google, and not every model has it: answer without it instead.
+        if (web && (resp.status === 429 || (resp.status === 400 && /search|tool|ground/i.test(text)))) { web = false; attempt--; continue; }
         if (resp.status === 429) { lastErr = "AI rate limit reached. Try again in a minute."; status = 429; break; }
         if (resp.status >= 500) { lastErr = `Gemini is busy right now (error ${resp.status}).`; continue; }
         // A model that doesn't accept the thinking setting: try once more without it.
@@ -269,6 +280,14 @@ function costInr(cfg: Config, model: string, inTok: number, outTok: number): num
   const prices = (cfg["ai.prices_usd_per_million"] ?? {}) as Prices;
   const p = prices[model] ?? prices["default"] ?? { input: 0.3, output: 2.5 };
   return ((inTok * p.input + outTok * p.output) / 1_000_000) * num(cfg["fx.usd_inr"], 84);
+}
+
+/** What the searches in one answer cost, counting this month's lookups by everyone against Google's free ones. */
+async function searchInr(db: Db, cfg: Config, queries: number): Promise<number> {
+  const { count, error } = await db.from("ai_usage").select("id", { count: "exact", head: true })
+    .eq("feature", WEB_FEATURE).eq("ok", true).eq("cached", false).gte("created_at", new Date(monthStart(Date.now())).toISOString());
+  const free = num(cfg["ai.web_search_free_lookups"], DEFAULT_FREE_LOOKUPS);
+  return searchCostInr(queries, error ? free : count ?? 0, free, num(cfg["ai.web_search_usd"], DEFAULT_SEARCH_USD), num(cfg["fx.usd_inr"], 84));
 }
 
 async function countSince(db: Db, deviceId: string, sinceMs: number): Promise<number> {

@@ -247,6 +247,11 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         }
                     }
                 }
+                // Nothing in the list: the internet search with AI is the next step, so it comes first.
+                val nothingFound = !searching && visible.isEmpty() && libraryVisible.isEmpty()
+                if (query.isNotBlank() && nothingFound) item(key = "ai_food_fallback") {
+                    AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = onLogged)
+                }
                 items(visible, key = { "food_${it.id}" }) { f ->
                     val allergenWarning = remember(f, profile) {
                         !com.fitdecoded.india.domain.MealPlanner.fitsPreferences(
@@ -326,8 +331,8 @@ fun AddFoodScreen(mealKey: String, day: Long, nav: (String) -> Unit, back: () ->
                         FoodRow(f = f, onClick = { openPortion(f) }, onQuickAdd = { quickLog(f) })
                     }
                 }
-                // Anything not in the list: AI estimates it and saves it as the user's own food.
-                if (query.isNotBlank()) item(key = "ai_food_fallback") {
+                // Something was found but maybe not the right food: the AI search is still there, at the end.
+                if (query.isNotBlank() && !nothingFound) item(key = "ai_food_fallback") {
                     AiFoodFallbackCard(query, mealKey, day, profile, nav, onLogged = onLogged)
                 }
             }
@@ -441,8 +446,11 @@ fun PortionDialog(
     var byGrams by remember { mutableStateOf(false) }
     var servings by remember { mutableStateOf("1") }
     var grams by remember { mutableStateOf(f.servingGrams.exact()) }
+    // Loose foods (mamra, chana, sev, nuts): amounts in handfuls, katoris and cups, each with its real weight.
+    val quick = remember(f.name) { com.fitdecoded.india.domain.LooseFoods.quickAmounts(f.name, f.servingName) }
+    val picked = quick.firstOrNull { byGrams && it.second.exact() == grams }
     val g = if (byGrams) grams.toDoubleOrNull() ?: 0.0 else (servings.toDoubleOrNull() ?: 0.0) * f.servingGrams
-    val item = repo.itemFor(f, g, if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
+    val item = repo.itemFor(f, g, if (picked != null) "1 ${picked.first.lowercase()} (${g.trimmed()} g)" else if (byGrams) "${g.trimmed()} g" else "${servings} × ${f.servingName}")
     FDDialog(f.name, onDismiss, confirmLabel, confirmEnabled = g > 0, onConfirm = { onAdd(item) }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (allergenWarning) {
@@ -451,10 +459,13 @@ fun PortionDialog(
             SegmentBar(listOf(false, true), byGrams, { if (it) "Grams" else "Servings" }, { byGrams = it })
             if (byGrams) {
                 NumberField(grams, { grams = it }, "Amount", suffix = "g")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("50", "100", "150", "200", "250").forEach { v -> FDChip("${v}g", grams == v) { grams = v } } }
+                if (quick.isEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("50", "100", "150", "200", "250").forEach { v -> FDChip("${v}g", grams == v) { grams = v } } }
             } else {
                 NumberField(servings, { servings = it }, "Servings", suffix = "× ${f.servingName}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("0.5", "1", "1.5", "2", "3").forEach { v -> FDChip(v, servings == v) { servings = v } } }
+            }
+            if (quick.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                quick.forEach { q -> FDChip("${q.first} ${q.second.trimmed()} g", picked == q) { byGrams = true; grams = q.second.exact() } }
             }
             FDCard(padding = 12.dp) {
                 Text("${item.kcal.fmt0()} kcal for ${g.trimmed()} g", style = MaterialTheme.typography.titleMedium, color = FD.Accent)

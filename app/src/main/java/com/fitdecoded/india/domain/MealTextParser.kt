@@ -50,6 +50,7 @@ object MealTextParser {
         "besan" to "gram flour", "til" to "sesame", "methi" to "fenugreek",
         "palak" to "spinach", "bhindi" to "okra", "matar" to "peas", "jeera" to "cumin",
         "bhat" to "rice", "bhaat" to "rice", "rotli" to "roti", "rotlis" to "roti",
+        "kurmura" to "mamra", "murmure" to "murmura", "mudhi" to "mamra",
     )
 
     private val REGIONAL_SEARCH_ALIASES = mapOf(
@@ -181,6 +182,7 @@ object MealTextParser {
         listOf("halwa", "halvo", "shiro", "sheera"),
         listOf("chakri", "chakli"),
         listOf("sev", "shev"),
+        listOf("mamra", "murmura", "kurmura", "murmure", "mudhi", "puffed rice"),
         listOf("idli", "idly"),
         listOf("upma", "uppuma"),
         listOf("handvo", "handwa"),
@@ -259,6 +261,7 @@ object MealTextParser {
         "glass" to 250.0, "glasses" to 250.0,
         "plate" to 250.0, "plates" to 250.0,
         "scoop" to 30.0, "scoops" to 30.0,
+        "handful" to 30.0,
     )
 
     private val WEIGHT_UNITS = setOf("g", "gm", "gms", "gram", "grams", "ml", "kg", "l")
@@ -268,7 +271,9 @@ object MealTextParser {
         "paratha", "parathas", "idli", "idlis", "dosa", "dosas",
         "slice", "slices", "piece", "pieces", "pc", "pcs",
         "scoop", "scoops", "tbsp", "tsp", "plate", "plates", "serving", "servings", "bar", "pack",
+        "vatki", "vati", "wati", "vadki",
     )
+    private fun isHandful(word: String) = LooseFoods.measureOf(word) == "handful"
 
     fun parse(input: String, foods: List<FoodItem>): Result {
         if (input.isBlank() || foods.isEmpty()) return Result(emptyList(), emptyList())
@@ -311,7 +316,7 @@ object MealTextParser {
                     unitScale = if (u == "kg" || u == "l") 1000.0 else 1.0
                     rest = after
                 }
-                u in HOUSEHOLD_UNITS -> {
+                u in HOUSEHOLD_UNITS || isHandful(u) -> {
                     explicitHouseholdUnit = u
                     // Keep food-like unit words (roti, idli, dosa, paratha) in search query too if needed!
                     rest = if (u in setOf("roti", "rotis", "chapati", "chapatis", "phulka", "phulkas", "paratha", "parathas", "idli", "idlis", "dosa", "dosas")) {
@@ -326,27 +331,38 @@ object MealTextParser {
                 qty = wv
                 rest = rest.removePrefix(firstWord).trim()
                 val unitWord = rest.substringBefore(' ')
-                if (unitWord in HOUSEHOLD_UNITS && unitWord !in setOf("roti", "rotis", "paratha", "idli", "dosa")) {
+                if ((unitWord in HOUSEHOLD_UNITS || isHandful(unitWord)) && unitWord !in setOf("roti", "rotis", "paratha", "idli", "dosa")) {
                     explicitHouseholdUnit = unitWord
                     rest = rest.removePrefix(unitWord).trim()
                 }
             }
+            // "handful of mamra", "mutthi chana": no number means one.
+            if (qty == null && isHandful(firstWord)) {
+                qty = 1.0
+                explicitHouseholdUnit = firstWord
+                rest = rest.removePrefix(firstWord).trim()
+            }
         }
+        val measure = explicitHouseholdUnit?.let { LooseFoods.measureOf(it) }
+        if (measure == "handful") rest = rest.removePrefix("bhar ").trim()
 
         // Remove common filler words.
         val cleanQuery = rest.removePrefix("of ").trim().ifBlank { phrase.lowercase().trim() }
-        val food = bestMatch(cleanQuery, foods) ?: return null
+        // Nobody eats a handful of curry: "1 handful chana" means the dry roasted one.
+        val food = bestMatch(if (measure == "handful" && cleanQuery == "chana") "roasted chana" else cleanQuery, foods, preferLoose = measure == "handful") ?: return null
 
         val count = (qty ?: 1.0).coerceIn(0.1, 2000.0)
         val grams: Double
         val label: String
         val qtyStr = if (count % 1.0 == 0.0) count.toInt().toString() else String.format(java.util.Locale.US, "%.1f", count)
         val unitBase = explicitHouseholdUnit?.trimEnd('s')
-        val hhGrams = explicitHouseholdUnit?.let { HOUSEHOLD_UNIT_GRAMS[it] }
+        // Loose foods (mamra, sev, nuts) by volume; everything else by the usual weight of that measure.
+        val hhGrams = measure?.let { LooseFoods.grams(food.name, it) }
+            ?: explicitHouseholdUnit?.let { HOUSEHOLD_UNIT_GRAMS[it] ?: HOUSEHOLD_UNIT_GRAMS[measure] }
         if (isGramOrMl) {
             grams = (count * unitScale).coerceIn(1.0, 3000.0)
             label = "${grams.roundToInt()} g"
-        } else if (hhGrams != null && unitBase != null && !food.servingName.lowercase().contains(unitBase)) {
+        } else if (hhGrams != null && unitBase != null && !food.servingName.lowercase().contains(measure ?: unitBase)) {
             grams = (count * hhGrams).coerceIn(1.0, 3000.0)
             label = "$qtyStr $explicitHouseholdUnit (${grams.roundToInt()} g)"
         } else {
@@ -366,7 +382,7 @@ object MealTextParser {
     fun isEstimatedSource(source: String): Boolean =
         listOf("estimate", "approx", "community", "check label", "quick add", "ai ").any { source.contains(it, ignoreCase = true) }
 
-    private fun bestMatch(query: String, foods: List<FoodItem>): FoodItem? {
+    private fun bestMatch(query: String, foods: List<FoodItem>, preferLoose: Boolean = false): FoodItem? {
         val rawTokens = query.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }
             .map { SYNONYMS[it] ?: it }
         if (rawTokens.isEmpty()) return null
@@ -376,6 +392,8 @@ object MealTextParser {
             val fn = f.name.lowercase()
             var score = 0
             if (fn == normalizedQ) score += 100
+            // "mamra" is "Mamra (plain puffed rice)", not "Mamra ladoo".
+            else if (fn.substringBefore(" (") == normalizedQ) score += 30
             if (fn.startsWith(normalizedQ)) score += 60
             if (normalizedQ in fn) score += 40
             val tokenHits = rawTokens.count { t -> t in fn }
@@ -385,6 +403,7 @@ object MealTextParser {
             score -= (fn.length / 8)
             if (f.lastUsedAt != null) score += 3
             if (f.isFavourite) score += 4
+            if (preferLoose && LooseFoods.of(f.name) != null) score += 70
             f to score
         }.maxByOrNull { it.second }?.first
     }

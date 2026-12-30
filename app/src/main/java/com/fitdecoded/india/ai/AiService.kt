@@ -36,6 +36,9 @@ data class DetectedFood(
     val portion: String = "",
     /** Set when the nutrition was computed from the app's food database instead of the AI's own estimate. */
     val foodId: Long? = null,
+    /** For loose dry foods (mamra, chana, sev): the space the pile takes, and the pieces counted. 0 when not given. */
+    val volumeMl: Double = 0.0,
+    val count: Double = 0.0,
 )
 
 data class ScaleReading(val weightKg: Double, val confidence: Double, val rawText: String, val method: String)
@@ -121,17 +124,22 @@ class AiService(
         val raw = c.generate(FOOD_PHOTO_SYSTEM,
             "Identify foods in this meal photo and estimate portions. User diet: $dietNote.",
             toBase64(bmp, quality = 82), json = true, maxOutputTokens = 1024)
-        return FoodJson.withDatabase(parseFoods(raw), foods)
+        return FoodJson.withDatabase(FoodJson.withLooseWeights(parseFoods(raw)), foods)
     }
 
     internal fun parseFoods(raw: String): List<DetectedFood> = FoodJson.parse(raw)
 
     // ---------------- Typed food not in the database ----------------
-    /** Estimates one typed food (e.g. "kaju kari nu shaak 1 katori"). Only the text is sent, never photos or history. */
+    /**
+     * Looks up one typed food that isn't in the list (e.g. "kaju kari nu shaak 1 katori", "Too Yumm multigrain chips"): the
+     * AI searches the internet for its values, or estimates them when the server can't search. Only the text is sent,
+     * never photos or history.
+     */
     suspend fun estimateTypedFood(description: String, dietNote: String): com.fitdecoded.india.domain.AiFoodGuess {
-        val c = client(vision = false, feature = "food_text") ?: throw AiException("AI estimates need AI. Allow AI features in Settings › Privacy & data › AI features, or create the food yourself.")
+        val c = client(vision = false, feature = "food_web") ?: throw AiException("AI estimates need AI. Allow AI features in Settings › Privacy & data › AI features, or create the food yourself.")
         val raw = c.generate(com.fitdecoded.india.domain.AiFoodGuesses.SYSTEM_PROMPT, com.fitdecoded.india.domain.AiFoodGuesses.prompt(description, dietNote), json = true)
-        return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)
+        val web = (c as? com.fitdecoded.india.owner.ProxyLlmClient)?.lastWeb
+        return com.fitdecoded.india.domain.AiFoodGuesses.parse(raw)?.copy(web = web)
             ?: throw AiException("The AI couldn't estimate \"${description.trim()}\". Try adding a quantity (e.g. 1 katori) or create the food yourself.")
     }
 
@@ -612,15 +620,18 @@ object ScaleParser {
     }
 }
 
-internal const val FOOD_PHOTO_SYSTEM = """You are an expert Indian dietitian estimating the nutrition of a meal from one photo.
+internal val FOOD_PHOTO_SYSTEM = """You are an expert Indian dietitian estimating the nutrition of a meal from one photo.
 Work in this order:
 1. Look at the whole photo. Identify every separate food or drink, including chutney, raita, pickle, salad, papad and drinks. Use the specific common Indian name (e.g. "dal tadka", "jeera rice", "aloo gobi", "paneer butter masala"), not a generic word like "curry" or "vegetables". If a dish has visible oil, ghee, butter or cream, account for it in fat and kcal.
 2. Estimate each portion in grams from visual cues: a steel katori holds about 150 g, a dinner plate is about 26 cm across, a roti is about 40 g, a tablespoon is about 15 g. Count pieces when you can (rotis, idlis, eggs, pieces of paneer).
+   Loose or scattered dry foods (mamra/puffed rice, roasted chana, sev, chevdo, gathiya, namkeen, peanuts, almonds, makhana, popcorn): name them plainly ("mamra", "roasted chana", "sev", "namkeen mixture"), list each one separately if they are clearly separate piles, and judge the space they take:
+   - in a bowl: how much the bowl holds × how full it is; - spread on a plate, paper or table: covered area in cm² × average depth in cm (a single scattered layer is only about 0.5-1 cm deep, with gaps); - in a hand: one handful is about 50 ml.
+   Use a coin, spoon, hand, phone or plate in the photo for scale. Give that space as "volume_ml" (1 cm³ = 1 ml), and "count" if you can count the pieces (e.g. 12 almonds). ${com.fitdecoded.india.domain.LooseFoods.PROMPT}
 3. Name dishes specifically (e.g. "dal tadka", "jeera rice", "aloo gobi"). Nutrition values are estimates; the app checks its own food database locally and uses a matching entry when available.
 4. Give total nutrition for the estimated portion (not per 100 g). kcal must agree with 4*protein + 4*carbs + 9*fat within about 15%.
 Return ONLY JSON:
-{"items":[{"name":string,"portion":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number,"confidence":number}]}
-"portion" is a household measure such as "2 rotis" or "1 katori". "confidence" is 0-1: how sure you are of the identity of the food. If no food is visible return {"items":[]}."""
+{"items":[{"name":string,"portion":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number,"confidence":number,"volume_ml":number,"count":number}]}
+"volume_ml" and "count" are only for loose dry foods; use 0 for everything else. "portion" is a household measure such as "2 rotis" or "1 katori". "confidence" is 0-1: how sure you are of the identity of the food. If no food is visible return {"items":[]}."""
 
 /** Parses the model's food JSON. Tolerates ```json fences and surrounding prose; clamps implausible values. */
 object FoodJson {
@@ -644,9 +655,20 @@ object FoodJson {
             if (kcal <= 0.0) kcal = protein * 4 + carbs * 4 + fat * 9
             DetectedFood(name, d("grams", "weight_g", "grams_estimate").coerceIn(0.0, 3000.0), kcal, protein, carbs, fat,
                 d("fibre", "fiber", "fibre_g").coerceIn(0.0, 100.0), d("confidence").coerceIn(0.0, 1.0),
-                dbName = str("db_name").ifBlank { null }, portion = str("portion"))
+                dbName = str("db_name").ifBlank { null }, portion = str("portion"),
+                volumeMl = d("volume_ml", "volume").coerceIn(0.0, 3000.0), count = d("count").coerceIn(0.0, 500.0))
         }
     }.getOrElse { throw AiException("The AI response couldn't be understood. Please add foods manually.") }
+
+    /**
+     * Weighs loose dry foods (mamra, chana, sev, nuts) from the space or pieces the AI saw. It judges space fairly well but
+     * tends to give a bowl of mamra the weight of a bowl of rice. Nutrition is scaled to the corrected weight.
+     */
+    fun withLooseWeights(items: List<DetectedFood>): List<DetectedFood> = items.map { d ->
+        val g = com.fitdecoded.india.domain.LooseFoods.fromPhoto(d.name, d.volumeMl, d.count) ?: return@map d
+        val k = if (d.grams > 0) g / d.grams else return@map d.copy(grams = g)
+        d.copy(grams = g, kcal = d.kcal * k, protein = d.protein * k, carbs = d.carbs * k, fat = d.fat * k, fibre = d.fibre * k)
+    }
 
     /**
      * Where the model matched an entry in the food database, uses that entry's per-100 g values for its portion:
@@ -671,6 +693,8 @@ object FoodJson {
         val q = norm(name)
         if (q.isBlank()) return null
         val exact = foods.filter { norm(it.name) == q }
+        // "Roasted chana" and "Roasted chana (flavoured)" are the same without the brackets: the plain one is meant.
+        exact.singleOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { return it }
         if (exact.size == 1) return exact.single()
         val words = q.split(' ').filter { it.length >= 3 }
         if (words.size < 2) return null

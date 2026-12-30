@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 22 December 2026
+**Effective date:** 30 December 2026
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqontechnologies.in/
 
@@ -34,6 +34,7 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
   - AI uses **Google Gemini**, which processes requests for us as a service provider. Nothing is sent until you give explicit consent, either the first time you use an AI feature or in *Settings › AI features*, where you can also withdraw it, and then only when you tap Analyse, Scan, Generate or Ask. Body-photo analysis asks for confirmation **every time**.
   - **What is sent:** the photo (with location data removed) or the text you typed. For coach answers, workout plans and recipes, the app also sends a short **health summary** so the advice is safe for you: age, gender, height, weight and goal, diet type, allergies and foods to avoid, training notes and injuries, medical conditions, drug allergies and past surgeries, medicines and supplements, your latest vitals and lab results, 7-day averages of resting heart rate, heart-rate variability, sleep, steps and blood oxygen (which may come from Health Connect), and today's readiness score. Your name, email, phone number and emergency contacts are never included.
   - We use Google's paid Gemini API, under which Google doesn't use your requests to train its models. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, account ID if you're signed in, feature, model, token count, cost estimate, time and a salted one-way hash of your network address used to stop abuse). Your photo, question and health summary are **not** stored on our server. Answers to typed-food estimates (for example "2 roti, 100 g paneer"), which are the same for everyone, are kept in a shared cache for up to 30 days without any link to you, so a repeat request is faster.
+  - **Internet search for a food that isn't in the list:** when you tap Search with AI on a food you typed, Google Gemini may use Google Search to find its nutrition values. Only the food text you typed and your diet type are sent, never your health summary. Google keeps that text and the answer for 30 days to provide and test this search. These answers are not put in our shared cache. The app shows you the websites used; opening one takes you to that site, which has its own privacy policy.
   - If you **report an AI answer** (the Report link under it), that answer's text and your optional note are sent to our server so we can review it. Nothing else is included.
   - Without AI consent, offline tools (coach engine, offline food/recipe parsing, workout planner, wellness timers) run locally on your phone.
 
@@ -115,7 +116,7 @@ On our server, we keep data only as long as below:
 - **Account and encrypted sync file:** until you delete your account, then deleted straight away.
 - **Network-address hashes** (free trial and AI abuse checks, issue-report spam limits): 7 days.
 - **Server request logs** (function, install ID, app version, result and timing): 30 days.
-- **Shared answer cache** for typed-food estimates: 30 days.
+- **Shared answer cache** for typed-food estimates made without an internet search: 30 days.
 - **AI usage records:** 13 months, for monthly cost accounting and fair-use limits.
 - **Crash reports, app-issue reports and reported AI answers:** 12 months.
 - **Optional usage analytics counts:** 12 months.
