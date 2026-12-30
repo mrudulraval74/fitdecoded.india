@@ -10,7 +10,7 @@ type Summary = {
   top_devices: { device_id: string; requests: number; cost_inr: number }[];
   today_total: number; month_cost_inr: number;
 };
-const FEATURES: Record<string, string> = { food_photo: "Meal photo recognition", food_text: "Typed food estimates", coach: "AI coach chat", recipes: "AI recipes", body_photo: "Body photo analysis", workout_plan: "Workout plans", scale_read: "Scale photo reading", document_scan: "Report scan", summary: "Summaries" };
+const FEATURES: Record<string, string> = { food_photo: "Meal photo recognition", food_text: "Typed food estimates", food_web: "Internet search for foods not in the list", coach: "AI coach chat", recipes: "AI recipes", body_photo: "Body photo analysis", workout_plan: "Workout plans", scale_read: "Scale photo reading", document_scan: "Report scan", summary: "Summaries" };
 
 const PRIVATE_KEYS = ["ai.hard_stop_at_budget", "ai.over_budget_economy", "ai.budget_alert_levels", "ai.alert_email", "ai.premium_model",
   "ai.premium_features", "ai.thinking_level", "ai.free_monthly_ceiling_inr", "ai.cache_features", "ai.cache_ttl_hours",

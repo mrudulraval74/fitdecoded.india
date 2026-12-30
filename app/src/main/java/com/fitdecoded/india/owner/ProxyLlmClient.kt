@@ -2,8 +2,11 @@ package com.fitdecoded.india.owner
 
 import com.fitdecoded.india.ai.AiException
 import com.fitdecoded.india.ai.LlmClient
+import com.fitdecoded.india.domain.WebSources
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,7 +24,12 @@ class ProxyLlmClient(
 ) : LlmClient {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /** The websites behind the last answer, when the server searched the internet for it ("food_web" only). */
+    var lastWeb: WebSources? = null
+        private set
+
     override suspend fun generate(system: String, prompt: String, imageJpegBase64: String?, json: Boolean, maxOutputTokens: Int?): String {
+        lastWeb = null
         val body = buildJsonObject {
             put("device_id", owner.deviceId); put("feature", feature)
             put("system", system); put("prompt", prompt); put("json", json)
@@ -36,6 +44,7 @@ class ProxyLlmClient(
         val errCode = o?.get("code")?.jsonPrimitive?.contentOrNull
         owner.updateAllowance(o?.get("allowance") as? JsonObject, o?.get("usage") as? JsonObject)
         if (code in 200..299) {
+            lastWeb = webSources(o)
             return o?.get("text")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: throw AiException("The AI returned no answer")
         }
         // Function not deployed yet (gateway 404 has no "error" field), server key not set, or the server key's
@@ -48,6 +57,17 @@ class ProxyLlmClient(
         }
         throw AiException(error ?: "The AI service had a problem (error $code). Please try again.")
     }
+}
+
+/** The "sources" and "search_html" of a server answer; null when it didn't search. Only https links are kept. */
+internal fun webSources(o: JsonObject?): WebSources? {
+    val list = (o?.get("sources") as? JsonArray).orEmpty().mapNotNull { el ->
+        val s = el as? JsonObject ?: return@mapNotNull null
+        val uri = (s["uri"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+        WebSources.Source((s["title"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null } ?: "Website", uri)
+    }
+    if (list.isEmpty()) return null
+    return WebSources(list, (o?.get("search_html") as? JsonPrimitive)?.contentOrNull?.ifBlank { null })
 }
 
 /** Says what went wrong with the connection to the AI service, so "can't reach" isn't a dead end. */

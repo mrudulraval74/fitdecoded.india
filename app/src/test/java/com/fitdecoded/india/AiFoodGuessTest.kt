@@ -1,6 +1,10 @@
 package com.fitdecoded.india
 
 import com.fitdecoded.india.domain.AiFoodGuesses
+import com.fitdecoded.india.domain.MealTextParser
+import com.fitdecoded.india.owner.webSources
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,5 +58,23 @@ class AiFoodGuessTest {
         val f = AiFoodGuesses.toFoodItem(g)
         assertTrue(f.kcalPer100 <= 950.0)
         assertTrue(f.proteinPer100 + f.carbsPer100 + f.fatPer100 <= 100.05)
+    }
+
+    @Test fun per100gAnswersAreMultipliedByTheApp() {
+        val g = AiFoodGuesses.parse("""Here is what I found: {"name":"Masala chips","grams":30,"kcal":540,"protein":7,"carbs":53,"fat":34,"fibre":4,"per100g":true,"diet":"veg","confidence":0.9}""")!!
+        assertEquals(162.0, g.kcal, 0.01)
+        assertEquals(10.2, g.fat, 0.01)
+        assertEquals(540.0, AiFoodGuesses.toFoodItem(g).kcalPer100, 0.01)
+    }
+
+    @Test fun internetAnswersKeepTheirWebsitesAndSaySo() {
+        val o = Json.parseToJsonElement("""{"text":"x","search_html":"<div>chip</div>","sources":[{"title":"tarladalal.com","uri":"https://a.example/1"},{"title":"bad","uri":"javascript:alert(1)"}]}""") as JsonObject
+        val web = webSources(o)!!
+        assertEquals(listOf("tarladalal.com"), web.sources.map { it.title })
+        assertEquals("<div>chip</div>", web.searchHtml)
+        val g = AiFoodGuesses.parse("""{"name":"Dal","grams":150,"kcal":150,"diet":"vegan"}""")!!.copy(web = web)
+        assertEquals(AiFoodGuesses.WEB_SOURCE, AiFoodGuesses.toFoodItem(g).source)
+        assertTrue(MealTextParser.isEstimatedSource(AiFoodGuesses.WEB_SOURCE)) // still shown as an estimate
+        assertNull(webSources(Json.parseToJsonElement("""{"text":"x"}""") as JsonObject))
     }
 }
