@@ -26,8 +26,9 @@ The script creates a private `backups` bucket, with rules so that each user can 
 4. In `local.properties`, add:
    ```properties
    google.web.client.id=<the Web client ID>
+   google.signin.enabled=true
    ```
-   Then rebuild. The **Continue with Google** button only appears once this is set.
+   Then rebuild. The **Continue with Google** button only appears once both are set. It is hidden for now, so `google.signin.enabled` is off by default.
 
 ## How sync works
 

@@ -105,11 +105,11 @@ val LocalOnPhoto = staticCompositionLocalOf { false }
 
 /** Dark photo with the subject on the right and room for white text on the left, ending in a clean edge. */
 @Composable
-private fun BoxScope.HeaderPhoto(@DrawableRes imageRes: Int) {
+private fun BoxScope.HeaderPhoto(@DrawableRes imageRes: Int, alignment: Alignment = Alignment.CenterEnd) {
     val ink = FDBrand.Header
     Image(
         painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null,
-        modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
+        modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment,
     )
     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to ink.copy(alpha = 0.85f), 0.5f to ink.copy(alpha = 0.45f), 0.85f to Color.Transparent)))
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to ink, 0.3f to Color.Transparent, 0.45f to Color.Transparent, 1f to ink.copy(alpha = 0.8f))))
@@ -717,11 +717,12 @@ fun FDBrandHero(
     @DrawableRes imageRes: Int,
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
+    photoAlignment: Alignment = Alignment.CenterEnd,
     leading: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxWidth().clipToBounds().heightIn(min = height)) {
-        HeaderPhoto(imageRes)
+        HeaderPhoto(imageRes, photoAlignment)
         CompositionLocalProvider(LocalContentColor provides FDBrand.White, LocalOnPhoto provides true) {
             Column(Modifier.fillMaxWidth().heightIn(min = height), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {

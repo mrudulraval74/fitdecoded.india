@@ -1,6 +1,8 @@
 package com.fitdecoded.india.ui.screens.account
 
+import com.fitdecoded.india.ui.i18n.LanguagePicker
 import com.fitdecoded.india.ui.i18n.Text
+import com.fitdecoded.india.ui.i18n.Translator
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.focus.focusRequester
@@ -16,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -47,6 +51,7 @@ fun restartApp(ctx: android.content.Context) {
  * Welcome / sign-in / create-account screen. Signing in or registering is required before using
  * the app. After signing in, if the account already has synced data, offers to restore it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
@@ -64,10 +69,13 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var offerRestore by remember { mutableStateOf(false) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    // FIT-202: a welcome page first (Get started / Sign in), then the email page. Opened from Account (Back shown),
+    // it goes straight to the email page.
+    var welcome by rememberSaveable { mutableStateOf(onBack == null) }
     val callback by c.auth.callback.collectAsStateWithLifecycle()
     LaunchedEffect(callback) {
         when (val cb = callback) {
-            is SupabaseAuth.Callback.Notice -> { pending = null; createMode = false; cb.email?.let { email = it }; password = ""; confirm = ""; info = cb.message }
+            is SupabaseAuth.Callback.Notice -> { pending = null; createMode = false; welcome = false; cb.email?.let { email = it }; password = ""; confirm = ""; info = cb.message }
             is SupabaseAuth.Callback.Failed -> { pending = null; createMode = false; info = null }
             else -> {}
         }
@@ -81,12 +89,9 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         }
     }
 
-    // FIT-202: a welcome page first (Get started / Sign in), then the email page. Opened from Account (Back shown),
-    // it goes straight to the email page.
-    var welcome by rememberSaveable { mutableStateOf(onBack == null) }
     val emailFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var showRestoreInfo by remember { mutableStateOf(false) }
-    val googleOn = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+    val googleOn = BuildConfig.GOOGLE_SIGN_IN_ENABLED && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
     fun google() {
         busy = true
         scope.launch {
@@ -101,24 +106,25 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     val showWelcome = welcome && !offerRestore && pending == null && cbNow !is SupabaseAuth.Callback.Recovery && cbNow !is SupabaseAuth.Callback.Failed
     androidx.activity.compose.BackHandler(enabled = !showWelcome && onBack == null) { welcome = true; error = null; info = null }
 
-    Column(Modifier.fillMaxSize().verticalScrollSafe().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(BentoGap + 2.dp)) {
+    if (showWelcome) {
+        WelcomePage(
+            onStart = { createMode = true; welcome = false; info = null; error = null },
+            onSignIn = { createMode = false; welcome = false; info = null; error = null },
+        )
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScrollSafe(createMode).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(BentoGap + 2.dp)) {
         FDBrandHero(
             AppR.drawable.hero_auth_welcome,
             Modifier.bleed(20.dp),
-            height = 220.dp,
+            height = 150.dp,
             leading = {
-                val back = onBack ?: if (!showWelcome) ({ welcome = true; error = null; info = null }) else null
-                if (back != null) {
-                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }
-                    Spacer(Modifier.width(4.dp))
-                }
+                IconButton(onClick = onBack ?: { welcome = true; error = null; info = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }
+                Spacer(Modifier.width(4.dp))
             },
         ) {
-            HeroPill(if (showWelcome) "Welcome" else if (createMode) "Create your account" else "Sign in")
-            BrandHeadline()
-            if (showWelcome) BrandTagline()
-            else Text("Your data stays on this phone, and it's encrypted before it syncs.", style = MaterialTheme.typography.bodySmall,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f))
+            Text(if (offerRestore) "Welcome back" else if (createMode) "Create your account" else "Sign in", style = MaterialTheme.typography.headlineMedium,
+                color = com.fitdecoded.india.ui.theme.FDBrand.White, modifier = Modifier.semantics { heading() })
         }
         if (offerRestore) {
             RestoreCard(onSkip = onDone)
@@ -134,46 +140,16 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                 onChangeEmail = { pending = null; createMode = true })
             return@Column
         }
-        if (showWelcome) {
-            WelcomeCards(
-                onStart = { createMode = true; welcome = false; info = null; error = null },
-                onSignIn = { createMode = false; welcome = false; info = null; error = null },
-            )
-            DeveloperFooter()
-            return@Column
-        }
         if (cb is SupabaseAuth.Callback.Failed) FDCard(padding = 14.dp) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
-        if (!createMode) {
-            BigTile(Icons.Default.Email, "Continue with email", "Sign in or create an account", Modifier.fillMaxWidth().heightIn(min = 150.dp).height(IntrinsicSize.Max)) {
-                runCatching { emailFocus.requestFocus() }
-            }
-            BentoRow(
-                left = { m ->
-                    if (googleOn) SmallTile(Icons.Default.AccountCircle, "Google", "One-tap sign in", m) { if (!busy) google() }
-                    else SmallTile(Icons.Default.PersonAdd, "New here?", "Create an account", m) { createMode = true; info = null; error = null }
-                },
-                right = { m -> DarkTile(Icons.Default.CloudDownload, "Restore", "From your backup", m, pill = "New phone") { showRestoreInfo = true } },
-            )
-        }
-        if (createMode) FDCard(padding = 12.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Default.Info, null, tint = FD.Accent, modifier = Modifier.size(19.dp))
-                Text(
-                    "Each account has separate fitness records, photos, and settings on this phone. More accounts use more storage. Signing out keeps its data here; optional encrypted cloud sync can help restore it.",
-                    style = MaterialTheme.typography.bodySmall, color = FD.TextMuted,
-                )
-            }
-        }
-        SectionTitle(if (createMode) "Create your account" else "Email sign-in")
         val pwTooShort = createMode && password.isNotEmpty() && password.length < 8
         val pwMismatch = createMode && confirm.isNotEmpty() && password != confirm
         val emailBad = email.isNotEmpty() && !EMAIL_SHAPE.matches(email)
         FDCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(email, { email = it.trim(); error = null }, label = { Text("Email") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().focusRequester(emailFocus), colors = fieldColors(), isError = emailBad,
+                    modifier = Modifier.fillMaxWidth().focusRequester(emailFocus), colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(com.fitdecoded.india.ui.theme.FDRadius.Field), isError = emailBad,
                     supportingText = if (emailBad) ({ Text("Enter a full email address, like name@example.com") }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next))
                 FDPasswordField(
@@ -181,6 +157,14 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                     errorText = if (pwTooShort) "Use at least 8 characters" else null,
                     imeAction = if (createMode) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Done,
                 )
+                if (!createMode) TextButton({
+                    if (resetBusy) return@TextButton
+                    if (email.isBlank() || emailBad) { error = "Enter your email above first, then tap Forgot password."; runCatching { emailFocus.requestFocus() }; return@TextButton }
+                    resetBusy = true
+                    actions.run("If an account exists, a reset link is on its way. Open it on this phone.", onFinally = { resetBusy = false }) {
+                        auth.sendPasswordReset(email)
+                    }
+                }, Modifier.align(Alignment.End)) { Text(if (resetBusy) "Sending…" else "Forgot password?", color = FD.Accent) }
                 if (createMode) FDPasswordField(
                     value = confirm, onValueChange = { confirm = it }, label = "Confirm password",
                     errorText = if (pwMismatch) "Passwords don't match" else null,
@@ -225,30 +209,20 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                 }, Modifier.fillMaxWidth(), enabled = canSubmit)
             }
         }
-        ListCard(buildList {
-            if (createMode) add { ListRow(Icons.AutoMirrored.Filled.Login, "Have an account? Sign in", "Use your email and password") { createMode = false; info = null; error = null } }
-            else {
-                // Without Google the tile above is already "New here?", so the row would repeat it.
-                if (googleOn) add { ListRow(Icons.Default.PersonAdd, "New here? Create account", "Takes about a minute") { createMode = true; info = null; error = null } }
-                add {
-                    ListRow(Icons.Default.Key, if (resetBusy) "Sending…" else "Forgot password?", "We email you a reset link") {
-                        if (resetBusy) return@ListRow
-                        if (email.isBlank() || emailBad) { error = "Enter your email above first, then tap Forgot password."; runCatching { emailFocus.requestFocus() }; return@ListRow }
-                        resetBusy = true
-                        actions.run("If an account exists, a reset link is on its way. Open it on this phone.", onFinally = { resetBusy = false }) {
-                            auth.sendPasswordReset(email)
-                        }
-                    }
-                }
-            }
-            if (createMode && googleOn) add { ListRow(Icons.Default.AccountCircle, "Continue with Google", "One-tap sign in") { if (!busy) google() } }
-        })
-        Text("Your fitness data stays private on this phone, with optional end-to-end encrypted cloud sync.",
-            style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center)
-        TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
-            Text("Privacy policy", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+        if (googleOn) SecondaryButton("Continue with Google", { if (!busy) google() }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Default.AccountCircle)
+        TextButton({ createMode = !createMode; info = null; error = null }, Modifier.fillMaxWidth()) {
+            Text(if (createMode) "Have an account? Sign in" else "New here? Create account", style = MaterialTheme.typography.titleSmall, color = FD.Accent, textAlign = TextAlign.Center)
         }
-        DeveloperFooter()
+        Text(if (createMode) "Each account keeps its own data on this phone, even after you sign out." else "Your data stays on this phone, and it's encrypted before it syncs.",
+            style = MaterialTheme.typography.bodySmall, color = FD.TextFaint, textAlign = TextAlign.Center)
+        FlowRow(horizontalArrangement = Arrangement.Center) {
+            if (!createMode) TextButton({ showRestoreInfo = true }) {
+                Text("Got a new phone?", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            }
+            TextButton({ ctx.startActivity(Intent(ctx, com.fitdecoded.india.PrivacyPolicyActivity::class.java)) }) {
+                Text("Privacy policy", style = MaterialTheme.typography.labelMedium, color = FD.TextMuted)
+            }
+        }
     }
     if (showRestoreInfo) AlertDialog(
         onDismissRequest = { showRestoreInfo = false },
@@ -267,24 +241,45 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
 /** Loose check that an address has a name, an @ and a domain with a dot, so typos are caught before anything is sent. */
 private val EMAIL_SHAPE = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
 
-/** The welcome page (FIT-202 mockup): Get started, Sign in, Private, what you get and the language. */
+/** The welcome page: one screen with one main button (Get started), Sign in under it, and the language in a sheet. */
 @Composable
-private fun WelcomeCards(onStart: () -> Unit, onSignIn: () -> Unit) {
-    BigTile(Icons.Default.AutoAwesome, "Get started", "Set up in about 2 minutes", Modifier.fillMaxWidth().heightIn(min = 170.dp).height(IntrinsicSize.Max), onClick = onStart)
-    BentoRow(
-        left = { m -> SmallTile(Icons.AutoMirrored.Filled.Login, "Sign in", "I have an account", m, onClick = onSignIn) },
-        right = { m -> DarkTile(Icons.Default.Shield, "Private", "Data stays on phone", m, pill = "No ads") },
-    )
-    SectionTitle("What you get")
-    ListCard(listOf(
-        { ListRow(Icons.Default.Restaurant, "Indian food tracking", "1 lakh+ foods, offline", trailing = {}) },
-        { ListRow(Icons.Default.FitnessCenter, "Workout plans", "Made for your gear", trailing = {}) },
-        { ListRow(Icons.Default.MonitorHeart, "Health in one place", "Sleep, doses and labs", trailing = {}) },
-        { ListRow(Icons.Default.AutoAwesome, "AI coach", "Answers from your own data", trailing = {}) },
-    ))
-    com.fitdecoded.india.ui.i18n.LanguagePicker()
-    PrimaryButton("Get started", onStart, Modifier.fillMaxWidth())
+private fun WelcomePage(onStart: () -> Unit, onSignIn: () -> Unit) {
+    var pickLanguage by rememberSaveable { mutableStateOf(false) }
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val page = maxHeight
+        // The photo takes what the buttons leave free, so nothing needs scrolling; large text or a sideways phone scrolls.
+        Column(Modifier.fillMaxWidth().verticalScrollSafe().heightIn(min = page), verticalArrangement = Arrangement.SpaceBetween) {
+            FDBrandHero(AppR.drawable.hero_auth_welcome, height = (page - WelcomeButtonsHeight * fontScale).coerceAtLeast(220.dp),
+                photoAlignment = androidx.compose.ui.BiasAlignment(0.45f, 0f)) {
+                BrandHeadline()
+                BrandTagline()
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                PrimaryButton("Get started", onStart, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Sign in", onSignIn, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                TextButton({ pickLanguage = true }) {
+                    Icon(Icons.Default.Translate, null, tint = FD.Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    // Not translated: people look for their own script here.
+                    androidx.compose.material3.Text("Language · भाषा: ${Translator.lang.label}", color = FD.Text, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Default.ArrowDropDown, null, tint = FD.TextMuted)
+                }
+                Text("No ads. Your data stays on this phone.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted, textAlign = TextAlign.Center)
+                DeveloperFooter()
+            }
+        }
+    }
+    if (pickLanguage) FDBottomSheet({ pickLanguage = false }) {
+        LanguagePicker()
+        PrimaryButton("Done", { pickLanguage = false }, Modifier.fillMaxWidth())
+    }
 }
+
+/** Room the welcome page keeps for the buttons under the photo, at normal text size. */
+private val WelcomeButtonsHeight = 270.dp
 
 /** Step 2 of sign-up: the link is on its way. Offers to open the mail app and to resend (with a cooldown). */
 @Composable
@@ -360,7 +355,7 @@ internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery, inDialog: Boole
 @Composable
 private fun DeveloperFooter() {
     val ctx = LocalContext.current
-    TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint) }
+    TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, textAlign = TextAlign.Center) }
 }
 
 /** Shown after sign-in when the account already holds synced data (e.g. on a new phone). */
