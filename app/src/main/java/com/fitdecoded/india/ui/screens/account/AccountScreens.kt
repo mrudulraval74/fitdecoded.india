@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,6 +92,8 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
     }
 
     val emailFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
+    var suggested by remember(createMode) { mutableStateOf(false) }
     var showRestoreInfo by remember { mutableStateOf(false) }
     val googleOn = BuildConfig.GOOGLE_SIGN_IN_ENABLED && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
     fun google() {
@@ -143,20 +147,20 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
         if (cb is SupabaseAuth.Callback.Failed) FDCard(padding = 14.dp) {
             Text(cb.message, style = MaterialTheme.typography.bodyMedium, color = FD.Warning)
         }
-        val pwTooShort = createMode && password.isNotEmpty() && password.length < 8
         val pwMismatch = createMode && confirm.isNotEmpty() && password != confirm
         val emailBad = email.isNotEmpty() && !EMAIL_SHAPE.matches(email)
         FDCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(email, { email = it.trim(); error = null }, label = { Text("Email") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().focusRequester(emailFocus), colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(com.fitdecoded.india.ui.theme.FDRadius.Field), isError = emailBad,
+                    modifier = Modifier.fillMaxWidth().focusRequester(emailFocus).semantics { contentType = ContentType.Username + ContentType.EmailAddress }, colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(com.fitdecoded.india.ui.theme.FDRadius.Field), isError = emailBad,
                     supportingText = if (emailBad) ({ Text("Enter a full email address, like name@example.com") }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next))
                 FDPasswordField(
-                    value = password, onValueChange = { password = it; error = null }, label = "Password (8+ characters)",
-                    errorText = if (pwTooShort) "Use at least 8 characters" else null,
+                    value = password, onValueChange = { password = it; error = null }, label = "Password",
+                    reveal = createMode && suggested, autofill = if (createMode) ContentType.NewPassword else ContentType.Password,
                     imeAction = if (createMode) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Done,
                 )
+                if (createMode) PasswordHelp(password, email, suggested) { password = it; confirm = it; suggested = true; error = null }
                 if (!createMode) TextButton({
                     if (resetBusy) return@TextButton
                     if (email.isBlank() || emailBad) { error = "Enter your email above first, then tap Forgot password."; runCatching { emailFocus.requestFocus() }; return@TextButton }
@@ -167,7 +171,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                 }, Modifier.align(Alignment.End)) { Text(if (resetBusy) "Sending…" else "Forgot password?", color = FD.Accent) }
                 if (createMode) FDPasswordField(
                     value = confirm, onValueChange = { confirm = it }, label = "Confirm password",
-                    errorText = if (pwMismatch) "Passwords don't match" else null,
+                    errorText = if (pwMismatch) "Passwords don't match" else null, reveal = suggested, autofill = ContentType.NewPassword,
                     imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                 )
                 if (createMode) Text("We'll send a link to confirm your email, then you set up your profile.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
@@ -185,7 +189,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = FD.Error)
                     }
                 }
-                val canSubmit = !busy && email.isNotBlank() && !emailBad && password.isNotBlank() && (!createMode || (password.length >= 8 && password == confirm))
+                val canSubmit = !busy && email.isNotBlank() && !emailBad && password.isNotBlank() && (!createMode || (com.fitdecoded.india.domain.PasswordRules.problem(password, email) == null && password == confirm))
                 PrimaryButton(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", {
                     focus.clearFocus()
                     error = null; info = null
@@ -195,10 +199,10 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
                         try {
                             if (createMode) {
                                 when (c.auth.signUp(email, password)) {
-                                    SupabaseAuth.SignUpResult.SignedIn -> afterSignIn()
-                                    SupabaseAuth.SignUpResult.ConfirmEmail -> { c.auth.consumeCallback(); pending = email; password = ""; confirm = "" }
+                                    SupabaseAuth.SignUpResult.SignedIn -> { autofill?.commit(); afterSignIn() }
+                                    SupabaseAuth.SignUpResult.ConfirmEmail -> { c.auth.consumeCallback(); autofill?.commit(); pending = email; password = ""; confirm = ""; suggested = false }
                                 }
-                            } else { c.auth.signIn(email, password); afterSignIn() }
+                            } else { c.auth.signIn(email, password); autofill?.commit(); afterSignIn() }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e
                         } catch (e: EmailNotConfirmedException) { pending = email
                         } catch (e: Exception) {
@@ -320,6 +324,8 @@ internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery, inDialog: Boole
     val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
+    var suggested by remember { mutableStateOf(false) }
+    val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val inner: @Composable ColumnScope.() -> Unit = {
@@ -328,24 +334,25 @@ internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery, inDialog: Boole
         cb.email?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.TextMuted) }
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FDPasswordField(pw, { pw = it; err = null }, "New password (8+ characters)",
-                errorText = if (pw.isNotEmpty() && pw.length < 8) "Use at least 8 characters" else null,
-                imeAction = androidx.compose.ui.text.input.ImeAction.Next)
+            FDPasswordField(pw, { pw = it; err = null }, "New password",
+                imeAction = androidx.compose.ui.text.input.ImeAction.Next, reveal = suggested, autofill = ContentType.NewPassword)
+            PasswordHelp(pw, cb.email.orEmpty(), suggested) { pw = it; pw2 = it; suggested = true; err = null }
             FDPasswordField(pw2, { pw2 = it; err = null }, "Confirm new password",
-                errorText = if (pw2.isNotEmpty() && pw != pw2) "Passwords don't match" else null)
+                errorText = if (pw2.isNotEmpty() && pw != pw2) "Passwords don't match" else null, reveal = suggested, autofill = ContentType.NewPassword)
             err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FD.Error) }
             PrimaryButton(if (busy) "Please wait…" else "Save new password", {
-                if (pw.length < 8) { err = "Use at least 8 characters"; return@PrimaryButton }
+                com.fitdecoded.india.domain.PasswordRules.problem(pw, cb.email.orEmpty())?.let { err = it; return@PrimaryButton }
                 if (pw != pw2) { err = "Passwords don't match"; return@PrimaryButton }
                 busy = true
                 scope.launch {
                     try {
                         c.auth.updatePassword(cb.accessToken, pw)
-                        c.auth.notice(cb.email, "Password updated. Sign in with your new password.")
+                        autofill?.commit()
+                        c.auth.notice(cb.email, "Password updated, and other phones are signed out. Sign in with your new password.")
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
                     } catch (e: Exception) { err = friendlyMessage(e) } finally { busy = false }
                 }
-            }, Modifier.fillMaxWidth(), enabled = !busy && pw.length >= 8 && pw == pw2)
+            }, Modifier.fillMaxWidth(), enabled = !busy && com.fitdecoded.india.domain.PasswordRules.problem(pw, cb.email.orEmpty()) == null && pw == pw2)
             TextButton({ c.auth.consumeCallback() }, Modifier.fillMaxWidth()) { Text("Cancel", color = FD.TextMuted) }
         }
     }
@@ -356,6 +363,32 @@ internal fun NewPasswordCard(cb: SupabaseAuth.Callback.Recovery, inDialog: Boole
 private fun DeveloperFooter() {
     val ctx = LocalContext.current
     TextButton({ openUrl(ctx, Brand.DEVELOPER_URL) }) { Text("Developed by ${Brand.DEVELOPER}", style = MaterialTheme.typography.labelSmall, color = FD.TextFaint, textAlign = TextAlign.Center) }
+}
+
+/** Under a new-password field: what it still needs, how strong it is, and a button that makes a strong one. */
+@Composable
+private fun PasswordHelp(password: String, email: String, suggested: Boolean, onSuggest: (String) -> Unit) {
+    val rules = com.fitdecoded.india.domain.PasswordRules
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        rules.check(password, email).forEach { r ->
+            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (r.ok) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, if (r.ok) "Done" else "Still needed",
+                    tint = if (r.ok) FD.Accent else FD.TextFaint, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(r.label, style = MaterialTheme.typography.bodySmall, color = if (r.ok) FD.Text else FD.TextMuted)
+            }
+        }
+        if (password.isNotEmpty()) {
+            val s = rules.strength(password, email)
+            Text("Strength: ${s.label}", style = MaterialTheme.typography.labelLarge,
+                color = when (s) { com.fitdecoded.india.domain.PasswordRules.Strength.WEAK -> FD.Error; com.fitdecoded.india.domain.PasswordRules.Strength.GOOD -> FD.Warning; else -> FD.Accent })
+        }
+        if (suggested) Text("Save this password in your password manager, or write it down somewhere safe.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+        TextButton({ onSuggest(rules.suggest()) }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Icon(Icons.Default.Key, null, tint = FD.Accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+            Text(if (suggested) "Suggest another" else "Suggest a strong password", color = FD.Accent)
+        }
+    }
 }
 
 /** Shown after sign-in when the account already holds synced data (e.g. on a new phone). */

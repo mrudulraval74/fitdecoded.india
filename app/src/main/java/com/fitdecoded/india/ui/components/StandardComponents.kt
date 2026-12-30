@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.components
 
+import androidx.compose.ui.semantics.contentType
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -388,8 +389,12 @@ fun FDPasswordField(
     supportingText: String? = null,
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: (() -> Unit)? = null,
+    /** Shows the text without a tap on the eye, e.g. for a suggested password. */
+    reveal: Boolean = false,
+    /** Tells the phone's password manager what this is, so it can fill or save it. */
+    autofill: androidx.compose.ui.autofill.ContentType? = null,
 ) {
-    var show by remember { mutableStateOf(false) }
+    var show by remember(reveal) { mutableStateOf(reveal) }
     val isErr = !errorText.isNullOrBlank()
     val msg = if (isErr) errorText else supportingText
     OutlinedTextField(
@@ -399,7 +404,7 @@ fun FDPasswordField(
         singleLine = true,
         isError = isErr,
         supportingText = msg?.let { { Text(it, color = if (isErr) FD.Error else FD.TextMuted) } },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(if (autofill != null) Modifier.semantics { contentType = autofill } else Modifier),
         colors = fieldColors(),
         shape = RoundedCornerShape(FDRadius.Field),
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),

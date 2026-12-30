@@ -1,5 +1,6 @@
 package com.fitdecoded.india.auth
 
+import com.fitdecoded.india.domain.PasswordRules
 import com.fitdecoded.india.data.prefs.SecureStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +124,8 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
     private fun withRedirect(path: String) = path + (if ('?' in path) "&" else "?") + "redirect_to=" + java.net.URLEncoder.encode(REDIRECT, "UTF-8")
 
     suspend fun signUp(email: String, password: String): SignUpResult {
-        validate(email, password)
+        if (!EMAIL.matches(email.trim())) throw AuthException("Enter a valid email address")
+        PasswordRules.problem(password, email)?.let { throw AuthException(it) }
         val o = post(withRedirect("/auth/v1/signup"), buildJsonObject { put("email", email.trim()); put("password", password) })
         if (o["access_token"] != null) { save(parseSession(o)); return SignUpResult.SignedIn }
         // With confirmation on, Supabase answers an already-registered address with a user that has no identities.
@@ -140,10 +142,14 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     /** Sets a new password using the short-lived token from a password-reset link. */
     suspend fun updatePassword(recoveryToken: String, newPassword: String) {
-        if (newPassword.length < 8) throw AuthException("Password must be at least 8 characters")
+        PasswordRules.problem(newPassword, emailFromJwt(recoveryToken).orEmpty())?.let { throw AuthException(it) }
         val body = buildJsonObject { put("password", newPassword) }.toString().toRequestBody(jsonType)
         val (code, text) = request(Request.Builder().url("$baseUrl/auth/v1/user").put(body).bearer(recoveryToken).build())
         if (code !in 200..299) throw AuthException(friendly(errorText(text), code))
+        // Someone who knew the old password may still be signed in elsewhere, so every other session ends too.
+        // The new password is already saved, so a failure here must not look like the change failed.
+        runCatching { request(Request.Builder().url("$baseUrl/auth/v1/logout?scope=others").post("{}".toRequestBody(jsonType)).bearer(recoveryToken).build()) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     suspend fun signIn(email: String, password: String) {
@@ -300,7 +306,7 @@ class SupabaseAuth(private val baseUrl: String, private val apiKey: String, priv
 
     private fun validate(email: String, password: String) {
         if (!EMAIL.matches(email.trim())) throw AuthException("Enter a valid email address")
-        if (password.length < 8) throw AuthException("Password must be at least 8 characters")
+        if (password.isEmpty()) throw AuthException("Enter your password") // new-password rules don't apply to signing in
     }
 
     companion object {
