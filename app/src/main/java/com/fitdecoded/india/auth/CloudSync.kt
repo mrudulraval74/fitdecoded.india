@@ -15,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fitdecoded.india.backup.BackupCrypto
 import com.fitdecoded.india.backup.BackupManager
+import com.fitdecoded.india.backup.WrongPasswordException
 import com.fitdecoded.india.data.db.AppDatabase
 import com.fitdecoded.india.data.prefs.SecureStore
 import com.fitdecoded.india.container
@@ -30,7 +31,10 @@ import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
 /** The cloud copy couldn't be merged automatically (the user can still choose a copy by hand). */
-class MergeException(message: String) : Exception(message)
+open class MergeException(message: String) : Exception(message)
+
+/** The cloud copy was locked with a different sync passphrase than the one saved on this phone. */
+class CloudLockedException : MergeException("Your cloud data is locked with a different sync passphrase.")
 
 /**
  * Automatic encrypted cloud sync: the whole dataset is uploaded as one encrypted file, and copies changed on
@@ -45,7 +49,9 @@ class MergeException(message: String) : Exception(message)
  * - If the cloud copy changed on another device, it is merged row by row into this phone's data ([SyncMerge]):
  *   changes from both devices are kept, and the merged result is uploaded. A copy of the last synced database
  *   ("base") is kept on the phone so the merge can tell edits and deletions apart from rows that never existed.
- *   Only if the merge can't run (e.g. the devices run different app versions) is the user asked to choose a copy.
+ *   A copy made by an older app version is upgraded first.
+ *   Only if the merge can't run is the user asked: for the right passphrase when the cloud copy was locked with
+ *   another one ([unlock]), otherwise to choose a copy.
  */
 class CloudSync(
     private val context: Context,
@@ -56,7 +62,10 @@ class CloudSync(
     private val database: () -> AppDatabase,
 ) {
     enum class State { OFF, IDLE, SYNCING, UPDATE_AVAILABLE, CONFLICT, ERROR }
-    data class Status(val state: State, val lastSyncAt: Long = 0, val message: String? = null)
+    data class Status(val state: State, val lastSyncAt: Long = 0, val message: String? = null,
+        /** The cloud copy needs a different passphrase ([unlock]) before anything can be combined. */
+        val needsPassphrase: Boolean = false,
+    )
 
     private val prefs = context.getSharedPreferences(if (storageNamespace == "legacy") "fd_sync" else "fd_sync_$storageNamespace", Context.MODE_PRIVATE)
     private val passphraseKey = if (storageNamespace == "legacy") PASSPHRASE else "${PASSPHRASE}_$storageNamespace"
@@ -93,6 +102,9 @@ class CloudSync(
     }
 
     @Volatile private var suppressDirty = false
+
+    /** The cloud version this phone's passphrase couldn't open: not downloaded again until it or the passphrase changes. */
+    @Volatile private var lockedStamp: String? = null
 
     fun schedule(delaySeconds: Long = LIVE_DELAY_S) {
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
@@ -131,13 +143,35 @@ class CloudSync(
     suspend fun enable(passphrase: String): Status {
         if (passphrase.length < 8) throw AuthException("Sync passphrase must be at least 8 characters")
         secure.put(passphraseKey, passphrase)
+        lockedStamp = null
         prefs.edit().putBoolean(ENABLED, true).apply()
         schedulePeriodic()
         return syncNow()
     }
 
+    /**
+     * Opens a cloud copy that was locked with a different passphrase: checks [passphrase] against it, uses it for
+     * sync on this phone from now on (so other devices still using it keep working) and combines both copies.
+     * Nothing changes, here or in the cloud, when it's the wrong one.
+     */
+    suspend fun unlock(passphrase: String): Status {
+        lock.withLock {
+            if (!enabled) throw AuthException("Turn on sync first")
+            val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
+            withContext(Dispatchers.Default) {
+                try { if (BackupCrypto.isEncrypted(raw)) BackupCrypto.decrypt(raw, passphrase) } catch (e: WrongPasswordException) {
+                    throw AuthException("That passphrase doesn't open your cloud data. Check capitals and spaces, or try an older one.")
+                }
+            }
+            secure.put(passphraseKey, passphrase)
+            lockedStamp = null
+        }
+        return syncNow()
+    }
+
     fun disable() {
         prefs.edit().putBoolean(ENABLED, false).remove(STAMP).apply()
+        lockedStamp = null
         clearBase()
         secure.put(passphraseKey, null)
         WorkManager.getInstance(context).cancelUniqueWork(workName)
@@ -153,15 +187,21 @@ class CloudSync(
     suspend fun syncNow(quiet: Boolean = false): Status = lock.withLock {
         if (!enabled) return Status(State.OFF).also { _status.value = it }
         // A quiet check with nothing to upload doesn't flash "Syncing…" every 30 s.
-        if (!quiet || dirty) _status.value = _status.value.copy(state = State.SYNCING, message = null)
+        // Nor does waiting for a passphrase: the box would vanish while the user types in it.
+        val waiting = _status.value.takeIf { it.needsPassphrase && lockedStamp != null }
+        if (waiting == null && (!quiet || dirty)) _status.value = _status.value.copy(state = State.SYNCING, message = null)
         val result = try {
             val info = auth.cloudInfo()
+            if (waiting != null && info != null && info.updatedAt == lockedStamp) return waiting
             val cloudChanged = info != null && info.updatedAt.isNotBlank() && info.updatedAt != cloudStamp
             when (val decision = reconcileDecision(cloudChanged, hasCloudInfo = info != null, isDirty = dirty)) {
                 State.UPDATE_AVAILABLE, State.CONFLICT -> {
                     if (quiet && !dirty) _status.value = _status.value.copy(state = State.SYNCING, message = null)
                     try {
                         mergeFromCloud(info!!.updatedAt)
+                    } catch (e: CloudLockedException) {
+                        lockedStamp = info!!.updatedAt
+                        Status(decision, lastAt(), e.message, needsPassphrase = true)
                     } catch (e: MergeException) {
                         val why = "Couldn't combine the data automatically: ${e.message}"
                         if (decision == State.CONFLICT) Status(State.CONFLICT, lastAt(), "This phone and another device both changed data. $why")
@@ -177,8 +217,10 @@ class CloudSync(
                     Status(State.IDLE, lastAt())
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
+            waiting ?: Status(State.ERROR, lastAt(), e.message ?: "Sync failed")
         } catch (e: OutOfMemoryError) {
             // Sync runs in the background: running short of memory must never close the app. The half-done
             // merge was rolled back with its transaction, and the next sync tries again.
@@ -188,14 +230,23 @@ class CloudSync(
         result
     }
 
-    /** Resolves a conflict (or first sync) by keeping this phone's data and overwriting the cloud copy. */
+    /**
+     * Resolves a conflict (or first sync) by keeping this phone's data and overwriting the cloud copy. The cloud copy
+     * is saved on this phone first; if that fails, nothing is overwritten.
+     */
     suspend fun keepThisPhone(): Status = lock.withLock {
+        val before = _status.value
         try {
+            val raw = auth.downloadBackup()
+            if (raw != null) backup.saveReplacedCloudCopy(raw)
+            else if (auth.cloudInfo() != null) throw AuthException("Couldn't save a copy of the cloud data first, so nothing was replaced. Try again.")
             upload(clearDirtyAfter = true, force = true)
-            Status(State.IDLE, lastAt())
+            lockedStamp = null
+            Status(State.IDLE, lastAt()).also { _status.value = it }
         } catch (e: Exception) {
-            Status(State.ERROR, lastAt(), e.message)
-        }.also { _status.value = it }
+            _status.value = before // still to be resolved
+            throw if (e is AuthException || e is kotlinx.coroutines.CancellationException) e else AuthException(e.message ?: "Couldn't update the cloud copy")
+        }
     }
 
     /**
@@ -216,6 +267,7 @@ class CloudSync(
         }
         // The restored database is now what this phone and the cloud agree on: the base for future merges.
         saveBase(context.getDatabasePath(dbName).readBytes())
+        lockedStamp = null
         prefs.edit().putString(STAMP, stamp).putBoolean(DIRTY, false).putLong(LAST_AT, System.currentTimeMillis()).apply()
         true
     }
@@ -270,7 +322,7 @@ class CloudSync(
         val pass = secure.get(passphraseKey) ?: throw AuthException("Sync passphrase missing")
         val inspected = run {
             val raw = auth.downloadBackup() ?: throw AuthException("Cloud data not found")
-            try { backup.inspectBytes(raw, pass) } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
+            try { backup.inspectBytes(raw, pass) } catch (e: WrongPasswordException) { throw CloudLockedException() } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
         }
         return try {
             mergeInto(inspected)
@@ -287,8 +339,8 @@ class CloudSync(
     private suspend fun mergeInto(inspected: BackupManager.Inspected): SyncMerge.TablesResult = withContext(Dispatchers.IO) {
         val db = database()
         val localVersion = db.openHelper.readableDatabase.version
-        if (inspected.manifest.schemaVersion != localVersion) {
-            throw MergeException("the other device has a different version of FitDecoded. Update the app on both devices.")
+        if (inspected.manifest.schemaVersion > localVersion) {
+            throw MergeException("the other device has a newer version of FitDecoded. Update the app on this phone.")
         }
         val staging = File(context.cacheDir, "sync_merge").apply { deleteRecursively(); mkdirs() }
         try {
@@ -300,8 +352,16 @@ class CloudSync(
             val reroot: ((String, String, Any?) -> Any?)? = if (cloudRoot == localRoot) null else ({ t, c, v ->
                 if (v is String && (t to c) in imageCols && v.startsWith(cloudRoot)) localRoot + v.removePrefix(cloudRoot) else v
             })
-            fun open(bytes: ByteArray, name: String): SQLiteDatabase =
-                SQLiteDatabase.openDatabase(File(staging, name).apply { writeBytes(bytes) }.path, null, SQLiteDatabase.OPEN_READWRITE)
+            fun open(bytes: ByteArray, name: String): SQLiteDatabase {
+                val f = File(staging, name).apply { writeBytes(bytes) }
+                fun openRaw() = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE)
+                val raw = openRaw()
+                if (raw.version >= localVersion) return raw
+                raw.close()
+                // Written by an older app version: bring this scratch copy up to date with the app's own upgrade steps.
+                AppDatabase.build(context, f.path).run { try { openHelper.writableDatabase } finally { close() } }
+                return openRaw()
+            }
             // The copies stay on disk and are read one table at a time during the merge: reading all three whole
             // databases into memory ran phones with a lot of history out of memory.
             val cloudDb = open(backup.dbBytesOf(inspected.zip), "cloud.db")
@@ -380,7 +440,7 @@ class CloudSync(
     private fun lastAt() = prefs.getLong(LAST_AT, 0)
 
     /** Forgets sync state for this device (on sign-out / account deletion). Local data is kept. */
-    fun reset() { prefs.edit().clear().apply(); baseFile.delete(); secure.put(passphraseKey, null); WorkManager.getInstance(context).cancelUniqueWork(workName); WorkManager.getInstance(context).cancelUniqueWork(periodicWorkName); _status.value = Status(State.OFF) }
+    fun reset() { lockedStamp = null; prefs.edit().clear().apply(); baseFile.delete(); secure.put(passphraseKey, null); WorkManager.getInstance(context).cancelUniqueWork(workName); WorkManager.getInstance(context).cancelUniqueWork(periodicWorkName); _status.value = Status(State.OFF) }
 
     companion object {
         private const val WORK = "fd_cloud_sync"

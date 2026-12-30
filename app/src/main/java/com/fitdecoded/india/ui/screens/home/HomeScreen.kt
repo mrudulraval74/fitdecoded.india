@@ -161,7 +161,11 @@ fun HomeScreen(nav: (String) -> Unit) {
                 try {
                     if (c.sync.enabled) {
                         val s = c.sync.syncNow()
-                        actions.toast(if (s.state == com.fitdecoded.india.auth.CloudSync.State.ERROR) "Sync problem: ${s.message ?: "try again"}" else "Synced")
+                        actions.toast(when (s.state) {
+                            com.fitdecoded.india.auth.CloudSync.State.ERROR -> "Sync problem: ${s.message ?: "try again"}"
+                            com.fitdecoded.india.auth.CloudSync.State.CONFLICT, com.fitdecoded.india.auth.CloudSync.State.UPDATE_AVAILABLE -> "Not synced yet. See the sync card on Today."
+                            else -> "Synced"
+                        })
                     }
                 } finally { refreshing = false }
             }
@@ -240,7 +244,8 @@ fun HomeScreen(nav: (String) -> Unit) {
                     TextButton({ nav(R.ACCOUNT) }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Details", color = FD.Accent2) }
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (syncStatus.needsPassphrase) PrimaryButton("Enter passphrase", { nav(R.ACCOUNT) }, Modifier.fillMaxWidth())
+                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton("Keep this phone", { confirmSyncAction = "phone" }, Modifier.weight(1f))
                     SecondaryButton("Use cloud", { confirmSyncAction = "cloud" }, Modifier.weight(1f))
                 }
