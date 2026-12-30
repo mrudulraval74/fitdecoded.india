@@ -1,23 +1,17 @@
 package com.fitdecoded.india.ui.screens.you
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.HeroIconButton
-import com.fitdecoded.india.ui.components.ProfileAvatar
 import com.fitdecoded.india.ui.components.SegmentBar
 import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.screens.account.ProfileMenuButton
 import com.fitdecoded.india.ui.screens.lifestyle.HealthHubScreen
 import com.fitdecoded.india.ui.screens.progress.ProgressScreen
 
@@ -35,8 +29,7 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
     var section by rememberSaveable(initial) { mutableStateOf(initial) }
 
     val picture: @Composable () -> Unit = {
-        ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Open profile and settings") { nav(R.settings()) })
+        ProfileMenuButton(profile?.name, nav)
     }
     val actions: @Composable RowScope.() -> Unit = {
         com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)

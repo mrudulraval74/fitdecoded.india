@@ -328,7 +328,7 @@ private val guide = listOf(
         "If Gemini is busy, the app retries automatically. If it still fails, try again in a minute or log manually.",
     ), R.AI_SETTINGS),
     GuideSection(Icons.Default.Settings, "Settings, backup & privacy", listOf(
-        "Tap your picture on Today or You to open Settings. Everything is on that one page: profile, language, theme, units, reminders, app lock, AI, your account and Pro.",
+        "Tap your picture on Today or You, then Settings. Everything is on that one page: profile, language, theme, units, reminders, app lock, AI, your account and Pro. Sign out is in the same menu under your picture.",
         "Backup & sync has everything for keeping a copy of your data: Google Drive backup, an encrypted backup file and, if you sign in, cloud sync. Keep the password safe: it cannot be recovered.",
         "Privacy lets you read the policy and delete all your data.",
         "Settings › Help & about has this guide, the app tour and the app version.",

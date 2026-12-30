@@ -60,8 +60,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings: every setting of the app on one page, in six sections that open with a tap, so the closed page needs no
- * scrolling (FIT-369). Your picture on Today and You, the gear and All tools all open this page; [section] is the part
- * that is already open, and [item] a setting to open on top of it.
+ * scrolling (FIT-369). The account menu under your picture on Today and You, the gear and All tools all open this
+ * page; [section] is the part that is already open, and [item] a setting to open on top of it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

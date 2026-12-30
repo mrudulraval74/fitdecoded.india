@@ -543,8 +543,7 @@ fun ColumnScope.AccountSyncSection(nav: (String) -> Unit) {
             { actions.run("Cloud updated") { sync.keepThisPhone() } }, { confirm = null })
         "off" -> ConfirmDialog("Turn off sync?", "Changes will stop uploading. Your cloud copy stays until you delete your account.", "Turn off",
             { c.sync.disable() }, { confirm = null })
-        "signout" -> ConfirmDialog("Sign out?", "Cloud sync will stop on this device until you sign in again. Your data stays on this phone.", "Sign out",
-            { actions.run("Signed out") { sync.reset(); auth.signOut() } }, { confirm = null })
+        "signout" -> SignOutDialog({ if (it != com.fitdecoded.india.ui.nav.R.ACCOUNT) nav(it) }) { confirm = null }
         "delete" -> ConfirmDialog("Delete account permanently?", "Your account and its cloud data will be deleted. This can't be undone.", "Delete account",
             { actions.run("Account deleted") { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { auth.deleteAccount(); sync.reset() } } }, { confirm = null }, destructive = true)
     }
