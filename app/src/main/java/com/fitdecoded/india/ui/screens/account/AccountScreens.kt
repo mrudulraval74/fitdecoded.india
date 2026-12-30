@@ -123,12 +123,12 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
             Modifier.bleed(20.dp),
             height = 150.dp,
             leading = {
-                IconButton(onClick = onBack ?: { welcome = true; error = null; info = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = com.fitdecoded.india.ui.theme.FDBrand.White) }
+                IconButton(onClick = onBack ?: { welcome = true; error = null; info = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = FD.OnHeader) }
                 Spacer(Modifier.width(4.dp))
             },
         ) {
             Text(if (offerRestore) "Welcome back" else if (createMode) "Create your account" else "Sign in", style = MaterialTheme.typography.headlineMedium,
-                color = com.fitdecoded.india.ui.theme.FDBrand.White, modifier = Modifier.semantics { heading() })
+                color = FD.OnHeader, modifier = Modifier.semantics { heading() })
         }
         if (offerRestore) {
             RestoreCard(onSkip = onDone)
@@ -255,7 +255,7 @@ private fun WelcomePage(onStart: () -> Unit, onSignIn: () -> Unit) {
         // The photo takes what the buttons leave free, so nothing needs scrolling; large text or a sideways phone scrolls.
         Column(Modifier.fillMaxWidth().verticalScrollSafe().heightIn(min = page), verticalArrangement = Arrangement.SpaceBetween) {
             FDBrandHero(AppR.drawable.hero_auth_welcome, height = (page - WelcomeButtonsHeight * fontScale).coerceAtLeast(220.dp),
-                photoAlignment = androidx.compose.ui.BiasAlignment(0.45f, 0f)) {
+                photoAlignment = if (FD.isDark) androidx.compose.ui.BiasAlignment(0.45f, 0f) else Alignment.CenterEnd) {
                 BrandHeadline()
                 BrandTagline()
             }

@@ -306,7 +306,7 @@ private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val shape = RoundedCornerShape(FDRadius.Button)
-    // Charcoal with white text on light pages, Neon Lime with charcoal text on dark ones.
+    // Neon Lime with charcoal text in both themes.
     val look = if (enabled) Modifier.background(FD.Strong, shape) else Modifier.background(FD.Border, shape)
     Button(onClick, modifier.heightIn(min = 54.dp).then(look), enabled = enabled, shape = shape,
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = FD.OnStrong, disabledContainerColor = Color.Transparent, disabledContentColor = FD.TextFaint), contentPadding = ButtonPadding) {
@@ -465,16 +465,16 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
 /** Title in the bar above the page on screen, so the photo under it doesn't repeat the same word. */
 val LocalPageTitle = staticCompositionLocalOf { "" }
 
-/** Dark bar at the top of every feature page, in both themes. The page's photo ([FDHeroBanner]) continues it. */
+/** Bar at the top of every feature page, dark or light with the theme. The page's photo ([FDHeroBanner]) continues it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    val ink = com.fitdecoded.india.ui.theme.FDBrand.White
+    val ink = FD.OnHeader
     TopAppBar(
         title = { FitText(title, 20.sp, style = MaterialTheme.typography.titleLarge, minSize = 15f) },
         navigationIcon = {
             if (onBack != null) IconButton(onClick = onBack) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(if (FD.isDark) ink.copy(alpha = 0.12f) else FD.HeaderButton), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
                 }
             }
@@ -483,7 +483,7 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
             actions()
             IssueReportAction()
         },
-        colors = com.fitdecoded.india.ui.theme.FDBrand.Header.let { bar ->
+        colors = FD.Header.let { bar ->
             TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar, titleContentColor = ink, navigationIconContentColor = ink, actionIconContentColor = ink)
         },
     )

@@ -227,7 +227,7 @@ fun AppTour(onDone: () -> Unit) {
     Box(Modifier.fillMaxSize().background(FD.Bg).clickable(enabled = false) {}) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i -> TourPageView(tourPages[i]) }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp)) {
-            TextButton(onDone) { Text(if (last) "" else "Skip", color = FDBrand.White, fontWeight = FontWeight.SemiBold) }
+            TextButton(onDone) { Text(if (last) "" else "Skip", color = FD.OnHeader, fontWeight = FontWeight.SemiBold) }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -251,12 +251,13 @@ private fun TourPageView(p: TourPage) {
     val photo = (maxHeight * 0.42f).coerceAtLeast(170.dp)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(photo)) {
-            Image(painterResource(p.image), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Image(painterResource(FeatureHeroes.themed(p.image)), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                alignment = if (FD.isDark) Alignment.Center else Alignment.CenterEnd)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to FDBrand.Header.copy(alpha = 0.4f), 0.3f to Color.Transparent, 1f to FDBrand.Header.copy(alpha = 0.92f))))
+                0f to FD.Header.copy(alpha = 0.4f), 0.3f to Color.Transparent, 1f to FD.Header.copy(alpha = 0.92f))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CompositionLocalProvider(LocalOnPhoto provides true) { HeroPill(p.eyebrow) }
-                Text(p.title, style = MaterialTheme.typography.headlineMedium, color = FDBrand.White,
+                CompositionLocalProvider(LocalOnPhoto provides FD.isDark) { HeroPill(p.eyebrow) }
+                Text(p.title, style = MaterialTheme.typography.headlineMedium, color = FD.OnHeader,
                     modifier = Modifier.semantics { heading() })
             }
         }

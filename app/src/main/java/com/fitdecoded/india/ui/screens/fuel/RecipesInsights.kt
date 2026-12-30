@@ -96,7 +96,7 @@ fun RecipeEditScreen(id: Long, back: () -> Unit) {
     val totals = if (s > 0 && ingredients.isNotEmpty()) repo.recipeTotals(ingredients, s) else null
 
     ScreenScaffold(if (id == 0L) "New recipe" else "Edit recipe", back, actions = {
-        IconButton({ fav = !fav }) { Icon(if (fav) Icons.Default.Star else Icons.Default.StarBorder, "Favourite", tint = if (fav) com.fitdecoded.india.ui.theme.FDBrand.NeonLime else com.fitdecoded.india.ui.theme.FDBrand.White) }
+        IconButton({ fav = !fav }) { Icon(if (fav) Icons.Default.Star else Icons.Default.StarBorder, "Favourite", tint = if (fav) FD.Accent else FD.OnHeader) }
         if (id != 0L) IconButton({ deleting = true }) { Icon(Icons.Default.DeleteOutline, "Delete recipe") }
     }) {
         TextInput(name, { name = it }, "Recipe name")

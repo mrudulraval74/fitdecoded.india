@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -50,22 +49,28 @@ import com.fitdecoded.india.util.Dates
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** Photo scrim used by every hero: clear at the top, deepening to charcoal where text sits. */
-private fun heroScrim(fadeTo: Color = FDBrand.Charcoal): Brush {
-    // On a light card the text is dark, so the photo must fade to light behind it; a dark middle band made titles
-    // unreadable when large fonts or narrow screens push the text up into it.
-    val light = fadeTo.luminance() > 0.5f
-    return if (light) Brush.verticalGradient(
-        0.0f to FDBrand.Charcoal.copy(alpha = 0.2f),
-        0.18f to Color.Transparent,
-        0.38f to fadeTo.copy(alpha = 0.78f),
-        1.0f to fadeTo.copy(alpha = 0.96f),
-    ) else Brush.verticalGradient(
-        0.0f to FDBrand.Charcoal.copy(alpha = 0.35f),
-        0.28f to Color.Transparent,
-        0.55f to FDBrand.Charcoal.copy(alpha = 0.55f),
-        1.0f to fadeTo.copy(alpha = 0.96f),
-    )
+/** Scrim of the rounded photo card: clear at the top, deepening to charcoal where the white text sits. Light mode uses [LightScrim]. */
+private fun heroScrim(): Brush = Brush.verticalGradient(
+    0.0f to FDBrand.Charcoal.copy(alpha = 0.35f),
+    0.28f to Color.Transparent,
+    0.55f to FDBrand.Charcoal.copy(alpha = 0.55f),
+    1.0f to FDBrand.Charcoal.copy(alpha = 0.96f),
+)
+
+/** Text size above which a light header fades its whole photo instead of keeping the text clear of the subject. */
+private const val HeaderLargeText = 1.15f
+
+/** Light mode: header text keeps to the left of the photo's subject, unless large text needs the full width. */
+@Composable
+private fun besideSubject(): Boolean = !FD.isDark && androidx.compose.ui.platform.LocalDensity.current.fontScale <= HeaderLargeText
+
+/** Light mode's fade over a photo. Dark text can't sit on a dark subject, so with large text the whole photo fades behind it. */
+@Composable
+private fun BoxScope.LightScrim() {
+    val c = FD.Header
+    Box(Modifier.matchParentSize().background(
+        if (besideSubject()) Brush.horizontalGradient(0f to c.copy(alpha = 0.95f), 0.45f to c.copy(alpha = 0.65f), 0.68f to c.copy(alpha = 0f))
+        else Brush.horizontalGradient(0f to c.copy(alpha = 0.95f), 0.6f to c.copy(alpha = 0.88f), 1f to c.copy(alpha = 0.75f))))
 }
 
 @Composable
@@ -101,35 +106,35 @@ fun HeroCta(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, i
  */
 val LocalHeroBleed = staticCompositionLocalOf { 0.dp }
 
-/** True over a dark header photo, where text and accents are white and lime in both themes. */
+/** True over a dark header photo, where text and accents are white and lime. False over the light photos of light mode. */
 val LocalOnPhoto = staticCompositionLocalOf { false }
 
-/** Dark photo with the subject on the right and room for white text on the left, ending in a clean edge. */
+/** Photo with the subject on the right and room for text on the left, ending in a clean edge. Dark or light with the theme. */
 @Composable
 private fun BoxScope.HeaderPhoto(@DrawableRes imageRes: Int, alignment: Alignment = Alignment.CenterEnd) {
-    val ink = FDBrand.Header
+    val ink = FD.Header
     Image(
-        painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null,
+        painterResource(FeatureHeroes.themed(LocalFeatureHero.current ?: imageRes)), contentDescription = null,
         modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment,
     )
+    if (!FD.isDark) { LightScrim(); return }
     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to ink.copy(alpha = 0.85f), 0.5f to ink.copy(alpha = 0.45f), 0.85f to Color.Transparent)))
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to ink, 0.3f to Color.Transparent, 0.45f to Color.Transparent, 1f to ink.copy(alpha = 0.8f))))
 }
 
-/** White title and one line under it, over a header photo. */
+/** Title and one line under it, over a header photo. */
 @Composable
 private fun HeaderText(title: String, subtitle: String?, modifier: Modifier = Modifier) {
+    val width = if (besideSubject()) 0.66f else 1f
     Column(modifier) {
-        Text(title, color = FDBrand.White, style = MaterialTheme.typography.headlineMedium, fontSize = 25.sp, lineHeight = 29.sp,
+        Text(title, color = FD.OnHeader, style = MaterialTheme.typography.headlineMedium, fontSize = 25.sp, lineHeight = 29.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
-            // The full width: sized to its own text, a Hindi title could split one word over two lines.
-            modifier = Modifier.fillMaxWidth().semantics { heading() })
-        if (!subtitle.isNullOrBlank()) Text(subtitle, color = OnPhotoMuted, style = MaterialTheme.typography.bodySmall, fontSize = 14.sp,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            // A set width: sized to its own text, a Hindi title could split one word over two lines.
+            modifier = Modifier.fillMaxWidth(width).semantics { heading() })
+        if (!subtitle.isNullOrBlank()) Text(subtitle, color = FD.OnHeaderMuted, style = MaterialTheme.typography.bodySmall, fontSize = 14.sp,
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(width).padding(top = 3.dp))
     }
 }
-
-private val OnPhotoMuted = Color(0xFFD3DCDA)
 
 /**
  * Page photo under the top bar: it continues the dark bar edge to edge, with a big status line (what's true
@@ -162,7 +167,7 @@ fun FDHeroBanner(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         HeaderPhoto(imageRes)
-        CompositionLocalProvider(LocalContentColor provides FDBrand.White, LocalOnPhoto provides true) {
+        CompositionLocalProvider(LocalContentColor provides FD.OnHeader, LocalOnPhoto provides FD.isDark) {
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .padding(start = if (edge) bleed + 4.dp else 16.dp, end = if (edge) bleed else 16.dp, bottom = 14.dp, top = 18.dp),
@@ -197,8 +202,8 @@ private fun ClassicHeroBanner(
     val shape = RoundedCornerShape(FDRadius.Card)
     val boxContent: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().heightIn(min = height.coerceAtLeast(168.dp))) {
-            Image(painterResource(LocalFeatureHero.current ?: imageRes), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.matchParentSize().background(heroScrim()))
+            Image(painterResource(FeatureHeroes.themed(LocalFeatureHero.current ?: imageRes)), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            if (FD.isDark) Box(Modifier.matchParentSize().background(heroScrim())) else LightScrim()
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -206,13 +211,14 @@ private fun ClassicHeroBanner(
                 if (leadingOverlay != null) leadingOverlay()
                 if (!badge.isNullOrBlank()) HeroBadge(badge)
                 Text(
-                    title, color = FDBrand.White, style = MaterialTheme.typography.headlineSmall,
+                    title, color = FD.OnHeader, style = MaterialTheme.typography.headlineSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle, color = Color(0xFFD6E0DE), style = MaterialTheme.typography.bodySmall, maxLines = 3,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(subtitle, color = FD.OnHeaderMuted, style = MaterialTheme.typography.bodySmall, maxLines = 3,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(if (besideSubject()) 0.66f else 1f))
+                        if (besideSubject()) Spacer(Modifier.weight(0.34f))
                     } else Spacer(Modifier.weight(1f))
                     if (!ctaLabel.isNullOrBlank() && onCta != null) {
                         Spacer(Modifier.width(10.dp))
@@ -223,9 +229,9 @@ private fun ClassicHeroBanner(
         }
     }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FDBrand.Charcoal) { boxContent() }
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = if (FD.isDark) FDBrand.Charcoal else FD.Header) { boxContent() }
     } else {
-        Surface(modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = FDBrand.Charcoal) { boxContent() }
+        Surface(modifier = modifier.fillMaxWidth().clip(shape), shape = shape, color = if (FD.isDark) FDBrand.Charcoal else FD.Header) { boxContent() }
     }
 }
 
@@ -256,7 +262,7 @@ fun FDHeroCoverCard(
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().clipToBounds().heightIn(min = coverHeight.coerceIn(96.dp, 120.dp))) {
                 HeaderPhoto(imageRes)
-                CompositionLocalProvider(LocalContentColor provides FDBrand.White, LocalOnPhoto provides true) {
+                CompositionLocalProvider(LocalContentColor provides FD.OnHeader, LocalOnPhoto provides FD.isDark) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -277,8 +283,8 @@ fun FDHeroCoverCard(
 }
 
 /**
- * Header of the main tabs and of first setup: an edge-to-edge dark photo with [leading] (back or your picture)
- * and round [actions] on top, then a white [title] and one line about the page. [content] adds anything else
+ * Header of the main tabs and of first setup: an edge-to-edge photo with [leading] (back or your picture)
+ * and round [actions] on top, then a [title] and one line about the page. [content] adds anything else
  * under it. It ends in a clean edge, and the cards start right below.
  */
 @Composable
@@ -294,7 +300,7 @@ fun FDHeroHeader(
 ) {
     Box(modifier.fillMaxWidth().clipToBounds().heightIn(min = height)) {
         HeaderPhoto(imageRes)
-        CompositionLocalProvider(LocalContentColor provides FDBrand.White, LocalOnPhoto provides true) {
+        CompositionLocalProvider(LocalContentColor provides FD.OnHeader, LocalOnPhoto provides FD.isDark) {
             Column(Modifier.fillMaxWidth().heightIn(min = height), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 12.dp, top = 6.dp),
@@ -325,8 +331,8 @@ fun HeroEyebrow(text: String, color: Color = if (LocalOnPhoto.current) FDBrand.N
 /** Round translucent icon button that sits on top of hero photos. */
 @Composable
 fun HeroIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = Color(0xFF2A3335).copy(alpha = 0.72f), modifier = Modifier.padding(start = 6.dp).size(44.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription, tint = FDBrand.White, modifier = Modifier.size(21.dp)) }
+    Surface(onClick = onClick, shape = CircleShape, color = FD.HeaderButton, modifier = Modifier.padding(start = 6.dp).size(44.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription, tint = FD.OnHeader, modifier = Modifier.size(21.dp)) }
     }
 }
 
@@ -728,15 +734,15 @@ fun FDBrandHero(
 ) {
     Box(modifier.fillMaxWidth().clipToBounds().heightIn(min = height)) {
         HeaderPhoto(imageRes, photoAlignment)
-        CompositionLocalProvider(LocalContentColor provides FDBrand.White, LocalOnPhoto provides true) {
+        CompositionLocalProvider(LocalContentColor provides FD.OnHeader, LocalOnPhoto provides FD.isDark) {
             Column(Modifier.fillMaxWidth().heightIn(min = height), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     leading()
                     BrandLogo(34.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text("FitDecoded", style = MaterialTheme.typography.titleLarge, color = FDBrand.White)
+                    Text("FitDecoded", style = MaterialTheme.typography.titleLarge, color = FD.OnHeader)
                 }
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+                Column(Modifier.fillMaxWidth().then(lightTextBacking(FD.Header)).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
             }
         }
@@ -759,11 +765,11 @@ fun BrandHeadline(modifier: Modifier = Modifier) {
     androidx.compose.material3.Text(
         androidx.compose.ui.text.buildAnnotatedString {
             append("Eat right. Train smart.\n")
-            withStyle(androidx.compose.ui.text.SpanStyle(color = FDBrand.NeonLime)) { append("Decode your fitness.") }
+            withStyle(androidx.compose.ui.text.SpanStyle(color = FD.Accent)) { append("Decode your fitness.") }
         },
         modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 31.sp),
-        color = FDBrand.White,
+        color = FD.OnHeader,
     )
 }
 
@@ -771,7 +777,7 @@ fun BrandHeadline(modifier: Modifier = Modifier) {
 @Composable
 fun BrandTagline(modifier: Modifier = Modifier) {
     Text("Food, workouts and an AI coach in one app, so you always know what to eat and how to train.",
-        modifier = modifier, style = MaterialTheme.typography.bodySmall, color = OnPhotoMuted)
+        modifier = modifier, style = MaterialTheme.typography.bodySmall, color = FD.OnHeaderMuted)
 }
 
 /** Glassy stat tile for hero feature strips. */
@@ -788,7 +794,6 @@ fun HeroStat(value: String, caption: String, modifier: Modifier = Modifier) {
  * Light theme only: a soft light backing behind hero text, fading in just above it, so dark text stays readable
  * over any photo however tall the text gets (large fonts, small screens, long translations).
  */
-@Composable
 private fun lightTextBacking(color: Color): Modifier = if (FD.isDark) Modifier else Modifier.drawBehind {
     val lead = 24.dp.toPx()
     drawRect(

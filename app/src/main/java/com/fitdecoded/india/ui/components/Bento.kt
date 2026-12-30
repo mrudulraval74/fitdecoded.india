@@ -388,8 +388,8 @@ private fun IconCell(item: GridItem, room: Dp, modifier: Modifier) {
 
 /** An icon in a pale circle, as used in grids and lists. */
 @Composable
-fun RoundIcon(icon: ImageVector, size: Dp = 38.dp, tint: Color = FD.Text) {
-    Box(Modifier.size(size).clip(CircleShape).background(FD.CardRaised), contentAlignment = Alignment.Center) {
+fun RoundIcon(icon: ImageVector, size: Dp = 38.dp, tint: Color = FD.Icon) {
+    Box(Modifier.size(size).clip(CircleShape).background(FD.IconCircle), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.48f))
     }
 }
@@ -435,7 +435,7 @@ fun FoldRows(rows: List<@Composable () -> Unit>) = rows.forEach { row -> RowDivi
 /** A row in a [ListCard]: round icon, title, one line, and a value, button or arrow at the end. */
 @Composable
 fun ListRow(
-    icon: ImageVector, title: String, sub: String? = null, tint: Color = FD.Text,
+    icon: ImageVector, title: String, sub: String? = null, tint: Color = FD.Icon,
     trailing: @Composable () -> Unit = { Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint) }, onClick: (() -> Unit)? = null,
 ) {
     Row(
