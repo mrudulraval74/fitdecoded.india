@@ -74,7 +74,7 @@ private fun showsBar(r: String?) = isTabRoot(r)
  * sometimes did nothing: most often after opening Food from the Today page (a day in the week strip,
  * the calories card or Today's meals) rather than from the tab bar.
  */
-private fun NavHostController.switchTab(route: String) {
+private fun NavHostController.switchTab(route: String, restore: Boolean = true) {
     val start = graph.findStartDestination()
     // Going "to" the start tab (Today) is just going back to it. Navigating to it with a saved-state pop left a
     // copy whose data never loaded (seen when a reminder notification opened the app with route=home).
@@ -82,7 +82,7 @@ private fun NavHostController.switchTab(route: String) {
     navigate(route) {
         popUpTo(start.id) { saveState = true }
         launchSingleTop = true
-        restoreState = route != start.route
+        restoreState = restore && route != start.route
     }
 }
 
@@ -107,7 +107,8 @@ fun AppNav(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
         repeat(2) { withFrameNanos { } }
         if (target.isNotBlank() && target != route) {
             if (isTabRoot(target)) {
-                nav.switchTab(target)
+                // The tab itself, not the page last left open inside it.
+                nav.switchTab(target, restore = false)
             } else {
                 nav.navigate(target) { launchSingleTop = true }
             }

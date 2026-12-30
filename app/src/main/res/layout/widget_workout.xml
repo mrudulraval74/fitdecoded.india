@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wk_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/wg_dark_bg" android:clipToOutline="true">
-<ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:alpha="0.7" android:src="@drawable/widget_barbell" android:importantForAccessibility="no" />
-<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp">
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-      <TextView android:id="@+id/wk_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Push day" android:textColor="@color/wg_white" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:letterSpacing="-0.04" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" />
-      <Chronometer android:id="@+id/wk_timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/wg_white" android:textSize="32sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:letterSpacing="-0.04" android:includeFontPadding="false" android:visibility="gone" />
-      <TextView android:id="@+id/wk_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6 exercises, 45 min" android:textColor="@color/wg_white_muted" android:textSize="14sp" android:layout_marginTop="4dp" android:maxLines="1" />
-    </LinearLayout>
-    <TextView android:id="@+id/wk_btn" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@drawable/wg_pill_lime" android:gravity="center" android:paddingLeft="16dp" android:paddingRight="16dp" android:text="Start" android:textColor="@color/wg_on_water" android:textSize="15sp" android:textStyle="bold" />
-  </LinearLayout>
-  <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
-  <ImageView android:id="@+id/wk_strip" android:layout_width="match_parent" android:layout_height="52dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
-  <LinearLayout android:id="@+id/wk_foot" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:visibility="gone">
-    <TextView android:id="@+id/wk_done" android:layout_height="wrap_content" android:text="" android:textColor="@color/wg_white" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" />
-    <TextView android:id="@+id/wk_next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/wg_white" android:textSize="13sp" android:maxLines="1" />
-  </LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wk_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/wg_card_bg" android:orientation="vertical" android:padding="16dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="12dp" android:orientation="vertical">
+<TextView android:id="@+id/wk_title" android:layout_width="match_parent" android:layout_height="30dp" android:text="" android:textColor="@color/wg_text" android:textSize="22sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="22sp" android:letterSpacing="-0.02" android:gravity="center_vertical" />
+<Chronometer android:id="@+id/wk_timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/wg_text" android:textSize="28sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:visibility="gone" />
+<TextView android:id="@+id/wk_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/wg_muted" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" />
 </LinearLayout>
-</FrameLayout>
+<LinearLayout android:id="@+id/wk_btn" android:layout_width="wrap_content" android:minWidth="84dp" android:layout_height="48dp" android:background="@drawable/wg_pill_accent" android:gravity="center" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingRight="10dp"><TextView android:id="@+id/wk_btn_tx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Start" android:textColor="@color/wg_on_accent" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" /></LinearLayout>
+</LinearLayout>
+<FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+<ImageView android:id="@+id/wk_strip" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+<LinearLayout android:id="@+id/wk_foot" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:visibility="gone">
+<TextView android:id="@+id/wk_done" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="@color/wg_text" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" />
+<TextView android:id="@+id/wk_next" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textColor="@color/wg_muted" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="12dp" android:gravity="end" />
+</LinearLayout>
+<FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+<LinearLayout android:id="@+id/wk_wide" android:layout_width="match_parent" android:visibility="gone" android:layout_height="48dp" android:background="@drawable/wg_pill_accent" android:gravity="center" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingRight="10dp"><TextView android:id="@+id/wk_wide_tx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Start" android:textColor="@color/wg_on_accent" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" /></LinearLayout>
+</LinearLayout>

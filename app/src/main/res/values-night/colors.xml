@@ -12,6 +12,7 @@
     <color name="wg_muted">#A3AEB6</color>
     <color name="wg_accent">#B9F36B</color>
     <color name="wg_on_accent">#10151A</color>
+    <color name="wg_water_text">#6AC5F2</color>
     <color name="wg_soft">#223033</color>
     <color name="wg_icon">#F4F7FA</color>
 </resources>

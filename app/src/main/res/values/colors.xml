@@ -16,10 +16,7 @@
     <color name="wg_on_accent">#FFFFFF</color>
     <color name="wg_soft">#EDF1F0</color>
     <color name="wg_icon">#10151A</color>
-    <color name="wg_dark_card">#0E1417</color>
-    <color name="wg_lime">#B9F36B</color>
+    <color name="wg_water_text">#0B6A9C</color>
     <color name="wg_water_btn">#6AC5F2</color>
     <color name="wg_on_water">#0B2533</color>
-    <color name="wg_white">#FFFFFF</color>
-    <color name="wg_white_muted">#C9D1D6</color>
 </resources>
