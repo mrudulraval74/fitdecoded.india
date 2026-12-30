@@ -363,6 +363,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-35 | Long streak alone earns no XP | 0 XP | Unit | PASS (`RewardsTest.aLongStreakAloneEarnsNoXpOrRewards`) |
 | H-36 | Levels need steadily more XP | Increasing | Unit | PASS (`RewardsTest.levelsNeedSteadilyMoreXp`) |
 | H-37 | Badges for streaks | Awarded | Unit | PASS (`CoachFeaturesTest.streaksAndBadges`) |
+| H-38 | Same night from two watch apps, naps and time awake | Counted once; awake time left out | Unit | PASS (`WatchDataTest`) |
+| H-39 | Empty box on Watch & health | Says why: not shared, not allowed, or couldn't read | Unit | PASS (`WatchDataTest.everyEmptyBoxSaysWhy`) |
+| H-40 | Heart rate, HRV, blood oxygen and sleep from a real watch | Values show once the watch app shares them | Manual | NOT RUN |
 
 ## I. Medical, safety & care
 

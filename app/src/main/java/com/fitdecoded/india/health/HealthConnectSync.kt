@@ -20,7 +20,10 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.aggregate.AggregateMetric
+import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -85,7 +88,41 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
     suspend fun granted(): Set<String> = if (!isAvailable()) emptySet() else HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
     suspend fun hasPermissions(): Boolean = granted().any { it in permissions }
 
-    data class Result(val imported: Int, val exported: Int, val skipped: List<String>)
+    /** [skipped] are types the user has not allowed; [failed] are allowed ones that could not be read or written this time. */
+    data class Result(val imported: Int, val exported: Int, val skipped: List<String>, val failed: List<String> = emptyList())
+
+    /** Looks at what Health Connect holds for each box on the Watch & health page, and which apps wrote it. */
+    suspend fun inspect(days: Int = 30): Map<WatchMetric, MetricCheck> {
+        if (!isAvailable()) return emptyMap()
+        val g = granted()
+        if (g.none { it in permissions }) return emptyMap()
+        val client = HealthConnectClient.getOrCreate(context)
+        val range = TimeRangeFilter.after(Instant.ofEpochMilli(Dates.startOfDayMillis(Dates.today() - days + 1)))
+        suspend fun <T : Record> check(type: KClass<T>): MetricCheck {
+            if (HealthPermission.getReadPermission(type) !in g) return MetricCheck(MetricCheck.State.NOT_ALLOWED)
+            suspend fun apps(only: Set<DataOrigin>, size: Int) = client.readRecords(
+                ReadRecordsRequest(type, range, dataOriginFilter = only, ascendingOrder = false, pageSize = size),
+            ).records.map { it.metadata.dataOrigin.packageName }.filter { it != context.packageName }.toSet()
+            return try {
+                val recent = apps(emptySet(), 100)
+                // The phone can write steps every minute, so a watch app's own entries may be further back.
+                val watch = if (recent.isNotEmpty() && recent.all(WatchData::isPhone)) apps(WatchData.knownApps.map { DataOrigin(it) }.toSet(), 1) else emptySet()
+                MetricCheck(if (recent.isEmpty()) MetricCheck.State.EMPTY else MetricCheck.State.FOUND, recent + watch)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { MetricCheck(MetricCheck.State.FAILED) }
+        }
+        return WatchMetric.entries.associateWith { m ->
+            when (m) {
+                WatchMetric.STEPS -> check(StepsRecord::class)
+                WatchMetric.DISTANCE -> check(DistanceRecord::class)
+                WatchMetric.ACTIVE_ENERGY -> check(ActiveCaloriesBurnedRecord::class)
+                WatchMetric.RESTING_HR -> check(RestingHeartRateRecord::class)
+                WatchMetric.HEART_RATE -> check(HeartRateRecord::class)
+                WatchMetric.HRV -> check(HeartRateVariabilityRmssdRecord::class)
+                WatchMetric.BLOOD_OXYGEN -> check(OxygenSaturationRecord::class)
+                WatchMetric.SLEEP -> check(SleepSessionRecord::class)
+            }
+        }
+    }
 
     /**
      * Syncs the last [days] days both ways. With [background] true (no app on screen), reads happen only if the user
@@ -107,26 +144,28 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
         val range = TimeRangeFilter.after(fromInstant)
         val own = context.packageName
         var imported = 0; var exported = 0
-        val skipped = mutableListOf<String>()
+        val skipped = mutableListOf<String>(); val failed = mutableListOf<String>()
         // One failing data type (e.g. a permission revoked mid-sync) must not stop the others.
         suspend fun part(label: String, block: suspend () -> Unit) {
-            runCatching { block() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; skipped += label }
+            runCatching { block() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; failed += label }
         }
 
         suspend fun metric(day: Long, type: String, v: Double?) { if (v != null && v > 0) { repo.healthDao.upsert(HealthMetric(epochDay = day, type = type, value = v)); imported++ } }
 
         // ---- Daily aggregates (steps / distance / calories / heart rate), one call per day bucket ----
-        val metrics = buildSet {
+        // Heart rate is asked for apart from steps, so a problem with one never empties the other.
+        suspend fun daily(metrics: Set<AggregateMetric<*>>, use: suspend (Long, AggregationResult) -> Unit) {
+            val start = LocalDate.ofEpochDay(fromDay).atStartOfDay(); val end = LocalDate.ofEpochDay(today + 1).atStartOfDay()
+            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(metrics, TimeRangeFilter.between(start, end), Period.ofDays(1)))
+                .forEach { use(it.startTime.toLocalDate().toEpochDay(), it.result) }
+        }
+        val activity = buildSet<AggregateMetric<*>> {
             if (canRead(StepsRecord::class)) add(StepsRecord.COUNT_TOTAL)
             if (canRead(DistanceRecord::class)) add(DistanceRecord.DISTANCE_TOTAL)
             if (canRead(ActiveCaloriesBurnedRecord::class)) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
-            if (canRead(HeartRateRecord::class)) { add(HeartRateRecord.BPM_AVG); add(HeartRateRecord.BPM_MIN); add(HeartRateRecord.BPM_MAX) }
-            if (canRead(RestingHeartRateRecord::class)) add(RestingHeartRateRecord.BPM_AVG)
         }
-        if (metrics.isNotEmpty()) part("Steps & heart rate") {
-            val start = LocalDate.ofEpochDay(fromDay).atStartOfDay(); val end = LocalDate.ofEpochDay(today + 1).atStartOfDay()
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(metrics, TimeRangeFilter.between(start, end), Period.ofDays(1))).forEach { b ->
-                val day = b.startTime.toLocalDate().toEpochDay(); val r = b.result
+        if (activity.isNotEmpty()) part("Steps") {
+            daily(activity) { day, r ->
                 val steps = r[StepsRecord.COUNT_TOTAL]
                 val km = r[DistanceRecord.DISTANCE_TOTAL]?.inKilometers
                 val kcal = r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
@@ -136,10 +175,17 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
                         activeKcal = kcal, source = "health_connect", externalId = "steps-$day"))
                 }
                 metric(day, "steps", steps?.toDouble()); metric(day, "distance_km", km); metric(day, "active_kcal", kcal)
-                metric(day, "avg_hr", r[HeartRateRecord.BPM_AVG]?.toDouble()); metric(day, "min_hr", r[HeartRateRecord.BPM_MIN]?.toDouble())
-                metric(day, "max_hr", r[HeartRateRecord.BPM_MAX]?.toDouble()); metric(day, "resting_hr", r[RestingHeartRateRecord.BPM_AVG]?.toDouble())
             }
         }
+        if (canRead(HeartRateRecord::class)) part("Heart rate") {
+            daily(setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX)) { day, r ->
+                metric(day, "avg_hr", r[HeartRateRecord.BPM_AVG]?.toDouble()); metric(day, "min_hr", r[HeartRateRecord.BPM_MIN]?.toDouble())
+                metric(day, "max_hr", r[HeartRateRecord.BPM_MAX]?.toDouble())
+            }
+        } else if (mayRead) skipped += "Heart rate"
+        if (canRead(RestingHeartRateRecord::class)) part("Resting heart rate") {
+            daily(setOf(RestingHeartRateRecord.BPM_AVG)) { day, r -> metric(day, "resting_hr", r[RestingHeartRateRecord.BPM_AVG]?.toDouble()) }
+        } else if (mayRead) skipped += "Resting heart rate"
 
         // ---- HRV and SpO₂: daily averages of samples ----
         if (canRead(HeartRateVariabilityRmssdRecord::class)) part("HRV") {
@@ -153,9 +199,14 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
 
         // ---- Sleep: total minutes per wake-up day; also fills the Sleep log when the user hasn't logged that night ----
         if (canRead(SleepSessionRecord::class)) part("Sleep") {
-            readAll(client, SleepSessionRecord::class, range).filter { it.metadata.dataOrigin.packageName != own }
-                .groupBy { Dates.dayOf(it.endTime.toEpochMilli()) }.forEach { (d, l) ->
-                    metric(d, "sleep_min", l.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000.0 })
+            // Reads from a day earlier: a night belongs to the day you wake up, but it starts the evening before.
+            readAll(client, SleepSessionRecord::class, TimeRangeFilter.after(Instant.ofEpochMilli(Dates.startOfDayMillis(fromDay - 1))))
+                .filter { it.metadata.dataOrigin.packageName != own }
+                .groupBy { Dates.dayOf(it.endTime.toEpochMilli()) }.filterKeys { it >= fromDay }.forEach { (d, l) ->
+                    metric(d, "sleep_min", WatchData.sleepMinutes(l.map { s ->
+                        SleepSpan(s.startTime.toEpochMilli(), s.endTime.toEpochMilli(),
+                            s.stages.filter { it.stage in AWAKE_STAGES }.map { it.startTime.toEpochMilli() to it.endTime.toEpochMilli() })
+                    }))
                     val main = l.maxBy { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() }
                     if (repo.healthDao.sleepCount(d) == 0) repo.lifestyleDao.insertSleep(SleepEntry(epochDay = d, sleepStart = main.startTime.toEpochMilli(),
                         sleepEnd = main.endTime.toEpochMilli(), quality = 3, notes = HC_SLEEP_NOTE))
@@ -274,7 +325,7 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
                     }
                 })
         }
-        return Result(imported, exported, skipped.distinct())
+        return Result(imported, exported, skipped.distinct(), failed.distinct())
     }
 
     /** One record to write: its stable id, its day, a fingerprint of its content, and how to build it. */
@@ -333,6 +384,7 @@ class HealthConnectSync(private val context: Context, private val repo: FitRepos
     companion object {
         private const val LEDGER = "hc_export_ledger"
         const val HC_SLEEP_NOTE = "From Health Connect (quality not rated)"
+        private val AWAKE_STAGES = setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
         /** One sync at a time across the screen loop, the "Sync now" button and the background worker. */
         private val lock = Mutex()
 
