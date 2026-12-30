@@ -219,7 +219,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 else -> "%,d kcal over your target today".format(-kcalLeft)
             },
             leading = {
-                ProfileAvatar(profile?.name, 42.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open profile and settings") { nav(R.settings()) })
+                com.fitdecoded.india.ui.screens.account.ProfileMenuButton(profile?.name, nav)
             },
             actions = {
                 StreakChip(activeStreak) { nav(R.CHALLENGES) }
