@@ -30,26 +30,36 @@ object ShareCardFactory {
     internal fun workoutWord(name: String): String =
         name.trim().replace(Regex("(?i)\\s+(day|workout|session)$"), "").ifBlank { "Workout" }
 
+    /** The heaviest working set. With the same weight, the one with more reps. Null when nothing was lifted. */
+    internal fun bestSet(sets: List<SetRow>): SetRow? = sets
+        .filter { !TrainingMath.isWarmupRow(it) && it.trackingType == "weight_reps" && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+        .maxWithOrNull(compareBy({ it.weightKg }, { it.reps }))
+
+    /** 135 lb is stored in kg and comes back as 134.9999, which has to read 135. */
+    private fun oneDecimal(v: Double): String = ((v * 10).roundToInt() / 10.0).trimmed()
+
     fun workout(s: WorkoutSession, sets: List<SetRow>, newRecords: Int, unitSys: String?): ShareCard {
         val working = sets.count { !TrainingMath.isWarmupRow(it) }
         val minutes = (s.accumulatedActiveMs / 60_000L).toInt().coerceAtLeast(1)
-        val volume = Units.kgToDisplay(TrainingMath.volume(sets), unitSys)
-        val lifted = volume >= 1
+        val best = bestSet(sets)
         val unit = Units.weightUnit(unitSys)
+        val weight = best?.let { oneDecimal(Units.kgToDisplay(it.weightKg!!, unitSys)) }
+        val bestName = best?.let { exerciseWords(it.exerciseName) }.orEmpty()
         val exercises = sets.map { it.exerciseId }.distinct().size
         return ShareCard(
             kind = Kind.WORKOUT, tab = s.name.ifBlank { "Workout" }, title = workoutWord(s.name),
+            // One real set, not the sum over all sets: thousands of kilos look like a mistake to anyone who sees the card.
             // Cardio and bodyweight workouts have no lifted weight, so the time leads.
-            big = if (lifted) number(volume) else "$minutes", unit = if (lifted) unit else "min",
-            label = if (lifted) "lifted in one workout" else "of training, done",
+            big = weight ?: "$minutes", unit = if (best != null) "$unit × ${best.reps}" else "min",
+            label = if (best != null) "best set, $bestName" else "of training, done",
             date = Dates.fmtShort(s.epochDay),
             stats = buildList {
-                if (lifted) add(Stat("$minutes min", "Time"))
+                if (best != null) add(Stat("$minutes min", "Time"))
                 add(Stat("$working", if (working == 1) "Set" else "Sets"))
                 if (newRecords > 0) add(Stat("$newRecords", if (newRecords == 1) "New record" else "New records"))
                 else if (exercises > 0) add(Stat("$exercises", if (exercises == 1) "Exercise" else "Exercises"))
             },
-            caption = "${s.name} done: " + (if (lifted) "${number(volume)} $unit lifted in $minutes min." else "$minutes min of training."),
+            caption = "${s.name} done in $minutes min." + (if (best != null) " Best set: $weight $unit × ${best.reps}, $bestName." else ""),
             filePrefix = "fitdecoded_workout",
         )
     }
@@ -71,15 +81,14 @@ object ShareCardFactory {
         return "+${gain.trimmed()} ${Units.weightUnit(unitSys)} since ${from.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))}"
     }
 
-    /** One card for an exercise, from its most telling record. Null when there is none. */
+    /** One card for an exercise, from its most telling record. Null when there is none. The highest total is left out: it reads like a mistake on a card. */
     fun record(exercise: String, records: List<PersonalRecord>, history: List<SetRow>, unitSys: String?): ShareCard? {
-        val order = listOf("max_weight", Hyrox.FASTEST, "longest_distance", "max_reps", "longest_duration", "est_1rm", "max_volume")
+        val order = listOf("max_weight", Hyrox.FASTEST, "longest_distance", "max_reps", "longest_duration", "est_1rm")
         val r = records.filter { it.recordType in order }.minByOrNull { order.indexOf(it.recordType) } ?: return null
         val name = exerciseWords(exercise).ifBlank { "personal best" }
         val wUnit = Units.weightUnit(unitSys)
         val (big, unit) = when (r.recordType) {
             "max_weight", "est_1rm" -> Units.kgToDisplay(r.value, unitSys).trimmed() to wUnit
-            "max_volume" -> number(Units.kgToDisplay(r.value, unitSys)) to wUnit
             "max_reps" -> "${r.value.toInt()}" to "reps"
             "longest_duration" -> if (r.value >= 120) Hyrox.clock(r.value.toInt()) to "min" else "${r.value.toInt()}" to "sec"
             "longest_distance" -> "%.1f".format(Locale.US, Units.kmToDisplay(r.value / 1000, unitSys)) to Units.distanceUnit(unitSys)

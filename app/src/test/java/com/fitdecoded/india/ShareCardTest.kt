@@ -63,19 +63,31 @@ class ShareCardTest {
         assertTrue("https://www.facebook.com/" in text)
     }
 
-    @Test fun workoutCardLeadsWithTheLiftedWeight() {
-        val card = ShareCardFactory.workout(session(today, 52), listOf(set(today, 20.0, warmup = true), set(today, 60.0), set(today, 60.0)), 1, null)
+    @Test fun workoutCardLeadsWithTheBestSetAndNeverATotal() {
+        val sets = listOf(set(today, 90.0, warmup = true), set(today, 60.0, reps = 6), set(today, 60.0, reps = 8), set(today, 50.0, reps = 12))
+        val card = ShareCardFactory.workout(session(today, 52), sets, 1, null)
         assertEquals("Push", card.title)
-        assertEquals("1,200", card.big)
-        assertEquals("kg", card.unit)
-        assertTrue(ShareCard.Stat("2", "Sets") in card.stats)
-        assertTrue(ShareCard.Stat("1", "New record") in card.stats)
+        assertEquals("60 kg × 8", card.bigWithUnit)
+        assertEquals("best set, barbell bench press", card.label)
+        assertEquals("Push day done in 52 min. Best set: 60 kg × 8, barbell bench press.", card.caption)
+        assertEquals(listOf(ShareCard.Stat("52 min", "Time"), ShareCard.Stat("3", "Sets"), ShareCard.Stat("1", "New record")), card.stats)
+    }
+
+    @Test fun bestSetReadsWellInPounds() {
+        val card = ShareCardFactory.workout(session(today, 52), listOf(set(today, 135 / 2.2046226218)), 0, "imperial")
+        assertEquals("135 lb × 10", card.bigWithUnit)
+    }
+
+    @Test fun setsWithoutRepsOrWeightAreNotTheBestSet() {
+        assertNull(ShareCardFactory.bestSet(listOf(set(today, 80.0, reps = 0), set(today, 0.0), set(today, null))))
+        assertNull(ShareCardFactory.bestSet(listOf(set(today, 80.0).copy(trackingType = "bodyweight_reps"))))
     }
 
     @Test fun workoutWithoutWeightsLeadsWithTime() {
         val card = ShareCardFactory.workout(session(today, 30, "Yoga session"), listOf(set(today, null)), 0, null)
         assertEquals("Yoga", card.title)
         assertEquals("30 min", card.bigWithUnit)
+        assertEquals("Yoga session done in 30 min.", card.caption)
         assertFalse(card.stats.any { it.label == "Time" })
         assertEquals("Workout", ShareCardFactory.workoutWord("  "))
     }
