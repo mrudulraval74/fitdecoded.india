@@ -8,6 +8,15 @@ auth_welcome, coach_ai, fasting_habits, fuel_nutrition, health_wellness, home_to
 - **No stock photos:** the app contains no stock or third-party photos. Photos tried on 16 Dec 2026 were removed before release.
 - **Checked on 16 Dec 2026:** none of the images shows a visible brand logo, trademark, text or a recognisable public figure.
 
+The share cards use four pictures in the same folder, `share_*.webp`. Each is cut from one of the hero photos above, so no new source or licence applies:
+
+| Picture | Cut from |
+| --- | --- |
+| `share_athlete_front` | `hero_auth_welcome` |
+| `share_athlete_back` | `hero_progress_transform` |
+| `share_bowl` | `hero_fuel_nutrition` |
+| `share_texture` | `hero_profile_identity` |
+
 Before adding an image, record its source and licence here. For AI images, record the tool, and check that its terms allow commercial use.
 
 ## Exercise photos

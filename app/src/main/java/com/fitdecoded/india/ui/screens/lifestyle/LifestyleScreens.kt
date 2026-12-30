@@ -135,14 +135,14 @@ fun SleepScreen(back: () -> Unit) {
                 val hm = { m: Int -> "${m / 60}h ${m % 60}m" }
                 val last = entries.first()
                 val week = entries.filter { it.epochDay > Dates.today() - 7 }
-                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "SLEEP", headline = hm(mins(last)) + " last night", subline = Dates.fmtDow(last.epochDay),
-                    rows = buildList {
-                        add("Quality" to listOf("poor", "poor", "fair", "okay", "good", "great")[last.quality.coerceIn(0, 5)])
-                        if (week.size > 1) add("7-night average" to hm(week.map(mins).average().toInt()))
-                        if (week.isNotEmpty()) add("Nights over 7 h" to "${week.count { mins(it) >= 420 }} of ${week.size}")
-                        add("Nights logged" to "${entries.size}")
+                com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Sleep", "Sleep", hm(mins(last)), "", "of sleep last night", date = Dates.fmtShort(last.epochDay),
+                    stats = buildList {
+                        add(com.fitdecoded.india.backup.ShareCard.Stat(listOf("Poor", "Poor", "Fair", "Okay", "Good", "Great")[last.quality.coerceIn(0, 5)], "Quality"))
+                        if (week.size > 1) add(com.fitdecoded.india.backup.ShareCard.Stat(hm(week.map(mins).average().toInt()), "7-night average"))
+                        if (week.isNotEmpty()) add(com.fitdecoded.india.backup.ShareCard.Stat("${week.count { mins(it) >= 420 }} of ${week.size}", "Nights over 7 h"))
                     },
+                    picture = com.fitdecoded.india.R.drawable.hero_health_wellness, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.REST,
                     caption = "Slept ${hm(mins(last))} last night. Recovery starts in bed.", filePrefix = "fitdecoded_sleep",
                 )
             }
@@ -347,16 +347,17 @@ fun ActivityScreen(back: () -> Unit) {
             val week = (0 until 7).map { stepsOn(today - it) }
             if (week.sum() == 0) null else {
                 val km = entries.filter { it.epochDay > today - 7 }.sumOf { it.distanceKm ?: 0.0 }
-                com.fitdecoded.india.backup.ShareCardExporter.StatCard(
-                    badge = "STEPS & CARDIO", headline = if (week[0] > 0) "%,d steps today".format(week[0]) else "%,d steps this week".format(week.sum()),
-                    rows = buildList {
-                        add("This week" to "%,d steps".format(week.sum()))
-                        add("Daily average" to "%,d".format(week.sum() / 7))
-                        add("Best day" to "%,d".format(week.max()))
-                        if (km > 0) add("Distance" to Units.fmtDistance(km, unitSys) + " this week")
-                        add("10k days" to "${week.count { it >= 10_000 }} of 7")
+                val fmt = { n: Int -> "%,d".format(java.util.Locale.US, n) }
+                com.fitdecoded.india.backup.ShareCard(
+                    com.fitdecoded.india.backup.ShareCard.Kind.STATS, "Steps", "Steps", fmt(if (week[0] > 0) week[0] else week.sum()), "", if (week[0] > 0) "steps today" else "steps this week",
+                    stats = buildList {
+                        if (week[0] > 0) add(com.fitdecoded.india.backup.ShareCard.Stat(fmt(week.sum()), "This week"))
+                        add(com.fitdecoded.india.backup.ShareCard.Stat(fmt(week.max()), "Best day"))
+                        if (km > 0) add(com.fitdecoded.india.backup.ShareCard.Stat(Units.fmtDistance(km, unitSys), "Distance"))
+                        else add(com.fitdecoded.india.backup.ShareCard.Stat("${week.count { it >= 10_000 }} of 7", "10k days"))
                     },
-                    caption = "%,d steps this week. Keep moving.".format(week.sum()), filePrefix = "fitdecoded_steps",
+                    picture = com.fitdecoded.india.R.drawable.hero_home_today, quotes = com.fitdecoded.india.backup.ShareQuotes.Theme.HABIT,
+                    caption = "${fmt(week.sum())} steps this week. Keep moving.", filePrefix = "fitdecoded_steps",
                 )
             }
         }
