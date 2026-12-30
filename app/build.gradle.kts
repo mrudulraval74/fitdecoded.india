@@ -39,6 +39,8 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("supabase.url", "")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localProps.getProperty("supabase.key", "")}\"")
         // OAuth "Web application" client ID from Google Cloud; empty hides "Continue with Google".
+        // The button is also hidden until google.signin.enabled=true, even when the client ID is set.
+        buildConfigField("boolean", "GOOGLE_SIGN_IN_ENABLED", localProps.getProperty("google.signin.enabled", "false"))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("google.web.client.id", "")}\"")
     }
 

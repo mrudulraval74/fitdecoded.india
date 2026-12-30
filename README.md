@@ -49,7 +49,9 @@ sdk.dir=C:/path/to/Android/Sdk
 gemini.api.key=            # optional, debug builds only; release builds never embed it
 supabase.url=              # optional; enables accounts and sync
 supabase.key=              # Supabase publishable key
-google.web.client.id=      # optional; shows "Continue with Google"
+google.web.client.id=      # optional; needed for "Continue with Google"
+# true shows "Continue with Google" (hidden for now)
+google.signin.enabled=false
 accounts.enabled=true      # default; set false to hide sign-in entirely
 
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk

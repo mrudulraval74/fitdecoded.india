@@ -91,7 +91,7 @@ fun AuthScreen(onDone: () -> Unit, onBack: (() -> Unit)? = null) {
 
     val emailFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var showRestoreInfo by remember { mutableStateOf(false) }
-    val googleOn = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+    val googleOn = BuildConfig.GOOGLE_SIGN_IN_ENABLED && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
     fun google() {
         busy = true
         scope.launch {
