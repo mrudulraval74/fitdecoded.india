@@ -37,7 +37,7 @@ export async function loadAttention(): Promise<{ todos: Todo[]; badges: Badges }
 
   if (String(cfg["payments.mode"]?.value ?? "play") === "test") todos.push({
     id: "test", tone: "warn", href: "#/settings", action: "Open settings",
-    text: "Test payments are ON. Phones marked as testers get a fake checkout. Turn this off before launch.",
+    text: "Test payments are still on for old app versions. Open Settings and press “Save payments” to switch them off.",
   });
   if (refunds) todos.push({
     id: "refunds", tone: "bad", count: refunds, href: "#/refunds", action: "Review",

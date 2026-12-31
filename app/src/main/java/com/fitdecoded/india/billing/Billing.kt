@@ -27,7 +27,7 @@ import kotlin.coroutines.resume
  * FITDECODED Pro subscription through Google Play Billing (Play's checkout offers Google Pay / UPI, cards and
  * carrier billing). One subscription product, [ProPlans.PRODUCT_ID], whose auto-renewing base plans the owner
  * adds, reprices and removes from the owner console. The app shows whatever plans Play offers (with Play's own
- * localized price), minus any the owner hid; in test mode it shows the console's plans and prices instead.
+ * localized price), minus any the owner hid.
  *
  * Entitlement: Play is the source of truth. The last answer is cached so Pro keeps working offline, and it is
  * re-checked every time the app starts or returns to the foreground. Purchases are acknowledged right away
@@ -36,13 +36,12 @@ import kotlin.coroutines.resume
 class Billing(
     context: Context,
     private val scope: CoroutineScope,
-    /** Owner console settings (payments mode, plan prices, Pro granted by the owner); null before the first sync. */
+    /** Owner console settings (plan names, hidden plans, Pro granted by the owner); null before the first sync. */
     private val remote: () -> com.fitdecoded.india.owner.OwnerSync.RemoteState? = { null },
 ) : PurchasesUpdatedListener {
     /** Receives purchases so the owner console can record income. */
     interface Reporter {
         fun purchase(provider: String, plan: String?, orderId: String, amountInr: Double?, purchaseToken: String?, periodEnd: Long?)
-        fun testCancelled(orderId: String?)
     }
     var reporter: Reporter? = null
 
@@ -63,21 +62,22 @@ class Billing(
 
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("fd_billing", Context.MODE_PRIVATE)
-    // Pro, the trial and the test plan are saved signed with a Keystore key, so editing these settings (e.g. on a
+    // Pro and the trial are saved signed with a Keystore key, so editing these settings (e.g. on a
     // rooted phone) can't switch Pro on. Values saved unsigned by older versions are dropped: Play and the server
-    // give the real answer again on the next sync.
+    // give the real answer again on the next sync. Plans from the old test checkout are dropped too.
     private val sealed = com.fitdecoded.india.util.SealedPrefs(prefs).also {
-        prefs.edit().remove(OLD_KEY_PRO).remove(OLD_KEY_TEST_EXPIRY).remove(OLD_KEY_TRIAL_UNTIL).apply()
+        prefs.edit().apply {
+            remove(OLD_KEY_PRO); remove(OLD_KEY_TRIAL_UNTIL)
+            if (OLD_TEST_KEYS.any(prefs::contains)) {
+                OLD_TEST_KEYS.forEach(::remove)
+                remove(KEY_PLAN); remove(KEY_PLAN_PERIOD); remove(KEY_PLAN_LABEL)
+            }
+        }.apply()
     }
     // End dates are checked against a clock that doesn't go backwards, so setting the phone's date back doesn't
-    // bring an ended trial, grant or test plan back.
+    // bring an ended trial or grant back.
     private val clock = com.fitdecoded.india.util.TrustedClock.get(context)
-    /**
-     * Test payments: a dummy in-app checkout stands in for Google Play and nothing is charged. Only on while the owner
-     * has switched "Test payments" on in the owner console; otherwise (and before the first sync) it's real Google Play.
-     */
-    val testMode: Boolean get() = remote()?.let { it.paymentsMode == "test" && it.paymentsTester } == true
-    private fun localPro(): Boolean = if (testMode) testProActive() else sealed.getBoolean(KEY_PRO) == true
+    private fun localPro(): Boolean = sealed.getBoolean(KEY_PRO) == true
     /** True while the owner has given this install Pro from the console. */
     val grantedByOwner: Boolean get() = remote()?.grantActiveAt(clock.now()) == true
     private val _isPro = MutableStateFlow(localPro() || trialActive() || debugProPref || grantedByOwner)
@@ -106,12 +106,6 @@ class Billing(
         debugProPref = on
         recompute()
     }
-
-    // ---------------- Test payments ----------------
-    private fun testProActive(): Boolean = (sealed.getLong(KEY_TEST_EXPIRY) ?: 0L) > clock.now()
-
-    /** When the current test subscription ends (epoch ms), or null. */
-    val testExpiry: Long? get() = (sealed.getLong(KEY_TEST_EXPIRY) ?: 0L).takeIf { it > clock.now() }
 
     /** Re-evaluates Pro after a purchase, cancellation or new owner settings. */
     fun recompute() { _isPro.value = localPro() || trialActive() || debugProPref || grantedByOwner }
@@ -147,17 +141,6 @@ class Billing(
         trialUntil?.let { runCatching { com.fitdecoded.india.notify.TrialReminder.schedule(appContext, it, clock.now()) } }
     }
 
-    /** Test mode: the console's plans and prices (the built-in four before the first sync). */
-    private fun testOffers(): List<Offer> {
-        val cfg = remote()?.plans.orEmpty()
-        val plans = if (cfg.isEmpty()) ProPlans.defaults.map { it to it.suggestedInr.toDouble() }
-        else cfg.filter { it.shown }.map { c -> ProPlans.fromBasePlanId(c.key.replace('_', '-'), c.period, c.label) to (c.priceInr ?: 0.0) }
-        return plans.map { (plan, inr) ->
-            val micros = (inr * 1_000_000).toLong()
-            Offer(plan, ProPlans.formatMicros(micros, "INR"), micros, "INR", null, null)
-        }.sortedBy { it.plan.months }
-    }
-
     /** Whether the owner shows this Play base plan in the app. Before the first sync every plan is shown. */
     private fun shownByOwner(basePlanId: String): Boolean {
         val cfg = remote()?.plans.orEmpty()
@@ -170,30 +153,6 @@ class Billing(
         _activePlan.value = plan
     }
 
-    /** Dummy checkout succeeded: unlock Pro for the plan's length. No money moves. */
-    fun completeTestPurchase(plan: ProPlans.Plan) {
-        if (!testMode) return
-        val until = ProPlans.addPeriod(clock.now(), plan.period)
-        val orderId = "test-" + java.util.UUID.randomUUID()
-        sealed.putLong(prefs.edit(), KEY_TEST_EXPIRY, until).putString(KEY_TEST_ORDER, orderId).apply()
-        rememberPlan(plan)
-        recompute()
-        _events.value = Event.Purchased
-        reporter?.purchase("test", plan.key, orderId, null, null, until)
-    }
-
-    /** Dummy checkout declined, to test the failure message. */
-    fun failTestPurchase() { if (testMode) _events.value = Event.Failed("Test payment declined. No money was charged.") }
-
-    /** Ends the test subscription now, so the free experience can be tested again. */
-    fun cancelTestPurchase() {
-        if (!testMode) return
-        val order = prefs.getString(KEY_TEST_ORDER, null)
-        sealed.putLong(prefs.edit(), KEY_TEST_EXPIRY, null).remove(KEY_TEST_ORDER).apply()
-        rememberPlan(null)
-        recompute()
-        reporter?.testCancelled(order)
-    }
     val debugOverride: Boolean get() = debugProPref
 
     fun clearEvent() { _events.value = null }
@@ -216,12 +175,6 @@ class Billing(
     fun refresh() { scope.launch { runCatching { refreshNow() } } }
 
     suspend fun refreshNow() {
-        if (testMode) {
-            _offers.value = testOffers()
-            if (!testProActive()) rememberPlan(null)
-            recompute()
-            return
-        }
         if (!connect()) return
         loadOffers()
         val purchases = suspendCancellableCoroutine<List<Purchase>?> { cont ->
@@ -257,7 +210,7 @@ class Billing(
 
     /** Opens Play's checkout for [offer]. The result arrives in [events] and [isPro]. */
     fun buy(activity: Activity, offer: Offer) {
-        if (testMode || offer.details == null || offer.offerToken == null) return // test mode uses the dummy checkout
+        if (offer.details == null || offer.offerToken == null) return
         scope.launch {
             if (!connect()) { _events.value = Event.Failed("Google Play isn't available on this phone right now. Try again in a moment."); return@launch }
             val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
@@ -325,9 +278,8 @@ class Billing(
         private const val KEY_PLAN_PERIOD = "pro_plan_period"
         private const val KEY_PLAN_LABEL = "pro_plan_label"
         private const val KEY_DEBUG_PRO = "debug_pro"
-        private const val KEY_TEST_EXPIRY = "test_pro_until_v2"
-        private const val OLD_KEY_TEST_EXPIRY = "test_pro_until"
-        private const val KEY_TEST_ORDER = "test_order_id"
+        /** Left by the simulated checkout in versions before 1.11.18. */
+        private val OLD_TEST_KEYS = listOf("test_pro_until", "test_pro_until_v2", "test_order_id")
         private const val KEY_TRIAL_UNTIL = "trial_until_v2"
         private const val OLD_KEY_TRIAL_UNTIL = "trial_until"
     }

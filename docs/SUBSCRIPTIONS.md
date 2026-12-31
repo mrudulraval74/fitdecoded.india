@@ -2,14 +2,12 @@
 
 The app sells one auto-renewing subscription through **Google Play Billing** (Billing Library 8). Play's checkout offers Google Pay, UPI, cards and carrier billing, so no separate payment gateway is needed. Google Play policy requires Play Billing for in-app digital subscriptions.
 
-## Test vs real payments
+## Payments
 
-- **By default every build uses real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing). "Restore purchase" and "Manage in Google Play" work as normal.
-- **Owner console › App settings › Payments & plans › "Test payments"** switches every phone to a simulated checkout (UPI / Google Pay / Card) the next time the app opens or returns to the foreground. **Pay** unlocks Pro for the plan's length and **Simulate failure** shows the declined message. Nothing is charged, a banner says test mode is on, and test purchases are stored as test (not income). Switch it off for real payments.
-- The server refuses test purchases while the switch is off, so an old phone can't unlock Pro for free.
-- Test payments only apply to installs marked **Payment tester** (owner console › Installs › open the install). Everyone else gets real Google Play even while the switch is on, and the server refuses test purchases from other installs.
-- **Free trial:** 3 days, no card or UPI. The server allows one per phone (a hash of Android's app-specific ID, which survives reinstalls and clearing data) and one per account, and gives Pro on the server while it runs (with the trial's AI allowance, below). It's offered as the last onboarding step and on the paywall. A reminder notification goes out a day before it ends, and the first open after it ends shows a recap ("You logged N meals and asked the coach N questions") with the plans. Starting it needs internet. Setting the phone's date back doesn't bring an ended trial back: the app checks end dates (trial, owner grants, test plans) against a clock that never goes backwards and is corrected by the server's time on each sync.
-- **Saved Pro state** (Pro, trial, test plan, owner settings) is signed with an Android Keystore key, so editing the app's files on a rooted phone doesn't unlock Pro. A modified APK can still get around on-phone checks, as in any app; AI limits stay enforced by the server.
+- **Every build uses real Google Play Billing.** Tapping a plan opens Google Play's checkout (UPI, Google Pay, cards, carrier billing).
+- **To try buying without being charged,** add your Gmail in Play Console › Setup › License testing. The simulated checkout was removed from the app in 1.11.18. The server still refuses test purchases from old versions unless `payments.mode` is `test` and the install is marked as a payment tester.
+- **Free trial:** 3 days, no card or UPI. The server allows one per phone (a hash of Android's app-specific ID, which survives reinstalls and clearing data) and one per account, and gives Pro on the server while it runs (with the trial's AI allowance, below). It's offered as the last onboarding step and on the paywall. A reminder notification goes out a day before it ends, and the first open after it ends shows a recap ("You logged N meals and asked the coach N questions") with the plans. Starting it needs internet. Setting the phone's date back doesn't bring an ended trial back: the app checks end dates (trial, owner grants) against a clock that never goes backwards and is corrected by the server's time on each sync.
+- **Saved Pro state** (Pro, trial, owner settings) is signed with an Android Keystore key, so editing the app's files on a rooted phone doesn't unlock Pro. A modified APK can still get around on-phone checks, as in any app; AI limits stay enforced by the server.
 - Real Play checkout only works for an app installed from a Play testing or production track (or a sideloaded build with the same signature after the app is on a track), with a Google account that can buy. License testers buy without being charged.
 
 ## Plans
@@ -57,7 +55,7 @@ Each account (not each install) gets an AI allowance in rupees. Each AI call ded
 The split lives in `billing/ProPlans.kt` (`proRoutes`). Locked screens show the paywall in place of their content.
 
 - **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, ready-made plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, recovery check-ins, fasting timer, daily challenges, habits and 30/60/100-day challenges, ₹5 of AI a month, first aid, medical ID, medication reminders, local backups, account deletion.
-- **Pro:** ₹40 of AI a month (₹10 a week on Weekly), AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans and grocery list, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
+- **Pro:** ₹40 of AI a month (₹10 a week on Weekly), AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
 
 ## Testing
 
@@ -86,7 +84,7 @@ Renewals then appear as new income rows (with the gym's commission) without the 
 
 ## Known gaps (next steps)
 
-- Server verification and real-time notifications are built (see *Server checks*); they switch on once the secrets are set. Previously: entitlement was checked only on the phone with Play (real-time developer notifications.
+- Server verification and real-time notifications are built (see *Server checks*); they switch on once the secrets are set. Without them, Pro is decided on the phone with Google Play only.
 - Users who turned on cloud sync before this version keep syncing; only turning sync on is locked.
 
 ## Refunds
@@ -107,5 +105,5 @@ Renewals then appear as new income rows (with the gym's commission) without the 
 - **Delete:** a plan that was never on sale is deleted from Google Play. Google never deletes a plan that has been on sale, so those are switched off instead: nobody new can buy them, current subscribers keep them until they cancel, and they're listed under *Switched off* with **Turn back on**.
 - **Hide:** untick *Show this plan in the app* to keep it on sale in Play but out of the app.
 - A plan's length can't be changed (a Google rule) and a plan ID can never be reused.
-- Without Google Play connected, the page changes the app and test-mode plans only.
+- Without Google Play connected, the page only changes how plans appear in the app.
 - Deploy: `npx supabase functions deploy owner-plans`.

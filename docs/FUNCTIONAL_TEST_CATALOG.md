@@ -422,7 +422,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | ID | Scenario | Expected | Method | Result |
 |---|---|---|---|---|
 | K-01 | Paywall screen | Plans & prices | Device | PASS (`pro`) |
-| K-02 | Four plans starting at ₹79 | Correct | Unit | PASS (`ProPlansTest.fourPlansStartingAt79`) |
+| K-02 | Five plans starting at ₹30 a week | Correct | Unit | PASS (`ProPlansTest.fivePlansFromWeekly30`) |
 | K-03 | Longer plans cheaper per month | Correct | Unit | PASS (`ProPlansTest.longerPlansAreCheaperPerMonth`) |
 | K-04 | Savings vs monthly | Correct % | Unit | PASS (`ProPlansTest.savingsVersusMonthly`) |
 | K-05 | Price formatting | ₹ format | Unit | PASS (`ProPlansTest.formatsPrices`) |

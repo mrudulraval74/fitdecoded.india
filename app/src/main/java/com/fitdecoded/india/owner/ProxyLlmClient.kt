@@ -52,7 +52,7 @@ class ProxyLlmClient(
         val notReady = (code == 404 && error == null) || errCode == "not_configured" || errCode == "unknown_device" ||
             errCode == "provider_billing"
         if (notReady && fallback != null) {
-            if (errCode == "unknown_device") owner.helloSoon({ null }, { null })
+            if (errCode == "unknown_device") owner.helloSoon { null }
             return fallback.generate(system, prompt, imageJpegBase64, json, maxOutputTokens)
         }
         throw AiException(error ?: "The AI service had a problem (error $code). Please try again.")

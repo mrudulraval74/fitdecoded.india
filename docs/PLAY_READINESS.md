@@ -16,7 +16,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.1 | App uses real Google Play Billing | ✅ | Billing library 8.0.0, product `fitdecoded_pro`, plans read from Play. |
 | 1.2 | Test checkout reaches real users | ✅ | Server `payments.mode` is `test`, but test mode only applies to installs marked as payment testers, and there are **0 testers** (14 installs). So every install already uses real Google Play. |
 | 1.3 | Server payment mode set to Google Play | ⚠️ | `payments.mode = "test"`. Switch to `play` before launch (step 12). |
-| 1.4 | Test-checkout code removed from the launch build | ⚠️ | The dummy checkout code is still in the app. It is locked to testers, but a reviewer could still see it as a way round Google Play Billing. Remove it in the launch build (step 12). |
+| 1.4 | Test-checkout code removed from the launch build | ✅ | Removed in 1.11.18. Every purchase goes through Google Play. |
 | 1.5 | `fitdecoded_pro` with 5 active base plans in Play Console | ✅ | 22 Dec: all 5 base plans active in 174 countries, checked through the Play API from the server side. |
 | 1.6 | Server prices match Play | ✅ server side | Prices match Play (checked 22 Dec): weekly ₹30, monthly ₹100, quarterly ₹250, half-yearly ₹450, yearly ₹800. |
 | 1.7 | Server can verify purchases | ⚠️ | 22 Dec: service account `play-billing@fitdecoded-518315` invited in Play Console (account-wide: view app info, view financial data, manage orders and subscriptions), and its key saved as `GOOGLE_SERVICE_ACCOUNT_JSON`. Google's answer is still "package not found" until FitDecoded is created in Play Console and has a first upload. Test again then. |
@@ -99,5 +99,5 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 2. **You:** service account + `GOOGLE_SERVICE_ACCOUNT_JSON`, Pub/Sub + `RTDN_SECRET` + real-time notifications (step 10). Then tell Claude, who redeploys and checks a test purchase shows as verified.
 3. **You:** put the deletion page online and update the privacy page on the website (4.2, 4.3).
 4. **You:** add the app-signing SHA-1 as a Drive OAuth client (6.5).
-5. **Claude:** remove the test checkout, set `payments.mode` to `play`, raise the version, build the launch AAB (1.3, 1.4, 2.11).
+5. **You:** open the owner console › Settings › Payments and press **Save payments** (1.3), merge the launch pull request, then run *Build AAB for Play* on `main`.
 6. **You:** fill in Data safety, Health Connect, health apps and target audience. Add the reviewer account, retake the screenshots, then send to production.

@@ -153,7 +153,7 @@ function DeviceEditor({ d, onClose, onSaved }: { d: Device; onClose: () => void;
         <input type="number" min={0} value={limit} onChange={(e) => setLimit(e.target.value)} />
       </Field>
       <label className="row"><input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} /> Block this install (no AI, flagged in console)</label>
-      <label className="row"><input type="checkbox" checked={tester} onChange={(e) => setTester(e.target.checked)} /> Payment tester (while "Test payments" is on, this install uses the fake checkout; everyone else always gets real Google Play)</label>
+      {d.payments_tester && <label className="row"><input type="checkbox" checked={tester} onChange={(e) => setTester(e.target.checked)} /> Payment tester (only used by app versions before 1.11.18; untick to remove)</label>}
       <Field label="Notes"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {(pays.data ?? []).length > 0 && (
         <div className="table-wrap"><table><thead><tr><th>Date</th><th>Plan</th><th>Via</th><th className="num">Amount</th><th>Status</th></tr></thead>

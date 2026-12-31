@@ -21,3 +21,6 @@ keystore.properties
 
 # Supabase CLI local state
 /supabase/.temp/
+
+# Kotlin compiler sessions
+.kotlin/

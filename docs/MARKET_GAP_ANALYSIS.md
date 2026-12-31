@@ -35,7 +35,7 @@ This tracks FitDecoded against market leaders across four categories:
 | Natural-language & voice meal logger | HealthifyMe, MacroFactor | ✅ Offline `MealTextParser` + Android voice recognition |
 | Adaptive TDEE & Weekly Check-in | MacroFactor | ✅ 4-week observed TDEE + bounded weekly macro check-in card |
 | Calorie cycling & active burn credit | MacroFactor, MFP | ✅ Training-day kcal bonus + 0/50/100% Health Connect active burn credit |
-| 7-day Meal Plan + Allergies + Grocery list | HealthifyMe | ✅ Allergy/intolerance/avoided-food filtering, weekly plan, 1-tap grocery export |
+| 7-day Meal Plan + Allergies | HealthifyMe | ✅ Allergy/intolerance/avoided-food filtering, weekly plan made with AI |
 | Saved Meal Combos & Copy any Date/Day | MFP, LoseIt | ✅ Reusable combos + copy yesterday / any date / full day |
 
 ## Readiness, Coach, Clinical Vitals & Wellness

@@ -2,7 +2,7 @@
 
 ## Hardware / Environment Verification Gaps
 
-- **Instrumented Compose UI / Migration Tests:** Unit tests (`131` passing across `13` test suites in `app/src/test`) verify domain math, parsers, 7-segment scale OCR, planners, CSV import, biomarkers, readiness, cycle logic, unit round-trips, Health Connect mapping, reminders, daily workflow helpers, mandatory login launch gating, per-item medication/supplement reminders, cloud sync reconciliation and row-level merge of phone/cloud data, plan auto-fill slot mapping, share-card helpers, WCAG brand contrast & route encoding, ProfileForm state/unit switching, household food unit scaling, and mesocycle/reminder scheduling helpers; `AppDatabase` schemas `1.json`–`5.json` are preserved unchanged. End-to-end Compose UI instrumented tests require a real Android device or emulator.
+- **Instrumented Compose UI / Migration Tests:** Unit tests (491 in `app/src/test`) verify domain math, parsers, 7-segment scale OCR, planners, CSV import, biomarkers, readiness, cycle logic, unit round-trips, Health Connect mapping, reminders, daily workflow helpers, mandatory login launch gating, per-item medication/supplement reminders, cloud sync reconciliation and row-level merge of phone/cloud data, plan auto-fill slot mapping, share-card helpers, WCAG brand contrast & route encoding, ProfileForm state/unit switching, household food unit scaling, and mesocycle/reminder scheduling helpers; `AppDatabase` schemas `1.json`–`8.json` are preserved unchanged. End-to-end Compose UI instrumented tests require a real Android device or emulator.
 - **Release Bundle Size:** Bundled offline ML Kit models (OCR, barcode, translation) keep scanning 100% functional without network, yielding a `64.11 MB` AAB (Play App Signing delivers smaller split APKs per device ABI).
 - **Hardware-Dependent APIs:** CameraX live viewfinder, ML Kit on-device OCR/barcode/translation downloads, Android `SpeechRecognizer`, `BiometricPrompt`, WorkManager reminder alarms, Health Connect live sync, and home-screen widget pinning must be verified interactively on a real phone.
 
@@ -17,6 +17,6 @@
 
 ## Security & Public Release Hygiene
 
-- **API Keys:** `release` builds automatically force `BuildConfig.GEMINI_API_KEY` to `""`. Users enter their own key in *Settings › AI*, where it is stored in Android Keystore-encrypted preferences.
+- **API Keys:** `release` builds automatically force `BuildConfig.GEMINI_API_KEY` to `""`. AI requests go through the `ai-proxy` server function, which holds the Gemini key as a Supabase secret, so users need no key.
 - **Account Deletion & Privacy:** Keep your hosted web Privacy Policy and Account Deletion URLs aligned with [PLAY_STORE.md](PLAY_STORE.md) and [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 - **Release Testing:** Always smoke-test `app-staging.apk` (minified with R8, `com.fitdecoded.india.staging`) and verify signed `:app:bundleRelease` before publishing to Production.
