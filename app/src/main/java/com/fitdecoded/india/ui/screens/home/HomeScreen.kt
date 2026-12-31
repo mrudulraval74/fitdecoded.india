@@ -220,7 +220,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 else -> "%,d kcal over your target today".format(-kcalLeft)
             },
             leading = {
-                com.fitdecoded.india.ui.screens.account.ProfileMenuButton(profile?.name, nav)
+                com.fitdecoded.india.ui.screens.account.ProfileMenuButton(profile?.name, profile?.gender, nav)
             },
             actions = {
                 StreakChip(activeStreak) { if (com.fitdecoded.india.LaunchFeatures.hides(R.CHALLENGES)) showLevel = true else nav(R.CHALLENGES) }

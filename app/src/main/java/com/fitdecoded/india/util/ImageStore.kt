@@ -63,21 +63,47 @@ class ImageStore(private val context: Context, private val storageFolder: String
     val avatarFile: File get() = File(dir, "profile/avatar.jpg")
 
     /**
-     * Saves the profile photo as a single private file (never a database blob). Capped at 1024 px and
-     * JPEG quality 90: visually lossless on screen yet a 5–12 MB camera photo becomes ~100–200 KB.
-     * Orientation is corrected and EXIF (incl. GPS location) is dropped by re-encoding.
+     * The whole photo the profile photo was cut from, so it can be adjusted again. Named after the profile photo it
+     * belongs to: a sync or restore that brings a different profile photo then never opens the wrong original.
      */
-    fun saveAvatar(source: Uri): Boolean = runCatching {
-        val bmp = decodeScaled(source, 1024) ?: return false
+    private fun originalFile(avatar: ByteArray) =
+        File(avatarFile.parentFile, "$ORIGINAL${java.util.zip.CRC32().apply { update(avatar) }.value.toString(16)}.jpg")
+
+    /** A picked photo, ready to be adjusted: turned upright and at most 1600 px. */
+    fun openForAvatar(source: Uri): Bitmap? = runCatching { decodeScaled(source, 1600) }.getOrNull().also { clearCaptures() }
+
+    /** The photo to adjust again. Photos saved before the original was kept open as they are. */
+    fun avatarOriginal(): Bitmap? = runCatching {
+        val original = originalFile(avatarFile.readBytes())
+        BitmapFactory.decodeFile((if (original.exists()) original else avatarFile).path)
+    }.getOrNull()
+
+    /**
+     * Saves the [crop] of [photo] as the profile photo, and the whole photo next to it. Private files, never a
+     * database blob. Re-encoding drops EXIF (incl. GPS location), and at most 1024 px keeps the photo at ~100–200 KB.
+     */
+    fun saveAvatar(photo: Bitmap, crop: com.fitdecoded.india.domain.PhotoFrame.Crop): Boolean = runCatching {
         val target = avatarFile.apply { parentFile?.mkdirs() }
-        val tmp = File(target.parentFile, "avatar.tmp")
-        FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+        val scale = minOf(1f, 1024f / crop.side)
+        val cut = Bitmap.createBitmap(photo, crop.x, crop.y, crop.side, crop.side, Matrix().apply { postScale(scale, scale) }, true)
+        val bytes = java.io.ByteArrayOutputStream().also { cut.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val original = originalFile(bytes)
+        writeSafely(original) { photo.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        writeSafely(target) { it.write(bytes) }
+        originals().filter { it != original }.forEach { it.delete() }
         avatarVersion.value++
         true
     }.getOrDefault(false)
 
-    fun removeAvatar() { avatarFile.delete(); avatarVersion.value++ }
+    private fun originals() = avatarFile.parentFile?.listFiles { f -> f.name.startsWith(ORIGINAL) }.orEmpty()
+
+    private fun writeSafely(target: File, write: (FileOutputStream) -> Unit) {
+        val tmp = File(target.path + ".tmp")
+        FileOutputStream(tmp).use(write)
+        if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+    }
+
+    fun removeAvatar() { avatarFile.delete(); originals().forEach { it.delete() }; avatarVersion.value++ }
 
     fun delete(path: String?) { if (path != null && path.startsWith(dir.absolutePath)) { File(path).delete(); File("$path.analysis.json").delete() } }
 
@@ -86,4 +112,6 @@ class ImageStore(private val context: Context, private val storageFolder: String
     fun deleteAll() { dir.deleteRecursively(); clearCaptures() }
 
     val rootDir: File get() = dir
+
+    private companion object { const val ORIGINAL = "avatar_original_" }
 }

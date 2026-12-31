@@ -55,11 +55,12 @@ fun EditProfileScreen(back: () -> Unit) {
     val actions = rememberActions()
     val p by repo.profile.collectAsStateWithLifecycle(null)
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val session by c.auth.session.collectAsStateWithLifecycle()
     val existing = p ?: return
     val initialUnits = settings?.unitSystem ?: existing.units
     val form = remember(existing.id, initialUnits) { ProfileForm(existing, initialUnits) }
     ScreenScaffold("Edit profile", back) {
-        PersonalStep(form, showWeight = false, showUnits = false)
+        PersonalStep(form, showWeight = false, showUnits = false, email = session?.email)
         Text("Your starting weight (${com.fitdecoded.india.domain.Units.fmtWeight(existing.startWeightKg, form.units)}) is kept for progress tracking. Record new weights in the Weight log.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
         FitnessStep(form, showGoal = false)
         NutritionStep(form)

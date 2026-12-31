@@ -1,11 +1,11 @@
-# Google Play release kit: FitDecoded 1.11.18
+# Google Play release kit: FitDecoded 1.11.19
 
 Everything needed to submit FitDecoded to Google Play: the files to upload, the listing text, and the answers for each Play Console form. Work through it top to bottom.
 
 | Item | Value |
 |---|---|
 | Package | `com.fitdecoded.india` |
-| Version | 1.11.18 (`versionCode 74`) |
+| Version | 1.11.19 (`versionCode 75`) |
 | Upload file | `app/build/outputs/bundle/release/app-release.aab` (build with *Actions › Build AAB for Play*, or `./gradlew :app:bundleRelease`) |
 | Signing | Upload key `keystore/fitdecoded-upload.jks` (alias `fitdecoded-upload`). Enrol in **Play App Signing**. |
 | Upload key SHA-1 | `D8:51:2F:F8:8A:C1:7C:16:BA:FA:1E:AC:27:30:55:B5:2F:1A:E1:81` |

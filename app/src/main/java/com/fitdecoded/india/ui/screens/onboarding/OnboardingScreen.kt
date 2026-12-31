@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.fitdecoded.india.ui.screens.profile.ProfileDetails
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -314,8 +315,9 @@ fun DeveloperCredit(onClick: () -> Unit) {
     }
 }
 
+/** [email] is the signed-in account's; it is only shown, because it belongs to the account and not the profile. */
 @Composable
-fun PersonalStep(form: ProfileForm, showWeight: Boolean = true, showUnits: Boolean = true) {
+fun PersonalStep(form: ProfileForm, showWeight: Boolean = true, showUnits: Boolean = true, email: String? = null) {
     var showDate by remember { mutableStateOf(false) }
     val imp = Units.isImperial(form.units)
     Text("About you", style = MaterialTheme.typography.headlineMedium)
@@ -330,6 +332,7 @@ fun PersonalStep(form: ProfileForm, showWeight: Boolean = true, showUnits: Boole
         isError = form.name.isEmpty() && false,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Next),
     )
+    ProfileDetails.typed(email)?.let { KeyValue("Sign-in email", it) }
     val age = Dates.age(form.dob)
     val ageBad = age !in 18..100
     OutlinedButton({ showDate = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {

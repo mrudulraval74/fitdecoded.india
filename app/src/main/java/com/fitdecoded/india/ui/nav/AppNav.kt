@@ -249,7 +249,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
         page(R.FUEL) { FuelScreen(go) }
         page(R.HEALTH_HUB) { com.fitdecoded.india.ui.screens.you.YouScreen(go, initial = com.fitdecoded.india.ui.screens.you.YouSection.HEALTH) }
         page(R.PROGRESS) { com.fitdecoded.india.ui.screens.you.YouScreen(go) }
-        page(R.PROFILE) { SettingsPage(go, back) }  // old name of the Settings page, kept for saved links
+        page(R.PROFILE) { ProfilePage(go, back) }
         screen(R.ACTIVITY_LOG) { com.fitdecoded.india.ui.screens.log.ActivityLogScreen(go, back) }
         screen(R.ARRANGE_TODAY) { com.fitdecoded.india.ui.screens.home.ArrangeTodayScreen(back) }
         screen(R.GUIDE) {
