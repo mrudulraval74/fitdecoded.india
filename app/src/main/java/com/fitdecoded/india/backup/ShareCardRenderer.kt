@@ -366,6 +366,8 @@ class ShareCardRenderer(private val context: Context) {
             text(card.date, right, top + 36f, displaySemi, 42f, ink, Paint.Align.RIGHT, maxWidth = width * 0.6f)
         }
 
+        // Same value as LineBreaker.BREAK_STRATEGY_BALANCED, which needs Android 10.
+        @android.annotation.SuppressLint("WrongConstant")
         private fun quoteLayout(ink: Int): StaticLayout? = d.quote?.let { q ->
             val size = if (square) 42f else 48f
             val p = TextPaint(paint(displaySemi, size, ink))
