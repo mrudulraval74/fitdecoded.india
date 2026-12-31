@@ -54,8 +54,10 @@ Each account (not each install) gets an AI allowance in rupees. Each AI call ded
 
 The split lives in `billing/ProPlans.kt` (`proRoutes`). Locked screens show the paywall in place of their content.
 
-- **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, ready-made plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, recovery check-ins, fasting timer, daily challenges, habits and 30/60/100-day challenges, ₹5 of AI a month, first aid, medical ID, medication reminders, local backups, account deletion.
-- **Pro:** ₹40 of AI a month (₹10 a week on Weekly), AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, readiness score and the home-screen widget, Watch and Health Connect screen, labs, breathwork, cycle tracking, supplements, unlimited custom foods and exercises, and turning on cloud sync.
+- **Free:** workout logging, exercise library, the last 30 days of workout history, personal records, ready-made plans, food search and manual logging (up to 10 custom foods), weight with the smoothed trend and goal date, water, sleep, activity, ₹5 of AI a month, first aid, medical ID, medication reminders, local backups, account deletion.
+- **Pro:** ₹40 of AI a month (₹10 a week on Weekly), AI coach chat, snap-a-meal photo logging and barcode scanning, AI plan builder and workout coach, meal plans, recipe library and AI recipes, saved meal combos, nutrition insights and PDF/CSV reports, progress photos and comparison, full workout history, muscle charts, CSV import and share cards, body measurements and micronutrients, the full home-screen widgets, Watch and Health Connect screen, labs, supplements, unlimited custom foods and exercises, and turning on cloud sync.
+
+HYROX, the cycle tracker, transformation programs, challenges, yoga, breathing, fasting and the recovery score are built but hidden for launch (`LaunchFeatures.kt`), so they are in neither list.
 
 ## Testing
 

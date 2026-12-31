@@ -292,7 +292,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
 
         screen(R.SESSION) { e ->
             val p by e.savedStateHandle.getStateFlow<Long?>(PICKED, null).collectAsState()
-            SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id, prs -> nav.navigate(R.yoga(id, prs)) { popUpTo(R.SESSION) { inclusive = true } } }
+            SessionScreen(go, p, { e.savedStateHandle.remove<Long>(PICKED) }, back) { id, prs -> nav.navigate(R.afterWorkout(id, prs)) { popUpTo(R.SESSION) { inclusive = true } } }
         }
         screen(R.EXERCISES, listOf(navArgument("pick") { type = NavType.BoolType; defaultValue = false })) {
             ExerciseLibraryScreen(it.arguments!!.getBoolean("pick"), go, onPick = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(PICKED, id); back() }, back)
@@ -309,7 +309,7 @@ private fun Graph(nav: NavHostController, modifier: Modifier) {
             SessionDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("prs"), back)
         }
         gated(R.COACH_WORKOUT) { CoachWorkoutScreen(go, back) }
-        screen(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.yoga(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
+        screen(R.HYROX) { HyroxScreen(go, back) { id, prs -> nav.navigate(R.afterWorkout(id, prs)) { popUpTo(R.HYROX) { inclusive = true } } } }
         screen(R.YOGA, listOf(
             navArgument("sessionId") { type = NavType.LongType; defaultValue = 0L },
             navArgument("prs") { type = NavType.IntType; defaultValue = 0 },

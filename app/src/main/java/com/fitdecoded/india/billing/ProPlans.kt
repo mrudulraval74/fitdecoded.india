@@ -105,22 +105,25 @@ object ProPlans {
 
     // ---------------- Free vs Pro ----------------
 
-    /** A Pro feature, shown on the paywall and used to explain why a screen is locked. */
+    /**
+     * A Pro feature, shown on the paywall and used to explain why a screen is locked. The texts name nothing that is
+     * hidden for now (see LaunchFeatures): the readiness score, breathwork, cycle tracking and programs come back here with it.
+     */
     enum class Feature(val title: String, val blurb: String) {
         AI_COACH("AI coach chat", "Ask anything about your training and food, grounded in your own logs"),
         SNAP_MEAL("Snap a meal & barcode scan", "Log food from a photo, barcode or nutrition label"),
-        PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads, 30–100 day transformation programs and next-workout coaching"),
+        PLANS("AI plan builder & coach", "Custom splits, 4/6/8-week blocks with deloads and next-workout coaching"),
         MEAL_PLAN("AI meal plans", "7-day Indian meal plans made with AI for your diet, allergies and targets"),
         RECIPES("Recipe library & AI recipes", "Full recipe library, AI recipe creator and saved meal combos"),
         INSIGHTS("Nutrition insights & reports", "Weekly insights, PDF/CSV reports and export"),
         PHOTOS("Progress photos & compare", "Private before/after photos and side-by-side comparison"),
         WATCH("Watch & Health Connect sync", "Two-way sync with your watch: steps, HR, HRV, sleep, BP, glucose"),
-        WELLNESS("Labs, supplements, breathwork & cycle", "Blood labs, supplement tracker with stock and reminders, guided breathwork and cycle tracking"),
+        WELLNESS("Vitals, labs & supplements", "Blood pressure, sugar and blood tests, and a supplement tracker with stock and reminders"),
         SYNC("Encrypted cloud sync", "Keep your data safe and in sync across phones"),
         HISTORY("Full history & muscle charts", "All your workouts (free shows the last $FREE_HISTORY_DAYS days), muscle charts, CSV import and share cards"),
         CUSTOM("Custom exercises & foods", "Create your own exercises and unlimited custom foods (free: $FREE_CUSTOM_FOODS foods)"),
         BODY("Measurements & micros", "Body measurements with body-fat estimates, and vitamins & minerals"),
-        HABITS("Readiness score & widget", "Daily readiness score from sleep, HRV and training load, and the home-screen widget"),
+        HABITS("Full home-screen widgets", "Calories, macros, water and today's workout on your home screen, with one-tap logging"),
     }
 
     /** Free users see workouts from the last this many days. */

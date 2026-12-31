@@ -186,7 +186,7 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
                         ListRow(Icons.Default.Backup, "Backup", if (BuildConfig.DRIVE_BACKUP_ENABLED) "Google Drive or an encrypted file" else "An encrypted file with all your data") { nav(R.BACKUP) }
                     },
                     {
-                        ListRow(Icons.Default.TableChart, "Export data (CSV)", "Workouts, food, vitals, fasting and medicines") {
+                        ListRow(Icons.Default.TableChart, "Export data (CSV)", "Workouts, food, vitals and medicines") {
                             actions.run { shareFile(appContext, Exporter(appContext, repo).exportCsv(), "application/zip", "Export FitDecoded data") }
                         }
                     },

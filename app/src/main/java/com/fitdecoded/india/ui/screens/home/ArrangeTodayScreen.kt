@@ -60,7 +60,7 @@ fun ArrangeTodayScreen(back: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         FDBanner(
             "Some things always show",
-            "A running workout, a running fast, a dose that's due, sync problems and the backup reminder show even when their card is off. Hidden cards stay in All tools.",
+            "A running workout, a dose that's due, sync problems and the backup reminder show even when their card is off. Hidden cards stay in All tools.",
         )
         Spacer(Modifier.height(12.dp))
 

@@ -97,7 +97,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         }))
         val fast = activeFast
         if (fast == null) {
-            add(LogTile("Start fast", Icons.Default.Timer, FD.Accent2, keywords = "fasting intermittent", quick = {
+            if (com.fitdecoded.india.LaunchFeatures.later()) add(LogTile("Start fast", Icons.Default.Timer, FD.Accent2, keywords = "fasting intermittent", quick = {
                 oneTap("fasting", "Fast started") {
                     val hours = repo.fastingDao.all().firstOrNull()?.targetHours ?: 16
                     val id = repo.fastingDao.insert(FastingSession(startAt = System.currentTimeMillis(), targetHours = hours))
@@ -159,7 +159,7 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
         LogTile("Cycle", Icons.Default.CalendarMonth, FD.Error, R.CYCLE, keywords = "period symptoms"),
         LogTile("HYROX", Icons.Default.Timer, FD.Accent, R.HYROX, keywords = "race"),
         LogTile("Breathing", Icons.Default.SelfImprovement, FD.Accent2, R.BREATHWORK, keywords = "stretch mobility"),
-    )
+    ).filterNot { com.fitdecoded.india.LaunchFeatures.hides(it.route) }
 
     val q = query.trim()
     fun List<LogTile>.matching() = if (q.isEmpty()) this else filter { (it.label + " " + it.keywords).contains(q, ignoreCase = true) }
@@ -186,13 +186,13 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
                 if (hits.isEmpty()) Text("Nothing called \"$q\" to log here.", style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted)
                 IconGrid(hits.map { cell(it) } + links)
             } else {
-                // One-tap logs as slim rows in one card: water, fasting, and each active supplement or medicine.
-                val water = quick[0]; val fast = quick[1]
+                // One-tap logs as slim rows in one card: water, a fast, and each active supplement or medicine.
+                val water = quick.first(); val fast = quick.firstOrNull { it.label == "Start fast" || it.label == "End fast" }
                 SectionTitle("One tap")
                 FDCard(padding = 4.dp) {
                     QuickRow(water.icon, "Water $waterLabel", "Saves at once") { tap(water) }
-                    QuickRow(fast.icon, fast.label, if (activeFast == null) "Uses your last length" else "Started ${Dates.fmtTime(activeFast!!.startAt)}") { tap(fast) }
-                    quick.drop(2).forEach { t -> QuickRow(t.icon, t.label, "Saves at once") { tap(t) } }
+                    if (fast != null) QuickRow(fast.icon, fast.label, if (activeFast == null) "Uses your last length" else "Started ${Dates.fmtTime(activeFast!!.startAt)}") { tap(fast) }
+                    quick.filter { it !== water && it !== fast }.forEach { t -> QuickRow(t.icon, t.label, "Saves at once") { tap(t) } }
                 }
                 SectionTitle("Everything else")
                 IconGrid((food + pages).map { cell(it) } + links, columns = 5)

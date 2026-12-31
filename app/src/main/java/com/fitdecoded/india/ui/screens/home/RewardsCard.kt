@@ -119,7 +119,7 @@ fun RewardsCard(s: Rewards.Summary, compact: Boolean = false, onClick: (() -> Un
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("XP: workout +${Rewards.XP_PER_WORKOUT} (+${Rewards.XP_PER_SET} per working set) · daily challenge points · finished challenge +${Rewards.XP_PER_CHALLENGE_DAY} per day",
+        Text("XP: workout +${Rewards.XP_PER_WORKOUT} (+${Rewards.XP_PER_SET} per working set)" + if (!com.fitdecoded.india.LaunchFeatures.later()) "" else " · daily challenge points · finished challenge +${Rewards.XP_PER_CHALLENGE_DAY} per day",
             style = MaterialTheme.typography.labelSmall, color = FD.TextFaint)
     }
 }

@@ -35,14 +35,14 @@ class ToolSearchTest {
             "recipes" to "recipes", "barcode" to "barcode", "bar code" to "barcode", "meal plan" to "meal_plan", "diet" to "meal_plan",
             "calories" to "targets", "macros" to "targets", "breakfast" to "find_food_tab", "food diary" to "find_food_tab", "photo of food" to "snap",
             // Training
-            "exercises" to "exercises", "workout plan" to "plans", "steps" to "activity", "walking" to "activity", "PR" to "records", "yoga" to "yoga",
+            "exercises" to "exercises", "workout plan" to "plans", "steps" to "activity", "walking" to "activity", "PR" to "records",
             "train" to "find_train_tab", "hevy" to "history",
             // Body
             "weight" to "weight", "bmi" to "weight", "body fat" to "measurements", "progress photos" to "photos", "before after" to "find_compare_photos", "report" to "reports",
             // Health
             "water" to "water", "sleep" to "sleep", "supplements" to "supplements", "medicine" to "medications", "tablets" to "medications",
             "BP" to "biomarkers", "blood pressure" to "biomarkers", "HbA1c" to "biomarkers", "cholesterol" to "biomarkers", "sugar" to "biomarkers",
-            "period" to "cycle", "periods" to "cycle", "smartwatch" to "watch", "fast" to "fasting", "blood group" to "medical_id",
+            "smartwatch" to "watch", "blood group" to "medical_id",
             "headache" to "find_care_headache", "burn" to "find_care_burns", "fever" to "find_care_fever",
         )
         val wrong = expected.filter { (q, id) -> first(q) != id }.map { (q, id) -> "\"$q\": wanted $id, got ${searchTools(targets, q).take(4).map { it.id }}" }

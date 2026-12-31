@@ -46,17 +46,17 @@ data class Tool(
 )
 
 /** What new users see on Today until they pick their own shortcuts. */
-val DEFAULT_PINNED_TOOLS = listOf("weight", "supplements", "fasting", "reports")
+val DEFAULT_PINNED_TOOLS = listOf("weight", "supplements", "water", "reports")
 
 /**
  * Today's shortcuts before the user pins their own: the tools that matter most for their goal come
- * first (a fat-loss user sees steps and fasting, a muscle-gain user sees records and supplements).
+ * first (a fat-loss user sees steps and reports, a muscle-gain user sees records and supplements).
  * Every other tool stays in All tools; this only changes the order on Today.
  */
 fun defaultPinnedFor(goal: String?): List<String> = when (com.fitdecoded.india.domain.Goal.of(goal)) {
-    com.fitdecoded.india.domain.Goal.FAT_LOSS -> listOf("weight", "activity", "fasting", "reports")
+    com.fitdecoded.india.domain.Goal.FAT_LOSS -> listOf("weight", "activity", if (com.fitdecoded.india.LaunchFeatures.later()) "fasting" else "water", "reports")
     com.fitdecoded.india.domain.Goal.MUSCLE_GAIN, com.fitdecoded.india.domain.Goal.WEIGHT_GAIN -> listOf("records", "supplements", "weight", "measurements")
-    com.fitdecoded.india.domain.Goal.STRENGTH -> listOf("records", "plans", "recovery", "supplements")
+    com.fitdecoded.india.domain.Goal.STRENGTH -> listOf("records", "plans", if (com.fitdecoded.india.LaunchFeatures.later()) "recovery" else "weight", "supplements")
     com.fitdecoded.india.domain.Goal.RECOMPOSITION -> listOf("measurements", "weight", "records", "supplements")
     com.fitdecoded.india.domain.Goal.GENERAL_FITNESS, com.fitdecoded.india.domain.Goal.MAINTENANCE -> listOf("water", "sleep", "activity", "weight")
 }
@@ -93,7 +93,11 @@ fun rememberTools(): List<Tool> {
     return remember(today, slot, c.auth.configured) { buildTools(today, slot, c.auth.configured) }
 }
 
-internal fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool> = buildList {
+/** The tools shown in the app: every tool except the features held back for a later phase. */
+internal fun buildTools(today: Long, slot: String, accounts: Boolean): List<Tool> =
+    allBuiltTools(today, slot, accounts).filterNot { com.fitdecoded.india.LaunchFeatures.hidesTool(it.id) }
+
+private fun allBuiltTools(today: Long, slot: String, accounts: Boolean): List<Tool> = buildList {
     val F = ToolGroup.FOOD
     add(Tool("food_search", F, "Search & log food", "1 lakh+ foods, including Indian dishes", Icons.Default.Search, R.foodAdd(slot, today), "add meal diary supplements creatine whey"))
     add(Tool("snap", F, "Snap a meal", "Photo estimate or packet label", Icons.Default.PhotoCamera, R.foodPhoto(slot, today, camera = true), "camera picture ocr label scan food ai calories from photo"))

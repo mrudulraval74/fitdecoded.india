@@ -143,7 +143,7 @@ object Rewards {
         for (l in 2..level) {
             val t = TITLES.firstOrNull { it.fromLevel == l }
             rewards += if (t != null) Reward("level_$l", Kind.LEVEL, "Level $l · ${t.title}", "New title unlocked: ${t.title}")
-            else Reward("level_$l", Kind.LEVEL, "Level $l", "Level up from your workouts and challenges")
+            else Reward("level_$l", Kind.LEVEL, "Level $l", "Level up from your workouts")
         }
         val start = xpToReach(level)
         return Summary(

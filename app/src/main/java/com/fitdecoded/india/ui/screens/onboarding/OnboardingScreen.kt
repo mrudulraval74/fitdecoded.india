@@ -157,7 +157,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val form = rememberSaveable(saver = ProfileForm.Saver) { ProfileForm() }
     val health = rememberSaveable(saver = HealthForm.Saver) { HealthForm() }
     val actions = rememberActions()
-    var createStarterChallenge by rememberSaveable { mutableStateOf(true) }
+    var createStarterChallenge by rememberSaveable { mutableStateOf(com.fitdecoded.india.LaunchFeatures.later()) }
     var enableEveningReminder by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = step > 0) { step-- }
     // The free trial is offered as the last step, only if this phone and account can still start one. Decided once,
@@ -273,7 +273,7 @@ private fun Welcome(onStart: () -> Unit) {
         FDBrandHero(AppR.drawable.hero_auth_welcome, Modifier.bleed(20.dp), height = 230.dp) {
             HeroPill("Built for India")
             BrandHeadline()
-            Text("Workouts, Indian food tracking, fasting, sleep and health records in one calm app.",
+            Text("Workouts, Indian food tracking, sleep and health records in one calm app.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -454,7 +454,7 @@ private fun TargetsStep(
     FDCard {
         Text("Ready on day one", style = MaterialTheme.typography.titleSmall, color = FD.Accent)
         Spacer(Modifier.height(6.dp))
-        FDSwitchRow(
+        if (com.fitdecoded.india.LaunchFeatures.later()) FDSwitchRow(
             title = "Start 30-day consistency challenge",
             subtitle = "Track workouts, nutrition & water streaks",
             checked = createStarterChallenge,

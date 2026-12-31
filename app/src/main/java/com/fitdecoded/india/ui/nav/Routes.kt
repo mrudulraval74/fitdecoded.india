@@ -44,6 +44,8 @@ object R {
     const val EXERCISE = "exercise/{id}"; fun exercise(id: Long) = "exercise/$id"
     const val YOGA = "yoga?sessionId={sessionId}&prs={prs}"
     fun yoga(sessionId: Long = 0L, prs: Int = 0) = "yoga?sessionId=$sessionId&prs=$prs"
+    /** Where a finished workout goes: the stretching cooldown, or straight to its summary while yoga is hidden. */
+    fun afterWorkout(id: Long, prs: Int) = if (com.fitdecoded.india.LaunchFeatures.hides(YOGA)) sessionDetail(id, prs) else yoga(id, prs)
     const val EXERCISE_EDIT = "exercise/edit?id={id}"; fun exerciseEdit(id: Long = 0) = "exercise/edit?id=$id"
     const val PLAN_BUILDER = "plan-builder"; const val TRANSFORMATION = "transformation"; const val PLANS = "plans"; const val PLAN = "plan/{id}"; fun plan(id: Long) = "plan/$id"
     const val HISTORY = "history"; const val SESSION_DETAIL = "history/{id}?prs={prs}"; fun sessionDetail(id: Long, prs: Int = 0) = "history/$id?prs=$prs"
@@ -96,6 +98,6 @@ object R {
     fun isExternalEntry(route: String, anyScreen: Boolean = com.fitdecoded.india.BuildConfig.DEBUG): Boolean =
         // Debug builds only: any screen can be opened from adb, for layout checks on every screen size.
         anyScreen ||
-        route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP, TARGETS) ||
+        (route == FASTING || !com.fitdecoded.india.LaunchFeatures.hides(route)) && route in setOf(HOME, TRAIN, FUEL, SESSION, FASTING, PAYWALL, WATER, SLEEP, WEIGHT, MEASUREMENTS, CHALLENGES, SUPPLEMENTS, MEDICATIONS, SNAP, TARGETS) ||
             Regex("supplement/\\d+").matches(route)
 }

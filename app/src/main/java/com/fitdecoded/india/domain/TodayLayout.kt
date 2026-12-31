@@ -19,7 +19,7 @@ object TodayLayout {
         NUTRIENTS("nutrients", "Protein, carbs, fat and fibre", "Today's amounts against your targets"),
         FIRST_WEEK("first_week", "Your first week", "Seven small steps, only for new users"),
         SHORTCUTS("shortcuts", "Your shortcuts", "The tools you pinned"),
-        UP_NEXT("up_next", "Up next", "Readiness, your program and something new to try"),
+        UP_NEXT("up_next", "Up next", "What is due now and something new to try"),
         REWARDS("rewards", "Level and badges", "Your level, streak and latest badge");
 
         companion object {

@@ -11,7 +11,7 @@ FitDecoded is a fitness, nutrition and body-progress tracker built to be **local
 - **Profile:** name, date of birth, gender (optional), height, weight goals, diet preference, food allergies/avoidances, training preferences and unit preferences (metric/imperial).
 - **Body data:** weight entries, body measurements, progress photos, your profile photo.
 - **Activity and nutrition:** meals, saved meal combos, grocery checklists, recipes, micronutrients, workouts, sets, RPE and personal records, water, sleep, recovery check-ins, supplements, challenges and habits.
-- **Labs & optional wellbeing:** personal vitals and lab biomarkers (such as blood pressure, fasting/post-meal glucose, HbA1c, Vitamin D/B12 and lipids), coach conversation history, and **opt-in** cycle & symptom logs (only when switched on by you).
+- **Labs & optional wellbeing:** personal vitals and lab biomarkers (such as blood pressure, fasting/post-meal glucose, HbA1c, Vitamin D/B12 and lipids), coach conversation history, and any cycle or symptom logs you switched on and saved in an earlier version of the app.
 - **Health Connect data**, only if you connect it (see section 4).
 
 This data is kept in the app's private storage. Android's cloud backup and device-to-device transfer are **switched off** for FitDecoded. Photos are re-encoded when imported, which removes hidden metadata such as GPS location.
@@ -42,9 +42,9 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
 
 If you connect Health Connect, FitDecoded:
 
-- **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep, blood pressure, blood glucose and weight. It uses them to show your activity, readiness, vitals and progress inside the app.
+- **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep, blood pressure, blood glucose and weight. It uses them to show your activity, vitals and progress inside the app.
 - **writes** only the data types you allow: weight, exercise sessions, hydration, nutrition and sleep you log in FitDecoded, so your other health apps stay up to date.
-- reads and writes when you open the app or log something and, if you allow **"Access data in the background"** in Health Connect, about every 15 minutes while the app is closed, so Today and your readiness score are already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.
+- reads and writes when you open the app or log something and, if you allow **"Access data in the background"** in Health Connect, about every 15 minutes while the app is closed, so Today is already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.
 
 Data obtained through Health Connect is used **only to provide these features to you**. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties for their own purposes. It only leaves your phone if you turn on encrypted sync (section 2), or if you use a cloud AI feature, which sends the 7-day averages listed in section 3 to Google Gemini to answer you. You can change or revoke access at any time in Health Connect.
 
@@ -109,7 +109,7 @@ FitDecoded is intended for adults (18+) and isn't directed at children.
 
 ## 9. Your choices and retention
 
-Data on your phone stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data with *Settings › Privacy & data › Privacy and delete data › Reset app*, or uninstall the app.
+Data on your phone stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, wipe all data with *Settings › Privacy & data › Privacy and delete data › Reset app*, or uninstall the app.
 
 On our server, we keep data only as long as below:
 

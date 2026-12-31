@@ -12,6 +12,8 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqontechnologies.in/) ·
 
 ## Features
 
+**Hidden for launch:** HYROX, cycle tracker, transformation programs, challenges, yoga, breathing, fasting and the recovery/readiness score are built but not shown. One switch, `LATER_PHASE` in `app/src/main/java/com/fitdecoded/india/LaunchFeatures.kt`, brings them back; saved data is kept. The table below also describes them.
+
 | Area | What it does |
 |---|---|
 | Home | Daily streak with streak shields, XP levels from workouts and challenges, and rewards at streak milestones (3–365 days), every 5th level and each finished challenge; streak milestones can also unlock free Pro days (owner-configurable, checked by the server). Today's Readiness & Training Strain score (0–100%), calories (including calorie cycling and active burn credit) and macros, water, steps, the next workout and weight trend. Shows only your own data. |

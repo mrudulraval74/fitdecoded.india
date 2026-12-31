@@ -59,11 +59,11 @@ FUEL
 • 7-day meal plans made with AI that respect your allergies, plus saved meal combos
 
 PROGRESS
-• Daily readiness and training strain from sleep, heart-rate variability, resting heart rate and recovery
 • Smoothed weight trend, goal date prediction, progress photos, metric or imperial units
-• Guided breathwork and mobility timer
+• Sleep, water and steps with simple daily goals and trends
+• Supplement and medicine reminders with stock and refill alerts
 • Vitals and blood labs: blood pressure, glucose, HbA1c, vitamins and lipids
-• Optional cycle tracker and a home-screen widget
+• Home-screen widgets for calories, water and today's workout
 
 WATCH & HEALTH
 • Two-way Health Connect sync: steps, heart rate, HRV, SpO₂, sleep, blood pressure, glucose and weight
@@ -113,7 +113,7 @@ Developed by VERIQON TECHNOLOGIES.
 | Data safety | See §4 |
 | Government app | No |
 | Financial features | None |
-| Health apps declaration | Select **Activity and fitness**, **Nutrition and weight management**, **Sleep management**, **Reproductive health** (opt-in cycle tracking), and **Health Connect** (informational tracking & wellness logs only — never clinical decision support). See §5. |
+| Health apps declaration | Select **Activity and fitness**, **Nutrition and weight management**, **Sleep management**, and **Health Connect** (informational tracking & wellness logs only — never clinical decision support). Do not select **Reproductive health**: the cycle tracker is hidden in this release (see `LaunchFeatures.kt`); add it when that feature ships. See §5. |
 | Permissions declaration | **Camera (`android.permission.CAMERA`):** requested when the user opens the live barcode scanner or camera capture; barcode scanning & OCR run on-device. |
 | Account deletion | In-app: *Settings › Account & Pro › Account and cloud sync › Delete account*. Web: your deletion page URL (§1). |
 
@@ -157,16 +157,16 @@ Notes for the form:
 
 Play Console › App content › **Health apps** › Health Connect. Declare each permission with this justification.
 
-**Read** (shown in the app's *Watch & health*, *Activity*, *Sleep*, *Recovery* and *Progress* screens):
+**Read** (shown in the app's *Watch & health*, *Activity*, *Sleep* and *Progress* screens):
 
 | Permission | Justification |
 |---|---|
 | READ_STEPS, READ_DISTANCE | Show daily steps and distance from the user's watch on the Activity and Home screens. |
 | READ_ACTIVE_CALORIES_BURNED | Show active energy and adjust the daily calorie balance. |
 | READ_EXERCISE | Import workouts recorded on the watch into training history. |
-| READ_HEART_RATE, READ_RESTING_HEART_RATE, READ_HEART_RATE_VARIABILITY | Show heart-rate trends and a recovery/readiness estimate. |
-| READ_OXYGEN_SATURATION | Show SpO₂ alongside sleep and recovery. |
-| READ_SLEEP | Show sleep duration and feed recovery/readiness insights. |
+| READ_HEART_RATE, READ_RESTING_HEART_RATE, READ_HEART_RATE_VARIABILITY | Show heart-rate, resting heart-rate and HRV trends, and suggest lighter workouts after hard days. |
+| READ_OXYGEN_SATURATION | Show SpO₂ alongside sleep. |
+| READ_SLEEP | Show sleep duration and trends, and suggest lighter workouts after short nights. |
 | READ_BLOOD_PRESSURE | Import resting systolic/diastolic readings into Vitals & blood labs. |
 | READ_BLOOD_GLUCOSE | Import fasting/post-meal blood glucose readings into Vitals & blood labs. |
 | READ_WEIGHT | Import weigh-ins from smart scales into the weight trend. |
@@ -181,7 +181,7 @@ Play Console › App content › **Health apps** › Health Connect. Declare eac
 | WRITE_NUTRITION | Meals logged in FitDecoded appear in the user's other health apps. |
 | WRITE_SLEEP | Sleep logged in FitDecoded appears in the user's other health apps. |
 
-- **Background read: requested** (`READ_HEALTH_DATA_IN_BACKGROUND`, only on phones where Health Connect supports it). Declare it with: *"Steps, workouts, sleep and heart data from the user's watch are synced about every 15 minutes while the app is closed (WorkManager, `HealthSyncWorker`), so the Today screen and the readiness score are current when the user opens the app and the home-screen widget shows today's numbers."* The user can switch it off in Health Connect; sync then runs only while the app is open. The manifest declares this permission, so leaving it out of the declaration gets the release rejected.
+- **Background read: requested** (`READ_HEALTH_DATA_IN_BACKGROUND`, only on phones where Health Connect supports it). Declare it with: *"Steps, workouts, sleep and heart data from the user's watch are synced about every 15 minutes while the app is closed (WorkManager, `HealthSyncWorker`), so the Today and Health screens are current when the user opens the app and the home-screen widget shows today's numbers."* The user can switch it off in Health Connect; sync then runs only while the app is open. The manifest declares this permission, so leaving it out of the declaration gets the release rejected.
 - The privacy-policy rationale screen (`PrivacyPolicyActivity`) is linked from Health Connect's permission sheet, as required.
 - Limited use: Health Connect data is used only to provide the features above. It isn't used for ads, isn't sold, and isn't used to train AI models.
 

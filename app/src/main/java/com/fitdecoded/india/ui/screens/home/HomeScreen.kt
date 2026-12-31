@@ -175,6 +175,7 @@ fun HomeScreen(nav: (String) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
     var sharingDay by remember { mutableStateOf(false) }
+    var showLevel by remember { mutableStateOf(false) }
         if (sharingDay) com.fitdecoded.india.ui.components.ShareSheet("Share my progress", onDismiss = { sharingDay = false }) {
             val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
             val factory = com.fitdecoded.india.backup.ShareCardFactory
@@ -222,7 +223,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                 com.fitdecoded.india.ui.screens.account.ProfileMenuButton(profile?.name, nav)
             },
             actions = {
-                StreakChip(activeStreak) { nav(R.CHALLENGES) }
+                StreakChip(activeStreak) { if (com.fitdecoded.india.LaunchFeatures.hides(R.CHALLENGES)) showLevel = true else nav(R.CHALLENGES) }
                 com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)
                 com.fitdecoded.india.ui.components.MoreMenu(listOf(
                     com.fitdecoded.india.ui.components.MenuEntry("Activity log", Icons.Default.History) { nav(R.ACTIVITY_LOG) },
@@ -462,16 +463,18 @@ fun HomeScreen(nav: (String) -> Unit) {
                     val phase = com.fitdecoded.india.domain.Transformation.phases(program.lengthDays).first { it.contains(n) }
                     add { ListRow(Icons.Default.RocketLaunch, "Day $n of ${program.lengthDays}", "${program.goal.label} · ${phase.name} phase · see your roadmap") { nav(R.TRANSFORMATION) } }
                 }
-                program != null && today <= program.endEpochDay + 7 ->
+                program != null && today <= program.endEpochDay + 7 && !com.fitdecoded.india.LaunchFeatures.hides(R.TRANSFORMATION) ->
                     add { ListRow(Icons.Default.EmojiEvents, "${program.lengthDays}-day program complete", "Compare your photos and start the next one") { nav(R.TRANSFORMATION) } }
                 (settings?.lastAdaptiveCheckInDay ?: 0L) + 7 <= today && nutritionDays >= 5 ->
                     add { ListRow(Icons.Default.Insights, "Weekly check-in ready", "Review your 7-day trend and calorie guidance") { nav(R.NUTRITION_INSIGHTS) } }
                 proGuard.isPro -> add { ListRow(Icons.Default.AutoAwesome, "Ask your coach", "Food, training or recovery questions") { nav(R.coachChat()) } }
+                com.fitdecoded.india.LaunchFeatures.hides(R.TRANSFORMATION) ->
+                    add { ListRow(Icons.Default.Insights, "See your progress", "Weight trend, records and photos") { nav(R.PROGRESS) } }
                 else -> add { ListRow(Icons.Default.RocketLaunch, "Start a transformation · PRO", "30–100 days: workouts, meals and reminders") { nav(R.TRANSFORMATION) } }
             }
             // Readiness from sleep, soreness and training load (Pro). Free users see it only once they log sleep or a
             // recovery check-in, so it isn't a daily Pro advert on an empty score (FIT-53).
-            if (proGuard.isPro || hasSleepOrRecovery) add {
+            if (!com.fitdecoded.india.LaunchFeatures.hides(R.RECOVERY) && (proGuard.isPro || hasSleepOrRecovery)) add {
                 val rd = readiness?.takeIf { proGuard.isPro }
                 ListRow(Icons.Default.Bolt, "Readiness" + (rd?.score?.let { " $it%" } ?: ""), rd?.band ?: "One score from sleep, soreness and training",
                     trailing = {
@@ -487,6 +490,11 @@ fun HomeScreen(nav: (String) -> Unit) {
                     trailing = { LimeButton("Try", { nav(s.route) }) }) { nav(s.route) } }
             }
         })
+        }
+
+        // Streak shields, badges and how XP is earned: on Challenges & habits when that page shows, here when it is hidden.
+        if (showLevel) rewards?.let { r ->
+            com.fitdecoded.india.ui.components.FDBottomSheet(onDismiss = { showLevel = false }, title = "Your level and streak") { RewardsCard(r) }
         }
 
         // A pop-up celebrates anything newly earned, even with the Rewards card off.
@@ -521,7 +529,7 @@ fun HomeScreen(nav: (String) -> Unit) {
                             fastRow != null || doseRow != null -> ListCard(listOfNotNull(fastRow, doseRow))
                         }
                         // Level, streak and badges.
-                        com.fitdecoded.india.domain.TodayLayout.Card.REWARDS -> if (e.shown) rewards?.let { RewardsCard(it, compact = true) { nav(R.CHALLENGES) } }
+                        com.fitdecoded.india.domain.TodayLayout.Card.REWARDS -> if (e.shown) rewards?.let { RewardsCard(it, compact = true) { if (com.fitdecoded.india.LaunchFeatures.hides(R.CHALLENGES)) showLevel = true else nav(R.CHALLENGES) } }
                     }
                 }
                 // Shows only when nothing protects the data; "Not now" hides it for a week. Never hidden by the layout.

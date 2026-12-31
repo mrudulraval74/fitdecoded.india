@@ -284,13 +284,13 @@ fun ProgressScreen(
         // ---------- Lifestyle ----------
         r?.lifestyle?.let { l ->
             Section(Icons.Default.Bedtime, "Lifestyle", listOfNotNull(l.avgSleepHours?.let { "${it.fmt1()} h sleep" }, l.avgWaterMl?.let { "${(it / 1000).fmt1()} L water" })
-                .joinToString(" · ").ifEmpty { "Sleep, water, steps and recovery" }) {
-                KpiRow(5) {
+                .joinToString(" · ").ifEmpty { "Sleep, water and steps" }) {
+                KpiRow(if (com.fitdecoded.india.LaunchFeatures.later()) 5 else 4) {
                     StatTile("Avg sleep", l.avgSleepHours?.fmt1() ?: "–", Modifier, "h", sub = "${l.sleepDays} nights")
                     StatTile("Sleep quality", l.avgSleepQuality?.fmt1() ?: "–", Modifier, "/5")
                     StatTile("Avg water", l.avgWaterMl?.let { (it / 1000).fmt1() } ?: "–", Modifier, "L", sub = "${l.waterDays} days")
                     StatTile("Steps", l.totalSteps?.let { "%,d".format(it) } ?: "–", Modifier, sub = "total")
-                    StatTile("Recovery", l.avgRecovery?.fmt1() ?: "–", Modifier, "/5", sub = "${l.recoveryDays} check-ins")
+                    if (com.fitdecoded.india.LaunchFeatures.later()) StatTile("Recovery", l.avgRecovery?.fmt1() ?: "–", Modifier, "/5", sub = "${l.recoveryDays} check-ins")
                 }
             }
         }
@@ -697,7 +697,7 @@ fun ReportsScreen(back: () -> Unit) {
             KeyValue("Water", r.lifestyle.avgWaterMl?.let { "avg ${Units.fmtWater(it.toInt(), unitSys)} (${r.lifestyle.waterDays} days)" } ?: "No data")
             KeyValue("Sleep", r.lifestyle.avgSleepHours?.let { "avg ${it.fmt1()} h (${r.lifestyle.sleepDays} nights)" } ?: "No data")
             KeyValue("Steps", r.lifestyle.totalSteps?.toString() ?: "No data"); KeyValue("Active minutes", r.lifestyle.activeMinutes?.toString() ?: "No data")
-            KeyValue("Recovery", r.lifestyle.avgRecovery?.let { "avg ${it.fmt1()}/5" } ?: "No data")
+            if (com.fitdecoded.india.LaunchFeatures.later()) KeyValue("Recovery", r.lifestyle.avgRecovery?.let { "avg ${it.fmt1()}/5" } ?: "No data")
         }
         SectionTitle("Transformation")
         FDCard {

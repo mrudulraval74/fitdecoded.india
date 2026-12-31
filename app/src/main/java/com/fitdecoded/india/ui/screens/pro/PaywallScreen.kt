@@ -141,7 +141,7 @@ fun PaywallScreen(onBack: () -> Unit, lockedFeature: ProPlans.Feature? = null, t
         }
         Text(allowancePerk(ownerState.config),
             style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
-        Text("Always free: workout, food (including supplements), weight, water, sleep and fasting logs, weight trend and goal date, personal records, daily challenges and habits, first aid, medical ID, medication reminders and local backups.",
+        Text("Always free: workout, food (including supplements), weight, water and sleep logs, weight trend and goal date, personal records, first aid, medical ID, medication reminders and local backups.",
             style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
 
         if (trialAvailable) {

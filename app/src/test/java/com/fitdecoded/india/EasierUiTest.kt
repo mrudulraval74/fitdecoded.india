@@ -30,9 +30,9 @@ class EasierUiTest {
     }
 
     @Test fun shortcutsFollowTheGoalAndAreRealTools() {
-        assertTrue("fasting" in defaultPinnedFor(Goal.FAT_LOSS.name))
+        assertTrue("activity" in defaultPinnedFor(Goal.FAT_LOSS.name))
         assertTrue("records" in defaultPinnedFor(Goal.MUSCLE_GAIN.name))
-        val ids = setOf("weight", "activity", "fasting", "reports", "records", "supplements", "measurements", "plans", "recovery", "water", "sleep")
+        val ids = com.fitdecoded.india.ui.screens.home.buildTools(0L, "breakfast", accounts = true).map { it.id }.toSet()
         Goal.entries.forEach { g -> assertTrue(defaultPinnedFor(g.name).all { it in ids }) }
         assertEquals(defaultPinnedFor(Goal.GENERAL_FITNESS.name), defaultPinnedFor(null))
     }
