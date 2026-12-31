@@ -29,7 +29,7 @@ fun YouScreen(nav: (String) -> Unit, initial: YouSection = YouSection.PROGRESS) 
     var section by rememberSaveable(initial) { mutableStateOf(initial) }
 
     val picture: @Composable () -> Unit = {
-        ProfileMenuButton(profile?.name, nav)
+        ProfileMenuButton(profile?.name, profile?.gender, nav)
     }
     val actions: @Composable RowScope.() -> Unit = {
         com.fitdecoded.india.ui.screens.log.JumpButton(nav, onPhoto = true)

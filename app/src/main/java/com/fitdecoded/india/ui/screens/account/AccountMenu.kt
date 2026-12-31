@@ -3,11 +3,14 @@ package com.fitdecoded.india.ui.screens.account
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +28,9 @@ import com.fitdecoded.india.auth.CloudSync
 import com.fitdecoded.india.container
 import com.fitdecoded.india.ui.components.*
 import com.fitdecoded.india.ui.i18n.Phrases
+import com.fitdecoded.india.ui.i18n.tr
 import com.fitdecoded.india.ui.nav.R
+import com.fitdecoded.india.ui.screens.profile.ProfileDetails
 import com.fitdecoded.india.ui.theme.FD
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -135,7 +140,7 @@ private fun DialogAction(label: String, enabled: Boolean, onClick: () -> Unit) =
  * cloud sync and Sign out. Builds without accounts have nothing to show there, so they open Settings directly.
  */
 @Composable
-fun ProfileMenuButton(name: String?, nav: (String) -> Unit) {
+fun ProfileMenuButton(name: String?, gender: String?, nav: (String) -> Unit) {
     val c = LocalContext.current.container
     val session by c.auth.session.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
@@ -148,16 +153,19 @@ fun ProfileMenuButton(name: String?, nav: (String) -> Unit) {
         })
 
     if (open) FDBottomSheet({ open = false }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        fun go(route: String) { open = false; nav(route) }
+        Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Open your profile") { go(R.PROFILE) },
+            verticalAlignment = Alignment.CenterVertically) {
             ProfileAvatar(name, 52.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 if (!name.isNullOrBlank()) Text(Phrases.keep(name), style = MaterialTheme.typography.titleLarge)
+                ProfileDetails.gender(gender)?.let { Text(tr(it), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted) }
                 session?.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted) }
                 SyncStatusLine(modifier = Modifier.padding(top = 4.dp))
             }
+            Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint, modifier = Modifier.padding(end = 13.dp))
         }
-        fun go(route: String) { open = false; nav(route) }
         Column {
             FoldRows(listOf(
                 { ListRow(Icons.Default.Settings, "Settings", "Profile, goals, units, reminders and privacy") { go(R.settings()) } },

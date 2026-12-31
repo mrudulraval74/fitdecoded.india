@@ -150,7 +150,7 @@ private fun allBuiltTools(today: Long, slot: String, accounts: Boolean): List<To
     add(Tool("guide", C, "How to use the app", "Guide, tour & tips", Icons.AutoMirrored.Filled.MenuBook, R.GUIDE, "help tutorial faq"))
 
     val A = ToolGroup.APP
-    add(Tool("profile", A, "Profile", "Name, height, age & diet", Icons.Default.Person, R.EDIT_PROFILE, "edit age height gender name birthday date of birth activity level vegetarian veg diet"))
+    add(Tool("profile", A, "Profile", "Your photo, name, gender & email", Icons.Default.Person, R.PROFILE, "edit photo picture dp avatar age height gender name birthday date of birth activity level vegetarian veg diet"))
     add(Tool("arrange_today", A, "Arrange Today", "Choose and order the cards on Today", Icons.Default.Dashboard, R.ARRANGE_TODAY, "layout order cards home customise customize hide"))
     add(Tool("settings", A, "Settings", "Language, theme, units & app lock", Icons.Default.Settings, R.settings(com.fitdecoded.india.ui.nav.SettingsSection.PREFERENCES), "preferences options configuration setup"))
     add(Tool("reminders", A, "Reminders", "Workout, water, meal & dose alerts", Icons.Default.Notifications, R.REMINDERS, "notification notifications alarm alert remind"))

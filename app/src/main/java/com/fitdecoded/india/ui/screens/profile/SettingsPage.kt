@@ -78,6 +78,7 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
     val activePlan by c.billing.activePlan.collectAsStateWithLifecycle()
     val session by c.auth.session.collectAsStateWithLifecycle()
     val report = LocalIssueReporter.current
+    val editPhoto = rememberProfilePhotoEditor()
     var showWidgets by remember { mutableStateOf(false) }
     var showLanguages by rememberSaveable { mutableStateOf(false) }
     // Names of the open sections. Others stay open when one is opened, so nothing moves under the finger.
@@ -126,7 +127,7 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
             leading = {
                 HeroIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", back)
                 Spacer(Modifier.width(10.dp))
-                ProfilePhotoButton(profile?.name)
+                ProfilePhotoButton(profile?.name, 46.dp, editPhoto)
             },
             actions = {
                 JumpButton(::jump, onPhoto = true)
@@ -134,10 +135,14 @@ fun SettingsPage(nav: (String) -> Unit, back: () -> Unit, section: SettingsSecti
             },
         )
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(BentoGap)) {
-            Section(SettingsSection.PROFILE, Icons.Default.Person, "Your details, goals and targets") {
+            val details = ProfileDetails.summary(profile?.name, profile?.gender, session?.email)
+            Section(SettingsSection.PROFILE, Icons.Default.Person,
+                // Open, it shows what is inside instead.
+                details?.takeIf { SettingsSection.PROFILE.name !in open } ?: "Your details, goals and targets") {
                 val bmi = profile?.let { p -> latest?.let { BodyCalculator.bmi(it.weightKg, p.heightCm) } }
                 FoldRows(listOf(
-                    { ListRow(Icons.Default.Person, "Edit profile", "Name, height, activity and diet") { nav(R.EDIT_PROFILE) } },
+                    { ListRow(Icons.Default.AccountCircle, "Your profile", "Photo, name, gender, email and more") { nav(R.PROFILE) } },
+                    { ListRow(Icons.Default.Edit, "Edit profile", "Name, gender, height, activity and diet") { nav(R.EDIT_PROFILE) } },
                     {
                         ListRow(Icons.Default.Flag, "Fitness goals", GoalMix.label(goal?.goals ?: emptySet()) +
                             (bmi?.let { " · BMI ${it.fmt1()} (${BodyCalculator.bmiCategory(it)}, estimate)" } ?: "")) { nav(R.GOALS) }
@@ -242,35 +247,6 @@ private fun AppLockRow(on: Boolean) {
     Box(Modifier.toggleable(on, enabled = canLock, role = Role.Switch, onValueChange = ::set)) {
         ListRow(Icons.Default.Fingerprint, "App lock", if (canLock) "Fingerprint, face or screen lock to open the app" else "Set up a screen lock on your phone first",
             trailing = { Switch(on, null, enabled = canLock, colors = SwitchDefaults.colors(checkedTrackColor = FD.AccentFill, checkedThumbColor = FD.OnAccentFill)) })
-    }
-}
-
-/** Your picture with a small camera; tap it to add, change or remove the photo. */
-@Composable
-private fun ProfilePhotoButton(name: String?) {
-    val images = LocalContext.current.container.images
-    val actions = rememberActions()
-    val version by images.avatarVersion.collectAsStateWithLifecycle()
-    val hasPhoto = remember(version) { images.avatarFile.exists() }
-    var menu by remember { mutableStateOf(false) }
-    val picker = rememberImagePicker { uri ->
-        menu = false
-        actions.run("Profile photo updated") {
-            if (!images.saveAvatar(uri)) throw ValidationException("Couldn't read that image. Try another photo.")
-            images.clearCaptures()
-        }
-    }
-    val title = if (hasPhoto) "Change profile photo" else "Add profile photo"
-    Box(Modifier.semantics { contentDescription = title }.clickable(role = Role.Button) { menu = true }) {
-        ProfileAvatar(name, 46.dp)
-        Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(FD.Panel), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.PhotoCamera, null, tint = FD.Accent, modifier = Modifier.size(12.dp))
-        }
-    }
-    if (menu) FDBottomSheet({ menu = false }, title = title) {
-        ImageSourceButtons(picker)
-        Text("Saved privately on this phone as a small, high-quality copy (max 1024 px). Location data is removed.", style = MaterialTheme.typography.bodySmall, color = FD.TextFaint)
-        if (hasPhoto) SecondaryButton("Remove photo", { images.removeAvatar(); menu = false }, Modifier.fillMaxWidth(), color = FD.Error)
     }
 }
 
