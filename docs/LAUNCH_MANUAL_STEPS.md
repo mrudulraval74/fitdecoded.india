@@ -190,7 +190,7 @@ You can do this only after a first build has been uploaded (step 9, part 1). Do 
 
 ## Step 9. First upload and testing
 
-1. **Get the upload file.** Ask Claude: "build the AAB". Claude builds `app/build/outputs/bundle/release/app-release.aab`. Before the launch build, Claude also removes the test-payment code.
+1. **Get the upload file.** Ask Claude: "build the AAB". Claude builds `app/build/outputs/bundle/release/app-release.aab`.
 2. **Make a closed test.** Go to **Test and release** › **Testing** › **Closed testing** › **Create track**.
    - Add testers by email: at least 12 if you have a personal account.
    - Upload the `.aab`. Accept **Play App Signing** when asked.
@@ -266,14 +266,14 @@ Do this after step 9, because you need the app-signing SHA-1.
 
 ## Step 12. Owner console settings before launch
 
-1. **Turn off test payments.** Go to Owner console › **Payments** and set the mode to **Google Play** (`play`), not Test. Also remove any install marked as **Payment tester**.
+1. **Turn off test payments.** Go to Owner console › **Settings** › **Payments** and press **Save payments**. If it was still in test mode, this sets it to Google Play. The app itself has had no test checkout since 1.11.18.
 2. **Check the AI settings.** Go to Owner console › **AI** and check:
    - Allowances: trial ₹3, free ₹5, weekly ₹10, paid ₹40
    - Free monthly ceiling: ₹500
    - Default model: `gemini-3.1-flash-lite`; premium model: `gemini-3.5-flash`
 3. **Check the plans.** Go to Owner console › **Plans** and check the five plans and prices match Play Console.
 
-**Tell Claude:** "remove test payments and build the launch AAB". Claude removes the test-checkout code, raises the version number, builds the AAB and runs all tests.
+**Then:** merge the launch pull request and run *Actions › Build AAB for Play* on `main` (see the README).
 
 ---
 

@@ -11,8 +11,7 @@ export default function Settings() {
     <Page title="Settings" help={{
       what: "Switches that change how the app behaves for everyone. Phones pick up changes the next time the app is opened.",
       steps: ["After you publish a new version on Google Play, use “Tell users about a new version”.",
-        "Use the banner to show a short message on everyone's home screen.",
-        "Before launch, make sure Test payments is OFF."],
+        "Use the banner to show a short message on everyone's home screen."],
     }}>
       <Status error={cfg.error} loading={cfg.loading} />
       {cfg.data && <>
@@ -32,33 +31,25 @@ export default function Settings() {
 }
 
 function Payments({ cfg, onSaved }: { cfg: Record<string, ConfigRow>; onSaved: () => void }) {
-  const [mode, setMode] = useState(String(cfg["payments.mode"]?.value ?? "play"));
+  const mode = String(cfg["payments.mode"]?.value ?? "play");
   const [fee, setFee] = useState(Number(cfg["payments.store_fee_percent"]?.value ?? 15));
   const [referrals, setReferrals] = useState(cfg["referrals.enabled"]?.value !== false);
   const [windowDays, setWindowDays] = useState(Number(cfg["referrals.window_days"]?.value ?? 30));
   const { busy, run } = useAction();
   const save = () => run(async () => {
-    const was = String(cfg["payments.mode"]?.value ?? "play");
-    if (mode === "test" && was !== "test" && !confirm("Turn test payments ON? Every phone gets a fake checkout and anyone can unlock Pro for free until you turn it off.")) return;
-    await saveConfig({ "payments.mode": mode, "payments.store_fee_percent": fee, "referrals.enabled": referrals, "referrals.window_days": Math.max(0, Math.round(windowDays)) }); onSaved();
+    await saveConfig({ "payments.mode": "play", "payments.store_fee_percent": fee, "referrals.enabled": referrals, "referrals.window_days": Math.max(0, Math.round(windowDays)) }); onSaved();
   });
   return (
     <div className="card stack">
       <h2>Payments</h2>
-      <p className="small muted" style={{ margin: 0 }}>Keep Test payments OFF for real customers. Turn it on only while you test buying Pro yourself.</p>
+      <p className="small muted" style={{ margin: 0 }}>People pay through Google Play (UPI, Google Pay, cards). To try buying Pro without being charged, add your Gmail under License testing in Play Console.</p>
       <div className="grid2">
-        <div className={"pay-mode " + (mode === "test" ? "test" : "live")}>
+        {mode === "test" && <div className="pay-mode test">
           <div>
-            <b>Test payments</b>
-            <div className="small muted">{mode === "test"
-              ? "ON: phones marked as Payment tester (Users › click a person) get a fake checkout and nothing is charged. Everyone else still gets real Google Play."
-              : "OFF: the app uses real Google Play payments (UPI, Google Pay, cards)."}</div>
+            <b>Test payments are still on</b>
+            <div className="small muted">They only affect app versions before 1.11.18. Press “Save payments” to switch them off for good.</div>
           </div>
-          <label className="switch" aria-label="Test payments">
-            <input type="checkbox" checked={mode === "test"} onChange={(e) => setMode(e.target.checked ? "test" : "play")} />
-            <span />
-          </label>
-        </div>
+        </div>}
         <Field label="Google Play fee %" hint="15% for subscriptions; used to work out net income"><input type="number" min={0} max={50} value={fee} onChange={(e) => setFee(Number(e.target.value))} /></Field>
       </div>
       <p className="small muted">Add, reprice, hide or delete plans on the <a href="#/plans">Pro prices</a> page.</p>

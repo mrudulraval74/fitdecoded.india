@@ -82,7 +82,7 @@ object HealthContext {
         }
 
         runCatching { repo.computeReadinessToday(today) }.getOrNull()?.let { r ->
-            r.score?.let { s -> lines += "Today's readiness: $s/100 (${r.band}). ${r.advice}" }
+            r.score?.let { s -> lines += "Today's readiness: $s/100 (${r.band}). ${r.advice}" + if (com.fitdecoded.india.LaunchFeatures.later()) "" else " The app doesn't show this score: use it to adjust training, but never quote the number." }
         }
         return "HEALTH CONTEXT (from the user's app, today ${java.time.LocalDate.now()}):\n" + lines.joinToString("\n")
     }

@@ -15,16 +15,16 @@ class OwnerRemoteStateTest {
 
     @Test fun defaultsWhenOwnerHasNotSetAnything() {
         val s = OwnerSync.RemoteState()
-        assertTrue(s.aiEnabled); assertTrue(s.referralsEnabled); assertNull(s.paymentsMode); assertNull(s.announcement)
+        assertTrue(s.aiEnabled); assertTrue(s.referralsEnabled); assertNull(s.announcement)
         assertTrue(s.plans.isEmpty()); assertNull(s.planConfig("monthly"))
         assertTrue(s.aiFeatureEnabled("coach"))
     }
 
     @Test fun readsConsoleSettings() {
-        val s = state("""{"ai.enabled":false,"payments.mode":"play","ai.features":{"coach":false},
+        val s = state("""{"ai.enabled":false,"ai.features":{"coach":false},
             "plans":{"monthly":{"price_inr":99,"months":1,"enabled":true},"yearly":{"price_inr":599,"enabled":false}},
             "announcement":{"enabled":true,"title":"Diwali offer","message":"","url":"http://insecure"}}""")
-        assertFalse(s.aiEnabled); assertEquals("play", s.paymentsMode)
+        assertFalse(s.aiEnabled)
         assertFalse(s.aiFeatureEnabled("coach")); assertTrue(s.aiFeatureEnabled("food_photo"))
         assertEquals(99.0, s.planConfig("monthly")?.priceInr); assertEquals(true, s.planConfig("monthly")?.shown)
         assertEquals(false, s.planConfig("yearly")?.shown); assertEquals("P1M", s.planConfig("monthly")?.period)

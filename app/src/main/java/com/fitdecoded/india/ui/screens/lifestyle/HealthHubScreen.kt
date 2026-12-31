@@ -60,11 +60,12 @@ fun HealthHubScreen(
         readiness = repo.computeReadinessToday(today)
     }
 
+    val later = com.fitdecoded.india.LaunchFeatures.later()
     Column(Modifier.fillMaxSize().verticalScrollSafe().padding(bottom = 16.dp)) {
         FDHeroHeader(
             imageRes = AppR.drawable.hero_health_wellness,
             title = "Your health",
-            subtitle = "Sleep, recovery and medicines in one place",
+            subtitle = if (later) "Sleep, recovery and medicines in one place" else "Sleep, water and medicines in one place",
             leading = picture,
             actions = {
                 headerActions()
@@ -82,6 +83,8 @@ fun HealthHubScreen(
             big = { m ->
                 val rd = readiness?.takeIf { isPro }
                 when {
+                    // The recovery score is hidden for now, so last night's sleep leads the page.
+                    !later -> BigTile(Icons.Default.Bedtime, "Sleep", sleep?.let { "${Dates.fmtDuration(it.sleepEnd - it.sleepStart)} last night · quality ${it.quality}/5" } ?: "Log last night's sleep", m) { nav(R.SLEEP) }
                     // Free users can still do the check-in on the same page; the score there shows as Pro.
                     !isPro -> BigTile(Icons.Default.Bolt, "Recovery & readiness", recovery?.let { "Checked in · ${it.overall}/5" } ?: "Check in; the daily score is Pro", m, pro = true) { nav(R.RECOVERY) }
                     rd?.score != null -> BigTile(Icons.Default.Bolt, "Readiness ${rd.score}", "${rd.band} · ${rd.advice.substringBefore(". ").removeSuffix(".")}", m) { nav(R.RECOVERY) }
@@ -90,7 +93,8 @@ fun HealthHubScreen(
                 }
             },
             top = { m ->
-                SmallTile(Icons.Default.Bedtime, "Sleep", sleep?.let { Dates.fmtDuration(it.sleepEnd - it.sleepStart) + " last night" } ?: "Not recorded", m,
+                if (!later) StepsTile(activity, m, nav)
+                else SmallTile(Icons.Default.Bedtime, "Sleep", sleep?.let { Dates.fmtDuration(it.sleepEnd - it.sleepStart) + " last night" } ?: "Not recorded", m,
                     pill = sleep?.let { TilePill("${it.quality}/5") }) { nav(R.SLEEP) }
             },
             bottom = { m ->
@@ -125,26 +129,32 @@ fun HealthHubScreen(
             },
             // Recovery used to have its own tile here too; it is the readiness tile above now (A12), so this is Steps.
             right = { m ->
-                val stepsNow = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
-                SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", stepsNow?.let { "%,d today".format(it) } ?: "None yet today", m) { nav(R.ACTIVITY) }
+                if (later) StepsTile(activity, m, nav)
+                else SmallTile(Icons.Default.MonitorHeart, "Vitals & labs", "BP, sugar and blood tests", m, pro = pro(R.BIOMARKERS)) { nav(R.BIOMARKERS) }
             },
         )
         SectionTitle("More health tools", action = "See all", onAction = { nav(R.features("HEALTH")) })
-        IconGrid(listOf(
+        IconGrid(listOfNotNull(
             GridItem(Icons.Default.Medication, "Supplement tracker", pro = pro(R.SUPPLEMENTS)) { nav(R.SUPPLEMENTS) },
             GridItem(Icons.Default.Vaccines, "Medicines") { nav(R.MEDICATIONS) },
-            GridItem(Icons.Default.MonitorHeart, "Vitals & labs", pro = pro(R.BIOMARKERS)) { nav(R.BIOMARKERS) },
+            if (!later) null else GridItem(Icons.Default.MonitorHeart, "Vitals & labs", pro = pro(R.BIOMARKERS)) { nav(R.BIOMARKERS) },
             GridItem(Icons.Default.Badge, "Medical ID") { nav(R.MEDICAL_PROFILE) },
-            GridItem(Icons.Default.Timer, "Fasting", pro = pro(R.FASTING)) { nav(R.FASTING) },
-            GridItem(Icons.Default.SelfImprovement, "Breathing", pro = pro(R.BREATHWORK)) { nav(R.BREATHWORK) },
-            GridItem(Icons.Default.CalendarMonth, "Cycle", pro = pro(R.CYCLE)) { nav(R.CYCLE) },
+            if (!later) null else GridItem(Icons.Default.Timer, "Fasting", pro = pro(R.FASTING)) { nav(R.FASTING) },
+            if (!later) null else GridItem(Icons.Default.SelfImprovement, "Breathing", pro = pro(R.BREATHWORK)) { nav(R.BREATHWORK) },
+            if (!later) null else GridItem(Icons.Default.CalendarMonth, "Cycle", pro = pro(R.CYCLE)) { nav(R.CYCLE) },
             GridItem(Icons.Default.Watch, "Watch sync", pro = pro(R.HEALTH)) { nav(R.HEALTH) },
             GridItem(Icons.Default.LocalHospital, "First aid") { nav(R.CARE) },
-            GridItem(Icons.Default.CheckCircle, "Challenges", pro = pro(R.CHALLENGES)) { nav(R.CHALLENGES) },
+            if (!later) null else GridItem(Icons.Default.CheckCircle, "Challenges", pro = pro(R.CHALLENGES)) { nav(R.CHALLENGES) },
             GridItem(Icons.AutoMirrored.Filled.Chat, "AI coach", pro = pro(R.coachChat())) { nav(R.coachChat()) },
         ))
         EmergencyBar()
         MedicalIdSummaryCard(medProfile, userProfile?.allergies.orEmpty(), onEdit = { nav(R.MEDICAL_PROFILE) }, compactActionLabel = "Set up Medical ID & ICE")
     }
     }
+}
+
+@Composable
+private fun StepsTile(activity: List<com.fitdecoded.india.data.db.ActivityEntry>, modifier: Modifier, nav: (String) -> Unit) {
+    val steps = com.fitdecoded.india.health.HealthConnectSync.effectiveSteps(activity)
+    SmallTile(Icons.AutoMirrored.Filled.DirectionsWalk, "Steps", steps?.let { "%,d today".format(it) } ?: "None yet today", modifier) { nav(R.ACTIVITY) }
 }

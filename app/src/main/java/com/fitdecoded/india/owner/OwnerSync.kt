@@ -102,8 +102,6 @@ class OwnerSync(
         val grantedProUntil: Long? = null,
         val gym: Gym? = null,
         val blocked: Boolean = false,
-        /** The owner marked this install as a payment tester: only then does "Test payments" apply here. */
-        val paymentsTester: Boolean = false,
         /** Last moment a gym code can still be entered (server rule: N days after first install); null = no limit or already linked. */
         val referralOpenUntil: Long? = null,
         /** Whether this phone and account can still start the free trial; null before the server has said. */
@@ -123,8 +121,6 @@ class OwnerSync(
         val aiEnabled: Boolean get() = bool("ai.enabled", true)
         fun aiFeatureEnabled(feature: String): Boolean =
             (obj("ai.features")?.get(feature) as? JsonPrimitive)?.booleanOrNull ?: true
-        /** "test" or "play", or null when the owner hasn't said. */
-        val paymentsMode: String? get() = string("payments.mode")
         /** Whether the owner's grant still runs at [now] (pass a TrustedClock time, not the phone's clock). */
         fun grantActiveAt(now: Long): Boolean = (grantedProUntil ?: 0) > now
         val referralsEnabled: Boolean get() = bool("referrals.enabled", true)
@@ -165,7 +161,7 @@ class OwnerSync(
 
     private val prefs = context.getSharedPreferences("fd_owner", Context.MODE_PRIVATE)
     private val clock = com.fitdecoded.india.util.TrustedClock.get(context)
-    // The cached answer (owner grants, test payments, trial) is saved signed, so editing it can't unlock Pro.
+    // The cached answer (owner grants, trial) is saved signed, so editing it can't unlock Pro.
     private val sealed = com.fitdecoded.india.util.SealedPrefs(prefs).also { prefs.edit().remove(OLD_KEY_STATE).apply() }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
@@ -219,7 +215,6 @@ class OwnerSync(
             grantedProUntil = if (granted) until else null,
             gym = gym,
             blocked = (o["blocked"] as? JsonPrimitive)?.booleanOrNull == true,
-            paymentsTester = (o["payments_tester"] as? JsonPrimitive)?.booleanOrNull == true,
             referralOpenUntil = (o["referral_open_until"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
             trialAvailable = (trial?.get("available") as? JsonPrimitive)?.booleanOrNull,
             trialUntil = (trial?.get("until") as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
@@ -229,13 +224,13 @@ class OwnerSync(
     }
 
     /** Called when the app opens or returns to the foreground; at most once every few minutes. */
-    fun helloSoon(proUntil: () -> Long?, plan: () -> String?) {
+    fun helloSoon(plan: () -> String?) {
         if (!configured) return
         if (System.currentTimeMillis() - prefs.getLong(KEY_SYNCED, 0) < MIN_INTERVAL_MS) return
-        scope.launch { runCatching { hello(proUntil(), plan()) } }
+        scope.launch { runCatching { hello(plan()) } }
     }
 
-    suspend fun hello(proUntil: Long?, plan: String?) {
+    suspend fun hello(plan: String?) {
         if (!configured || !helloLock.tryLock()) return
         try {
             val body = buildJsonObject {
@@ -244,7 +239,6 @@ class OwnerSync(
                 put("android_sdk", Build.VERSION.SDK_INT); put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
                 put("locale", java.util.Locale.getDefault().toLanguageTag())
                 if (plan != null) put("plan", plan)
-                if (proUntil != null) put("pro_until", java.time.Instant.ofEpochMilli(proUntil).toString())
             }
             val (code, text) = post("app-sync", body, withUser = true)
             if (code !in 200..299) return
@@ -366,13 +360,6 @@ class OwnerSync(
         val queue = prefs.getStringSet(KEY_QUEUE, emptySet()).orEmpty() + body.toString()
         prefs.edit().putStringSet(KEY_QUEUE, queue).apply()
         flushQueue()
-    }
-
-    fun reportTestCancel(orderId: String?) {
-        if (!configured) return
-        scope.launch {
-            runCatching { post("app-sync", buildJsonObject { put("action", "cancel"); put("device_id", deviceId); if (orderId != null) put("order_id", orderId) }) }
-        }
     }
 
     /** Sends any purchases that couldn't be sent earlier. */

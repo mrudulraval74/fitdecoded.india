@@ -40,6 +40,9 @@ object Reminders {
         "sleep" to "Sleep", "weight" to "Weight check-in", "measurements" to "Weekly measurements", "challenges" to "Challenge check-in",
     )
 
+    /** Reminder types people can see and get; the challenge check-in waits for the later phase. */
+    fun available(type: String): Boolean = type != "challenges" || com.fitdecoded.india.LaunchFeatures.later()
+
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -138,7 +141,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             "sleep" -> "Wind down for a good night's sleep. Record your sleep in the morning."
             "weight" -> if (repo.weightDao.range(today, today).isNotEmpty()) null else "Morning weigh-in: record your weight before breakfast."
             "measurements" -> "Weekly check-in: record body measurements and progress photos."
-            "challenges" -> if (repo.habitDao.activeChallenges().isEmpty()) null else "Check today's challenge habits before the day ends."
+            "challenges" -> if (!Reminders.available(type) || repo.habitDao.activeChallenges().isEmpty()) null else "Check today's challenge habits before the day ends."
             else -> null
         }
         if (message != null && Reminders.canNotify(applicationContext)) {

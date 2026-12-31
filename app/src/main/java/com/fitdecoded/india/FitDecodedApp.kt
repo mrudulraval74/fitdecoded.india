@@ -58,7 +58,7 @@ class FitDecodedApp : Application() {
             launch {
                 var was = container.billing.isPro.value
                 container.billing.isPro.collect { now ->
-                    if (was && !now) launch { runCatching { container.owner.hello(null, null) } }
+                    if (was && !now) launch { runCatching { container.owner.hello(null) } }
                     was = now
                 }
             }

@@ -138,5 +138,6 @@ suspend fun loadActivityLog(repo: FitRepository, from: Long, to: Long, units: St
         out += LogEntry("f${f.id}", LogKind.HEALTH, day, at, title, "Fasting", R.FASTING)
     }
 
-    return out.sortedByDescending { it.time }
+    // Entries of features hidden for now stay saved, but would open pages that aren't in the app yet.
+    return out.filterNot { com.fitdecoded.india.LaunchFeatures.hides(it.route) }.sortedByDescending { it.time }
 }

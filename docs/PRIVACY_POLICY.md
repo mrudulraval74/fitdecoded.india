@@ -11,7 +11,7 @@ FitDecoded is a fitness, nutrition and body-progress tracker built to be **local
 - **Profile:** name, date of birth, gender (optional), height, weight goals, diet preference, food allergies/avoidances, training preferences and unit preferences (metric/imperial).
 - **Body data:** weight entries, body measurements, progress photos, your profile photo.
 - **Activity and nutrition:** meals, saved meal combos, grocery checklists, recipes, micronutrients, workouts, sets, RPE and personal records, water, sleep, recovery check-ins, supplements, challenges and habits.
-- **Labs & optional wellbeing:** personal vitals and lab biomarkers (such as blood pressure, fasting/post-meal glucose, HbA1c, Vitamin D/B12 and lipids), coach conversation history, and **opt-in** cycle & symptom logs (only when switched on by you).
+- **Labs & optional wellbeing:** personal vitals and lab biomarkers (such as blood pressure, fasting/post-meal glucose, HbA1c, Vitamin D/B12 and lipids), coach conversation history, and any cycle or symptom logs you switched on and saved in an earlier version of the app.
 - **Health Connect data**, only if you connect it (see section 4).
 
 This data is kept in the app's private storage. Android's cloud backup and device-to-device transfer are **switched off** for FitDecoded. Photos are re-encoded when imported, which removes hidden metadata such as GPS location.
@@ -25,13 +25,13 @@ When cloud accounts are enabled in a release build, you sign in or register with
 
 The sync file is encrypted **on your phone** with a passphrase only you know (AES-256-GCM; the key is derived with PBKDF2). We can't read it, and neither can our providers. If you forget the passphrase, the cloud copy can't be recovered.
 
-**Deleting your account:** go to *Profile › Sync settings › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing support@veriqontechnologies.in from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
+**Deleting your account:** go to *Settings › Account & Pro › Account and cloud sync › Delete account*. This deletes your account and your cloud file. You can also request deletion without the app by emailing support@veriqontechnologies.in from the address you signed up with, or through the "Delete your account" page linked from our Google Play listing.
 
 ## 3. Optional AI features and on-device camera scanning
 
 - **Camera permission:** Used strictly when you open the live barcode scanner, or photograph a nutrition facts label, scale display, meal, progress photo, lab report, medicine or supplement label. Barcode scanning, nutrition-label OCR and scale reading run **on-device** using CameraX and ML Kit without uploading images. Reading a lab report, medicine or supplement label from a photo uses the cloud AI below, and only when you tap Scan.
 - **Optional cloud AI features** (meal-photo and typed-food nutrition estimates, AI recipes, AI workout plans, body-photo analysis, reading lab reports and medicine or supplement labels, and cloud coach chat answers) are **off by default**:
-  - AI uses **Google Gemini**, which processes requests for us as a service provider. Nothing is sent until you give explicit consent, either the first time you use an AI feature or in *Settings › AI features*, where you can also withdraw it, and then only when you tap Analyse, Scan, Generate or Ask. Body-photo analysis asks for confirmation **every time**.
+  - AI uses **Google Gemini**, which processes requests for us as a service provider. Nothing is sent until you give explicit consent, either the first time you use an AI feature or in *Settings › Privacy & data › AI features*, where you can also withdraw it, and then only when you tap Analyse, Scan, Generate or Ask. Body-photo analysis asks for confirmation **every time**.
   - **What is sent:** the photo (with location data removed) or the text you typed. For coach answers, workout plans and recipes, the app also sends a short **health summary** so the advice is safe for you: age, gender, height, weight and goal, diet type, allergies and foods to avoid, training notes and injuries, medical conditions, drug allergies and past surgeries, medicines and supplements, your latest vitals and lab results, 7-day averages of resting heart rate, heart-rate variability, sleep, steps and blood oxygen (which may come from Health Connect), and today's readiness score. Your name, email, phone number and emergency contacts are never included.
   - We use Google's paid Gemini API, under which Google doesn't use your requests to train its models. The request passes through our server (Supabase), which forwards it to Google and keeps only a usage record (install ID, account ID if you're signed in, feature, model, token count, cost estimate, time and a salted one-way hash of your network address used to stop abuse). Your photo, question and health summary are **not** stored on our server. Answers to typed-food estimates (for example "2 roti, 100 g paneer"), which are the same for everyone, are kept in a shared cache for up to 30 days without any link to you, so a repeat request is faster.
   - **Internet search for a food that isn't in the list:** when you tap Search with AI on a food you typed, Google Gemini may use Google Search to find its nutrition values. Only the food text you typed and your diet type are sent, never your health summary. Google keeps that text and the answer for 30 days to provide and test this search. These answers are not put in our shared cache. The app shows you the websites used; opening one takes you to that site, which has its own privacy policy.
@@ -42,9 +42,9 @@ The sync file is encrypted **on your phone** with a passphrase only you know (AE
 
 If you connect Health Connect, FitDecoded:
 
-- **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep, blood pressure, blood glucose and weight. It uses them to show your activity, readiness, vitals and progress inside the app.
+- **reads** only the data types you allow: steps, distance, active calories, exercise sessions, heart rate, resting heart rate, heart-rate variability, blood-oxygen saturation, sleep, blood pressure, blood glucose and weight. It uses them to show your activity, vitals and progress inside the app.
 - **writes** only the data types you allow: weight, exercise sessions, hydration, nutrition and sleep you log in FitDecoded, so your other health apps stay up to date.
-- reads and writes when you open the app or log something and, if you allow **"Access data in the background"** in Health Connect, about every 15 minutes while the app is closed, so Today and your readiness score are already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.
+- reads and writes when you open the app or log something and, if you allow **"Access data in the background"** in Health Connect, about every 15 minutes while the app is closed, so Today is already up to date when you open it. You can turn background access off in Health Connect at any time; syncing then happens only while the app is open.
 
 Data obtained through Health Connect is used **only to provide these features to you**. It is never sold, never used for advertising, never used to train AI models, and never shared with third parties for their own purposes. It only leaves your phone if you turn on encrypted sync (section 2), or if you use a cloud AI feature, which sends the 7-day averages listed in section 3 to Google Gemini to answer you. You can change or revoke access at any time in Health Connect.
 
@@ -76,7 +76,7 @@ To run the service, the app sends our server (Supabase) a small status message w
 
 No health, nutrition, workout, body or Health Connect data is ever part of these messages. They're used only to run the app (settings, subscriptions, AI limits, gym commissions) and to see how many people use it.
 
-**Optional usage analytics (off unless you turn it on).** In *Settings › Privacy & Data* you can choose **Share usage analytics**. If you do, the app also sends, with the install ID and app version, how many times a day each feature's page was opened and how many times something was logged with one tap (for example "water: 3 opens, 2 logs"). Only the feature name, the date and those two counts are sent; never amounts, foods, weights, doses or any other health data. We use them to see which features people find and which stay hidden. Counts are kept for 12 months. Turning the switch off stops sharing and deletes any counts not yet sent from your phone.
+**Optional usage analytics (off unless you turn it on).** In *Settings › Privacy & data › Privacy and delete data* you can choose **Share usage analytics**. If you do, the app also sends, with the install ID and app version, how many times a day each feature's page was opened and how many times something was logged with one tap (for example "water: 3 opens, 2 logs"). Only the feature name, the date and those two counts are sent; never amounts, foods, weights, doses or any other health data. We use them to see which features people find and which stay hidden. Counts are kept for 12 months. Turning the switch off stops sharing and deletes any counts not yet sent from your phone.
 
 ## 5c. Consent records
 
@@ -109,7 +109,7 @@ FitDecoded is intended for adults (18+) and isn't directed at children.
 
 ## 9. Your choices and retention
 
-Data on your phone stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, turn off opt-in cycle tracking, wipe all data with *Settings › Privacy & Data › Reset app*, or uninstall the app.
+Data on your phone stays until you delete it. You can export everything (PDF/CSV/backup), delete individual entries, wipe all data with *Settings › Privacy & data › Privacy and delete data › Reset app*, or uninstall the app.
 
 On our server, we keep data only as long as below:
 

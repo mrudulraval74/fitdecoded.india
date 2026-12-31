@@ -517,7 +517,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                                                 "nav" -> {
                                                     repo.habitDao.markCoachActionApplied(m.id)
                                                     when (action.query) {
-                                                        "breathwork" -> nav(R.BREATHWORK)
+                                                        "breathwork" -> if (!com.fitdecoded.india.LaunchFeatures.hides(R.BREATHWORK)) nav(R.BREATHWORK)
                                                         "biomarkers" -> nav(R.BIOMARKERS)
                                                     }
                                                     return@run
@@ -543,7 +543,7 @@ fun CoachChatScreen(nav: (String) -> Unit, back: () -> Unit, initial: String = "
                     listOf(
                         "Trainer" to listOf("What should I train today?", "Which muscle groups have I neglected?", "Compare my last four weeks of workouts."),
                         "Dietitian" to listOf("How much protein did I consume today?", "Am I meeting my calorie target?", "Suggest a high-protein meal for my diet."),
-                        "Health & Quick Log" to listOf("I have a cold. Can I work out?", "Log 500 ml water", "Start guided breathwork"),
+                        "Health & Quick Log" to listOf("I have a cold. Can I work out?", "Log 500 ml water", if (com.fitdecoded.india.LaunchFeatures.later()) "Start guided breathwork" else "How well did I sleep this week?"),
                         "Progress" to listOf("Am I progressing in weight?", "Summarise my fitness progress."),
                     ).forEach { (title, qs) ->
                         Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = FD.Accent, modifier = Modifier.padding(top = 4.dp))

@@ -629,7 +629,7 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
         FDHeroCoverCard(
             imageRes = AppR.drawable.hero_coach_ai,
             title = r.title,
-            subtitle = r.focus.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Tailored to recovery & training history",
+            subtitle = r.focus.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Tailored to your training history",
             badge = if (r.isRestDay) "Recovery pick" else "Coach pick",
             coverHeight = 112.dp,
         ) {
@@ -660,10 +660,11 @@ fun CoachWorkoutScreen(nav: (String) -> Unit, back: () -> Unit) {
             }, Modifier.fillMaxWidth(), enabled = openSession == null, icon = Icons.Default.Edit)
         } else {
             SecondaryButton("Train anyway with your exercises", { actions.run(guardKey = "coach_empty", onDone = { nav(R.SESSION) }) { recordChoice(r, "rejected"); repo.startSession("Workout", null) } }, Modifier.fillMaxWidth(), enabled = openSession == null)
-            SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
+            if (com.fitdecoded.india.LaunchFeatures.hides(R.RECOVERY)) SecondaryButton("Log sleep", { nav(R.SLEEP) }, Modifier.fillMaxWidth())
+            else SecondaryButton("Log recovery check-in", { nav(R.RECOVERY) }, Modifier.fillMaxWidth())
         }
         TextButton({ actions.run("Suggestion dismissed", onDone = back) { recordChoice(r, "rejected") } }, Modifier.fillMaxWidth()) { Text("Reject suggestion", color = FD.TextMuted) }
-        Disclaimer("Suggestions use your logged workouts, recovery check-ins, sleep and plan. Loads are only suggested, never changed automatically. This isn't medical advice: stop if something hurts.")
+        Disclaimer("Suggestions use your logged workouts, sleep and plan. Loads are only suggested, never changed automatically. This isn't medical advice: stop if something hurts.")
     }
 
     swapIdx?.let { idx ->

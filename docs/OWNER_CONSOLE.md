@@ -90,7 +90,7 @@ It applies `20261216000000_feature_usage_and_request_logs.sql` with `db query --
 ## After deploying
 
 - **AI**: once `ai-proxy` is live, the app's built-in AI goes through it. Until then the app falls back to the key in the build, so AI keeps working during setup. When the proxy works, you can remove `gemini.api.key` from `local.properties` so new builds don't carry the key; release builds already leave it out and now use the proxy.
-- **Payments**: `payments.mode` starts as `test`. Switch it to `play` on the App settings page once the Play Console subscription is live. A build made with `payments.test=false` always uses Play, whatever this setting says.
+- **Payments**: the app always uses Google Play. `payments.mode` starts as `test`, which only matters to app versions before 1.11.18; press **Save payments** on the Settings page to set it to `play`.
 - **Play purchases** are recorded as reported by the app and marked *unverified*. Server-side checks with the Google Play Developer API (a service account) can be added later in `billing-verify-google`.
 - **Abuse**: the functions are public endpoints, like any app backend. AI is protected by the per-install, global-daily and monthly-budget limits. Keep the budget set.
 

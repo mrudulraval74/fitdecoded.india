@@ -442,7 +442,7 @@ class AiService(
                 return CoachAction("food", "Parse & log \"$foodPart\"", query = foodPart)
             }
         }
-        if (lower.contains("breath") || lower.contains("calm down") || lower.contains("4-7-8") || lower.contains("stretch")) {
+        if (com.fitdecoded.india.LaunchFeatures.later() && (lower.contains("breath") || lower.contains("calm down") || lower.contains("4-7-8") || lower.contains("stretch"))) {
             return CoachAction("nav", "Open guided Breathwork & mobility", query = "breathwork")
         }
         if (lower.contains("blood pressure") || lower.contains("hba1c") || lower.contains("vitamin d") || lower.contains("b12") || lower.contains("biomarker")) {

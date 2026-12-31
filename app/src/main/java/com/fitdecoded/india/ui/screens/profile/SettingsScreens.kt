@@ -102,7 +102,7 @@ fun RemindersScreen(back: () -> Unit) {
             PrimaryButton("Allow notifications", { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         Disclaimer("All reminders are off by default. They skip themselves when not needed (e.g. no water reminder once you've hit your target). Android may delay them slightly to save battery.")
-        reminders.sortedBy { Reminders.labels.keys.indexOf(it.type) }.forEach { r ->
+        reminders.filter { Reminders.available(it.type) }.sortedBy { Reminders.labels.keys.indexOf(it.type) }.forEach { r ->
             FDCard(padding = 14.dp, onClick = { editing = r }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -312,7 +312,7 @@ fun ResetAppDialog(onDismiss: () -> Unit) {
         title = { Text("Reset FitDecoded?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Everything on this phone is deleted: profile, workouts, meals, weight, photos, fasting, settings and keys. This can't be undone. The app will close; open it again to start fresh.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
+                Text("Everything on this phone is deleted: profile, workouts, meals, weight, photos, settings and keys. This can't be undone. The app will close; open it again to start fresh.", style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
                 Text("Type RESET to confirm", style = MaterialTheme.typography.labelMedium)
                 TextInput(typed, { typed = it.uppercase() }, "RESET")
             }

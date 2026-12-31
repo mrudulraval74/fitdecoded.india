@@ -129,17 +129,17 @@ fun TrainScreen(nav: (String) -> Unit) {
                 )
                 SectionTitle("More ways to train", action = "See all", onAction = { nav(R.features("TRAINING")) })
                 IconGrid(listOf(
-                    GridItem(Icons.AutoMirrored.Filled.List, "Exercises") { nav(R.exercises()) },
-                    GridItem(Icons.Default.Psychology, "Plan builder", pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) },
-                    GridItem(Icons.Default.RocketLaunch, "Transform", pro = pro(R.TRANSFORMATION), description = "Transformation program") { nav(R.TRANSFORMATION) },
-                    GridItem(Icons.Default.History, "History") { nav(R.HISTORY) },
-                    GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
-                    GridItem(Icons.Default.SelfImprovement, "Yoga") { nav(R.yoga()) },
-                    GridItem(Icons.Default.Timer, "HYROX") { nav(R.HYROX) },
+                    R.EXERCISES to GridItem(Icons.AutoMirrored.Filled.List, "Exercises") { nav(R.exercises()) },
+                    R.PLAN_BUILDER to GridItem(Icons.Default.Psychology, "Plan builder", pro = pro(R.PLAN_BUILDER)) { nav(R.PLAN_BUILDER) },
+                    R.TRANSFORMATION to GridItem(Icons.Default.RocketLaunch, "Transform", pro = pro(R.TRANSFORMATION), description = "Transformation program") { nav(R.TRANSFORMATION) },
+                    R.HISTORY to GridItem(Icons.Default.History, "History") { nav(R.HISTORY) },
+                    R.RECORDS to GridItem(Icons.Default.EmojiEvents, "Records", pro = pro(R.RECORDS)) { nav(R.RECORDS) },
+                    R.YOGA to GridItem(Icons.Default.SelfImprovement, "Yoga") { nav(R.yoga()) },
+                    R.HYROX to GridItem(Icons.Default.Timer, "HYROX") { nav(R.HYROX) },
                     // The big card is already Your exercises when nothing is planned, so Coach pick keeps its place here.
-                    if (nothingPlanned) GridItem(Icons.Default.AutoAwesome, "Coach pick", pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
-                    else GridItem(Icons.Default.Add, "Your exercises") { start("Workout", null) },
-                ))
+                    if (nothingPlanned) R.COACH_WORKOUT to GridItem(Icons.Default.AutoAwesome, "Coach pick", pro = pro(R.COACH_WORKOUT)) { nav(R.COACH_WORKOUT) }
+                    else R.SESSION to GridItem(Icons.Default.Add, "Your exercises") { start("Workout", null) },
+                ).filterNot { (route, _) -> com.fitdecoded.india.LaunchFeatures.hides(route) }.map { it.second })
 
                 SectionTitle(plan?.let { it.name } ?: "Workout plan", action = if (plan == null) "See plans" else "Manage", onAction = { nav(R.PLANS) })
                 if (plan == null) {
