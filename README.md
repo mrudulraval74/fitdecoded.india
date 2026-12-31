@@ -71,6 +71,14 @@ keyPassword=…
 
 Without that file the release APK is built **unsigned**. You need to sign it before you can install it.
 
+**Signed AAB without the laptop.** The *Build AAB for Play* workflow builds and signs on GitHub.
+
+1. Once, on the laptop: run `powershell -ExecutionPolicy Bypass -File scripts\phone-build-setup.ps1` and paste the three secrets into GitHub as it asks.
+2. From any device: *Actions › Build AAB for Play › Run workflow* on `main`.
+3. Download the `.aab` from the draft at the top of *Releases* and upload it in Play Console. Leave the release as a draft, because publishing it makes the file public.
+
+Raise `versionCode` before each build: Play refuses a code it has already seen.
+
 **Email sign-up.** By default, *Confirm email* is switched off in Supabase (*Authentication › Sign In / Providers › Email*), so a new account is signed in right away and no email is sent. If you switch it on, a new account must confirm its email before it can sign in; the app supports this too. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
 
 1. *Authentication › URL Configuration*: add `fitdecoded://auth-callback` to **Redirect URLs**. Without it, links open the Site URL in a browser instead of the app. The email is still confirmed, but the password reset won't work.
