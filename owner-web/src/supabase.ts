@@ -21,3 +21,20 @@ export function must<T>(r: { data: T | null; error: { message: string } | null }
   if (r.error) throw new Error(friendlyError(r.error.message));
   return r.data as T;
 }
+
+type Page<T> = { data: T[] | null; error: { message: string } | null };
+const PAGE = 1000;
+
+/**
+ * Every row of a query. The server hands out at most 1,000 rows per request, whatever limit is asked for, so a
+ * total worked out from one request would silently be too low. `page` must build the query with a fixed order
+ * (ending in a unique column) and `.range(from, to)`.
+ */
+export async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<Page<unknown>>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = must(await page(from, from + PAGE - 1) as Page<T>);
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}

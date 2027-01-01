@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { must, supabase } from "../supabase";
+import { fetchAll, must, supabase } from "../supabase";
 import { BarChart } from "../Chart";
 import { Badge, date, inr, Page, Stat, Status, useLoad } from "../ui";
 import { PayDialog, type Row } from "./Payouts";
@@ -19,12 +19,12 @@ export default function GymDetail({ id }: { id: string }) {
   const { data, error, loading, reload } = useLoad(async () => {
     const [g, m, c, p, o] = await Promise.all([
       supabase.from("gyms").select("*").eq("id", id).single(),
-      supabase.from("device_overview").select("id,email,is_pro,plan,referred_at,last_seen,paid_inr,device_model").eq("gym_id", id).order("referred_at", { ascending: false }).limit(2000),
-      supabase.from("commissions").select("id,amount_inr,status,is_test,created_at").eq("gym_id", id).neq("status", "void").eq("is_test", false).limit(10000),
-      supabase.from("payments").select("amount_inr,paid_at,is_test,status").eq("gym_id", id).eq("status", "paid").eq("is_test", false).limit(10000),
+      fetchAll<Member>((a, b) => supabase.from("device_overview").select("id,email,is_pro,plan,referred_at,last_seen,paid_inr,device_model").eq("gym_id", id).order("referred_at", { ascending: false }).order("id").range(a, b)),
+      fetchAll<Com>((a, b) => supabase.from("commissions").select("id,amount_inr,status,is_test,created_at").eq("gym_id", id).neq("status", "void").eq("is_test", false).order("id").range(a, b)),
+      fetchAll<Pay>((a, b) => supabase.from("payments").select("amount_inr,paid_at,is_test,status").eq("gym_id", id).eq("status", "paid").eq("is_test", false).order("id").range(a, b)),
       supabase.from("payouts").select("id,amount_inr,method,reference,paid_on,notes").eq("gym_id", id).order("paid_on", { ascending: false }).limit(200),
     ]);
-    return { gym: must(g) as Gym, members: must(m) as Member[], coms: must(c) as Com[], pays: must(p) as Pay[], payouts: must(o) as Payout[] };
+    return { gym: must(g) as Gym, members: m, coms: c, pays: p, payouts: must(o) as Payout[] };
   }, [id]);
 
   if (!data) return <Page title="Gym"><Status error={error} loading={loading} /></Page>;

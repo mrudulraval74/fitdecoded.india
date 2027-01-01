@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { must, supabase } from "../supabase";
+import { fetchAll, must, supabase } from "../supabase";
 import { useGymFilter } from "../gymFilter";
 import { Badge, Field, inr, Modal, Page, Segmented, Stat, Status, useAction, useLoad } from "../ui";
 
@@ -23,11 +23,11 @@ export default function Payouts() {
     const start = month + "-01", end = new Date(new Date(start).setMonth(new Date(start).getMonth() + 1)).toISOString().slice(0, 10);
     const [gyms, coms, members] = await Promise.all([
       supabase.from("gyms").select("id,name,upi_id,active").order("name"),
-      supabase.from("commissions").select("id,gym_id,amount_inr,status,is_test,created_at,payments(paid_at,amount_inr)")
-        .neq("status", "void").eq("is_test", false).gte("created_at", start).lt("created_at", end).limit(5000),
-      supabase.from("devices").select("gym_id").not("gym_id", "is", null).gte("referred_at", start).lt("referred_at", end).limit(5000),
+      fetchAll<Com>((a, b) => supabase.from("commissions").select("id,gym_id,amount_inr,status,is_test,created_at,payments(paid_at,amount_inr)")
+        .neq("status", "void").eq("is_test", false).gte("created_at", start).lt("created_at", end).order("id").range(a, b)),
+      fetchAll<{ gym_id: string }>((a, b) => supabase.from("devices").select("gym_id").not("gym_id", "is", null).gte("referred_at", start).lt("referred_at", end).order("id").range(a, b)),
     ]);
-    const g = must(gyms) as Gym[], c = must(coms) as unknown as Com[], m = must(members) as { gym_id: string }[];
+    const g = must(gyms) as Gym[], c = coms, m = members;
     return g.map((gym): Row => {
       const mine = c.filter((x) => x.gym_id === gym.id);
       const unpaid = mine.filter((x) => x.status === "pending" || x.status === "approved");
@@ -104,8 +104,15 @@ export function PayDialog({ row, month, onClose, onDone }: { row: Row; month: st
       gym_id: row.gym.id, amount_inr: amount, method: "UPI", reference: ref.trim() || null,
       paid_on: new Date().toISOString().slice(0, 10), notes: note,
     }).select("id").single()) as { id: string };
-    const upd = await supabase.from("commissions").update({ status: "paid", payout_id: p.id }).in("id", row.unpaidIds);
-    if (upd.error) { await supabase.from("payouts").delete().eq("id", p.id); throw new Error(upd.error.message); }
+    // In groups, because the IDs travel in the web address and a busy gym has hundreds a month.
+    for (let i = 0; i < row.unpaidIds.length; i += 100) {
+      const upd = await supabase.from("commissions").update({ status: "paid", payout_id: p.id }).in("id", row.unpaidIds.slice(i, i + 100));
+      if (upd.error) {
+        await supabase.from("commissions").update({ status: "pending", payout_id: null }).eq("payout_id", p.id);
+        await supabase.from("payouts").delete().eq("id", p.id);
+        throw new Error(upd.error.message);
+      }
+    }
     await supabase.from("admin_audit").insert({ action: "payout", table_name: "payouts", row_id: p.id, detail: { gym: row.gym.id, amount, month } });
     onDone();
   });

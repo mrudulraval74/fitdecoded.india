@@ -1,6 +1,28 @@
 import { supabase } from "./supabase";
 import { loadConfig } from "./config";
-import { daysAgo, inr } from "./ui";
+import { daysAgo, inr, isoDay } from "./ui";
+
+export type Bill = { category: string; vendor: string | null; description: string | null; spent_on: string; recurring: string };
+
+/** Repeating bills whose next date has come and that haven't been entered again. `today` is YYYY-MM-DD. */
+export function dueBills(bills: Bill[], today: string): string[] {
+  const latest = new Map<string, Bill>();
+  for (const b of bills) {
+    const k = [b.category, b.vendor ?? "", b.description ?? ""].join("|").toLowerCase();
+    const seen = latest.get(k);
+    if (!seen || b.spent_on > seen.spent_on) latest.set(k, b);
+  }
+  return [...latest.values()].filter((b) => b.recurring !== "none" && nextDate(b.spent_on, b.recurring) <= today)
+    .map((b) => b.vendor || b.description || b.category.replace("_", " "));
+}
+
+/** One month or year later, on the last day of the month when that day doesn't exist (31 Jan, then 28 Feb). */
+function nextDate(day: string, recurring: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const months = recurring === "yearly" ? 12 : 1;
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0));
+  return isoDay(new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(d, last.getUTCDate()))));
+}
 
 /** One thing the owner should look at, in plain words, with where to go to deal with it. */
 export type Todo = { id: string; tone: "bad" | "warn" | "info"; text: string; action: string; href: string; count?: number };
@@ -19,7 +41,7 @@ const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) =
  */
 export async function loadAttention(): Promise<{ todos: Todo[]; badges: Badges }> {
   const since7 = daysAgo(6);
-  const [refunds, issues, crashes, alerts, due, cfg, newest] = await Promise.all([
+  const [refunds, issues, crashes, alerts, due, cfg, newest, bills] = await Promise.all([
     count(supabase.from("refund_requests").select("id", { count: "exact", head: true }).eq("status", "pending")),
     count(supabase.from("issue_reports").select("id", { count: "exact", head: true }).eq("status", "open")),
     count(supabase.from("crash_reports").select("id", { count: "exact", head: true }).gte("created_at", since7)),
@@ -30,6 +52,8 @@ export async function loadAttention(): Promise<{ todos: Todo[]; badges: Badges }
     supabase.from("device_overview").select("version_code,app_version").not("version_code", "is", null)
       .order("version_code", { ascending: false }).limit(1).then((r) =>
         r.error || !r.data?.length ? null : (r.data[0] as { version_code: number; app_version: string | null })),
+    supabase.from("expenses").select("category,vendor,description,spent_on,recurring").neq("recurring", "none")
+      .order("spent_on", { ascending: false }).limit(1000).then((r) => r.error ? [] : dueBills(r.data as Bill[], isoDay(new Date()))),
   ]);
 
   const todos: Todo[] = [];
@@ -47,6 +71,10 @@ export async function loadAttention(): Promise<{ todos: Todo[]; badges: Badges }
   if (due.length) todos.push({
     id: "pay", tone: "warn", count: due.length, href: "#/payouts", action: "Pay gyms",
     text: `${s(due.length, "gym is", "gyms are")} owed ${inr(dueTotal, 2)} in commission.`,
+  });
+  if (bills.length) todos.push({
+    id: "bills", tone: "info", count: bills.length, href: "#/expenses", action: "Money out",
+    text: `${s(bills.length, "repeating bill is", "repeating bills are")} due: ${bills.slice(0, 3).join(", ")}${bills.length > 3 ? "…" : ""}. Press “Repeat now” once it's paid, so profit stays right.`,
   });
   if (issues) todos.push({
     id: "issues", tone: "warn", count: issues, href: "#/issues", action: "Read them",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { must, supabase } from "../supabase";
+import { fetchAll, must, supabase } from "../supabase";
 import { BarChart } from "../Chart";
 import { byGym, type GymFilter, useGymFilter } from "../gymFilter";
 import { BarList, daysAgo, inr, isoDay, Page, Segmented, Stat, Status, useLoad } from "../ui";
@@ -98,19 +98,21 @@ const cumulative = (xs: number[]) => xs.reduce<number[]>((a, x) => [...a, (a[a.l
 /** The same numbers as admin_dashboard, worked out in the browser for one gym or for direct users. */
 async function filteredDashboard(from: string, to: string, test: boolean, filter: GymFilter): Promise<Dash> {
   const toEnd = to + "T23:59:59";
-  const devs = must(await byGym(supabase.from("devices").select("id,first_seen,pro_until,granted_pro_until,user_id,gym_id"), filter).limit(10000)) as
-    { id: string; first_seen: string; pro_until: string | null; granted_pro_until: string | null; user_id: string | null; gym_id: string | null }[];
-  let pq = byGym(supabase.from("payments").select("amount_inr,store_fee_inr,net_inr,plan,paid_at,is_test").eq("status", "paid").gte("paid_at", from).lte("paid_at", toEnd), filter);
-  if (!test) pq = pq.eq("is_test", false);
-  const pays = must(await pq.limit(10000)) as { amount_inr: number; store_fee_inr: number; net_inr: number; plan: string | null; paid_at: string }[];
-  const coms = filter === "direct" ? [] : must(await byGym(supabase.from("commissions").select("amount_inr,status,created_at,is_test").neq("status", "void"), filter).limit(10000)) as
-    { amount_inr: number; status: string; created_at: string; is_test: boolean }[];
+  const devs = await fetchAll<{ id: string; first_seen: string; pro_until: string | null; granted_pro_until: string | null; user_id: string | null; gym_id: string | null }>((a, b) =>
+    byGym(supabase.from("devices").select("id,first_seen,pro_until,granted_pro_until,user_id,gym_id"), filter).order("id").range(a, b));
+  const pays = await fetchAll<{ amount_inr: number; store_fee_inr: number; net_inr: number; plan: string | null; paid_at: string }>((a, b) => {
+    let pq = byGym(supabase.from("payments").select("amount_inr,store_fee_inr,net_inr,plan,paid_at,is_test").eq("status", "paid").gte("paid_at", from).lte("paid_at", toEnd), filter);
+    if (!test) pq = pq.eq("is_test", false);
+    return pq.order("id").range(a, b);
+  });
+  const coms = filter === "direct" ? [] : await fetchAll<{ amount_inr: number; status: string; created_at: string; is_test: boolean }>((a, b) =>
+    byGym(supabase.from("commissions").select("amount_inr,status,created_at,is_test").neq("status", "void"), filter).order("id").range(a, b));
   const ids = devs.map((x) => x.id);
   const chunks = <T,>(xs: T[], n: number) => [...Array(Math.ceil(xs.length / n))].map((_, i) => xs.slice(i * n, i * n + n));
   const days: { device_id: string; day: string }[] = [], ai: { created_at: string; ok: boolean; cost_inr: number }[] = [];
   for (const c of chunks(ids, 200)) {
-    days.push(...(must(await supabase.from("device_days").select("device_id,day").in("device_id", c).gte("day", daysAgo(29) < from ? daysAgo(29) : from).lte("day", to).limit(20000)) as typeof days));
-    ai.push(...(must(await supabase.from("ai_usage").select("created_at,ok,cost_inr").in("device_id", c).gte("created_at", from).lte("created_at", toEnd).limit(20000)) as typeof ai));
+    days.push(...await fetchAll<(typeof days)[number]>((a, b) => supabase.from("device_days").select("device_id,day").in("device_id", c).gte("day", daysAgo(29) < from ? daysAgo(29) : from).lte("day", to).order("device_id").order("day").range(a, b)));
+    ai.push(...await fetchAll<(typeof ai)[number]>((a, b) => supabase.from("ai_usage").select("created_at,ok,cost_inr").in("device_id", c).gte("created_at", from).lte("created_at", toEnd).order("id").range(a, b)));
   }
   const now = Date.now();
   const activeSince = (n: number) => new Set(days.filter((x) => x.day >= daysAgo(n - 1)).map((x) => x.device_id)).size;

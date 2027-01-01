@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { must, supabase } from "../supabase";
+import { fetchAll, must, supabase } from "../supabase";
 import { byGym, useGymFilter } from "../gymFilter";
 import { RefundDialog } from "./Refunds";
 import { Badge, date, daysAgo, downloadCsv, Field, inr, Modal, Page, Stat, Status, useAction, useLoad } from "../ui";
@@ -14,10 +14,12 @@ export default function Income() {
   const [adding, setAdding] = useState(false);
   const { filter: gymFilter } = useGymFilter();
   const { data, error, loading, reload } = useLoad(async () => {
-    let q = byGym(supabase.from("payments").select("id,paid_at,provider,plan,amount_inr,store_fee_inr,net_inr,status,is_test,verified,order_id,device_id,notes,gyms(name)")
-      , gymFilter).gte("paid_at", from).lte("paid_at", to + "T23:59:59").order("paid_at", { ascending: false }).limit(2000);
-    if (!test) q = q.eq("is_test", false);
-    return must(await q) as unknown as Payment[];
+    return fetchAll<Payment>((a, b) => {
+      let q = byGym(supabase.from("payments").select("id,paid_at,provider,plan,amount_inr,store_fee_inr,net_inr,status,is_test,verified,order_id,device_id,notes,gyms(name)")
+      , gymFilter).gte("paid_at", from).lte("paid_at", to + "T23:59:59").order("paid_at", { ascending: false }).order("id").range(a, b);
+      if (!test) q = q.eq("is_test", false);
+      return q;
+    });
   }, [from, to, test, gymFilter]);
   const { busy, run } = useAction();
   const paid = (data ?? []).filter((p) => p.status === "paid");
