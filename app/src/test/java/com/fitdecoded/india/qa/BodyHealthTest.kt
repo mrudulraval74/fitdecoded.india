@@ -88,6 +88,9 @@ class BodyHealthTest {
 
     @Test fun csvOpensInASpreadsheet() = runBlocking {
         r.addWeight(weight(69.0).copy(notes = "after run, \"empty\" stomach"), true)
+        // FileProvider remembers the folders of the first simulated phone in this run; each test has a new one.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as MutableMap<*, *>).clear() }
         Exporter(Phone.app, r).exportCsv()
         val zip = File(Phone.app.cacheDir, "exports").listFiles()!!.first { it.name.endsWith(".zip") }
         ZipFile(zip).use { z ->
