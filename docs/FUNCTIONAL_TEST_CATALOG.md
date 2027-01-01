@@ -251,6 +251,14 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | E-51 | HYROX partial race never counts as best | Not a PR | Unit | PASS (`HyroxTest.partialRaceNeverCountsAsBest`) |
 | E-52 | Share card for a workout | Image with PR headline | Unit | PASS (`AuditFixesTest.shareCardDimensionsAndPrHeadlinesMatchFormat`) |
 | E-53 | XP grows with sets up to a cap | Capped | Unit | PASS (`RewardsTest.workoutXpGrowsWithSetsUpToACap`) |
+| E-54 | Start a planned day after doing it before | Same exercises with last time's weight and reps | Unit | PASS (`TrainingTest.workoutFromPlanWithLastValues`) |
+| E-55 | Swap an exercise during a workout | Same place, plan unchanged | Unit | PASS (`TrainingTest.swapKeepsThePlanAndDiscardSavesNothing`) |
+| E-56 | App closed for 20 minutes in a workout | Workout and time still right | Unit | PASS (`TrainingTest.pauseAndAppClosed`) |
+| E-57 | Lower a past record set | Record recalculated; 99,999 kg refused | Unit | PASS (`TrainingTest.loweringARecordSetRecalculatesIt`) |
+| E-58 | Import a Strong and a Hevy file, one of them twice | Right workouts and sets, no doubles | Unit | PASS (`TrainingTest.importsStrongAndHevy`) |
+| E-59 | HYROX: 16 parts, undo, correct a split, phone locked 5 min, half race | Times follow; a half race is saved but never the best | Unit | PASS (`TrainingTest.hyroxRaces`) |
+| E-60 | Cooldown after a chest workout | Chest or shoulder stretch first | Unit | PASS (`TrainingTest.chestCooldown`) |
+| E-61 | 5 km run with and without Health Connect; 150,001 steps | Steps not counted twice; refused | Unit | PASS (`TrainingTest.cardioAndSteps`) |
 
 ## F. Plans, AI plan builder & transformation
 
@@ -285,6 +293,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | F-24c | Challenge with AI plans: AI off or fails | Nothing starts, current plans and goal stay | Device | NOT RUN (passed on a simulated phone with a stand-in AI) |
 | F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
 | F-26 | Generate with AI asks experience and fitness level once, with nothing picked (FIT-375) | Build is off until both are answered; next time one line with Change | Unit | PASS (`TrainingLevelTest.newUserIsAskedWithNothingPicked`, `savedAnswersAreNotAskedAgain`); phone check to do |
+| F-27 | Two plans made one after the other | Only the new one is active | Unit | PASS (`TrainingTest.planWithWarmUpShowsInTrain`) |
+| F-28 | 30-day program: day 1, 8, halfway, last day, behind / on track / ahead, end early | Right milestones and pace; logs and plan stay | Unit | PASS (`TrainingTest.thirtyDayProgram`) |
 
 ## G. Body, weight & progress
 
