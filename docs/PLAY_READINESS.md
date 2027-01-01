@@ -1,6 +1,7 @@
-# Google Play readiness check: FitDecoded 1.10.12 (code 45)
+# Google Play readiness check
 
-Checked on 22 Dec 2026 against the code on `main` (commit 80be82a), the live Supabase project and the live website.
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027 for the rows marked "1 Jan". The other rows are from the check of 22 Dec 2026 on 1.10.12 (code 45).
+
 Step numbers refer to [LAUNCH_MANUAL_STEPS.md](LAUNCH_MANUAL_STEPS.md).
 
 **Verdict: the app itself is ready. The launch is blocked by account setup that only you can do (Play Console, payment check, website page).**
@@ -25,7 +26,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 1.10 | Paywall shows price, period, auto-renew and how to cancel | ✅ | Plus **Restore purchase** and a **Cancel subscription** link to Google Play. |
 | 1.11 | In-app free trial without a card | ✅ | No Play trial offer, so make sure `trial-3d` isn't active in Play (step 8.3). |
 | 1.12 | License testers | ❓ | Add them in Play Console › Settings › License testing (step 8.5). |
-| 1.13 | Payments profile, bank, service fee | ⚠️ | 22 Dec: individual payments profile; India-only merchant account with bank (savings ending 1036) added, **test deposit to verify in 2–5 days**. 15% service fee: account group made, terms still to accept. **Decision: sell in India only at launch**; cross-border (BillDesk KYC) skipped for now. Set every track (closed test, production) to **India** only under Countries/regions. |
+| 1.13 | Payments profile, bank, service fee | ⚠️ | 22 Dec: individual payments profile; India-only merchant account with bank added, **test deposit to verify in 2–5 days**. 15% service fee: account group made, terms still to accept. **Decision: sell in India only at launch**; cross-border (BillDesk KYC) skipped for now. Set every track (closed test, production) to **India** only under Countries/regions. |
 
 ## 2. Build and technical requirements
 
@@ -38,8 +39,8 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 2.5 | Code shrinking and resource shrinking | ✅ | R8 on, and `mapping.txt` is produced. Upload it to Play for readable crash reports (Play does this automatically from the AAB). |
 | 2.6 | No API key in the app | ✅ | No `AIza…` key in the release code. AI goes through `ai-proxy`. |
 | 2.7 | Signing | ✅ | Upload key `keystore/fitdecoded-upload.jks` is present. Enrol in Play App Signing at first upload. **Back up the keystore and `keystore.properties` off this PC.** |
-| 2.8 | Version code | ✅ | 45. Each upload must be higher than the last. |
-| 2.9 | Tests | ✅ | 307 unit tests pass. |
+| 2.8 | Version code | ✅ | 76 (1 Jan). Each upload must be higher than the last. |
+| 2.9 | Tests | ✅ | 1 Jan: more than 500 unit tests pass, also on GitHub. |
 | 2.10 | Android backup | ✅ | `allowBackup=false` with data-extraction rules. Health data doesn't leave the phone by Android backup. |
 | 2.11 | Server "latest version" | ⚠️ | `app.latest_version_code` is still 5. Set it to the launch version code after release, if you use the update prompt. |
 
@@ -53,7 +54,7 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 3.4 | Camera | ✅ | Used for food photos, barcodes and progress photos. No declaration needed. |
 | 3.5 | Notifications | ✅ | `POST_NOTIFICATIONS` is asked for at runtime. |
 | 3.6 | Foreground services | ✅ | None, so no foreground-service declaration. |
-| 3.7 | Health apps declaration | ❓ | App content › Health apps: choose fitness, nutrition and medication tracking. |
+| 3.7 | Health apps declaration | ❓ | App content › Health apps: choose the five boxes in PLAY_STORE.md §3 (1 Jan). |
 | 3.8 | Medical disclaimer | ✅ | Present in Help, Care, plan builder and PDF reports. |
 | 3.9 | AI-generated content | ✅ | Every AI answer has a report button, and reports go to the owner console. |
 | 3.10 | Target audience 18+ | ❓ | Set in App content (PLAY_STORE.md §3). |
@@ -78,8 +79,8 @@ Legend: ✅ done and checked · ❌ blocking, must be fixed before launch · ⚠
 | 5.1 | Name, short and full description | ✅ | Ready in PLAY_STORE.md §2. |
 | 5.2 | App icon 512×512 | ✅ | `docs/store/play_store_icon_512.png`. |
 | 5.3 | Feature graphic 1024×500 | ✅ | `docs/store/feature_graphic_1024x500.png`. |
-| 5.4 | Screenshots | ⚠️ | 5 files in `docs/store/screenshots/`, taken with real data and from an older version. Retake them on 1.10.12 with a demo profile. |
-| 5.5 | Release kit is up to date | ⚠️ | PLAY_STORE.md still says version 1.4.0 (code 5). Update it at launch. |
+| 5.4 | Screenshots | ⚠️ | The old ones show real data and an older version. Retake them on the launch build with a demo profile. |
+| 5.5 | Release kit is up to date | ✅ | 1 Jan: PLAY_STORE.md checked against the code. |
 
 ## 6. Accounts and services (only you can do these)
 

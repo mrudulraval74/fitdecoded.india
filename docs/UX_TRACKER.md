@@ -1,5 +1,7 @@
 # FitDecoded – UX simplification tracker
 
+**Record of an earlier analysis.** It describes the version and date named below, not the app today. Kept for the reasons behind the changes.
+
 Walkthrough of every tab and all 51 tools on a real phone (v1.10.13, free account), 23 Dec 2026.
 Goal: a new user should find any daily action in **one tap** and never meet more than **two levels of tabs**.
 

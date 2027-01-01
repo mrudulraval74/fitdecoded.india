@@ -1,5 +1,7 @@
 # Today page and navigation: analysis (FIT-53)
 
+**Record of an earlier analysis.** It describes the version and date named below, not the app today. Kept for the reasons behind the changes.
+
 Desk and phone analysis, 27 Dec 2026, on version 1.11.0 (Nothing AIN065, Android 16), with a test account.
 It answers the five questions in FIT-53 and proposes what to change. The owner decides, then each accepted change
 becomes its own story.

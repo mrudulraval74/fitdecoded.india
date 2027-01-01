@@ -1,5 +1,7 @@
 # Image credits
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 The app's hero photos live in `app/src/main/res/drawable-nodpi/hero_*.webp`. There are 10 of them:
 
 auth_welcome, coach_ai, fasting_habits, fuel_nutrition, health_wellness, home_today, onboarding_setup, profile_identity, progress_transform, train_workout.

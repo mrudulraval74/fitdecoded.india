@@ -1,8 +1,10 @@
 # Sign-up and setup analysis (FIT-51)
 
+**Record of an earlier analysis.** It describes the version and date named below, not the app today. Kept for the reasons behind the changes.
+
 Date: 26 Dec 2026. Build: 1.10.20 (54) plus the FIT-202 start pages. Phone: Nothing AIN065, Android 16.
 
-This is a desk review: the flow was walked through on the phone with a new account (`veriqontechnologies+test2@gmail.com`), the code was read, and the FIT-52 test results were used. The task also asks for **5 people who don't know the app** and a comparison with 2–3 other fitness apps. Those parts are still open (see "Still to do"). Each question below has a **proposed** decision for the owner to agree or change.
+This is a desk review: the flow was walked through on the phone with a new account, the code was read, and the FIT-52 test results were used. The task also asks for **5 people who don't know the app** and a comparison with 2–3 other fitness apps. Those parts are still open (see "Still to do"). Each question below has a **proposed** decision for the owner to agree or change.
 
 ## The flow today
 

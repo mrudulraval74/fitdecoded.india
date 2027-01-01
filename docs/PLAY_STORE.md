@@ -1,11 +1,13 @@
-# Google Play release kit: FitDecoded 1.11.19
+# Google Play release kit: FitDecoded 1.12.0
+
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
 
 Everything needed to submit FitDecoded to Google Play: the files to upload, the listing text, and the answers for each Play Console form. Work through it top to bottom.
 
 | Item | Value |
 |---|---|
 | Package | `com.fitdecoded.india` |
-| Version | 1.11.19 (`versionCode 75`) |
+| Version | 1.12.0 (`versionCode 76`) |
 | Upload file | `app/build/outputs/bundle/release/app-release.aab` (build with *Actions › Build AAB for Play*, or `./gradlew :app:bundleRelease`) |
 | Signing | Upload key `keystore/fitdecoded-upload.jks` (alias `fitdecoded-upload`). Enrol in **Play App Signing**. |
 | Upload key SHA-1 | `D8:51:2F:F8:8A:C1:7C:16:BA:FA:1E:AC:27:30:55:B5:2F:1A:E1:81` |
@@ -20,9 +22,9 @@ Everything needed to submit FitDecoded to Google Play: the files to upload, the 
 ## 1. Before you submit (blocking)
 
 - [ ] **Play Console developer account.** New personal accounts must run a **closed test with at least 12 testers for 14 continuous days** before they can apply for production access. Organisation accounts are exempt; use a D-U-N-S number for VERIQON TECHNOLOGIES to register as one.
-- [x] **Public privacy policy URL.** Hosted with the owner console on Netlify: `https://<your-console-site>/privacy/` (built from `owner-web/public/privacy/index.html`, generated from [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md)). Regenerate it when the policy changes.
-- [x] **Account-deletion web page.** `https://<your-console-site>/delete-account/` (`owner-web/public/delete-account/index.html`): in-app steps, email request, and what is deleted or kept.
-- [ ] **Support email** for the store listing, for example `support@…`.
+- [x] **Public privacy policy URL.** `https://veriqontechnologies.in/privacy-policy/`. A copy is on the owner console site at `/privacy/` (built from `owner-web/public/privacy/index.html`, generated from [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md)). Regenerate it when the policy changes.
+- [x] **Account-deletion web page.** `https://veriqontechnologies.in/delete-account/`, with a copy on the owner console site (`owner-web/public/delete-account/index.html`): in-app steps, email request, and what is deleted or kept.
+- [ ] **Support email** `support@veriqontechnologies.in`: send it a mail and answer it, to be sure it works.
 - [ ] **Supabase.** Run [`SUPABASE_SETUP.sql`](SUPABASE_SETUP.sql), then add your own SMTP provider. See [`ACCOUNTS_SETUP.md`](ACCOUNTS_SETUP.md). Without this, cloud sync and in-app account deletion fail, and reviewers test deletion.
 - [ ] **Rotate the Gemini API key** that was shared during development. Release builds don't contain it. AI runs through the `ai-proxy` server function, which holds the key as a Supabase secret (`GEMINI_API_KEY`), so users need no key of their own.
 - [ ] Optional: **Google sign-in.** Follow `ACCOUNTS_SETUP.md` §3 and add the **Play app-signing SHA-1** (Play Console › Test and release › App integrity) as an Android OAuth client.
@@ -38,50 +40,46 @@ FitDecoded: Fitness Tracker
 
 **Short description** (80 characters max)
 ```
-Track workouts, Indian meals, weight & progress photos. Private, offline-first.
+Log workouts, Indian meals, weight and medicine times. Private, works offline.
 ```
 
 **Full description** (4000 characters max)
 ```
 EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS.
 
-FitDecoded brings your training, nutrition and body progress into one private place. Your data lives on your phone. Use it fully offline, or sign in for optional encrypted cloud sync. No ads.
+FitDecoded keeps your workouts, Indian meals, weight and medicine times in one private place. Create an account once, then log everything without internet. Your data stays on your phone. No ads.
 
-TRAIN
-• Exercise library with filters for muscle, equipment and difficulty, plus mesocycles and deloads
-• Live workouts with supersets, warm-up, drop and failure sets, RPE and estimated 1RM
-• Front and back muscle heatmap and a rest timer in your notifications
-• Import workouts from Strong or Hevy CSV, get progressive overload hints, and share story-size workout cards
+FREE
+• Log workouts: sets, reps, supersets, warm-up and drop sets, with a rest timer in your notifications
+• 1 lakh+ foods offline, from roti and dal to packed foods, in katori, piece and glass sizes
+• Log a meal by typing or saying "2 roti and 1 katori dal"
+• Water, sleep, activity and weight in metric or imperial units
+• Medicine reminders with refill alerts, a medical ID and first-aid guides with emergency numbers
+• App lock, and backup files you can protect with a password
 
-FUEL
-• Indian and vegetarian-friendly food database with key micronutrients and weekly macro check-ins
-• Barcode scanner, nutrition-label reading on your phone, and quick meal logging by text or voice
-• 7-day meal plans made with AI that respect your allergies, plus saved meal combos
+PRO
+• AI coach chat, meal-photo estimates, and workout and 7-day meal plans for your diet and allergies, made with Google Gemini and only when you ask
+• Barcode and nutrition-label scanner
+• Full workout history, muscle charts, and import from Strong or Hevy
+• Progress photos, body measurements, vitals and lab results, supplements with stock alerts
+• Health Connect: read steps, heart rate, sleep, blood pressure, glucose and weight from your watch or scale, and write your workouts, water, meals, sleep and weight back
+• Encrypted cloud sync between your phones, reports as PDF or CSV, and home-screen widgets
 
-PROGRESS
-• Smoothed weight trend, goal date prediction, progress photos, metric or imperial units
-• Sleep, water and steps with simple daily goals and trends
-• Supplement and medicine reminders with stock and refill alerts
-• Vitals and blood labs: blood pressure, glucose, HbA1c, vitamins and lipids
-• Home-screen widgets for calories, water and today's workout
-
-WATCH & HEALTH
-• Two-way Health Connect sync: steps, heart rate, HRV, SpO₂, sleep, blood pressure, glucose and weight
-• Workouts, water, meals and weight you log are written back to your other health apps
-
-AI COACH (PRO)
-• Coach chat, meal-photo analysis and plan help powered by Google Gemini, only when you ask
-
-PRIVATE BY DESIGN
-• Encrypted cloud sync, Google Drive backup, biometric lock
+Pro is a subscription that renews by itself: weekly, monthly, 3 months, 6 months or yearly. The price is shown before you pay. Cancel any time in Google Play. You can try Pro free for 3 days without a card.
 
 LANGUAGES
-• English, Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu and Kannada (translated on your phone)
+English, and Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu and Kannada translated on your phone.
 
-FitDecoded gives general fitness information and is not medical advice.
+PRIVATE BY DESIGN
+Photos lose their location before they are saved. AI, usage counts and cloud sync are each your choice. Delete your account and its cloud copy in the app at any time.
+
+IMPORTANT
+FitDecoded is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Talk to a doctor or another healthcare professional before you make medical decisions, change a medicine or start a new diet or training plan. Food values, calorie targets and AI answers are estimates. In an emergency in India, call 112.
 
 Developed by VERIQON TECHNOLOGIES.
 ```
+
+The text names only what the launch build shows. Google asks health apps to say that they are [not a medical device and to send people to a professional](https://support.google.com/googleplay/android-developer/answer/16679511?hl=en), so keep the last part. If Google Drive backup or a hidden feature is switched on later, add it here and in §3 and §4.
 
 **Graphics**
 
@@ -95,7 +93,7 @@ Developed by VERIQON TECHNOLOGIES.
 
 **URLs for Play Console (22 Dec 2026):** privacy policy `https://veriqontechnologies.in/privacy-policy/`, delete-account `https://veriqontechnologies.in/delete-account/`.
 
-**Other answers:** Advertising ID: No. Content rating: category *All other app types*, Yes only to digital purchases (and generative AI if asked). App access: give a test email/password (sign up in the app; email confirmation is off) and say Pro is behind the `fitdecoded_pro` subscription.
+**Other answers:** Advertising ID: No. Content rating: category *All other app types*, Yes only to digital purchases (and generative AI if asked). App access: give a test email/password (sign up in the app and confirm the email) and give that account Pro from the owner console for at least 90 days, so it does not end during the review.
 
 ---
 
@@ -105,7 +103,7 @@ Developed by VERIQON TECHNOLOGIES.
 |---|---|
 | Privacy policy | Your public URL (§1) |
 | Ads | **No, my app does not contain ads** |
-| App access | **Login / registration required when accounts are enabled.** Reviewers must be able to reach every feature on the first try: give a working test account, and if Pro features are behind the paywall, say in the notes how to reach them (for example a licence-tester account or a test account with Pro). Missing or broken test logins are one of the most common first-review rejections. Users sign in or register with email, while fitness data stays local with optional encrypted cloud sync. Provide a test email/password in Play Console notes so reviewers can sign in and verify cloud sync and in-app deletion (`Settings › Account & Pro › Account and cloud sync › Delete account`). |
+| App access | **Login / registration required when accounts are enabled.** Reviewers must be able to reach every feature on the first try: give a working test account, and if Pro features are behind the paywall, say in the notes how to reach them (for example a licence-tester account or a test account with Pro). Missing or broken test logins are one of the most common first-review rejections. Everyone signs in with an email account before using the app; fitness data stays local, with optional encrypted cloud sync. Provide a test email/password in Play Console notes so reviewers can sign in and verify cloud sync and in-app deletion (`Settings › Account & Pro › Account and cloud sync › Delete account`). |
 | Content rating (IARC) | Category **Reference, News or Educational / Health & Fitness**. Answer *No* to violence, sexuality, language, drugs, gambling and user-to-user communication. Expected rating: **Everyone / 3+**. |
 | Target audience | **18 and over** only. The app is not designed for children. |
 | News app | No |
@@ -113,7 +111,7 @@ Developed by VERIQON TECHNOLOGIES.
 | Data safety | See §4 |
 | Government app | No |
 | Financial features | None |
-| Health apps declaration | Select **Activity and fitness**, **Nutrition and weight management**, **Sleep management**, and **Health Connect** (informational tracking & wellness logs only — never clinical decision support). Do not select **Reproductive health**: the cycle tracker is hidden in this release (see `LaunchFeatures.kt`); add it when that feature ships. See §5. |
+| Health apps declaration | Select **Activity and Fitness**, **Nutrition and Weight Management**, **Sleep Management**, **Medication and Treatment Management** (reminders and a log, never a dose suggestion) and **Emergency and First Aid** (guides and helplines). Names from [Google's form](https://support.google.com/googleplay/android-developer/answer/14738291). Do not select Clinical Decision Support or a medical device. Do not select **Period Tracking** or **Stress Management**: the cycle tracker and breathing are hidden in this release (see `LaunchFeatures.kt`); add it when that feature ships. See §5. |
 | Permissions declaration | **Camera (`android.permission.CAMERA`):** requested when the user opens the live barcode scanner or camera capture; barcode scanning & OCR run on-device. |
 | Account deletion | In-app: *Settings › Account & Pro › Account and cloud sync › Delete account*. Web: your deletion page URL (§1). |
 
@@ -126,14 +124,14 @@ General answers:
 - **Is all user data encrypted in transit?** Yes (HTTPS/TLS only).
 - **Do you provide a way for users to request that their data be deleted?** Yes: in the app and via the web page.
 
-"Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. FitDecoded works locally by default and only sends data off the device when the user signs in for optional cloud sync or opts into cloud AI, so mark every type below as **Optional**.
+"Collected" means sent off the device. Data that stays on the phone doesn't need to be declared. An account is needed to use the app, so the email and user ID are **Required**. Cloud sync and AI are choices, so those types are **Optional**.
 
 | Data type | Collected | Shared | Optional | Purpose | Why |
 |---|---|---|---|---|---|
-| Personal info › **Email address** | Yes | No | Yes | Account management | Optional sign-in (Supabase Auth) |
-| Personal info › **User IDs** | Yes | No | Yes | Account management | Supabase account ID |
+| Personal info › **Email address** | Yes | No | No | Account management | Sign-in (Supabase Auth) |
+| Personal info › **User IDs** | Yes | No | No | Account management | Supabase account ID |
 | Personal info › **Name** | Yes | No | Yes | App functionality | Inside the end-to-end encrypted sync file |
-| Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; with cloud AI on, the health summary (conditions, medicines, vitals, lab results) sent with coach, plan and recipe requests, and lab-report or medicine-label photos the user scans |
+| Health and fitness › **Health info** | Yes | No | Yes | App functionality | Encrypted sync file; with AI on, the health summary (diet, allergies, conditions, medicines, vitals, lab results) sent with coach, plan and recipe requests, and lab-report or medicine-label photos the user scans |
 | Health and fitness › **Fitness info** | Yes | No | Yes | App functionality | Encrypted sync file; with cloud AI on, body stats, training notes and 7-day watch averages (steps, sleep, heart rate, HRV, SpO2) in the AI health summary |
 | Photos and videos › **Photos** | Yes | No | Yes | App functionality | Encrypted sync file; meal, body, lab-report or label photo sent to Gemini only when the user taps Analyse or Scan after consenting |
 | App info and performance › **Crash logs** | Yes | No | Yes | App functionality (fixing crashes) | Only when the user taps Send report after a crash |
@@ -142,6 +140,7 @@ General answers:
 | App activity › **Other user-generated content** | Yes | No | Yes | App functionality (safety, fixing problems) | An AI answer the user chooses to report, with their optional note; an app-issue report the user writes and sends from the bug icon (title, description, steps, page); coach questions and typed-food descriptions sent to Gemini when the user asks (processed ephemerally) |
 | App activity › **App interactions** | Yes | No | Yes | Analytics | Only with *Settings › Privacy & data › Privacy and delete data › Share usage analytics* on: per feature and day, page opens and one-tap log counts (no health values) |
 | App activity › **Other actions** | Yes | No | No | App functionality, legal compliance | Consent records: which consents were given or withdrawn, policy version and time |
+| App info and performance › **Diagnostics** | Yes | No | No | Analytics, app functionality | Google ML Kit (scanning and translation) sends phone model, app version, speed and error counts, and the two languages of a translation. Never photos or texts. See [Google's list](https://developers.google.com/ml-kit/android-data-disclosure) |
 | Location / Contacts / Messages / Web browsing | **No** | No | n/a | n/a | No third-party analytics, crash SDKs or ads |
 
 Notes for the form:
@@ -197,7 +196,7 @@ This permanently deletes your account (email and account ID) and your
 encrypted cloud backup. Data stored only on your phone is removed when
 you uninstall the app or use Settings › Privacy & data › Privacy and delete data › Reset app.
 
-Can't access the app? Email <support email> from the address you signed
+Can't access the app? Email support@veriqontechnologies.in from the address you signed
 up with, with the subject "Delete my FitDecoded account". We delete the
 account and its cloud backup within 30 days. Nothing is kept.
 ```
@@ -217,7 +216,7 @@ account and its cloud backup within 30 days. Nothing is kept.
 ## 8. Pre-launch checks done
 
 - Release (R8-minified) build installed and run on a real device (Android 16): welcome, onboarding and tabs. No crashes.
-- The v1 to v2 database migration was tested on a device with existing data.
-- All unit tests pass (run on every push by the *Android CI* workflow).
+- Every database upgrade up to version 8 has a migration; the first one was tested on a device with existing data.
+- All unit tests pass (run on every pull request by the *Android CI* workflow).
 - The release build contains no API keys (`GEMINI_API_KEY` is forced empty). The Supabase publishable key is a public key by design and is protected by row-level security.
 - Progress-photo capture saves, lists and opens the detail page on device.

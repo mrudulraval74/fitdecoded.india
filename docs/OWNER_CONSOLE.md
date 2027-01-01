@@ -1,5 +1,7 @@
 # Owner console (website + Supabase backend)
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 A private website, for the owner only, to watch and run FitDecoded:
 
 - **Dashboard**: installs, active users, Pro users, income (gross / Play fee / net), costs (expenses + AI + gym commissions), profit, and daily charts.
@@ -30,6 +32,8 @@ Owner website ──(Supabase login, owner only)──────────�
 |---|---|
 | `supabase/migrations/20261210000000_owner_console.sql` | Tables, RLS, triggers (automatic commissions), dashboard RPCs, default settings |
 | `supabase/functions/app-sync` | Install hello/config, gym referral, purchase records |
+| `supabase/functions/billing-webhook-google-rtdn` | Renewals, cancellations and refunds from Google Play |
+| `supabase/functions/owner-refund`, `owner-plans` | Refunds and plan changes from the console |
 | `supabase/functions/ai-proxy` | Gemini through the server: limits, budget, usage log |
 | `supabase/config.toml` | Turns off the gateway JWT check for those two functions (they validate their own input) |
 | `owner-web/` | The website (Vite + React + supabase-js), builds to static files |
@@ -91,7 +95,7 @@ It applies `20261216000000_feature_usage_and_request_logs.sql` with `db query --
 
 - **AI**: once `ai-proxy` is live, the app's built-in AI goes through it. Until then the app falls back to the key in the build, so AI keeps working during setup. When the proxy works, you can remove `gemini.api.key` from `local.properties` so new builds don't carry the key; release builds already leave it out and now use the proxy.
 - **Payments**: the app always uses Google Play. `payments.mode` starts as `test`, which only matters to app versions before 1.11.18; press **Save payments** on the Settings page to set it to `play`.
-- **Play purchases** are recorded as reported by the app and marked *unverified*. Server-side checks with the Google Play Developer API (a service account) can be added later in `billing-verify-google`.
+- **Play purchases** are checked with Google when `GOOGLE_SERVICE_ACCOUNT_JSON` is set: a made-up purchase is refused. Without it they are noted as *unverified* and give no Pro on the server.
 - **Abuse**: the functions are public endpoints, like any app backend. AI is protected by the per-install, global-daily and monthly-budget limits. Keep the budget set.
 
 ## Privacy

@@ -1,5 +1,7 @@
 # FitDecoded launch: everything you do by hand
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 This is the full list of jobs that only you can do, because they need your accounts, cards, bank details or company papers. Do them in the order below: later steps need things from earlier ones.
 
 When you finish a step that says **Tell Claude**, send that message. Claude then does the code or server part.
@@ -80,7 +82,7 @@ Supabase's built-in mail only sends to your own team and only a few emails an ho
    - **Site URL**: your website, for example `https://veriqon.in`, or your owner-console address if you have no site yet.
    - Under **Redirect URLs**, make sure `fitdecoded://auth-callback` is listed. Add it if it's missing.
 7. **Optional: make the reset email look nice.** Go to Supabase › **Authentication** › **Emails** › **Templates** › **Reset Password**. Change the subject to "Reset your FitDecoded password" and add your company name at the bottom.
-8. Leave **Confirm email** off, as you decided earlier.
+8. Keep **Confirm email** on. New users then get a mail with a link, so this step must work before launch.
 
 **Tell Claude:** "SMTP is set up, test password reset to <an email address>". Claude sends a test reset from the app and checks the email arrives and isn't in spam.
 
@@ -158,9 +160,9 @@ The free tier has low limits, and Google may use free-tier requests to improve i
    - §4 Data safety form.
    - §5 Health Connect permissions declaration.
 3. **Use these website addresses:**
-   - Privacy policy: `https://<your owner-console site>/privacy/`
-   - Account deletion: `https://<your owner-console site>/delete-account/`
-4. **Reviewer login.** In **App access**, add a test email and password so reviewers can sign in. Create this account in the app first.
+   - Privacy policy: `https://veriqontechnologies.in/privacy-policy/`
+   - Account deletion: `https://veriqontechnologies.in/delete-account/`
+4. **Reviewer login.** In **App access**, add a test email and password so reviewers can sign in. Create this account in the app first, confirm its email, add some sample days, and give it Pro in the owner console for 90 days.
 
 ---
 

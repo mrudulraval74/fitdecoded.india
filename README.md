@@ -2,6 +2,8 @@
 
 **EAT RIGHT. TRAIN SMART. DECODE YOUR FITNESS.**
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 FITDECODED is a local-first Android app for tracking fitness, nutrition, workouts and body changes. Your data stays on your phone. When cloud accounts are configured (`supabase.url` / `supabase.key`), sign-in (email) is required to unlock the app and enable end-to-end encrypted cloud sync. There are no ads and no third-party analytics; anonymous feature-usage counts are shared only if the user turns that on. The app reports an anonymous install ID, app version, phone model and purchase records to the owner's own server. If you choose **Send report** from a page's bug icon, that page, your issue description and basic app/device details are stored in the issue inbox; no health data, logs or photos are attached. See the [privacy policy](docs/PRIVACY_POLICY.md). Core logging is free; FITDECODED Pro (from ₹100/month, or ₹30/week, through Google Play) unlocks the AI, scanning, planning and sync features.
 
 Developed by [VERIQON TECHNOLOGIES](https://veriqontechnologies.in/) ·
@@ -24,7 +26,7 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqontechnologies.in/) ·
 | Watch & health | Two-way Health Connect sync: reads steps, distance, active calories, workouts, HR, resting HR, HRV, SpO₂, sleep, weight, Blood Pressure & Blood Glucose; writes weight, workouts, water and meals back. |
 | Wellbeing & Labs | Daily Readiness & Strain score, guided Breathwork & mobility timer with haptics, Vitals & Blood Labs (13 clinical markers + Health Connect BP/glucose), opt-in Cycle & symptom awareness, persistent fasting/water/sleep/recovery/supplements & 30/60/100-day habit challenges. |
 | Account & sync | Supabase account (required when configured; email) with PBKDF2 → AES-256-GCM encrypted cloud backup & conflict resolution. Optional Google Drive backup (nightly, hidden app folder, `drive.appdata` scope only) with one-tap restore on a new phone. |
-| Coach | Persistent multi-turn AI coach chat grounded in your logged data, with voice input, care/first-aid triage, and one-tap confirmable quick-log actions (Gemini or Ollama optional; works offline). |
+| Coach | Persistent multi-turn AI coach chat grounded in your logged data, with voice input, care/first-aid triage, and one-tap confirmable quick-log actions (Google Gemini after consent; a simpler coach works offline). |
 | Pro subscription | Google Play Billing (Google Pay, UPI, cards): weekly ₹30, monthly ₹100, 3 months ₹250, 6 months ₹450 and yearly ₹800. Core logging stays free. See [Subscriptions](docs/SUBSCRIPTIONS.md). |
 | Platform | Android Home-Screen Widget with `+250 ml` quick water button, English plus Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu and Kannada (on-device translation), Metric/Imperial units, Dark/Light/System themes, biometric app lock. |
 
@@ -35,7 +37,6 @@ Developed by [VERIQON TECHNOLOGIES](https://veriqontechnologies.in/) ·
 - **Nothing leaves the device without your consent:**
   - Cloud AI (Gemini) needs an explicit consent switch. Requests go through the `ai-proxy` server function, which holds the key.
   - Barcode lookups ask once before contacting Open Food Facts.
-  - Ollama runs on your own computer. Plain `http://` is only allowed for private LAN addresses.
 - API keys are kept encrypted with the Android Keystore (AES-GCM). They are never put in logs or backups.
 - Backups are ZIP files with a manifest holding the database's SHA-256 checksum. You can add password encryption (PBKDF2 with 210k iterations, AES-256-GCM). Before a restore, the app checks the backup, shows what it contains and asks you to confirm. It also takes a safety backup of your current data first.
 
@@ -81,7 +82,7 @@ Without that file the release APK is built **unsigned**. You need to sign it bef
 
 Raise `versionCode` before each build: Play refuses a code it has already seen.
 
-**Email sign-up.** By default, *Confirm email* is switched off in Supabase (*Authentication › Sign In / Providers › Email*), so a new account is signed in right away and no email is sent. If you switch it on, a new account must confirm its email before it can sign in; the app supports this too. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
+**Email sign-up.** *Confirm email* is on in Supabase (*Authentication › Sign In / Providers › Email*), so a new account must confirm its email before it can sign in. Sign-up sends a link, the app shows a *Confirm your email* step (open mail app, resend link), and opening the link brings you back to the app's sign-in screen. Password-reset links also open the app, where you set a new password. In the Supabase dashboard:
 
 1. *Authentication › URL Configuration*: add `fitdecoded://auth-callback` to **Redirect URLs**. Without it, links open the Site URL in a browser instead of the app. The email is still confirmed, but the password reset won't work.
 2. *Authentication › Emails › SMTP Settings*: set up your own SMTP provider (for example Brevo, Resend or Zoho). Supabase's built-in mailer only delivers to members of your Supabase team and sends very few emails per hour, so real users won't get their links without it.
@@ -100,15 +101,17 @@ Raise `versionCode` before each build: Play refuses a code it has already seen.
 
 ## Tech stack
 
-Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (schema v4, 40 entities, exported schemas and non-destructive migrations v1→v2→v3→v4), CameraX 1.4, Credential Manager (Google sign-in), Supabase Auth and Storage over REST, DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition, barcode scanning, translation), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
+Kotlin 2.1, Jetpack Compose (Material 3), Room 2.7 (schema v8, 44 entities, exported schemas and non-destructive migrations v1 to v8), CameraX 1.5, Credential Manager (Google sign-in), Supabase Auth and Storage over REST, DataStore, WorkManager, Health Connect 1.1, on-device ML Kit (text recognition, barcode scanning, translation), OkHttp, kotlinx-serialization and Coil. minSdk 26 and targetSdk 36.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Feature implementation report](docs/FEATURE_REPORT.md)
+- [Functional test catalog](docs/FUNCTIONAL_TEST_CATALOG.md)
 - [Test report](docs/TEST_REPORT.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [Google Play release kit](docs/PLAY_STORE.md)
+- [Launch steps for the owner](docs/LAUNCH_MANUAL_STEPS.md)
+- [Owner console](docs/OWNER_CONSOLE.md)
 - [Accounts, sync and Google sign-in setup](docs/ACCOUNTS_SETUP.md)
 - [Privacy policy](docs/PRIVACY_POLICY.md)
 - [Subscriptions setup](docs/SUBSCRIPTIONS.md)
