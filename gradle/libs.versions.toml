@@ -26,6 +26,7 @@ playServicesAuth = "21.1.1"
 exif = "1.4.2"
 guava = "33.3.1-android"
 junit = "4.13.2"
+robolectric = "4.16"
 billing = "8.0.0"
 
 [libraries]
@@ -47,6 +48,10 @@ room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
 mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }

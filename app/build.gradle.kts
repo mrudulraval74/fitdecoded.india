@@ -83,7 +83,10 @@ android {
         compose = true
         buildConfig = true
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true // the simulated-phone tests in src/test/.../qa
+    }
 }
 
 ksp {
@@ -130,10 +133,17 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Simulated phone: runs the real app, database and alarms in a unit test (src/test/java/com/fitdecoded/india/qa).
+    testImplementation(libs.robolectric)
+    testImplementation(libs.work.testing)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 // PrivacyPolicyCopyTest reads these files, so a policy edit must re-run the unit tests.
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "2600m"
     inputs.file(rootProject.file("docs/PRIVACY_POLICY.md")).withPropertyName("privacyPolicyDocs")
     inputs.file(file("src/main/assets/privacy_policy.md")).withPropertyName("privacyPolicyApp")
 }
