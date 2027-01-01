@@ -442,7 +442,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | J-14 | AI coach chat screen | Chat opens | Device | PASS (`coach/chat?q=`) |
 | J-15 | AI coach answers a question (live Gemini) | Reply | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, real app 1.11.5 and 1.11.6): answers in about 10 s. Fixed in 1.11.6: raw ** marks, old page names, and today's water, steps and sleep were not given to the AI, so it said no water was logged |
 | J-16 | AI features settings (consent on/off) | Toggle | Device | PASS (`settings/ai`) |
-| J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): coach answers offline; Create recipe shows a message that points to Settings instead of the consent dialog |
+| J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual + Unit | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): coach answers offline; Create recipe showed a message that points to Settings. Fixed after 1.12.0: Create recipe now asks on the same page (`AiRecipeConsentTest`, simulated phone); check once more on a phone |
 | J-18 | Ollama URL only on private network | Public http blocked | Unit | PASS (`ParsersAndSafetyTest.ollamaPlainHttpOnlyOnPrivateNetwork`) |
 | J-19 | AI timeout shows friendly error | Error, no hang | Manual | PARTLY: limits and messages read in the code (coach 45 s, recipe 60 s, plans 90 s); a real slow answer was not forced |
 | J-20 | Chest pain in seven wordings, also Hindi and Hinglish, with AI off | Emergency steps with 112 | Unit | PASS (`CoachRewardsProTest.coachWithAiOff`) |

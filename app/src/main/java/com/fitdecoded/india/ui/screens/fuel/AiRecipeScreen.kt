@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitdecoded.india.R as AppR
+import com.fitdecoded.india.ai.AiService
 import com.fitdecoded.india.ai.RecipeAi
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.Recipe
@@ -24,10 +25,14 @@ import com.fitdecoded.india.ui.theme.FD
 import com.fitdecoded.india.util.Dates
 import com.fitdecoded.india.util.fmt0
 import com.fitdecoded.india.util.trimmed
+import kotlinx.coroutines.launch
 
 /** Ask the AI for a new recipe; it only uses foods that fit the user's diet, and the app checks every ingredient again. */
 @Composable
-fun AiRecipeScreen(back: () -> Unit) {
+fun AiRecipeScreen(
+    back: () -> Unit,
+    needsConsent: suspend (AiService) -> Boolean = { it.availability() is AiService.Availability.NeedsConsent },
+) {
     val ctx = LocalContext.current
     val c = ctx.container
     val actions = rememberActions()
@@ -54,6 +59,14 @@ fun AiRecipeScreen(back: () -> Unit) {
         }
     }
 
+    // With AI off, ask for consent here instead of failing with a message that points to Settings.
+    val scope = rememberCoroutineScope()
+    var askAiConsent by remember { mutableStateOf(false) }
+    fun create() {
+        scope.launch { if (needsConsent(c.ai)) askAiConsent = true else generate() }
+    }
+    if (askAiConsent) AiConsentDialog({ askAiConsent = false }) { generate() }
+
     ScreenScaffold("Create a recipe with AI", back) {
         FDHeroBanner(
             imageRes = AppR.drawable.hero_coach_ai,
@@ -75,7 +88,7 @@ fun AiRecipeScreen(back: () -> Unit) {
                 AssistChip({ request = (request.trim() + " " + idea.lowercase()).trim() }, label = { Text(idea, style = MaterialTheme.typography.labelSmall) })
             }
         }
-        PrimaryButton(if (result == null) "Create recipe" else "Create another", { generate() }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
+        PrimaryButton(if (result == null) "Create recipe" else "Create another", { create() }, Modifier.fillMaxWidth(), icon = Icons.Default.AutoAwesome)
 
         val r = result ?: return@ScreenScaffold
         FDCard {
