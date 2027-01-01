@@ -72,6 +72,8 @@ object HealthScreening {
         val noProteinBoost: Boolean,
         val mealNotes: List<String>,
         val conditions: Set<Condition>,
+        /** What the calorie and protein targets must respect (see [BodyCalculator.targets]). */
+        val intake: IntakeLimits = IntakeLimits(),
     ) {
         val isClear get() = stopToday.isEmpty() && cautions.isEmpty() && mealNotes.isEmpty()
 
@@ -97,15 +99,33 @@ object HealthScreening {
             if (lowerIntensity) add("Keep exercise moderate (no maximal lifts, leave 3 reps in reserve).")
             if (exerciseAvoid.isNotEmpty()) add("Avoid exercises containing: ${exerciseAvoid.sorted().joinToString()}.")
             if (foodAvoid.isNotEmpty()) add("Avoid foods containing: ${foodAvoid.sorted().joinToString()}.")
+            if (intake.noDeficit) add("No calorie deficit or weight-loss advice.")
+            intake.maxProteinPerKg?.let { add("Protein at most $it g per kg of body weight a day unless the doctor set another amount.") }
         }.joinToString(" ")
     }
+
+    /** Limits on the daily targets that come from a health condition. */
+    data class IntakeLimits(
+        /** Never eat below maintenance: pregnancy, the months after birth, or already underweight. */
+        val noDeficit: Boolean = false,
+        /** Kidney disease: the most protein to suggest per kg of body weight. */
+        val maxProteinPerKg: Double? = null,
+    )
+
+    /** Underweight starts here (WHO), so weight loss is never the plan below it. */
+    const val UNDERWEIGHT_BMI = 18.5
+    /** KDIGO 2024: about 0.8 g/kg a day in chronic kidney disease. On dialysis more is lost, so KDOQI 2020 gives 1.0–1.2. */
+    private const val KIDNEY_PROTEIN = 0.8
+    private const val DIALYSIS_PROTEIN = 1.0
 
     private val BETA_BLOCKERS = listOf("metoprolol", "atenolol", "propranolol", "bisoprolol", "nebivolol", "carvedilol", "labetalol")
     private val HYPO_RISK = listOf("insulin", "glimepiride", "gliclazide", "glibenclamide", "glipizide", "glyburide")
     private val BLOOD_THINNERS = listOf("warfarin", "acenocoumarol", "apixaban", "rivaroxaban", "dabigatran", "clopidogrel", "ticagrelor", "prasugrel")
 
     private val SALTY = setOf("pickle", "achar", "papad", "namkeen", "bhujia", "chips", "instant noodles", "maggi", "salted")
-    private val SUGARY = setOf("sugar", "jalebi", "gulab jamun", "rasgulla", "ladoo", "laddu", "barfi", "halwa", "kheer", "soft drink", "cola", "juice", "sweetened", "mithai", "candy", "chocolate")
+    private val SUGARY = setOf("sugar", "jalebi", "gulab jamun", "rasgulla", "ladoo", "laddu", "barfi", "halwa", "kheer", "soft drink", "cola", "juice", "sweetened", "mithai", "candy", "chocolate",
+        "katli", "rasmalai", "rajbhog", "peda", "penda", "kalakand", "basundi", "rabri", "shrikhand", "amrakhand", "mohanthal", "mohan thal", "mysore pak", "gund pak", "kopra pak", "ghari", "ghevar", "malpua", "imarti", "motichoor", "payasam", "payesh", "phirni", "dudhpak", "doodhpak", "mishti", "sandesh", "puran poli", "sheera", "sheero", "petha", "chikki", "murabba", "gulkand",
+        "ice cream", "kulfi", "custard", "cake", "pastry", "muffin", "donut", "brownie", "biscuit", "cookie", "syrup", "honey (", "jaggery", "jam /", "milkshake", "sharbat", "energy drink", "fruit drink", "lemon-lime soda", "glucose powder")
     private val FRIED = setOf("fried", "pakora", "pakoda", "samosa", "puri", "bhatura", "kachori", "vada", "bhaji", "malai", "cream", "butter chicken", "vanaspati")
     private val HIGH_PURINE = setOf("mutton", "liver", "prawn", "shrimp", "crab", "organ", "sardine", "anchov")
 
@@ -127,6 +147,8 @@ object HealthScreening {
         var doctor = false
         var lower = false
         var noBoost = false
+        var noDeficit = false
+        var maxProtein: Double? = null
 
         // ---- Vitals and lab results -------------------------------------------------------------------------
         i.vitals["blood_pressure"]?.let { (sys, dia) ->
@@ -143,9 +165,11 @@ object HealthScreening {
         val hba1c = i.vitals["hba1c"]?.first
         when {
             (fasting != null && fasting >= 250) || (post != null && post >= 300) ->
-                stop += "Your last blood sugar was very high. Don't do hard exercise until it's under control; check with your doctor."
+                stop += "Your last blood sugar was very high. Don't do hard exercise until it's under control; check with your doctor, or call 112 with vomiting, drowsiness or confusion."
             (fasting != null && fasting < 70) ->
-                stop += "Your last fasting sugar was low (${fasting.toInt()} mg/dL). Eat first, and don't train while it's low."
+                stop += "Your last fasting sugar was low (${fasting.toInt()} mg/dL). Have something sweet now, check again, and don't train while it's low. Call 112 for fainting or confusion."
+            (post != null && post < 70) ->
+                stop += "Your last sugar after a meal was low (${post.toInt()} mg/dL). Have something sweet now, check again, and don't train while it's low. Call 112 for fainting or confusion."
         }
         if ((fasting != null && fasting >= 100) || (post != null && post >= 140) || (hba1c != null && hba1c >= 5.7)) conds += Condition.DIABETES
         if (listOf("ldl", "total_chol", "triglycerides").any { k -> i.vitals[k]?.let { (v, _) -> v > (Biomarkers.byKey(k)?.maxNormal ?: Double.MAX_VALUE) } == true }) conds += Condition.CHOLESTEROL
@@ -165,7 +189,7 @@ object HealthScreening {
 
         i.restingHr?.let { hr ->
             when {
-                hr >= 120 -> stop += "Your resting heart rate is about ${hr.toInt()} bpm, which is very high. Rest today and get it checked."
+                hr >= 120 -> stop += "Your resting heart rate is about ${hr.toInt()} bpm, which is very high. Rest today and get it checked, or call 112 with chest pain, fainting or breathlessness."
                 hr > 100 -> { lower = true; cautions += "Your resting heart rate is above 100 bpm. Keep effort moderate and check with a doctor if it stays high." }
             }
         }
@@ -202,15 +226,16 @@ object HealthScreening {
         }
         if (Condition.KIDNEY in conds) {
             doctor = true; noBoost = true
+            maxProtein = if ("dialysis" in text) DIALYSIS_PROTEIN else KIDNEY_PROTEIN
             foodAvoid += setOf("protein powder", "whey", "protein shake", "plant protein") + SALTY
             meal += "Kidney disease: protein powders are left out and salt is kept low. Your protein, potassium and fluid limits should come from your doctor or dietitian."
         }
         if (Condition.PREGNANCY in conds) {
-            doctor = true; lower = true
+            doctor = true; lower = true; noDeficit = true
             exAvoid += HIGH_IMPACT + SPINAL_FLEXION + HEAVY_STRAIN + INVERTED + setOf("lying leg raise", "hanging", "plank")
             foodAvoid += setOf("raw egg", "raw milk", "raw fish", "unpasteurised", "sushi", "half-boiled", "half boiled")
             cautions += "Pregnancy: get your doctor's OK first. Moderate effort only: no jumping, no lying flat on your back after the first trimester, and no contact or fall-risk moves."
-            meal += "Pregnancy: raw or undercooked foods are left out. Ask your doctor about folic acid, iron and calcium."
+            meal += "Pregnancy: raw or undercooked foods are left out. Ask your doctor about folic acid, iron and calcium. Your calorie target never goes below what you burn: this isn't the time to lose weight."
         }
         if (Condition.ASTHMA in conds) cautions += "Asthma: warm up for 10 minutes, keep your reliever inhaler with you, and stop if you wheeze."
         if (Condition.THYROID in conds && i.vitals["tsh"] == null) cautions += "Thyroid: take your tablet as prescribed (usually empty stomach) and build up training gradually."
@@ -243,12 +268,14 @@ object HealthScreening {
         }
         i.bmi?.let { b ->
             if (b >= 35) { exAvoid += setOf("jump", "burpee", "skater", "tuck"); cautions += "To protect your knees, jumping moves are left out. Walking, cycling and strength training work great." }
+            if (b < UNDERWEIGHT_BMI) noDeficit = true
             if (b < 17) meal += "Your BMI is low: aim to eat a little more than you burn, and talk to a doctor if weight keeps dropping."
         }
 
         return Result(
             stopToday = stop.distinct(), cautions = cautions.distinct(), needsDoctorClearance = doctor, lowerIntensity = lower,
             exerciseAvoid = exAvoid, foodAvoid = foodAvoid, foodSwaps = swaps, noProteinBoost = noBoost, mealNotes = meal.distinct(), conditions = conds,
+            intake = IntakeLimits(noDeficit, maxProtein),
         )
     }
 

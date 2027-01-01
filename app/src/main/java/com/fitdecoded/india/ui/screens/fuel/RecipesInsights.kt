@@ -263,6 +263,7 @@ private fun MaintenanceCard(targets: com.fitdecoded.india.data.db.NutritionTarge
         if (targets != null) {
             checkIn = com.fitdecoded.india.domain.AdaptiveCoach.evaluate(
                 g, p?.gender, curW, targets, tdee, to, settings?.lastAdaptiveCheckInDay ?: 0L,
+                noDeficit = com.fitdecoded.india.domain.HealthScreening.load(repo).intake.noDeficit,
             )
         }
     }

@@ -65,7 +65,7 @@ object DriveBackup {
     const val MIN_PASSWORD = 8
     /** Google's page where people remove an app's access to their account completely. */
     const val GOOGLE_ACCESS_URL = "https://myaccount.google.com/connections"
-    private const val PREFS_ENTRY = "prefs.json"
+    internal const val PREFS_ENTRY = "prefs.json"
     private const val META_ENTRY = "drive.json"
     private const val PASSWORD_KEY = "drive_backup_password"
     private const val PREVIOUS = ".previous"
@@ -85,7 +85,21 @@ object DriveBackup {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    data class CarriedPrefs(val dismissedTips: Set<String> = emptySet(), val tourSeen: Boolean = false, val pinnedTools: List<String>? = null, val mealPlan: String? = null)
+    data class CarriedPrefs(
+        val dismissedTips: Set<String> = emptySet(), val tourSeen: Boolean = false, val pinnedTools: List<String>? = null, val mealPlan: String? = null,
+        // Since 1.11.20; null in older backups, which then leave the phone's own setting alone.
+        val program: String? = null, val planMesoWeeks: String? = null, val stepGoal: Int? = null, val unitSystem: String? = null,
+        val cycleTracking: Boolean? = null, val calorieCycling: Boolean? = null, val calorieCyclingBonus: Int? = null, val activeCreditPct: Int? = null,
+    )
+
+    /** The settings every backup and the cloud copy carry. Choices about this phone (app lock, AI and other consents) stay out. */
+    internal fun carriedPrefs(s: com.fitdecoded.india.data.prefs.Settings): ByteArray = json.encodeToString(
+        CarriedPrefs.serializer(),
+        CarriedPrefs(
+            s.dismissedTips, s.tourSeen, s.pinnedTools, s.mealPlan, s.program, s.planMesoWeeks, s.stepGoal, s.unitSystem,
+            s.cycleTrackingEnabled, s.calorieCyclingEnabled, s.calorieCyclingBonusKcal, s.activeCalorieCreditPct,
+        ),
+    ).toByteArray()
 
     /** `drive.json`: which format this is, when it was made, and whose it is. */
     @Serializable
@@ -181,13 +195,11 @@ object DriveBackup {
         val c = context.container
         val pass = password(context) ?: throw BackupException("Set a backup password first.")
         val owner = currentOwner(context) ?: throw BackupException("Sign in to FitDecoded first.")
-        val s = c.settings.settings.first()
-        val prefs = json.encodeToString(CarriedPrefs.serializer(), CarriedPrefs(s.dismissedTips, s.tourSeen, s.pinnedTools, s.mealPlan)).toByteArray()
         val meta = json.encodeToString(DriveMeta.serializer(), DriveMeta(backupVersion = FORMAT_VERSION, createdAt = System.currentTimeMillis(), ownerHash = owner)).toByteArray()
         // The extra files go straight into the snapshot, and the plain ZIP is let go once encrypted, so the phone
         // holds at most two full copies of the backup at a time.
         val bytes = run {
-            val zip = c.backup.snapshotBytes(mapOf(PREFS_ENTRY to prefs, META_ENTRY to meta))
+            val zip = c.backup.snapshotBytes(mapOf(META_ENTRY to meta)) // prefs.json is in every snapshot
             BackupCrypto.encrypt(zip, pass)
         }
         // Check the file can be opened before it goes anywhere.
@@ -239,15 +251,30 @@ object DriveBackup {
         return inspected
     }
 
-    /** Applies the carried settings from a downloaded backup (call before the app restarts after a restore). */
-    suspend fun applyPrefs(context: Context, zip: ByteArray) {
+    /**
+     * Applies the carried settings from a backup (call before the app restarts after a restore). With [onlyMissing]
+     * (this phone keeps its data and the copy is added to it) only what the person hasn't got here is filled in, and
+     * [withProgram] says whether the copy's workout plans kept their ids, so a program can point at them.
+     */
+    suspend fun applyPrefs(context: Context, zip: ByteArray, onlyMissing: Boolean = false, withProgram: Boolean = true) {
         val raw = prefsOf(zip) ?: return
         val p = runCatching { json.decodeFromString(CarriedPrefs.serializer(), raw.decodeToString()) }.getOrNull() ?: return
         val st = context.container.settings
         p.dismissedTips.forEach { st.dismissTip(it) }
         if (p.tourSeen) st.setTourSeen(true)
-        p.pinnedTools?.let { st.setPinnedTools(it) }
-        p.mealPlan?.let { st.setMealPlan(it) }
+        val now = st.settings.first()
+        if (!onlyMissing || now.pinnedTools == null) p.pinnedTools?.let { st.setPinnedTools(it) }
+        if (!onlyMissing || now.mealPlan == null) p.mealPlan?.let { st.setMealPlan(it) }
+        if (withProgram && (!onlyMissing || now.program == null)) {
+            p.program?.let { com.fitdecoded.india.domain.Transformation.decode(it) }?.let { st.setProgram(it) }
+            p.planMesoWeeks?.let { st.setPlanMesoWeeks(it) }
+        }
+        if (onlyMissing) return
+        p.stepGoal?.let { st.setStepGoal(it) }
+        p.unitSystem?.let { st.setUnitSystem(it) }
+        p.cycleTracking?.let { st.setCycleTrackingEnabled(it) }
+        p.calorieCycling?.let { st.setCalorieCycling(it, p.calorieCyclingBonus ?: 250) }
+        p.activeCreditPct?.let { st.setActiveCalorieCreditPct(it) }
     }
 
     // ── Drive REST calls ─────────────────────────────────────────────────────────────────

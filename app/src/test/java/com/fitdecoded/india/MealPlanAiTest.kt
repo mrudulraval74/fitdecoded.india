@@ -104,7 +104,9 @@ class MealPlanAiTest {
 
     @Test fun allergyWordsFilterFoods() {
         val ok = foods.filter { MealPlanner.fitsPreferences(it, allergies = "dairy, gluten") }.map { it.name.lowercase() }
-        assertTrue(ok.isNotEmpty() && ok.none { "paneer" in it || "curd" in it || "roti" in it || "bread" in it })
+        assertTrue(ok.isNotEmpty() && ok.none { "paneer" in it || "curd" in it || "chapati" in it || "paratha" in it || "bread" in it })
+        // Millet, maize and rice rotis have no gluten, so they stay. Every other roti goes.
+        assertTrue(ok.filter { "roti" in it }.all { r -> listOf("bajra", "bajre", "jowar", "makki", "ragi", "rice", "kuttu").any { it in r } })
     }
 
     @Test fun repeatedFoodsAndMealsAreMergedAndCapped() {

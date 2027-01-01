@@ -164,6 +164,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | C-46 | New Indian dishes unique and tagged | Tagged | Unit | PASS (`DietMarkTest.newDishesAreUniqueAndTagged`) |
 | C-47 | Online products tagged from name/labels | Tagged | Unit | PASS (`DietMarkTest.onlineProductsGetTaggedFromNameAndLabels`) |
 | C-48 | Meal foods seeded in known categories | Categories valid | Unit | PASS (`IndianMealFoodsTest.mealFoodsAreSeededInKnownCategories`) |
+| C-49 | Say or type a meal in Hindi or Gujarati script ("2 रोटी और 1 कटोरी दाल") | Foods and amounts understood | Unit | PASS (`FoodTest.spokenMeals`); real microphone PENDING |
+| C-50 | 0 g, or more than 5,000 g, of a food | Refused | Unit | PASS (`FoodTest.logChangeDeleteAndUndo`) |
 
 ## D. Recipes, meal plan & grocery
 
@@ -192,7 +194,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | D-21 | Allergy added after the plan was made | Food left out and named | Unit | PASS (`MealPlanAiTest.savedPlanDropsFoodsThatNoLongerFit`) |
 | D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MealPlanAiTest.weekAggregatesIntoAGroceryList`) |
 | D-23 | AI meal plan only uses foods that fit diet and health | Others never used | Unit | PASS (`MealPlanAiTest.onlyAllowedFoodsGetIntoThePlan`) |
-| D-24 | Log a meal-plan day | Diary filled | Manual | PENDING |
+| D-24 | Log a planned meal | Diary filled with the planned portions | Unit + Manual | PASS on a simulated phone, 1 Jan 2027 (`FoodTest.logAPlannedMeal`); real phone PENDING |
+| D-25 | Allergy to dairy, gluten, nuts, soy, egg, fish, shellfish, sesame or mustard | Dishes that normally contain it are never offered in the plan, recipes or suggestions | Unit | PASS (`AllergensTest`, whole food list) |
+| D-26 | High blood sugar | Sweets, ice cream, cakes and sweet drinks left out, brown rice for white | Unit | PASS (`FoodTest.dietsAllergyAndBloodSugar`) |
+| D-27 | Delete a recipe that was logged | The logged meal stays | Unit | PASS (`FoodTest.recipeServingsAndDeletingTheRecipe`) |
+| D-28 | Custom target of 799 or 6,001 kcal | Refused, nothing changes | Unit | PASS (`FoodTest.targetsAndCheckIn`) |
 
 ## E. Training & workout session
 
@@ -251,6 +257,14 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | E-51 | HYROX partial race never counts as best | Not a PR | Unit | PASS (`HyroxTest.partialRaceNeverCountsAsBest`) |
 | E-52 | Share card for a workout | Image with PR headline | Unit | PASS (`AuditFixesTest.shareCardDimensionsAndPrHeadlinesMatchFormat`) |
 | E-53 | XP grows with sets up to a cap | Capped | Unit | PASS (`RewardsTest.workoutXpGrowsWithSetsUpToACap`) |
+| E-54 | Start a planned day after doing it before | Same exercises with last time's weight and reps | Unit | PASS (`TrainingTest.workoutFromPlanWithLastValues`) |
+| E-55 | Swap an exercise during a workout | Same place, plan unchanged | Unit | PASS (`TrainingTest.swapKeepsThePlanAndDiscardSavesNothing`) |
+| E-56 | App closed for 20 minutes in a workout | Workout and time still right | Unit | PASS (`TrainingTest.pauseAndAppClosed`) |
+| E-57 | Lower a past record set | Record recalculated; 99,999 kg refused | Unit | PASS (`TrainingTest.loweringARecordSetRecalculatesIt`) |
+| E-58 | Import a Strong and a Hevy file, one of them twice | Right workouts and sets, no doubles | Unit | PASS (`TrainingTest.importsStrongAndHevy`) |
+| E-59 | HYROX: 16 parts, undo, correct a split, phone locked 5 min, half race | Times follow; a half race is saved but never the best | Unit | PASS (`TrainingTest.hyroxRaces`) |
+| E-60 | Cooldown after a chest workout | Chest or shoulder stretch first | Unit | PASS (`TrainingTest.chestCooldown`) |
+| E-61 | 5 km run with and without Health Connect; 150,001 steps | Steps not counted twice; refused | Unit | PASS (`TrainingTest.cardioAndSteps`) |
 
 ## F. Plans, AI plan builder & transformation
 
@@ -285,6 +299,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | F-24c | Challenge with AI plans: AI off or fails | Nothing starts, current plans and goal stay | Device | NOT RUN (passed on a simulated phone with a stand-in AI) |
 | F-25 | Plan builder leaves out health-avoided exercises | Removed | Unit | PASS (`HealthScreeningTest.planBuilderLeavesOutHealthAvoidedExercises`) |
 | F-26 | Generate with AI asks experience and fitness level once, with nothing picked (FIT-375) | Build is off until both are answered; next time one line with Change | Unit | PASS (`TrainingLevelTest.newUserIsAskedWithNothingPicked`, `savedAnswersAreNotAskedAgain`); phone check to do |
+| F-27 | Two plans made one after the other | Only the new one is active | Unit | PASS (`TrainingTest.planWithWarmUpShowsInTrain`) |
+| F-28 | 30-day program: day 1, 8, halfway, last day, behind / on track / ahead, end early | Right milestones and pace; logs and plan stay | Unit | PASS (`TrainingTest.thirtyDayProgram`) |
 
 ## G. Body, weight & progress
 
@@ -321,6 +337,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | G-29 | Fitness goals | Goal list | Device | PASS (`profile/goals`) |
 | G-30 | Goal mix: fat loss + muscle = recomposition | Correct | Unit | PASS (`GoalMixTest.fatLossWithMuscleOrStrengthIsRecomposition`) |
 | G-31 | Contradictory goals explained | Message | Unit | PASS (`GoalMixTest.contradictoryGoalsAreExplained`) |
+| G-32 | Weight 24, 301 kg, tomorrow, same value within 2 minutes, a 10% jump | Refused, or asks first; targets follow add and delete | Unit | PASS (`BodyHealthTest.weightChecks`) |
+| G-33 | Delete a progress photo | Row and picture file gone; gallery copy untouched | Unit | PASS (`BodyHealthTest.photosStayInTheApp`) |
+| G-34 | CSV with commas and quotes in notes | Columns stay right | Unit | PASS (`BodyHealthTest.csvOpensInASpreadsheet`) |
 
 ## H. Health & wellness
 
@@ -368,6 +387,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-40 | Heart rate, HRV, blood oxygen and sleep from a real watch | Values show once the watch app shares them | Manual | NOT RUN |
 | H-41 | Challenges of 0, 7 and 366 days; water goal reached; one day missed | Only 7 accepted; habit ticks itself; earlier days stay | Unit | PASS (`CoachRewardsProTest.challengesAndHabits`) |
 | H-42 | 10 working sets; streak with and without a shield | 70 XP; shield saves one day | Unit | PASS (`CoachRewardsProTest.workoutPointsAndStreakShield`) |
+| H-45 | Sleep 23:00 to 06:30, logged twice | 7 h 30 min, one entry with the last values | Unit | PASS (`BodyHealthTest.waterAndSleep`) |
+| H-46 | Fast reaches its goal, phone restarts, or the fast was ended early | One message, never repeated, none after ending early | Unit | PASS (`BodyHealthTest.fastRingsOnceAndOnlyWhenReached`) |
+| H-43 | Blood pressure 185/115; diabetes, pregnancy, kidney disease | Training stopped today; rules applied | Unit | PASS (`BodyHealthTest.vitalsAndConditionsChangeThePlan`) |
+| H-44 | Two logged cycles | Length 28 and next period estimated | Unit | PASS (`BodyHealthTest.cycleEstimates`) |
 
 ## I. Medical, safety & care
 
@@ -394,6 +417,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | I-19 | Low haemoglobin adds iron advice | Advice | Unit | PASS (`HealthScreeningTest.lowHemoglobinAddsIronAdviceAndVeryLowStops`) |
 | I-20 | Medicines add plain cautions | Cautions | Unit | PASS (`HealthScreeningTest.medicinesAddPlainCautions`) |
 | I-21 | Nothing entered means no rules | No changes | Unit | PASS (`HealthScreeningTest.nothingEnteredMeansNoRules`) |
+| I-22 | Snoozed or old alarm after a medicine is paused, deleted or changed (FIT-105) | Nothing rings when paused or deleted; otherwise the name and strength saved now | Simulated phone | PASS (`MedicinesTest.case12_…`, `anOldAlarmShowsWhatIsSavedNow`) |
+| I-23 | Reminder for a dose already ticked in the app (FIT-105) | Does not ring; the next dose still does | Simulated phone | PASS (`MedicinesTest.aDoseAlreadyTakenDoesNotRing`) |
+| I-24 | Dose due while the phone was off (FIT-105) | Shown after the restart for up to 3 hours, unless taken | Simulated phone | PASS (`MedicinesTest.aDoseDueWhileThePhoneWasOffIsShownAfterTheRestart`) |
+| I-25 | Alarms after restart, app update, time or time zone change; snooze 15 min; chosen days only | Set again once; returns after 15 min; right weekday | Simulated phone | PASS (`MedicinesTest.case08_…`, `case10_…`, `case11_…`) |
 
 ## J. Targets, calculations & AI coach
 
@@ -456,8 +483,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | L-07 | Sync: merging again is harmless | Idempotent | Unit | PASS (`SyncMergeTest.mergingAgainIsHarmless`) |
 | L-08 | Sync: two phones end with same data, no duplicates | Converge | Unit | PASS (`SyncMergeTest.twoPhonesEndUpWithTheSameDataWithoutDuplicates`) |
 | L-09 | Sync: parents ordered before children | Ordered | Unit | PASS (`SyncMergeTest.diffOrdersParentsBeforeChildren`) |
-| L-10 | Sync on two real phones | Same data both | Manual | PENDING |
-| L-11 | Sync while offline then online | Catches up | Manual | PENDING |
+| L-10 | Sync on two real phones | Same data both | Manual | Simulated phones: PASS (`SyncTwoPhonesTest.case01and02_…`, ten cases in all). Two real phones: PENDING |
+| L-11 | Sync while offline then online | Catches up | Manual | Simulated phones: PASS (`SyncTwoPhonesTest.case03_…`). Two real phones: PENDING |
 | L-12 | Backup & restore screen | Options shown | Device | PASS (`settings/backup`) |
 | L-13 | Backup encryption round-trip | Restored equal | Unit | PASS (`ParsersAndSafetyTest.backupEncryptionRoundTrip`) |
 | L-14 | Wrong backup password rejected | Error | Unit | PASS (`ParsersAndSafetyTest.backupWrongPasswordRejected`) |
@@ -472,6 +499,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | L-23 | Privacy: delete all data | Confirm, data erased | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): all tables empty, photos and alarms gone |
 | L-24 | Delete account | Server account removed | Manual | PENDING |
 | L-25 | Sign out | Back to login, local data handled | Manual | PENDING |
+| L-26 | Backup file, also with a password, restored on another phone | Every row, the running program, the AI meal plan and the units are back | Simulated phone | PASS (`SyncTwoPhonesTest.backupFileBringsBackEveryRowAndTheSettings`) |
+| L-27 | Two phones edit, delete or add the same thing offline | Edits combined, an edit wins over a deletion, nothing twice, same row counts in every table | Simulated phones | PASS (`SyncTwoPhonesTest.case03` to `case06`) |
+| L-28 | Upload breaks off; 1,000 entries; other phone has a newer app | Repeated later; finishes; says to update, nothing changed | Simulated phones | PASS (`SyncTwoPhonesTest.case08` to `case10`) |
+| L-29 | Medicine reminder added on the other phone | Rings here after the sync, without opening the app again | Simulated phones | PASS (`SyncTwoPhonesTest.aReminderFromTheOtherPhoneRingsHereToo`) |
+| L-30 | CSV export has every table with personal data | 38 files, commas quoted, no built-in lists | Simulated phone | PASS (`SyncTwoPhonesTest.csvHasAFileForEveryTable`) |
 
 ## M. Profile, settings, reminders & widget
 

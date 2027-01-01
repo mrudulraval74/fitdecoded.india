@@ -58,6 +58,7 @@ interface PlanDao {
     @Query("SELECT * FROM workout_plans WHERE isActive = 1 LIMIT 1") fun observeActive(): Flow<WorkoutPlan?>
     @Query("SELECT * FROM workout_plans WHERE isActive = 1 LIMIT 1") suspend fun active(): WorkoutPlan?
     @Query("SELECT * FROM workout_plans WHERE id = :id") suspend fun get(id: Long): WorkoutPlan?
+    @Query("SELECT COUNT(*) FROM workout_plans") suspend fun planCount(): Int
     @Query("SELECT * FROM plan_days WHERE planId = :planId ORDER BY orderIndex") fun observeDays(planId: Long): Flow<List<PlanDay>>
     @Query("SELECT * FROM plan_days WHERE planId = :planId ORDER BY orderIndex") suspend fun days(planId: Long): List<PlanDay>
     @Query("SELECT * FROM plan_days WHERE id = :id") suspend fun day(id: Long): PlanDay?

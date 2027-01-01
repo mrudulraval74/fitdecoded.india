@@ -46,7 +46,11 @@ class WrongPasswordException : BackupException("Wrong password or damaged backup
  * Backup format: a ZIP with manifest.json, the Room database file and private images.
  * Optional encryption: "FDENC1" + salt(16) + iv(12) + AES-256-GCM(zip), key = PBKDF2-HMAC-SHA256(password, 210k iterations).
  */
-class BackupManager(private val context: Context, private val db: AppDatabase, private val images: ImageStore, private val databaseName: String = AppDatabase.NAME) {
+class BackupManager(
+    private val context: Context, private val db: AppDatabase, private val images: ImageStore, private val databaseName: String = AppDatabase.NAME,
+    /** Settings that follow the person (running program, AI meal plan, units…), kept beside the database in every backup. */
+    private val carriedPrefs: suspend () -> ByteArray? = { null },
+) {
     private val safetyFolder = if (databaseName == AppDatabase.NAME) "safety_legacy" else "safety_${databaseName.removePrefix("fitdecoded_").removeSuffix(".db") }"
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val magic = "FDENC1".toByteArray()
@@ -91,7 +95,8 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
     }
 
     /** Builds the backup ZIP in a temporary file, hands it to [use] and deletes it. Kept on disk so photos don't fill the memory. */
-    private fun <T> withTempZip(extraEntries: Map<String, ByteArray> = emptyMap(), use: (File, BackupManifest) -> T): T {
+    private suspend fun <T> withTempZip(moreEntries: Map<String, ByteArray> = emptyMap(), use: (File, BackupManifest) -> T): T {
+        val extraEntries = carriedPrefs()?.let { mapOf(DriveBackup.PREFS_ENTRY to it) }.orEmpty() + moreEntries
         // Flush WAL into the main db file so a single-file copy is consistent.
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
         val dbFile = context.getDatabasePath(databaseName)

@@ -76,21 +76,14 @@ object MealPlanner {
         return meals.map { m -> m.copy(items = m.items.map { it.copy(grams = (it.grams * f / 5).roundToInt().coerceAtLeast(1) * 5.0) }) }
     }
 
-    /** Checks allergies, intolerances and avoided foods against food name (comma-separated terms). */
+    /** The last filter made, so checking a whole food list reads the person's allergies once. */
+    @Volatile private var lastFilter: Pair<List<String>, (FoodItem) -> Boolean>? = null
+
+    /** False for a food that has, or usually has, something the person is allergic to or avoids. See [Allergens]. */
     fun fitsPreferences(f: FoodItem, allergies: String = "", intolerances: String = "", foodsToAvoid: String = ""): Boolean {
-        val avoid = listOf(allergies, intolerances, foodsToAvoid).joinToString(",")
-            .split(',').map { it.trim().lowercase() }.filter { it.length >= 2 }
-        if (avoid.isEmpty()) return true
-        val n = f.name.lowercase()
-        return avoid.none { term ->
-            when (term) {
-                "dairy", "lactose", "milk" -> "milk" in n || "paneer" in n || "curd" in n || "dahi" in n || "cheese" in n || "butter" in n || "ghee" in n || "lassi" in n || "chaas" in n || "whey" in n || "yoghurt" in n
-                "gluten", "wheat" -> "roti" in n || "paratha" in n || "bread" in n || "naan" in n || "upma" in n || "dalia" in n || "thepla" in n || "puri" in n || "wheat" in n
-                "nuts", "peanuts" -> "almond" in n || "walnut" in n || "cashew" in n || "peanut" in n
-                "soy", "soya" -> "soy" in n || "tofu" in n
-                else -> term in n
-            }
-        }
+        val typed = listOf(allergies, intolerances, foodsToAvoid)
+        val filter = lastFilter?.takeIf { it.first == typed }?.second ?: Allergens.filterFor(allergies, intolerances, foodsToAvoid).also { lastFilter = typed to it }
+        return filter(f)
     }
 
     data class GroceryEntry(val name: String, val grams: Double)
