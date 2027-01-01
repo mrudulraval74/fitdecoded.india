@@ -290,15 +290,7 @@ class MedBootReceiver : BroadcastReceiver() {
                 MedReminders.syncAll(context)
                 val repo = context.container.repo
                 repo.habitDao.reminders().forEach { Reminders.schedule(context, it) }
-                repo.fastingDao.active()?.let { fast ->
-                    Alerts.schedule(
-                        context,
-                        Alerts.FAST,
-                        fast.startAt + fast.targetHours * 3_600_000L,
-                        "Fast complete 🎉",
-                        "You reached your ${fast.targetHours}h fasting goal. Break it with a balanced, protein-rich meal.",
-                    )
-                }
+                repo.fastingDao.active()?.let { Alerts.scheduleFast(context, it) }
             } finally {
                 pending.finish()
             }

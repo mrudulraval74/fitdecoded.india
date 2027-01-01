@@ -100,7 +100,9 @@ fun LogSheet(actions: Actions, onDismiss: () -> Unit, go: (String) -> Unit) {
             if (com.fitdecoded.india.LaunchFeatures.later()) add(LogTile("Start fast", Icons.Default.Timer, FD.Accent2, keywords = "fasting intermittent", quick = {
                 oneTap("fasting", "Fast started") {
                     val hours = repo.fastingDao.all().firstOrNull()?.targetHours ?: 16
-                    val id = repo.fastingDao.insert(FastingSession(startAt = System.currentTimeMillis(), targetHours = hours))
+                    val started = FastingSession(startAt = System.currentTimeMillis(), targetHours = hours)
+                    val id = repo.fastingDao.insert(started)
+                    com.fitdecoded.india.notify.Alerts.scheduleFast(ctx, started)
                     return@oneTap { repo.fastingDao.delete(FastingSession(id = id, startAt = 0L, targetHours = hours)) }
                 }
             }))

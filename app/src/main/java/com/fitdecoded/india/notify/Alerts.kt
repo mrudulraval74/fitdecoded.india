@@ -11,8 +11,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.R
+import com.fitdecoded.india.container
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Timer alerts (rest timer finished, fast completed) and live ongoing rest-timer notification
@@ -66,6 +68,27 @@ object Alerts {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         setOnTime(am, atMillis, pending(context, id, title, text))
     }
+
+    /** Sets the "fast complete" alert, unless it was already shown for this fast (a restart must not repeat it). */
+    fun scheduleFast(context: Context, fast: com.fitdecoded.india.data.db.FastingSession) {
+        if (fastPrefs(context).getLong(FAST_SHOWN, 0L) == fast.startAt) return
+        schedule(
+            context, FAST, fast.startAt + fast.targetHours * 3_600_000L, "Fast complete 🎉",
+            "You reached your ${fast.targetHours}h fasting goal. Break it with a balanced, protein-rich meal.",
+        )
+    }
+
+    /** True once for a running fast that has reached its goal. A fast that runs later than the alarm gets a new alarm. */
+    internal suspend fun fastJustReached(context: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val fast = context.container.repo.fastingDao.active() ?: return false
+        if (fast.startAt + fast.targetHours * 3_600_000L > now + 60_000L) { scheduleFast(context, fast); return false }
+        if (fastPrefs(context).getLong(FAST_SHOWN, 0L) == fast.startAt) return false
+        fastPrefs(context).edit().putLong(FAST_SHOWN, fast.startAt).apply()
+        return true
+    }
+
+    private const val FAST_SHOWN = "shown_for_start"
+    private fun fastPrefs(context: Context) = context.getSharedPreferences("fd_fast_alert", Context.MODE_PRIVATE)
 
     private fun persistRest(context: Context, state: RestTimerState) {
         context.getSharedPreferences("fd_rest_timer", Context.MODE_PRIVATE).edit()
@@ -177,6 +200,18 @@ class AlertReceiver : BroadcastReceiver() {
         }
         val id = intent.getIntExtra("id", 0)
         if (id == 0 || !Reminders.canNotify(context)) return
+        if (id == Alerts.FAST) {
+            // The fast may have been ended early or changed on another phone since the alarm was set.
+            val pending: PendingResult? = goAsync()
+            context.container.appScope.launch {
+                try { if (Alerts.fastJustReached(context)) show(context, id, intent) } finally { pending?.finish() }
+            }
+            return
+        }
+        show(context, id, intent)
+    }
+
+    private fun show(context: Context, id: Int, intent: Intent) {
         if (id == Alerts.REST) {
             NotificationManagerCompat.from(context).cancel(Alerts.REST_LIVE)
         }
