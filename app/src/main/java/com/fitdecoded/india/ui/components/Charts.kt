@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.components
 
+import androidx.compose.ui.unit.sp
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -142,7 +143,7 @@ fun BarChart(bars: List<Bar>, modifier: Modifier = Modifier, height: Dp = 140.dp
             }
             target?.let { val ty = (size.height - it / max * size.height).toFloat(); drawLine(FD.Warning, Offset(0f, ty), Offset(size.width, ty), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))) }
         }
-        Row(Modifier.fillMaxWidth()) { bars.forEachIndexed { i, b -> Text(b.label, style = MaterialTheme.typography.labelSmall, color = if (selectedIdx == i) b.color else FD.TextFaint, modifier = Modifier.weight(1f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+        Row(Modifier.fillMaxWidth()) { bars.forEachIndexed { i, b -> Text(b.label, style = MaterialTheme.typography.labelSmall, fontSize = (if (bars.size > 8) 12f / (androidx.compose.ui.platform.LocalDensity.current.fontScale / 1.1f).coerceAtLeast(1f) else 12f).sp, letterSpacing = 0.sp, color = if (selectedIdx == i) b.color else FD.TextFaint, modifier = Modifier.weight(1f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
     }
 }
 

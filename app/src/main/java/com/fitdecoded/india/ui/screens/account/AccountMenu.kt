@@ -12,7 +12,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -161,7 +161,7 @@ fun ProfileMenuButton(name: String?, gender: String?, nav: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 if (!name.isNullOrBlank()) Text(Phrases.keep(name), style = MaterialTheme.typography.titleLarge)
                 ProfileDetails.gender(gender)?.let { Text(tr(it), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted) }
-                session?.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted) }
+                session?.email?.let { Text(Phrases.keep(it), style = MaterialTheme.typography.bodyMedium, color = FD.TextMuted) }
                 SyncStatusLine(modifier = Modifier.padding(top = 4.dp))
             }
             Icon(Icons.Default.ChevronRight, null, tint = FD.TextFaint, modifier = Modifier.padding(end = 13.dp))

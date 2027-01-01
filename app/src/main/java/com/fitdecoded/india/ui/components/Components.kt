@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -458,7 +459,8 @@ fun DietMark(kind: DietKind, showLabel: Boolean = true) {
             Modifier.size(13.dp).clip(RoundedCornerShape(2.dp)).background(Color.White).border(1.5.dp, c, RoundedCornerShape(2.dp)),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(6.dp).clip(CircleShape).background(c)) }
-        if (showLabel) Text(kind.label, style = MaterialTheme.typography.labelSmall, color = c)
+        // The mark keeps its official colour; the word uses the theme's shade, which has enough contrast to read.
+        if (showLabel) Text(kind.label, style = MaterialTheme.typography.labelSmall, color = if (c == VegGreen) FD.Success else FD.Error)
     }
 }
 
@@ -471,7 +473,7 @@ val LocalPageTitle = staticCompositionLocalOf { "" }
 fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     val ink = FD.OnHeader
     TopAppBar(
-        title = { FitText(title, 20.sp, style = MaterialTheme.typography.titleLarge, minSize = 15f) },
+        title = { BarTitle(title) },
         navigationIcon = {
             if (onBack != null) IconButton(onClick = onBack) {
                 Box(Modifier.size(38.dp).clip(CircleShape).background(if (FD.isDark) ink.copy(alpha = 0.12f) else FD.HeaderButton), contentAlignment = Alignment.Center) {
@@ -487,6 +489,27 @@ fun FDTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope
             TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar, titleContentColor = ink, navigationIconContentColor = ink, actionIconContentColor = ink)
         },
     )
+}
+
+/** A page's name in the bar: one line that shrinks a little; two lines when that isn't enough (large text, long or translated names). */
+@Composable
+private fun BarTitle(title: String) {
+    val style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.sp)
+    val shown = tr(title)
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints {
+        // The largest size, down to 15 dp, at which the whole name fits on one line.
+        val oneLine = remember(shown, scale, constraints.maxWidth) {
+            generateSequence(20f) { it - 0.5f }.takeWhile { it >= 15f / scale }.firstOrNull {
+                measurer.measure(shown, style.copy(fontSize = it.sp), softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+            }
+        }
+        if (oneLine != null) Text(title, style = style, fontSize = oneLine.sp, maxLines = 1, softWrap = false)
+        // The bar's height doesn't grow, so the two lines stop growing at 20 dp each.
+        else Text(title, style = style, fontSize = (20f / scale).coerceAtMost(16f).sp, lineHeight = (24f / scale).coerceAtMost(19f).sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Space above the first card of a page; a photo at the top takes it back so it touches the bar. */
@@ -575,13 +598,15 @@ fun <T> SegmentBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    // Four or more choices don't fit one row with large text or longer translated words: two rows then.
+    val crowded = options.size >= 4 && (LocalDensity.current.fontScale > 1.2f || com.fitdecoded.india.ui.i18n.Translator.lang != com.fitdecoded.india.ui.i18n.Translator.Lang.EN)
+    Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp)).background(FD.Card)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) { (if (crowded) options.chunked((options.size + 1) / 2) else listOf(options)).forEach { options -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // Widths follow each option's longest word, so a long single word ("Performance") gets the room it
         // needs and multi-word labels ("Body & Photos") wrap instead.
         val weights = options.map { o -> tr(label(o)).split(' ').maxOf { it.length }.coerceAtLeast(5).toFloat() }
@@ -607,8 +632,9 @@ fun <T> SegmentBar(
                 } else FitText(label(opt), 14.sp, style = MaterialTheme.typography.labelLarge, fontWeight = weight, color = ink)
             }
         }
-    }
+    } } }
 }
+
 /** App-wide report action supplied by AppNav and rendered at the end of each page header. */
 val LocalIssueReporter = compositionLocalOf<(() -> Unit)?> { null }
 

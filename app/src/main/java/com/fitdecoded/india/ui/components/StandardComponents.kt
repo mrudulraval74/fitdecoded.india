@@ -128,11 +128,11 @@ private fun HeaderText(title: String, subtitle: String?, modifier: Modifier = Mo
     val width = if (besideSubject()) 0.66f else 1f
     Column(modifier) {
         Text(title, color = FD.OnHeader, style = MaterialTheme.typography.headlineMedium, fontSize = 25.sp, lineHeight = 29.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
             // A set width: sized to its own text, a Hindi title could split one word over two lines.
             modifier = Modifier.fillMaxWidth(width).semantics { heading() })
         if (!subtitle.isNullOrBlank()) Text(subtitle, color = FD.OnHeaderMuted, style = MaterialTheme.typography.bodySmall, fontSize = 14.sp,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(width).padding(top = 3.dp))
+            maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(width).padding(top = 3.dp))
     }
 }
 
@@ -370,8 +370,8 @@ fun FDSearchField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        // Two lines so the example words stay readable with large text (130%+ cut them off, FIT-54 N-06).
-        placeholder = { Text(placeholder, color = FD.TextFaint, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        // Three lines so the example words stay readable with large text (130%+ cut them off, FIT-54 N-06, FIT-173).
+        placeholder = { Text(placeholder, color = FD.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FD.TextMuted) },
         trailingIcon = if (query.isNotEmpty()) {
             { IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear search", tint = FD.TextMuted) } }

@@ -26,4 +26,10 @@ class PhrasesTest {
         assertEquals("शुभ संध्या, Test", Phrases.aroundKept("Good evening, ${Phrases.keep("Test")}") { words[it] ?: "?" })
         assertEquals("Hope · 25 वर्ष · शाकाहारी", Phrases.aroundKept("${Phrases.keep("Hope")} · 25 yrs · Vegetarian") { words[it] ?: "?" })
     }
+
+    /** "Read in English" on a first-aid guide: every step comes back word for word, whatever the translator does. */
+    @Test fun firstAidStepsCanBeReadInEnglish() {
+        for (t in com.fitdecoded.india.domain.CareGuide.topics) for (s in t.steps + t.avoid + t.doctor)
+            assertEquals(s, Phrases.aroundKept(Phrases.keep(s)) { "???" })
+    }
 }

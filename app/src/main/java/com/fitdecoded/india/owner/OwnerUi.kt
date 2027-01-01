@@ -17,7 +17,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.fitdecoded.india.ui.i18n.Phrases
+import com.fitdecoded.india.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +55,7 @@ fun GymReferralCard() {
             Icon(Icons.Default.FitnessCenter, null, tint = FD.Accent); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Gym referral code", style = MaterialTheme.typography.titleSmall)
-                Text(state.gym?.let { "This phone is linked to ${it.name} (${it.code})" } ?: "Did a gym suggest FitDecoded? Enter their code.",
+                Text(state.gym?.let { "This phone is linked to ${Phrases.keep(it.name)} (${Phrases.keep(it.code)})" } ?: "Did a gym suggest FitDecoded? Enter their code.",
                     style = MaterialTheme.typography.bodySmall, color = FD.TextMuted)
             }
         }
@@ -82,7 +83,7 @@ fun GymCodeEntry(onLinked: (String) -> Unit = {}) {
     val gym = state.gym
     if (gym != null || linked != null) {
         // The link belongs to this install, not the account (FIT-51), so a second account on the phone sees it too.
-        Text("✓ This phone is linked to ${gym?.name ?: linked}", style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
+        Text("✓ This phone is linked to ${Phrases.keep((gym?.name ?: linked).toString())}", style = MaterialTheme.typography.bodyMedium, color = FD.Accent)
         return
     }
     val until = state.referralOpenUntil

@@ -524,6 +524,12 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | M-12a | Widgets after sign-out or changing account | Only the signed-in account's data; nothing when signed out | Unit + Device | PASS after fix (Nothing AIN065, Android 16, 28 Dec 2026, v1.11.6 test copy with two pretend accounts): A 1,250 ml, B 0 ml, back to A 1,250 ml; Undo only for the account that added the glass; signed out shows "Sign in to see your day" and the water button opens the app. Fixed: signed-out widgets showed the first account's numbers and could add water to it |
 | M-13 | App shortcuts (long press icon) | Open screens | Manual | PARTLY (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): the three shortcuts (Snap a meal, Log water, Train) are published, and the same intents open Water, Train and Snap from a cold start. A real long-press on the icon was not done |
 | M-14 | Active streak counts consecutive days | Correct | Unit | PASS (`AuditFixesTest.activeStreakCountsConsecutiveDaysFromTodayOrYesterday`) |
+| M-15 | Button and switch names for the screen reader, 62 pages | Every control says what it is | Unit | PASS (After fixes: `AccessibilityTest` on 18 main pages, all 62 pages checked on the simulator 1 Jan 2027; reminder, medicine and AI switches and progress photos had no name) |
+| M-16 | Log water by its spoken name alone | 250 ml more | Unit | PASS (`AccessibilityTest.waterCanBeLoggedByNameAlone`) |
+| M-17 | Size of everything that can be tapped | At least 48 dp | Unit | PASS (`AccessibilityTest`, 62 pages on the simulator) |
+| M-18 | Contrast of text, light and dark, 62 pages | At least 4.5 to 1 | Unit | PASS (After fixes, simulator 1 Jan 2027: emergency numbers were 2.5 to 1 in dark, the Vegan and Non-veg words 3.3 to 1 in light; greyed-out buttons are exempt) |
+| M-19 | Page in a language whose words are 30% longer | No cut words, no English left in the page | Unit | PASS (After fixes, simulator with stand-in words 1 Jan 2027: 62 pages) |
+| M-20 | First-aid guide in another language | Says it is an automatic translation and can be read in English | Unit | PASS (`PhrasesTest.firstAidStepsCanBeReadInEnglish`) |
 
 ## N. Robustness
 
@@ -539,6 +545,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | N-08 | Release build (R8) runs | No missing classes | Device | PASS (69/69 screens, 0 crashes) |
 | N-09 | Android lint, release variant | No errors | Build | PASS (after fix, see O-01) |
 | N-10 | Tap the back arrow several times quickly on a page opened from Today | Stops on Today, all tabs still work | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): after a fix in 1.11.6; before, Today was closed too, leaving an empty page until a restart |
+| N-11 | Text size 130% and 150%, 62 pages at 360 dp | No clipped text | Unit | PASS (After fixes: `AccessibilityTest`; page titles, emergency buttons, food type choices, chart dates and search hints were cut) |
 
 ## O. Changes made in this pass (1.10.3)
 

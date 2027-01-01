@@ -1,5 +1,7 @@
 package com.fitdecoded.india.ui.screens.progress
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.fitdecoded.india.ui.i18n.Text
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -533,7 +535,7 @@ fun PhotosScreen(nav: (String) -> Unit, back: () -> Unit) {
                         Box(Modifier.weight(1f)) {
                             AsyncImage(File(p.filePath), "${p.pose} photo ${Dates.fmtDay(p.epochDay)}", Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
                             Surface(Modifier.align(Alignment.BottomStart).padding(4.dp), color = FD.Bg.copy(alpha = 0.7f), shape = RoundedCornerShape(6.dp)) { Text("${p.pose} · ${Dates.fmtShort(p.epochDay)}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(4.dp)) }
-                            Surface(onClick = { nav(R.photo(p.id)) }, modifier = Modifier.matchParentSize(), color = androidx.compose.ui.graphics.Color.Transparent) {}
+                            Surface(onClick = { nav(R.photo(p.id)) }, modifier = Modifier.matchParentSize().semantics { contentDescription = com.fitdecoded.india.ui.i18n.Translator.lookup("Open ${p.pose} photo ${Dates.fmtDay(p.epochDay)}") }, color = androidx.compose.ui.graphics.Color.Transparent) {}
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
