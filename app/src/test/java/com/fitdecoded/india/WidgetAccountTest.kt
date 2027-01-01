@@ -25,9 +25,10 @@ class WidgetAccountTest {
         assertEquals("Sign in", d.waterButton)
     }
 
-    @Test fun appLockKeepsItsOwnTextAndWaterButton() {
+    @Test fun hiddenNumbersSayWhyAndKeepTheWaterButton() {
         val d = WidgetData.signedOut(pro = true, todayIndex = 0).copy(signedOut = false)
-        assertEquals("Locked · open the app", d.lockText)
+        assertEquals("Hidden by app lock", d.copy(appLock = true).lockText)
+        assertEquals("Numbers hidden", d.lockText)
         assertEquals("+ 250 ml", d.waterButton)
         assertEquals("Add 250 ml of water", d.waterButtonDescription)
     }
