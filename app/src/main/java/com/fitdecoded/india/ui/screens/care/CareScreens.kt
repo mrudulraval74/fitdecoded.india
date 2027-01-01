@@ -48,11 +48,11 @@ fun EmergencyBar() {
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CareGuide.HELPLINES.forEach { h ->
-                Button({ dial(ctx, h.number) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = if (h.number == "14416") FD.BgSecondary else FD.Error, contentColor = if (h.number == "14416") FD.Text else androidx.compose.ui.graphics.Color.White)) {
+                Button({ dial(ctx, h.number) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (h.number == "14416") FD.BgSecondary else FD.ErrorFill, contentColor = if (h.number == "14416") FD.Text else FD.OnErrorFill)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(h.number, style = MaterialTheme.typography.titleMedium)
-                        com.fitdecoded.india.ui.i18n.FitText(h.name, 12.sp, style = MaterialTheme.typography.labelSmall)
+                        com.fitdecoded.india.ui.i18n.FitText(h.name, 12.sp, style = MaterialTheme.typography.labelSmall, minSize = 9.5f)
                     }
                 }
             }
@@ -127,18 +127,25 @@ fun CareScreen(nav: (String) -> Unit, back: () -> Unit) {
 @Composable
 fun CareTopicScreen(id: String, nav: (String) -> Unit, back: () -> Unit) {
     val t = CareGuide.byId(id)
+    var english by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    fun shown(s: String) = if (english) com.fitdecoded.india.ui.i18n.Phrases.keep(s) else s
     ScreenScaffold(t?.title ?: "Health", back) {
         if (t == null) { EmptyState(Icons.Default.SearchOff, "Guide not found", ""); return@ScreenScaffold }
         if (t.emergency) EmergencyBar()
         FDCard { Text(t.summary, style = MaterialTheme.typography.bodyLarge) }
         SectionTitle(if (t.emergency) "Do this now" else "What to do")
-        FDCard { t.steps.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 4.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(s) } } }
+        FDCard { t.steps.forEachIndexed { i, s -> Row(Modifier.padding(vertical = 4.dp)) { Text("${i + 1}.", color = FD.Accent, modifier = Modifier.width(24.dp)); Text(shown(s)) } } }
+        if (com.fitdecoded.india.ui.i18n.Translator.lang != com.fitdecoded.india.ui.i18n.Translator.Lang.EN) {
+            // The phone translates these steps by itself and nobody has read every sentence, so the original is one tap away.
+            Disclaimer("These steps are translated automatically. If a step isn't clear, read it in English or call 112.")
+            SecondaryButton(if (english) "Show the translation" else "Read in English", { english = !english }, Modifier.fillMaxWidth(), icon = Icons.Default.Translate)
+        }
         if (t.avoid.isNotEmpty()) {
             SectionTitle("Avoid")
-            FDCard { t.avoid.forEach { s -> Row(Modifier.padding(vertical = 4.dp)) { Icon(Icons.Default.Block, null, tint = FD.Warning, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(s) } } }
+            FDCard { t.avoid.forEach { s -> Row(Modifier.padding(vertical = 4.dp)) { Icon(Icons.Default.Block, null, tint = FD.Warning, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(shown(s)) } } }
         }
         SectionTitle("See a doctor if")
-        FDCard { t.doctor.forEach { s -> Row(Modifier.padding(vertical = 4.dp)) { Icon(Icons.Default.LocalHospital, null, tint = FD.Error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(s) } } }
+        FDCard { t.doctor.forEach { s -> Row(Modifier.padding(vertical = 4.dp)) { Icon(Icons.Default.LocalHospital, null, tint = FD.Error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(shown(s)) } } }
         if (!t.emergency) EmergencyBar()
         SecondaryButton("Ask the AI coach about this", { nav(R.coachChat("${t.title}: ")) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Chat)
         Disclaimer("General first-aid information, not medical advice. Medicines: follow the label or a doctor's or pharmacist's advice, and check allergies and other conditions first.")

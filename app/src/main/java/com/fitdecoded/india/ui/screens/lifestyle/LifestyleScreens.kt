@@ -1,5 +1,6 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import androidx.compose.ui.unit.sp
 import com.fitdecoded.india.ui.i18n.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
@@ -64,7 +65,7 @@ fun WaterScreen(back: () -> Unit) {
                 ProgressRing(total / target.toFloat(), size = 120.dp, color = FD.Water) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(Units.fmtWater(total, unitSys, withUnit = false), style = MaterialTheme.typography.headlineSmall)
-                        Text("of ${Units.fmtWater(target, unitSys)}", style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
+                        com.fitdecoded.india.ui.i18n.FitText("of ${Units.fmtWater(target, unitSys)}", 12.sp, Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.labelSmall, color = FD.TextMuted)
                     }
                 }
                 Spacer(Modifier.width(12.dp))

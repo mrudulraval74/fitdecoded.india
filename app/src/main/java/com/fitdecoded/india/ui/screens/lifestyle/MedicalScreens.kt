@@ -1,5 +1,7 @@
 package com.fitdecoded.india.ui.screens.lifestyle
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.fitdecoded.india.util.exact
 import android.Manifest
 import android.os.Build
@@ -398,7 +400,7 @@ fun MedicationsScreen(nav: (String) -> Unit, back: () -> Unit) {
 
         ExactAlarmCard(needed = schedules.any { it.enabled })
 
-        SectionTitle("Today's schedule", action = "Supplement tracker", onAction = { nav(R.SUPPLEMENTS) })
+        SectionTitle("Today's schedule", action = "Supplements", onAction = { nav(R.SUPPLEMENTS) })
         if (dueToday.isEmpty()) {
             FDCard(padding = 14.dp) {
                 Text("No scheduled doses for today yet.", style = MaterialTheme.typography.titleSmall)
@@ -801,6 +803,7 @@ fun ItemSchedulesSection(
                                 MedReminders.syncAll(ctx)
                             }
                         },
+                        Modifier.semantics { contentDescription = com.fitdecoded.india.ui.i18n.Translator.lookup("Reminder at ${formatScheduleTime(s.hour, s.minute)}") },
                         colors = SwitchDefaults.colors(checkedTrackColor = FD.Accent),
                     )
                     ConfirmDeleteButton("this reminder", {
