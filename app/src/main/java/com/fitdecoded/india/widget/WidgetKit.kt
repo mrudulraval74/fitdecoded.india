@@ -70,9 +70,11 @@ internal data class WidgetData(
     val undoMl: Int? = null,
     /** Nobody is signed in: no numbers are read or shown, and every button only opens the app. */
     val signedOut: Boolean = false,
+    /** The numbers are hidden because app lock is on, not by the Hide numbers switch. */
+    val appLock: Boolean = false,
 ) {
     fun water(ml: Int) = Units.fmtWater(ml, if (imperial) "imperial" else "metric")
-    val lockText get() = if (signedOut) "Sign in to see your day" else "Locked · open the app"
+    val lockText get() = if (signedOut) "Sign in to see your day" else if (appLock) "Hidden by app lock" else "Numbers hidden"
     val waterButton get() = if (signedOut) "Sign in" else waterStep
     val waterButtonDescription get() = if (signedOut) "Open the app to sign in" else "Add ${waterStep.removePrefix("+ ")} of water"
     val waterStep get() = if (imperial) "+ 8 oz" else "+ 250 ml"
@@ -153,6 +155,7 @@ internal object WidgetKit {
         return WidgetData(
             pro = c.billing.isPro.value,
             locked = settings.biometricLock || WidgetPrefs.hideNumbers(context),
+            appLock = settings.biometricLock,
             imperial = Units.isImperial(settings.unitSystem),
             kcal = totals?.kcal?.toInt() ?: 0,
             calTarget = targets?.let { t ->
@@ -331,7 +334,7 @@ internal object WidgetKit {
         setTextViewText(R.id.ws_kcal, if (d.locked) "–" else n(kotlin.math.abs(left ?: d.kcal)))
         setTextViewText(R.id.ws_sub, when {
             d.signedOut -> "Sign in"
-            d.locked -> "Locked"
+            d.locked -> "Hidden"
             left == null -> "kcal"
             left >= 0 -> if (size < 105) "left" else "kcal left"
             else -> if (size < 105) "over" else "kcal over"
@@ -452,7 +455,7 @@ internal object WidgetKit {
         val undoLine = undo != null && !undoButton
         show(R.id.ww_sub, !short)
         setTextViewText(R.id.ww_sub, when {
-            d.locked -> if (w >= 250) d.lockText else if (d.signedOut) "Not signed in" else "Locked"
+            d.locked -> if (w >= 250) d.lockText else if (d.signedOut) "Not signed in" else "Hidden"
             undoLine -> SpannableStringBuilder().append("↶ Undo", StyleSpan(android.graphics.Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             else -> d.waterTarget?.let { "of ${d.water(it)}" } ?: "today"
         })

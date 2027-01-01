@@ -245,7 +245,7 @@ private fun AppLockRow(on: Boolean) {
         settings.setBiometric(v)
     }
     Box(Modifier.toggleable(on, enabled = canLock, role = Role.Switch, onValueChange = ::set)) {
-        ListRow(Icons.Default.Fingerprint, "App lock", if (canLock) "Fingerprint, face or screen lock to open the app" else "Set up a screen lock on your phone first",
+        ListRow(Icons.Default.Fingerprint, "App lock", if (canLock) "Fingerprint, face or screen lock to open the app. Also hides the numbers on widgets." else "Set up a screen lock on your phone first",
             trailing = { Switch(on, null, enabled = canLock, colors = SwitchDefaults.colors(checkedTrackColor = FD.AccentFill, checkedThumbColor = FD.OnAccentFill)) })
     }
 }
