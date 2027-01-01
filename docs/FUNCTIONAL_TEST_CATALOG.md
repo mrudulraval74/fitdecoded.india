@@ -337,6 +337,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | G-29 | Fitness goals | Goal list | Device | PASS (`profile/goals`) |
 | G-30 | Goal mix: fat loss + muscle = recomposition | Correct | Unit | PASS (`GoalMixTest.fatLossWithMuscleOrStrengthIsRecomposition`) |
 | G-31 | Contradictory goals explained | Message | Unit | PASS (`GoalMixTest.contradictoryGoalsAreExplained`) |
+| G-32 | Weight 24, 301 kg, tomorrow, same value within 2 minutes, a 10% jump | Refused, or asks first; targets follow add and delete | Unit | PASS (`BodyHealthTest.weightChecks`) |
+| G-33 | Delete a progress photo | Row and picture file gone; gallery copy untouched | Unit | PASS (`BodyHealthTest.photosStayInTheApp`) |
+| G-34 | CSV with commas and quotes in notes | Columns stay right | Unit | PASS (`BodyHealthTest.csvOpensInASpreadsheet`) |
 
 ## H. Health & wellness
 
@@ -382,6 +385,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-38 | Same night from two watch apps, naps and time awake | Counted once; awake time left out | Unit | PASS (`WatchDataTest`) |
 | H-39 | Empty box on Watch & health | Says why: not shared, not allowed, or couldn't read | Unit | PASS (`WatchDataTest.everyEmptyBoxSaysWhy`) |
 | H-40 | Heart rate, HRV, blood oxygen and sleep from a real watch | Values show once the watch app shares them | Manual | NOT RUN |
+| H-41 | Sleep 23:00 to 06:30, logged twice | 7 h 30 min, one entry with the last values | Unit | PASS (`BodyHealthTest.waterAndSleep`) |
+| H-42 | Fast reaches its goal, phone restarts, or the fast was ended early | One message, never repeated, none after ending early | Unit | PASS (`BodyHealthTest.fastRingsOnceAndOnlyWhenReached`) |
+| H-43 | Blood pressure 185/115; diabetes, pregnancy, kidney disease | Training stopped today; rules applied | Unit | PASS (`BodyHealthTest.vitalsAndConditionsChangeThePlan`) |
+| H-44 | Two logged cycles | Length 28 and next period estimated | Unit | PASS (`BodyHealthTest.cycleEstimates`) |
 
 ## I. Medical, safety & care
 

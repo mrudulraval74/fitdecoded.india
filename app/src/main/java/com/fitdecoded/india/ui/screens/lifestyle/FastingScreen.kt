@@ -48,8 +48,9 @@ fun FastingScreen(back: () -> Unit) {
         actions.run(if (Reminders.canNotify(ctx)) "Fast started. We'll notify you at the end" else "Fast started (enable notifications in Settings › Reminders)", guardKey = "start_fast") {
             if (repo.fastingDao.active() != null) return@run
             val start = (customStartMs ?: System.currentTimeMillis()).coerceAtMost(System.currentTimeMillis())
-            repo.fastingDao.insert(FastingSession(startAt = start, targetHours = plan))
-            Alerts.schedule(ctx, Alerts.FAST, start + plan * 3_600_000L, "Fast complete 🎉", "You reached your ${plan}h fasting goal. Break it with a balanced, protein-rich meal.")
+            val fast = FastingSession(startAt = start, targetHours = plan)
+            repo.fastingDao.insert(fast)
+            Alerts.scheduleFast(ctx, fast)
             customStartMs = null
         }
     }
