@@ -1,0 +1,25 @@
+name: Jira task check
+
+# Jira links a pull request to a task by the task number (FIT-123) in its title or branch name.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  jira-key:
+    name: Title has a Jira task number
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Look for FIT-<number> in the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$TITLE" | grep -qE '(^|[^A-Za-z0-9])FIT-[1-9][0-9]*([^0-9]|$)'; then
+            echo "Found a Jira task number."
+          else
+            echo "::error::Start the pull request title with its Jira task, for example: FIT-165 Remove the test checkout"
+            exit 1
+          fi
