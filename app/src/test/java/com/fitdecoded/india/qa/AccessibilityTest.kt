@@ -94,6 +94,23 @@ class AccessibilityTest {
         assertEquals("", problems.filter { "Developer: unlock Pro" !in it }.joinToString("\n"))
     }
 
+    /** Today offers a different meal and action through the day, so its texts are checked at each part of the day. */
+    @Test fun todayIsNotCutAtAnyHour() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            val problems = ArrayList<String>()
+            val utcHour = java.time.LocalTime.now(java.time.ZoneOffset.UTC).hour
+            start()
+            for (hour in listOf(6, 11, 13, 17, 20, 23)) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT%+d".format((hour - utcHour + 36) % 24 - 12)))
+                check(java.time.LocalTime.now().hour in hour..hour + 1) { "the clock did not move to $hour" }
+                scale = 1f; open(R.HOME)
+                for (s in listOf(1f, 1.3f, 1.5f)) { rule.runOnUiThread { scale = s }; step(6); problems += cut("$hour:00 home") }
+            }
+            assertEquals("", problems.joinToString("\n"))
+        } finally { java.util.TimeZone.setDefault(zone) }
+    }
+
     @Test fun waterCanBeLoggedByNameAlone() = runBlocking {
         start(); open(R.WATER)
         val before = Seed.c.repo.lifestyleDao.waterTotal(Seed.t)

@@ -143,7 +143,7 @@ fun SmallTile(
             pill?.let { Pill(it) }
         }
         Column(Modifier.padding(top = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall), color = FD.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontSize = wordFit(title, 15f, tileRoom(), MaterialTheme.typography.titleSmall), color = FD.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = if (strong) FD.TextMuted else FD.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
