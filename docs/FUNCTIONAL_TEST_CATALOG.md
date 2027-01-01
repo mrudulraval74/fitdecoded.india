@@ -385,8 +385,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | H-38 | Same night from two watch apps, naps and time awake | Counted once; awake time left out | Unit | PASS (`WatchDataTest`) |
 | H-39 | Empty box on Watch & health | Says why: not shared, not allowed, or couldn't read | Unit | PASS (`WatchDataTest.everyEmptyBoxSaysWhy`) |
 | H-40 | Heart rate, HRV, blood oxygen and sleep from a real watch | Values show once the watch app shares them | Manual | NOT RUN |
-| H-41 | Sleep 23:00 to 06:30, logged twice | 7 h 30 min, one entry with the last values | Unit | PASS (`BodyHealthTest.waterAndSleep`) |
-| H-42 | Fast reaches its goal, phone restarts, or the fast was ended early | One message, never repeated, none after ending early | Unit | PASS (`BodyHealthTest.fastRingsOnceAndOnlyWhenReached`) |
+| H-41 | Challenges of 0, 7 and 366 days; water goal reached; one day missed | Only 7 accepted; habit ticks itself; earlier days stay | Unit | PASS (`CoachRewardsProTest.challengesAndHabits`) |
+| H-42 | 10 working sets; streak with and without a shield | 70 XP; shield saves one day | Unit | PASS (`CoachRewardsProTest.workoutPointsAndStreakShield`) |
+| H-45 | Sleep 23:00 to 06:30, logged twice | 7 h 30 min, one entry with the last values | Unit | PASS (`BodyHealthTest.waterAndSleep`) |
+| H-46 | Fast reaches its goal, phone restarts, or the fast was ended early | One message, never repeated, none after ending early | Unit | PASS (`BodyHealthTest.fastRingsOnceAndOnlyWhenReached`) |
 | H-43 | Blood pressure 185/115; diabetes, pregnancy, kidney disease | Training stopped today; rules applied | Unit | PASS (`BodyHealthTest.vitalsAndConditionsChangeThePlan`) |
 | H-44 | Two logged cycles | Length 28 and next period estimated | Unit | PASS (`BodyHealthTest.cycleEstimates`) |
 
@@ -443,6 +445,9 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | J-17 | AI off → AI buttons ask for consent | Consent dialog | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): coach answers offline; Create recipe shows a message that points to Settings instead of the consent dialog |
 | J-18 | Ollama URL only on private network | Public http blocked | Unit | PASS (`ParsersAndSafetyTest.ollamaPlainHttpOnlyOnPrivateNetwork`) |
 | J-19 | AI timeout shows friendly error | Error, no hang | Manual | PARTLY: limits and messages read in the code (coach 45 s, recipe 60 s, plans 90 s); a real slow answer was not forced |
+| J-20 | Chest pain in seven wordings, also Hindi and Hinglish, with AI off | Emergency steps with 112 | Unit | PASS (`CoachRewardsProTest.coachWithAiOff`) |
+| J-21 | Words about suicide, with AI off | Tele-MANAS 14416 and support steps | Unit | PASS (`CoachRewardsProTest.coachWithAiOff`) |
+| J-22 | AI answer to an emergency without a number | 112 (or 14416) is put in front | Unit | PASS (`CoachRewardsProTest.anAiAnswerNeverLacksTheEmergencyNumber`) |
 
 ## K. Pro, plans & payments
 
@@ -463,6 +468,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | K-13 | Test purchase via Play Billing | Pro unlocked | Manual | PENDING |
 | K-14 | Cancelled purchase | Stays free, no crash | Manual | PENDING |
 | K-15 | Restore purchase on reinstall | Pro restored | Manual | PENDING |
+| K-16 | 3-day trial starts and ends; phone date moved back | Pro at once, ends by the server's time, one trial, data stays | Unit | PASS (`CoachRewardsProTest.threeDayTrial`) |
 
 ## L. Account, sync, backup & data
 

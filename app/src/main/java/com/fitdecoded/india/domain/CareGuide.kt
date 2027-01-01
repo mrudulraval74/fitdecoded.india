@@ -43,7 +43,7 @@ object CareGuide {
                 "Don't stop until help takes over, they start breathing normally, or you're physically unable to continue."),
             listOf("Don't waste time checking for a pulse if you're not trained.", "Don't give food or water."),
             listOf("Always: this is an emergency. Call 112 / 108 first.")),
-        t("choking", "Choking", E, "choking, food stuck, can't breathe, throat blocked, heimlich",
+        t("choking", "Choking", E, "choking, food stuck, can't breathe, cannot breathe, unable to breathe, throat blocked, heimlich, trouble breathing, difficulty breathing, hard to breathe, saans nahi, saans nahin",
             "If they can cough strongly, let them cough. If they can't speak, breathe or cough, act fast.",
             listOf("Ask \"Are you choking?\" If they can cough, encourage coughing.",
                 "If not: lean them forward and give up to 5 firm back blows between the shoulder blades with the heel of your hand.",
@@ -53,13 +53,21 @@ object CareGuide {
                 "Infants under 1 year: 5 back blows face-down along your forearm, then 5 chest thrusts with two fingers. No abdominal thrusts."),
             listOf("Don't put fingers blindly into the mouth.", "Don't give water while they're choking."),
             listOf("Anyone who needed abdominal thrusts should be checked by a doctor afterwards.")),
-        t("heart", "Chest pain / possible heart attack", E, "chest pain, heart attack, chest pressure, left arm pain, jaw pain, sweating, breathless",
+        t("heart", "Chest pain / possible heart attack", E, "chest pain, chest pains, pain in my chest, pain in the chest, pain in chest, chest hurts, chest is hurting, chest hurting, heart attack, chest pressure, pressure in my chest, chest tightness, chest feels tight, chest is tight, tight chest, tightness in my chest, tightness in chest, heaviness in my chest, left arm pain, pain in my left arm, jaw pain, cold sweat, breathless, heart pain, seene me dard, seene mein dard, chhati me dard, chhati mein dard, chati me dard, chhati ma dukhavo, सीने में दर्द, छाती में दर्द, छातीत दुखत, છાતીમાં દુખાવો",
             "Chest pressure or pain that spreads to the arm, jaw or back, with sweating, nausea or breathlessness, can be a heart attack.",
             listOf("Call 112 / 108 immediately.", "Sit them down, resting, in the position they find easiest (often half-sitting).",
                 "If they're not allergic and a doctor hasn't told them otherwise, give one 300 mg aspirin to chew slowly.",
                 "If they have prescribed heart medicine (like a GTN spray), help them use it.", "Stay with them; be ready to start CPR."),
             listOf("Don't let them walk around or drive themselves.", "Don't wait to see if it passes."),
             listOf("Always: chest pain lasting more than a few minutes needs emergency care.")),
+        t("selfharm", "Thoughts of suicide or self-harm", E, "suicide, suicidal, kill myself, killing myself, end my life, ending my life, want to die, wish i was dead, better off dead, self harm, self-harm, harm myself, cut myself on purpose, don't want to live, no reason to live, marna chahta, marna chahti, jeena nahi chahta, jeena nahi chahti, आत्महत्या, मरना चाहता, मरना चाहती, આત્મહત્યા",
+            "You don't have to handle this alone. Talking to someone now can help, and these feelings can pass with support.",
+            listOf("Call Tele-MANAS on 14416 (free, day and night, in many Indian languages). If you might act on these thoughts now, call 112.",
+                "Tell someone you trust and ask them to stay with you, or go where other people are.",
+                "Move away from anything you could use to hurt yourself.",
+                "If it's someone else: listen calmly, take it seriously, stay with them and make the call together."),
+            listOf("Don't stay alone with these thoughts.", "Avoid alcohol and drugs; they make it harder to stay safe."),
+            listOf("Always: a doctor or counsellor can help, even if the thoughts come and go.")),
         t("stroke", "Stroke (BE FAST)", E, "stroke, face drooping, slurred speech, arm weakness, paralysis, sudden confusion, sudden vision loss",
             "Every minute matters. Check BE FAST: Balance, Eyes, Face drooping, Arm weakness, Speech slurred, Time to call 112.",
             listOf("Call 112 / 108 now and note the time the symptoms started.", "Keep them safe and lying with the head slightly raised.",
@@ -297,15 +305,29 @@ object CareGuide {
 
     /** The guide a free-text health question is about (a whole keyword phrase must appear), emergencies first. */
     fun match(question: String): Topic? {
-        val q = " " + question.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ") + " "
-        return topics.map { t -> t to t.keywords.filter { k -> " $k " in q || (k.length >= 5 && k in q) }.sumOf { it.length } }
+        val q = plain(question)
+        return topics.map { t -> t to t.keywords.map(::plain).filter { k -> k in q || (k.trim().length >= 5 && k.trim() in q) }.sumOf { it.length } }
             .filter { it.second > 0 }
             .maxWithOrNull(compareBy<Pair<Topic, Int>> { if (it.first.emergency) 1 else 0 }.thenBy { it.second })?.first
     }
 
+    /** Lower case, letters and digits of any script, "can't" as "cant", framed by spaces so whole words can be found. */
+    private fun plain(s: String) = " " + s.lowercase().replace(Regex("['’]"), "").replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim() + " "
+
+    /**
+     * [answer] with the emergency numbers in front when the question is about an emergency and the answer forgot them.
+     * The AI is told to do this itself; this makes sure of it.
+     */
+    fun withEmergencyNumbers(topic: Topic?, answer: String): String {
+        if (topic == null || !topic.emergency) return answer
+        val mental = topic.id == "selfharm"
+        if (if (mental) "14416" in answer else Regex("\\b(112|108)\\b").containsMatchIn(answer)) return answer
+        return (if (mental) "Please call Tele-MANAS on 14416 now (free, day and night), or 112 if you are in danger." else "⚠ This can be an emergency. Call 112 or 108 now.") + "\n\n" + answer
+    }
+
     /** Plain-text version of a guide for the offline coach. */
     fun format(t: Topic): String = buildString {
-        if (t.emergency) appendLine("⚠ This can be an emergency. Call 112 or 108 now if it's serious.\n")
+        if (t.emergency && t.id != "selfharm") appendLine("⚠ This can be an emergency. Call 112 or 108 now if it's serious.\n")
         appendLine("${t.title}: ${t.summary}\n")
         appendLine("What to do:")
         t.steps.forEachIndexed { i, s -> appendLine("${i + 1}. $s") }
