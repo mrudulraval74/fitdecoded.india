@@ -1,4 +1,6 @@
-# FitDecoded vs. leading fitness apps: market parity & gap analysis (v4)
+# FitDecoded vs. leading fitness apps: market parity & gap analysis
+
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027. Rows marked 🔒 are built but hidden at launch.
 
 This tracks FitDecoded against market leaders across four categories:
 - **Workout:** Hevy, Strong, Fitbod
@@ -10,7 +12,7 @@ This tracks FitDecoded against market leaders across four categories:
 
 ## Workout tracking (Hevy / Strong / Fitbod)
 
-| Feature | Market | FitDecoded v4 |
+| Feature | Market | FitDecoded 1.12 |
 |---|---|---|
 | Exercise library + custom exercises | All | ✅ 260+ seeded + custom exercises, filtered by muscle, equipment, difficulty & curated picks |
 | Routines, mesocycles & deloads | All | ✅ Templates, custom plans, AI Plan Builder with 4/6/8-week mesocycle & deload weeks |
@@ -27,7 +29,7 @@ This tracks FitDecoded against market leaders across four categories:
 
 ## Nutrition (MyFitnessPal / HealthifyMe / MacroFactor / Cronometer)
 
-| Feature | Market | FitDecoded v4 |
+| Feature | Market | FitDecoded 1.12 |
 |---|---|---|
 | Indian & global food DB + micronutrients | HealthifyMe, Cronometer | ✅ Indian staples with household measures (`katori`, `roti`, `glass`) + 7 micronutrients (`Na`, `Sugar`, `Sat. Fat`, `Ca`, `Fe`, `B12`, `Vit D`) |
 | Live CameraX Barcode Scanner | MFP, HealthifyMe | ✅ Live CameraX viewfinder + photo fallback + Open Food Facts opt-in |
@@ -40,13 +42,14 @@ This tracks FitDecoded against market leaders across four categories:
 
 ## Readiness, Coach, Clinical Vitals & Wellness
 
-| Feature | Market | FitDecoded v4 |
+| Feature | Market | FitDecoded 1.12 |
 |---|---|---|
-| Unified Readiness & Training Strain (0–100%) | Whoop, Oura | ✅ Sleep + HRV/RHR baseline + recovery check-in + Acute:Chronic workload ratio |
+| Unified Readiness & Training Strain (0–100%) | Whoop, Oura | 🔒 Sleep + HRV/RHR baseline + recovery check-in + Acute:Chronic workload ratio |
 | Persistent Multi-turn AI Coach + Actions | HealthifyMe | ✅ Room-persisted chat, voice input, triage & 1-tap Confirm log actions |
-| Guided Breathwork & Mobility timer | Whoop, Fitbit | ✅ Box, Physiological Sigh, 4-7-8, Coherent, 5-min stretch with haptics |
+| Guided Breathwork & Mobility timer | Whoop, Fitbit | 🔒 Box, Physiological Sigh, 4-7-8, Coherent, 5-min stretch with haptics |
 | Vitals & Lab Biomarkers + HC BP/Glucose | Apple Health, InsideTracker | ✅ 13 lab/vital types + two-way Health Connect BP & blood glucose sync |
-| Opt-in Menstrual Cycle & Phase tips | Apple Health, Garmin | ✅ Privacy-first local cycle tracker + training/nutrition phase tips |
+| Opt-in Menstrual Cycle & Phase tips | Apple Health, Garmin | 🔒 Privacy-first local cycle tracker + training/nutrition phase tips |
 | Home-Screen Widget | MFP, Hevy | ✅ FitDecoded Today widget with `+250 ml` quick water action |
-| Units & Languages | Global | ✅ Metric (`kg/cm/ml`) / Imperial (`lb/in/fl oz`) + English / हिन्दी / ગુજરાતી |
+| Units & Languages | Global | ✅ Metric (`kg/cm/ml`) / Imperial (`lb/in/fl oz`) + English and seven Indian languages, translated on the phone |
+| Grocery list from the meal plan | HealthifyMe | ⏳ Made and stored, but no page shows or exports it yet |
 | Social feed / ads | Strava / free apps | ➖ Deliberately excluded (private, local-first, zero ads or tracking) |

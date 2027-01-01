@@ -78,7 +78,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | B-27 | Activity log skips empty meals, keeps activity-only days | Correct days | Unit | PASS (`DailyLogTest.skipsEmptyMealsAndKeepsActivityOnlyDays`) |
 | B-28 | Activity log: delete entry + undo | Entry removed then restored | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): 11 → 10 entries, Undo → 11 |
 | B-29 | How-to guide | Guide, tour, tips | Device | PASS (`guide`) |
-| B-30 | About screen | Version 1.10.2 shown | Device | PASS (`about`) |
+| B-30 | About screen | The installed version is shown | Device | PASS (`about`) |
 | B-31 | Report an issue dialog | Dialog opens, sends report | Manual | PARTLY (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): dialog opens; nothing was sent |
 | B-32 | Keyboard hides bottom bar while typing | Bar hidden with IME | Manual | PASS (Nothing AIN065, Android 16, 27 Dec 2026, v1.11.2): bar hidden while typing in Food search, back when the keyboard closes |
 | B-33 | Arrange Today: switch a card off (FIT-185) | Card gone from Today at once, still in All tools | Device | PASS (Nothing AIN065, Android 16, v1.11.0 (56), 27 Dec 2026): Water and steps off, Today without it |

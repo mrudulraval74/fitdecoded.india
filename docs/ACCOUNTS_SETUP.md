@@ -1,5 +1,7 @@
 # Accounts, cloud sync and Google sign-in: one-time setup
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 When Supabase (`supabase.url` and `supabase.key`) is configured and `accounts.enabled=true`, signing in (email or Google) is **required** to unlock FitDecoded and enables end-to-end encrypted cloud sync. Offline-only builds can set `accounts.enabled=false` (or leave Supabase keys blank) in `local.properties`. These steps switch on sign-in and encrypted sync for your Supabase project (`vtbdxjrsnzikdshcpuvu`).
 
 ## 1. Database and storage (required for cloud sync and account deletion)

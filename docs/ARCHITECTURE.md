@@ -1,19 +1,24 @@
 # Architecture
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 Package root: `com.fitdecoded.india`. This is a single-module app; the layers are kept apart by package.
 
 ```
 ui/            Compose screens, components (incl. anatomical MuscleHeatmap), i18n, navigation, theme
 domain/        Pure Kotlin logic (AdaptiveCoach, ReadinessEngine, Micronutrients, MealTextParser, CycleTracker, Biomarkers, Breathwork, Units)
-data/db/       Room entities (40 entities, v4), DAOs, AppDatabase (+ non-destructive migrations 1→2→3→4)
+data/db/       Room entities (44 entities, v8), DAOs, AppDatabase (+ non-destructive migrations 1 to 8)
 data/repo/     FitRepository — validation, transactions, business rules
 data/prefs/    DataStore settings (cycling, units, theme, AI toggles), Keystore-backed SecureStore
 data/seed/     Idempotent seed data (foods + micro backfill, exercises, recipe library, reminders)
-ai/            LLM clients (Gemini, Ollama), AiService (+ coach actions), CoachEngine, BarcodeService, LabelParser
+ai/            LLM clients (Gemini through the server; the Ollama client is in the code but has no page), AiService (+ coach actions), CoachEngine, BarcodeService, LabelParser
 health/        Health Connect sync (watch vitals, workouts, sleep, nutrition, BP & blood glucose)
 backup/        BackupManager (ZIP + encrypted cloud sync), Exporter (PDF/CSV), WorkoutImporter (Strong/Hevy), ShareCardExporter (PNG)
 notify/        Reminder channels, live ongoing rest-timer notification (+15s/Skip) + WorkManager workers
 widget/        Android AppWidgetProvider (FitDecoded Today +250ml quick action)
+auth/          Supabase sign-in, encrypted cloud sync, row-by-row merge
+billing/       Google Play Billing, plans and the free / Pro split
+owner/         Install ID, server settings, AI proxy client, gym code, notices
 util/          Dates, ImageStore (private files, EXIF stripping)
 ```
 
@@ -37,8 +42,8 @@ Screen ──Actions.run{}──▶ FitRepository ──withTransaction──▶
 
 ## Database
 
-- 40 entities at **schema version 4**, exported to `app/schemas/` (`1.json`–`4.json`, `exportSchema = true`).
-- `AppDatabase.MIGRATIONS` holds `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4`. **There is no `fallbackToDestructiveMigration`.** A missing migration makes the app fail loudly instead of quietly wiping user data.
+- 44 entities at **schema version 8**, exported to `app/schemas/` (`1.json`–`8.json`, `exportSchema = true`).
+- `AppDatabase.MIGRATIONS` holds `MIGRATION_1_2` to `MIGRATION_7_8`. **There is no `fallbackToDestructiveMigration`.** A missing migration makes the app fail loudly instead of quietly wiping user data.
 - v4 additions: 7 micronutrient columns on `food_items`/`meal_items`, `SavedMeal`/`SavedMealItem`/`GroceryItem`, `trainingDayBonusKcal` on `nutrition_targets`, `supersetGroup` on `workout_exercises`, `setType`/`rpe` on `workout_sets`, plus `coach_messages`, `biomarkers`, and `cycle_logs`.
 - Nutrition is saved as a snapshot on each `MealItem`. Editing a food later does not change meals already logged.
 - Time is stored as `epochDay` (local date) and epoch-millisecond timestamps.
@@ -68,7 +73,7 @@ Every set is written to the database the moment it changes. If the app is killed
 `AiService.availability()` returns one of:
 - `Offline`: no provider has been chosen.
 - `NeedsConsent`: Gemini was chosen but consent has not been given.
-- `NeedsKey`: no Gemini key has been stored.
+- `NeedsKey`: development builds without the server only; the release build uses the server's key.
 - `Ready`.
 
 How each part behaves:

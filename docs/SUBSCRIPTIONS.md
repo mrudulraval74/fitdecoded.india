@@ -1,5 +1,7 @@
 # FITDECODED Pro: subscription setup
 
+App version 1.12.0 (code 76) · checked in the code on 1 January 2027
+
 The app sells one auto-renewing subscription through **Google Play Billing** (Billing Library 8). Play's checkout offers Google Pay, UPI, cards and carrier billing, so no separate payment gateway is needed. Google Play policy requires Play Billing for in-app digital subscriptions.
 
 ## Payments
