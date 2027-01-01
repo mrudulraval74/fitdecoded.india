@@ -1,6 +1,6 @@
 # FitDecoded — Privacy Policy
 
-**Effective date:** 30 December 2026
+**Effective date:** 1 January 2027
 **App:** FitDecoded (Android, package `com.fitdecoded.india`)
 **Developer:** VERIQON TECHNOLOGIES — https://veriqontechnologies.in/
 
@@ -10,7 +10,8 @@ FitDecoded is a fitness, nutrition and body-progress tracker built to be **local
 
 - **Profile:** name, date of birth, gender (optional), height, weight goals, diet preference, food allergies/avoidances, training preferences and unit preferences (metric/imperial).
 - **Body data:** weight entries, body measurements, progress photos, your profile photo.
-- **Activity and nutrition:** meals, saved meal combos, grocery checklists, recipes, micronutrients, workouts, sets, RPE and personal records, water, sleep, recovery check-ins, supplements, challenges and habits.
+- **Activity and nutrition:** meals, saved meal combos, grocery checklists, recipes, micronutrients, workouts, sets, RPE and personal records, water, sleep, recovery check-ins, supplements, fasting, challenges and habits.
+- **Medical ID and medicines:** if you fill them in, your blood group, conditions, allergies, past surgeries, doctor, emergency contact and insurance, and your medicines, doses and reminders.
 - **Labs & optional wellbeing:** personal vitals and lab biomarkers (such as blood pressure, fasting/post-meal glucose, HbA1c, Vitamin D/B12 and lipids), coach conversation history, and any cycle or symptom logs you switched on and saved in an earlier version of the app.
 - **Health Connect data**, only if you connect it (see section 4).
 
@@ -54,7 +55,11 @@ When you scan a barcode and agree to online lookups, only the **barcode number**
 
 When you open an exercise that has demonstration photos, they are downloaded from GitHub (raw.githubusercontent.com, the public free-exercise-db project). Only the normal web request for the picture is made; no personal data is sent.
 
-If you choose Hindi or Gujarati, the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.
+If you choose a language other than English (Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu or Kannada), the app downloads that language pack once from Google (ML Kit). Translation then happens entirely on your phone: the text on your screen is never sent to Google or anyone else for translation. If AI is turned on, the AI is asked to reply in your chosen language.
+
+**Google ML Kit** runs the barcode scanner, label and scale reading, and translation on your phone. Your photos and texts stay on the phone. Google says ML Kit sends it technical data to keep these tools working: phone model, Android version, app version, an identifier of the installation, the tool and languages used, how long it took and error codes. We don't receive this data. See [Google's ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure).
+
+Buttons such as **Watch on YouTube** open another app or your browser with the name of the exercise or recipe as the search words. That site has its own privacy policy.
 
 ## 5a. Subscriptions, crash reports and issue reports
 
@@ -96,7 +101,7 @@ Workout and meal suggestions are checked against the conditions, injuries, medic
 
 ## 6. What we never do
 
-- No advertising, no third-party analytics or tracking SDKs, no selling of data.
+- No advertising, no third-party advertising or tracking SDKs, no selling of data. The technical data ML Kit sends to Google is described in section 5.
 - No access to your contacts, precise location or background photo library. Photos use the Android photo picker or explicit in-app capture.
 
 ## 7. Security
@@ -125,7 +130,15 @@ On our server, we keep data only as long as below:
 - **Purchase records:** as long as tax and accounting law requires, no longer linked to your account after you delete it.
 - **Consent records:** as proof of consent (section 5c).
 
-## 10. Changes and contact
+## 10. Your rights and complaints
+
+You can ask us for a summary of the personal data we hold about you and who we shared it with, ask us to correct, complete or erase it, withdraw a consent as easily as you gave it, and name another person who may use these rights for you if you die or can't act yourself. Most of this you can do in the app yourself (section 9).
+
+**How to ask or complain:** email support@veriqontechnologies.in from the address of your account, with "Privacy" in the subject. VERIQON TECHNOLOGIES answers privacy requests and complaints as soon as it can and within 90 days at the latest. If you live in India and aren't satisfied with the answer, you can complain to the Data Protection Board of India under the Digital Personal Data Protection Act, 2023.
+
+If a security incident affects your personal data, we'll tell you without delay what happened, what it can mean for you and what you can do.
+
+## 11. Changes and contact
 
 We'll update this page if anything changes and show a notice in the app for material changes. For questions or requests, contact VERIQON TECHNOLOGIES at support@veriqontechnologies.in or via https://veriqontechnologies.in/.
 

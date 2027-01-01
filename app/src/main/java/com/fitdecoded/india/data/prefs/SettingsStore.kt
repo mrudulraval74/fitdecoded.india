@@ -87,7 +87,7 @@ data class Settings(
 
 /** The privacy policy version in assets/privacy_policy.md. Bump it when the policy changes so users agree again. */
 object Policy {
-    const val VERSION = "2026-12-30"
+    const val VERSION = "2027-01-01"
 
     /** Consent state reported to the server's consent ledger (only once the user has accepted a policy). */
     fun consents(s: Settings): Map<String, Boolean>? = s.policyAccepted?.let {
@@ -230,6 +230,8 @@ class SettingsStore(context: Context, name: String = "fd_settings") {
         map[planId] = weeks.coerceIn(1, 16)
         prefs[K.planMesoWeeks] = map.entries.joinToString(",") { "${it.key}:${it.value}" }
     }
+    /** The whole encoded list, when a backup brings its plans back. */
+    suspend fun setPlanMesoWeeks(encoded: String) = dataStore.edit { it[K.planMesoWeeks] = encoded }
     suspend fun setProgram(p: com.fitdecoded.india.domain.Transformation.Program?) = dataStore.edit {
         if (p == null) it.remove(K.program) else it[K.program] = com.fitdecoded.india.domain.Transformation.encode(p)
     }
