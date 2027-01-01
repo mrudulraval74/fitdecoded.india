@@ -210,6 +210,9 @@ class SyncTwoPhonesTest {
 
     @Test fun csvHasAFileForEveryTable() = runBlocking {
         fill()
+        // FileProvider remembers the folders of the first simulated phone in this run; each test has a new one.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as MutableMap<*, *>).clear() }
         Exporter(Phone.app, Phone.repo).exportCsv()
         val f = File(Phone.app.cacheDir, "exports").listFiles()!!.single { it.name.endsWith(".zip") }
         ZipFile(f).use { z ->
