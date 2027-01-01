@@ -26,7 +26,7 @@ export default function Plans() {
     <Page title="Pro prices" sub="The Pro plans people can buy in the app." help={{ what: "The prices people see when they buy Pro. Changes here also update Google Play.", steps: ["Click “Edit” to change a price, or untick “Show” to hide a plan.", "“on sale” means Google Play is selling it right now.", "Google keeps about 15% of every payment."] }}
       actions={<button onClick={() => setEditing("new")} disabled={!data}>Add plan</button>}>
       <Status error={error} loading={loading} />
-      {data && !data.play && <div className="pay-mode test"><div><b>Google Play isn't connected</b><div className="small muted">Changes here update the app and test mode only. Add the GOOGLE_SERVICE_ACCOUNT_JSON secret in Supabase so prices and plans also change in Google Play (see docs/SUBSCRIPTIONS.md).</div></div></div>}
+      {data && !data.play && <div className="pay-mode test"><div><b>Google Play isn't connected</b><div className="small muted">Changes here update the app only. Add the GOOGLE_SERVICE_ACCOUNT_JSON secret in Supabase so prices and plans also change in Google Play (see docs/SUBSCRIPTIONS.md).</div></div></div>}
       {data?.play && !data.product_exists && <div className="pay-mode test"><div><b>Create the subscription once in Play Console</b><div className="small muted">Play Console › Monetize › Subscriptions › Create subscription with product ID <code>fitdecoded_pro</code>. After that, every plan is managed from here.</div></div></div>}
       <div className="table-wrap"><table className="stacked">
         <thead><tr><th>Plan</th><th>Length</th><th className="num">Price</th><th>Google Play</th><th>In the app</th><th></th></tr></thead>
@@ -101,7 +101,7 @@ function PlanDialog({ plan, play, onClose, onSaved }: { plan: Plan | null; play:
           </select>
         </Field>
         <Field label="Name in the app" hint="Optional, e.g. Weekly or Festive yearly"><input value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} placeholder={lengthLabel(period)} /></Field>
-        <Field label="Price in India (₹, incl. tax)" hint={play ? "Google sets prices for other countries from this" : "Used in test mode"}>
+        <Field label="Price in India (₹, incl. tax)" hint={play ? "Google sets prices for other countries from this" : "Shown in the app until Google Play is connected"}>
           <input type="number" min={10} step={1} value={price || ""} onChange={(e) => setPrice(Number(e.target.value))} />
         </Field>
       </div>
