@@ -123,7 +123,9 @@ object HealthScreening {
     private val BLOOD_THINNERS = listOf("warfarin", "acenocoumarol", "apixaban", "rivaroxaban", "dabigatran", "clopidogrel", "ticagrelor", "prasugrel")
 
     private val SALTY = setOf("pickle", "achar", "papad", "namkeen", "bhujia", "chips", "instant noodles", "maggi", "salted")
-    private val SUGARY = setOf("sugar", "jalebi", "gulab jamun", "rasgulla", "ladoo", "laddu", "barfi", "halwa", "kheer", "soft drink", "cola", "juice", "sweetened", "mithai", "candy", "chocolate")
+    private val SUGARY = setOf("sugar", "jalebi", "gulab jamun", "rasgulla", "ladoo", "laddu", "barfi", "halwa", "kheer", "soft drink", "cola", "juice", "sweetened", "mithai", "candy", "chocolate",
+        "katli", "rasmalai", "rajbhog", "peda", "penda", "kalakand", "basundi", "rabri", "shrikhand", "amrakhand", "mohanthal", "mohan thal", "mysore pak", "gund pak", "kopra pak", "ghari", "ghevar", "malpua", "imarti", "motichoor", "payasam", "payesh", "phirni", "dudhpak", "doodhpak", "mishti", "sandesh", "puran poli", "sheera", "sheero", "petha", "chikki", "murabba", "gulkand",
+        "ice cream", "kulfi", "custard", "cake", "pastry", "muffin", "donut", "brownie", "biscuit", "cookie", "syrup", "honey (", "jaggery", "jam /", "milkshake", "sharbat", "energy drink", "fruit drink", "lemon-lime soda", "glucose powder")
     private val FRIED = setOf("fried", "pakora", "pakoda", "samosa", "puri", "bhatura", "kachori", "vada", "bhaji", "malai", "cream", "butter chicken", "vanaspati")
     private val HIGH_PURINE = setOf("mutton", "liver", "prawn", "shrimp", "crab", "organ", "sardine", "anchov")
 
