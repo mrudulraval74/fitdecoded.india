@@ -127,7 +127,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     suspend fun computeTargets(p: UserProfile): BodyCalculator.Targets {
         val w = weightDao.latest()?.weightKg ?: p.startWeightKg
         val g = Goal.of(profileDao.currentGoal()?.primaryGoal)
-        return BodyCalculator.targets(w, p.heightCm, Dates.age(p.dateOfBirthEpochDay), p.gender, ActivityLevel.of(p.activityLevel), g)
+        return BodyCalculator.targets(w, p.heightCm, Dates.age(p.dateOfBirthEpochDay), p.gender, ActivityLevel.of(p.activityLevel), g,
+            com.fitdecoded.india.domain.HealthScreening.load(this).intake)
     }
 
     suspend fun saveCustomTargets(t: NutritionTargets) {
@@ -851,7 +852,8 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
     val medications: Flow<List<Medication>> = medicalDao.observeMedications()
     val itemSchedules: Flow<List<ItemSchedule>> = medicalDao.observeAllSchedules()
 
-    suspend fun saveMedicalProfile(p: MedicalProfile) = medicalDao.upsertProfile(
+    /** Saves the Medical ID. A condition can change what is safe to eat, so the calculated targets follow it. */
+    suspend fun saveMedicalProfile(p: MedicalProfile) { medicalDao.upsertProfile(
         p.copy(
             id = 1,
             bloodGroup = p.bloodGroup.trim(),
@@ -868,7 +870,7 @@ class FitRepository(val db: AppDatabase, private val images: ImageStore) {
             notes = p.notes.trim(),
             updatedAt = System.currentTimeMillis(),
         ),
-    )
+    ); recalculateTargets(force = false) }
 
     suspend fun saveMedication(m: Medication): Long {
         require(m.name.isNotBlank(), "Medication name is required")
