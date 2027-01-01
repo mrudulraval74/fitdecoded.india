@@ -71,7 +71,8 @@ class AppContainer(context: Context) {
         }
     }
     private fun backupFor(id: String): BackupManager = backups.computeIfAbsent(id) {
-        BackupManager(appContext, dbFor(it), imagesFor(it), dbNameFor(it))
+        val own = settingsFor(it)
+        BackupManager(appContext, dbFor(it), imagesFor(it), dbNameFor(it)) { com.fitdecoded.india.backup.DriveBackup.carriedPrefs(own.current()) }
     }
     val db: AppDatabase get() = dbFor(storageId)
     val settings: SettingsStore get() = settingsFor(storageId)

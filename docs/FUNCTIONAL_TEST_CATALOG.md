@@ -450,8 +450,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | L-07 | Sync: merging again is harmless | Idempotent | Unit | PASS (`SyncMergeTest.mergingAgainIsHarmless`) |
 | L-08 | Sync: two phones end with same data, no duplicates | Converge | Unit | PASS (`SyncMergeTest.twoPhonesEndUpWithTheSameDataWithoutDuplicates`) |
 | L-09 | Sync: parents ordered before children | Ordered | Unit | PASS (`SyncMergeTest.diffOrdersParentsBeforeChildren`) |
-| L-10 | Sync on two real phones | Same data both | Manual | PENDING |
-| L-11 | Sync while offline then online | Catches up | Manual | PENDING |
+| L-10 | Sync on two real phones | Same data both | Manual | Simulated phones: PASS (`SyncTwoPhonesTest.case01and02_…`, ten cases in all). Two real phones: PENDING |
+| L-11 | Sync while offline then online | Catches up | Manual | Simulated phones: PASS (`SyncTwoPhonesTest.case03_…`). Two real phones: PENDING |
 | L-12 | Backup & restore screen | Options shown | Device | PASS (`settings/backup`) |
 | L-13 | Backup encryption round-trip | Restored equal | Unit | PASS (`ParsersAndSafetyTest.backupEncryptionRoundTrip`) |
 | L-14 | Wrong backup password rejected | Error | Unit | PASS (`ParsersAndSafetyTest.backupWrongPasswordRejected`) |
@@ -466,6 +466,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | L-23 | Privacy: delete all data | Confirm, data erased | Manual | PASS (Nothing AIN065, Android 16, 28 Dec 2026, isolated test copy with the 1.11.6 code): all tables empty, photos and alarms gone |
 | L-24 | Delete account | Server account removed | Manual | PENDING |
 | L-25 | Sign out | Back to login, local data handled | Manual | PENDING |
+| L-26 | Backup file, also with a password, restored on another phone | Every row, the running program, the AI meal plan and the units are back | Simulated phone | PASS (`SyncTwoPhonesTest.backupFileBringsBackEveryRowAndTheSettings`) |
+| L-27 | Two phones edit, delete or add the same thing offline | Edits combined, an edit wins over a deletion, nothing twice, same row counts in every table | Simulated phones | PASS (`SyncTwoPhonesTest.case03` to `case06`) |
+| L-28 | Upload breaks off; 1,000 entries; other phone has a newer app | Repeated later; finishes; says to update, nothing changed | Simulated phones | PASS (`SyncTwoPhonesTest.case08` to `case10`) |
+| L-29 | Medicine reminder added on the other phone | Rings here after the sync, without opening the app again | Simulated phones | PASS (`SyncTwoPhonesTest.aReminderFromTheOtherPhoneRingsHereToo`) |
+| L-30 | CSV export has every table with personal data | 38 files, commas quoted, no built-in lists | Simulated phone | PASS (`SyncTwoPhonesTest.csvHasAFileForEveryTable`) |
 
 ## M. Profile, settings, reminders & widget
 

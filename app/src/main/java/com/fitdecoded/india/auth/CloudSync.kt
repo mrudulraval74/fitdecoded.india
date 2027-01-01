@@ -262,6 +262,7 @@ class CloudSync(
         suppressDirty = true
         try {
             backup.restore(inspected)
+            com.fitdecoded.india.backup.DriveBackup.applyPrefs(context, inspected.zip)
         } finally {
             suppressDirty = false
         }
@@ -325,7 +326,17 @@ class CloudSync(
             try { backup.inspectBytes(raw, pass) } catch (e: WrongPasswordException) { throw CloudLockedException() } catch (e: Exception) { throw MergeException(e.message ?: "couldn't read the cloud data") }
         }
         return try {
-            mergeInto(inspected)
+            // Joining the cloud copy for the first time here: the running program and the AI meal plan come along too.
+            val joining = cloudStamp == null
+            val noPlansHere = joining && database().planDao().planCount() == 0
+            mergeInto(inspected).also { r ->
+                if (joining) runCatching { com.fitdecoded.india.backup.DriveBackup.applyPrefs(context, inspected.zip, onlyMissing = true, withProgram = noPlansHere) }
+                // Reminders that came from the other phone ring here too, without waiting for the next start of the app.
+                if (r.changedLocal) runCatching {
+                    com.fitdecoded.india.notify.MedReminders.syncAll(context)
+                    com.fitdecoded.india.notify.Reminders.ensureScheduled(context, database().habitDao().reminders())
+                }
+            }
         } catch (e: MergeException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {

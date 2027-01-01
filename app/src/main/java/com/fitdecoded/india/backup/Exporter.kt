@@ -83,9 +83,32 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         files["item_schedules.csv"] = listOf(csv("item_type", "item_id", "hour", "minute", "days_mask", "label", "enabled")) +
             repo.medicalDao.allSchedules().map { s -> csv(s.itemType, s.itemId, s.hour, s.minute, s.daysMask, s.label, s.enabled) }
 
+        files += otherTables()
+
         val out = File(dir, "FitDecoded_export_${Dates.date(now)}.zip")
         ZipOutputStream(out.outputStream()).use { z -> files.forEach { (n, lines) -> z.putNextEntry(ZipEntry(n)); z.write(lines.joinToString("\n").toByteArray()); z.closeEntry() } }
         uri(out)
+    }
+
+    /**
+     * Everything typed in that has no file of its own above, one CSV for each table. The built-in exercise and food lists
+     * aren't the person's data, so only what they added or changed is written.
+     */
+    private fun otherTables(): Map<String, List<String>> = OTHER_TABLES.mapValues { (_, sql) ->
+        repo.db.openHelper.readableDatabase.query(sql).use { c ->
+            buildList {
+                add(csv(*c.columnNames.map { if (it.endsWith("EpochDay") || it == "epochDay") it.removeSuffix("EpochDay").replace("epochDay", "date") else it }.toTypedArray()))
+                while (c.moveToNext()) add(csv(*Array(c.columnCount) { i ->
+                    val n = c.getColumnName(i)
+                    when {
+                        c.isNull(i) -> ""
+                        n == "epochDay" || n.endsWith("EpochDay") -> Dates.date(c.getLong(i))
+                        n.endsWith("At") && c.getLong(i) > 0 -> Dates.dateTime(c.getLong(i))
+                        else -> c.getString(i)
+                    }
+                }))
+            }
+        }
     }
 
     /** A designed A4 PDF report for the chosen period (see [ReportPdf]), respecting the user's metric or imperial unit setting. */
@@ -93,5 +116,29 @@ class Exporter(private val context: Context, private val repo: FitRepository) {
         val out = File(dir, "FitDecoded_report_${Dates.date(r.from)}_${Dates.date(r.to)}.pdf")
         out.outputStream().use { ReportPdf(r, title, unitSys).write(it) }
         uri(out)
+    }
+
+    companion object {
+        internal val OTHER_TABLES = linkedMapOf(
+            "profile.csv" to "SELECT * FROM user_profile",
+            "goals.csv" to "SELECT * FROM fitness_goals",
+            "targets.csv" to "SELECT * FROM nutrition_targets",
+            "my_foods.csv" to "SELECT * FROM food_items WHERE isCustom = 1",
+            "my_exercises.csv" to "SELECT * FROM exercises WHERE isCustom = 1",
+            "recipes.csv" to "SELECT * FROM recipes",
+            "recipe_ingredients.csv" to "SELECT r.name AS recipe, i.* FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipeId",
+            "saved_meals.csv" to "SELECT m.name AS saved_meal, i.* FROM saved_meal_items i JOIN saved_meals m ON m.id = i.savedMealId",
+            "grocery_list.csv" to "SELECT * FROM grocery_items",
+            "workout_plans.csv" to "SELECT p.name AS plan, d.name AS day, d.orderIndex AS day_number, e.name AS exercise, x.* FROM plan_day_exercises x " +
+                "JOIN plan_days d ON d.id = x.planDayId JOIN workout_plans p ON p.id = d.planId LEFT JOIN exercises e ON e.id = x.exerciseId ORDER BY p.id, d.orderIndex, x.orderIndex",
+            "supplements.csv" to "SELECT * FROM supplements",
+            "supplement_purchases.csv" to "SELECT s.name AS supplement, p.* FROM supplement_purchases p JOIN supplements s ON s.id = p.supplementId",
+            "challenges.csv" to "SELECT * FROM challenges",
+            "habits.csv" to "SELECT * FROM habit_logs",
+            "daily_reminders.csv" to "SELECT * FROM reminders",
+            "coach_chat.csv" to "SELECT * FROM coach_messages",
+            "ai_suggestions.csv" to "SELECT * FROM ai_recommendations",
+            "progress_photos.csv" to "SELECT * FROM progress_photos",
+        )
     }
 }
