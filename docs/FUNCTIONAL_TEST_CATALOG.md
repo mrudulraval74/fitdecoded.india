@@ -164,6 +164,8 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | C-46 | New Indian dishes unique and tagged | Tagged | Unit | PASS (`DietMarkTest.newDishesAreUniqueAndTagged`) |
 | C-47 | Online products tagged from name/labels | Tagged | Unit | PASS (`DietMarkTest.onlineProductsGetTaggedFromNameAndLabels`) |
 | C-48 | Meal foods seeded in known categories | Categories valid | Unit | PASS (`IndianMealFoodsTest.mealFoodsAreSeededInKnownCategories`) |
+| C-49 | Say or type a meal in Hindi or Gujarati script ("2 रोटी और 1 कटोरी दाल") | Foods and amounts understood | Unit | PASS (`FoodTest.spokenMeals`); real microphone PENDING |
+| C-50 | 0 g, or more than 5,000 g, of a food | Refused | Unit | PASS (`FoodTest.logChangeDeleteAndUndo`) |
 
 ## D. Recipes, meal plan & grocery
 
@@ -192,7 +194,11 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | D-21 | Allergy added after the plan was made | Food left out and named | Unit | PASS (`MealPlanAiTest.savedPlanDropsFoodsThatNoLongerFit`) |
 | D-22 | Weekly plan builds grocery list | Aggregated | Unit | PASS (`MealPlanAiTest.weekAggregatesIntoAGroceryList`) |
 | D-23 | AI meal plan only uses foods that fit diet and health | Others never used | Unit | PASS (`MealPlanAiTest.onlyAllowedFoodsGetIntoThePlan`) |
-| D-24 | Log a meal-plan day | Diary filled | Manual | PENDING |
+| D-24 | Log a planned meal | Diary filled with the planned portions | Unit + Manual | PASS on a simulated phone, 1 Jan 2027 (`FoodTest.logAPlannedMeal`); real phone PENDING |
+| D-25 | Allergy to dairy, gluten, nuts, soy, egg, fish, shellfish, sesame or mustard | Dishes that normally contain it are never offered in the plan, recipes or suggestions | Unit | PASS (`AllergensTest`, whole food list) |
+| D-26 | High blood sugar | Sweets, ice cream, cakes and sweet drinks left out, brown rice for white | Unit | PASS (`FoodTest.dietsAllergyAndBloodSugar`) |
+| D-27 | Delete a recipe that was logged | The logged meal stays | Unit | PASS (`FoodTest.recipeServingsAndDeletingTheRecipe`) |
+| D-28 | Custom target of 799 or 6,001 kcal | Refused, nothing changes | Unit | PASS (`FoodTest.targetsAndCheckIn`) |
 
 ## E. Training & workout session
 

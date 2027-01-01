@@ -277,7 +277,7 @@ object MealTextParser {
 
     fun parse(input: String, foods: List<FoodItem>): Result {
         if (input.isBlank() || foods.isEmpty()) return Result(emptyList(), emptyList())
-        val phrases = input
+        val phrases = IndianScriptWords.toLatin(input)
             .replace("+", ",")
             .replace(" & ", ",")
             .replace(Regex("\\band\\b", RegexOption.IGNORE_CASE), ",")
