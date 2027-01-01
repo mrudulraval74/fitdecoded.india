@@ -488,7 +488,7 @@ class AiService(
             (if (care != null) "FIRST-AID GUIDE THAT MAY BE RELEVANT (use it, don't contradict its warnings):\n$offline\n\n" else "OFFLINE ENGINE DRAFT ANSWER (computed from the same data):\n$offline\n\n") +
             "QUESTION: $question"
         return runCatching {
-            kotlinx.coroutines.withTimeout(45_000L) { CoachAnswer(c.generate(system, prompt), providerName(), action) }
+            kotlinx.coroutines.withTimeout(45_000L) { CoachAnswer(com.fitdecoded.india.domain.CareGuide.withEmergencyNumbers(care, c.generate(system, prompt)), providerName(), action) }
         }.getOrElse { CoachAnswer("${offline.removeSuffix(CoachEngine.NEEDS_AI_HINT).trimEnd()}\n\n(AI unavailable: ${(it.message ?: "timed out").trimEnd('.')}. Answer from the offline coach.)", "offline", action) }
     }
 
