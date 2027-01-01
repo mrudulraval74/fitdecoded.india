@@ -15,6 +15,8 @@ import com.fitdecoded.india.MainActivity
 import com.fitdecoded.india.R
 import com.fitdecoded.india.container
 import com.fitdecoded.india.data.db.ItemSchedule
+import com.fitdecoded.india.data.db.Medication
+import com.fitdecoded.india.data.db.Supplement
 import com.fitdecoded.india.data.db.SupplementIntake
 import com.fitdecoded.india.util.Dates
 import kotlinx.coroutines.launch
@@ -79,6 +81,38 @@ object MedReminders {
 
     fun notifId(scheduleId: Long): Int = NOTIF_OFFSET + (scheduleId % 90_000L).toInt()
 
+    private fun snoozeReqCode(scheduleId: Long): Int = SNOOZE_REQ_OFFSET + (scheduleId % 90_000L).toInt()
+
+    /**
+     * Title and text for a reminder, or null when its medicine or supplement is paused or deleted.
+     * Always built from what is saved now: after a restore or an edit, the words stored in an old alarm can name
+     * another medicine or an old strength.
+     */
+    internal fun wording(s: ItemSchedule, med: Medication?, sup: Supplement?): Pair<String, String>? {
+        val (title, instructions) = when (s.itemType) {
+            "medication" -> med?.takeIf { it.isActive }?.let { "Take ${it.name}" + (if (it.dosage.isNotBlank()) " · ${it.dosage}" else "") to it.instructions }
+            "supplement" -> sup?.takeIf { it.isActive }?.let { "Take ${it.name}" to it.userDirectedDose }
+            else -> null
+        } ?: return null
+        val text = listOf(s.label, instructions).filter { it.isNotBlank() }.joinToString(" · ")
+            .ifBlank { "%02d:%02d scheduled".format(Locale.US, s.hour, s.minute) }
+        return title to text
+    }
+
+    /**
+     * True when this dose is already recorded today, so a reminder would invite a second dose. Supplement doses don't carry
+     * their reminder, so they are counted: the 2nd reminder of the day needs 2 doses to be done.
+     */
+    internal suspend fun isDoseLogged(context: Context, s: ItemSchedule, today: Long = Dates.today()): Boolean {
+        val db = context.container.db
+        if (s.itemType == "medication") return db.medicalDao().intakeRange(today, today).any { it.scheduleId == s.id }
+        val dow = Dates.date(today).dayOfWeek.value
+        val slot = db.medicalDao().enabledSchedules()
+            .filter { it.itemType == s.itemType && it.itemId == s.itemId && dow in parseDaysMask(it.daysMask) }
+            .sortedWith(compareBy({ it.hour * 60 + it.minute }, { it.id })).indexOfFirst { it.id == s.id }
+        return slot in 0 until db.supplementDao().intakeRange(today, today).count { it.supplementId == s.itemId }
+    }
+
     private fun firePending(
         context: Context,
         scheduleId: Long,
@@ -131,6 +165,7 @@ object MedReminders {
     fun cancel(context: Context, scheduleId: Long) {
         val am = context.getSystemService(AlarmManager::class.java)
         am?.cancel(firePending(context, scheduleId))
+        am?.cancel(firePending(context, scheduleId, snoozeReqCode(scheduleId)))
         NotificationManagerCompat.from(context).cancel(notifId(scheduleId))
     }
 
@@ -139,39 +174,32 @@ object MedReminders {
         val dao = db.medicalDao()
         val meds = dao.activeMedications().associateBy { it.id }
         val sups = db.supplementDao().active().associateBy { it.id }
-        val enabled = dao.enabledSchedules()
-        enabled.forEach { s ->
-            val title: String?
-            val subtitle: String
-            when (s.itemType) {
-                "medication" -> {
-                    val m = meds[s.itemId]
-                    title = m?.let { "Take ${it.name}" + if (it.dosage.isNotBlank()) " · ${it.dosage}" else "" }
-                    subtitle = listOfNotNull(
-                        s.label.takeIf { it.isNotBlank() },
-                        m?.instructions?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ").ifBlank { "%02d:%02d scheduled".format(Locale.US, s.hour, s.minute) }
-                }
-                "supplement" -> {
-                    val sup = sups[s.itemId]
-                    title = sup?.let { "Take ${it.name}" }
-                    subtitle = listOfNotNull(
-                        s.label.takeIf { it.isNotBlank() },
-                        sup?.userDirectedDose?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ").ifBlank { "%02d:%02d scheduled".format(Locale.US, s.hour, s.minute) }
-                }
-                else -> {
-                    title = null
-                    subtitle = ""
-                }
-            }
-            if (title == null) cancel(context, s.id) else schedule(context, s, title, subtitle)
+        dao.enabledSchedules().forEach { s ->
+            val words = wording(s, meds[s.itemId], sups[s.itemId])
+            if (words == null) cancel(context, s.id) else schedule(context, s, words.first, words.second)
+        }
+    }
+
+    /** True when a reminder rang, or should have, in the last [hours] hours of today. Used after a restart. */
+    internal fun wasDueLately(s: ItemSchedule, now: ZonedDateTime = ZonedDateTime.now(), hours: Long = 3): Boolean {
+        if (now.dayOfWeek.value !in parseDaysMask(s.daysMask)) return false
+        val due = now.toLocalDate().atTime(s.hour, s.minute).atZone(now.zone)
+        return !due.isAfter(now) && due.isAfter(now.minusHours(hours))
+    }
+
+    /** A dose that fell while the phone was off, or whose message the restart removed, is shown again once. */
+    internal suspend fun showDosesMissedWhileOff(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+        val db = context.container.db
+        db.medicalDao().enabledSchedules().filter { wasDueLately(it, now) && !isDoseLogged(context, it) }.forEach { s ->
+            val med = if (s.itemType == "medication") db.medicalDao().getMedication(s.itemId) else null
+            val sup = if (s.itemType == "supplement") db.supplementDao().get(s.itemId) else null
+            wording(s, med, sup)?.let { (title, text) -> showNotification(context, s.id, s.itemType, s.itemId, title, "%02d:%02d · %s".format(Locale.US, s.hour, s.minute, text)) }
         }
     }
 
     internal fun scheduleSnooze(context: Context, scheduleId: Long, itemType: String, itemId: Long, title: String, text: String) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val reqCode = SNOOZE_REQ_OFFSET + (scheduleId % 90_000L).toInt()
+        val reqCode = snoozeReqCode(scheduleId)
         setOnTime(
             am,
             snoozeTriggerMs(System.currentTimeMillis()),
@@ -239,12 +267,9 @@ class MedReminderReceiver : BroadcastReceiver() {
                             try { repo.logMedicationIntake(itemId, "taken", scheduleId, Dates.today()) } catch (e: RepeatDoseException) { alreadyLogged(context) }
                         } else if (itemType == "supplement") {
                             repo.supplementDao.get(itemId)?.let { sup ->
-                                // Supplement doses don't carry their reminder, so count them: the 2nd reminder needs 2 doses to be done.
                                 val today = Dates.today()
-                                val dow = Dates.date(today).dayOfWeek.value
-                                val slot = repo.medicalDao.enabledSchedules().filter { it.itemType == "supplement" && it.itemId == itemId && dow in MedReminders.parseDaysMask(it.daysMask) }.indexOfFirst { it.id == scheduleId }
-                                val taken = repo.supplementDao.intakeRange(today, today).count { it.supplementId == itemId }
-                                if (slot in 0 until taken) alreadyLogged(context)
+                                val sched = repo.medicalDao.getSchedule(scheduleId)
+                                if (sched != null && MedReminders.isDoseLogged(context, sched, today)) alreadyLogged(context)
                                 else try { repo.logIntake(SupplementIntake(supplementId = sup.id, epochDay = today, amount = sup.servingSize)) } catch (e: RepeatDoseException) { alreadyLogged(context) }
                             }
                         }
@@ -261,9 +286,11 @@ class MedReminderReceiver : BroadcastReceiver() {
                         val db = context.container.db
                         val sched = db.medicalDao().getSchedule(scheduleId)
                         if (sched != null && sched.enabled) {
-                            val activeTitle = title.ifBlank { "Scheduled dose" }
-                            val activeText = text.ifBlank { "%02d:%02d reminder".format(Locale.US, sched.hour, sched.minute) }
-                            MedReminders.showNotification(context, sched.id, sched.itemType, sched.itemId, activeTitle, activeText)
+                            val med = if (sched.itemType == "medication") db.medicalDao().getMedication(sched.itemId) else null
+                            val sup = if (sched.itemType == "supplement") db.supplementDao().get(sched.itemId) else null
+                            val words = MedReminders.wording(sched, med, sup)
+                            if (words != null && !MedReminders.isDoseLogged(context, sched))
+                                MedReminders.showNotification(context, sched.id, sched.itemType, sched.itemId, words.first, words.second)
                             MedReminders.syncAll(context)
                         }
                     } finally {
@@ -288,6 +315,7 @@ class MedBootReceiver : BroadcastReceiver() {
         context.container.appScope.launch {
             try {
                 MedReminders.syncAll(context)
+                if (action == Intent.ACTION_BOOT_COMPLETED) MedReminders.showDosesMissedWhileOff(context)
                 val repo = context.container.repo
                 repo.habitDao.reminders().forEach { Reminders.schedule(context, it) }
                 repo.fastingDao.active()?.let { fast ->

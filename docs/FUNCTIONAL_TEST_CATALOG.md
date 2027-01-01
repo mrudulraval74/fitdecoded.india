@@ -392,6 +392,10 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | I-19 | Low haemoglobin adds iron advice | Advice | Unit | PASS (`HealthScreeningTest.lowHemoglobinAddsIronAdviceAndVeryLowStops`) |
 | I-20 | Medicines add plain cautions | Cautions | Unit | PASS (`HealthScreeningTest.medicinesAddPlainCautions`) |
 | I-21 | Nothing entered means no rules | No changes | Unit | PASS (`HealthScreeningTest.nothingEnteredMeansNoRules`) |
+| I-22 | Snoozed or old alarm after a medicine is paused, deleted or changed (FIT-105) | Nothing rings when paused or deleted; otherwise the name and strength saved now | Simulated phone | PASS (`MedicinesTest.case12_…`, `anOldAlarmShowsWhatIsSavedNow`) |
+| I-23 | Reminder for a dose already ticked in the app (FIT-105) | Does not ring; the next dose still does | Simulated phone | PASS (`MedicinesTest.aDoseAlreadyTakenDoesNotRing`) |
+| I-24 | Dose due while the phone was off (FIT-105) | Shown after the restart for up to 3 hours, unless taken | Simulated phone | PASS (`MedicinesTest.aDoseDueWhileThePhoneWasOffIsShownAfterTheRestart`) |
+| I-25 | Alarms after restart, app update, time or time zone change; snooze 15 min; chosen days only | Set again once; returns after 15 min; right weekday | Simulated phone | PASS (`MedicinesTest.case08_…`, `case10_…`, `case11_…`) |
 
 ## J. Targets, calculations & AI coach
 
