@@ -5,7 +5,7 @@ App version 1.12.0 (code 76) · checked in the code on 1 January 2027
 ## Hardware / Environment Verification Gaps
 
 - **Tests:** More than 500 unit tests in `app/src/test` check the rules, parsers, plans, sync and money sums. Tests in the `qa` folder run the real app, database and alarms on a simulated phone. They replace most, but not all, of a real phone: camera, microphone, alarms on each brand, Health Connect and Google Play need a person.
-- **Release Bundle Size:** Bundled offline ML Kit models (OCR, barcode, translation) keep scanning 100% functional without network, and make the upload file large: 64.11 MB when an earlier version was measured, not measured again for this one. Google Play sends each phone only its own part.
+- **Release Bundle Size:** Bundled offline ML Kit models (OCR, barcode, translation) keep scanning 100% functional without network, and make the upload file large: 80 MB when 1.10.12 was measured on 22 Dec 2026, not measured again for this version. Google Play sends each phone only its own part (see PLAY_READINESS.md, 2.1 and 2.2).
 - **Hardware-Dependent APIs:** CameraX live viewfinder, ML Kit on-device OCR/barcode/translation downloads, Android `SpeechRecognizer`, `BiometricPrompt`, WorkManager reminder alarms, Health Connect live sync, and home-screen widget pinning must be verified interactively on a real phone.
 
 ## Functional Scope & Disclaimers
