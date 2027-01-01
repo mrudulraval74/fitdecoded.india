@@ -41,24 +41,29 @@ object BodyCalculator {
     /**
      * Conservative adjustments only (no crash diets / aggressive bulks):
      * fat loss -15%, weight/muscle gain +10%, recomposition -5%, others maintenance.
+     * [limits] from the health check win over the goal: no deficit in pregnancy or when underweight, less protein with kidney disease.
      */
-    fun targets(weightKg: Double, heightCm: Double, ageYears: Int, gender: String?, activity: ActivityLevel, goal: Goal): Targets {
+    fun targets(weightKg: Double, heightCm: Double, ageYears: Int, gender: String?, activity: ActivityLevel, goal: Goal, limits: HealthScreening.IntakeLimits = HealthScreening.IntakeLimits()): Targets {
         val maint = maintenanceCalories(weightKg, heightCm, ageYears, gender, activity)
-        val (adj, why) = when (goal) {
+        val (goalAdj, goalWhy) = when (goal) {
             Goal.FAT_LOSS -> -0.15 to "a moderate ~15% deficit (about 0.5% body weight per week)"
             Goal.MUSCLE_GAIN, Goal.WEIGHT_GAIN -> 0.10 to "a lean ~10% surplus to limit fat gain"
             Goal.RECOMPOSITION -> -0.05 to "a small ~5% deficit with high protein"
             Goal.STRENGTH -> 0.05 to "a slight ~5% surplus to support training"
             Goal.GENERAL_FITNESS, Goal.MAINTENANCE -> 0.0 to "maintenance calories"
         }
+        val heldAtMaintenance = limits.noDeficit && goalAdj < 0
+        val adj = if (heldAtMaintenance) 0.0 else goalAdj
+        val why = if (heldAtMaintenance) "maintenance calories instead of a deficit, because of your health details" else goalWhy
         val cal = (maint * (1 + adj)).roundToInt()
         // Floor protects against unsafe intakes from very low estimates.
         val safeCal = cal.coerceAtLeast(if (gender == "male") 1500 else 1200)
-        val proteinPerKg = when (goal) {
+        val goalProtein = when (goal) {
             Goal.FAT_LOSS, Goal.RECOMPOSITION -> 2.0
             Goal.MUSCLE_GAIN, Goal.STRENGTH, Goal.WEIGHT_GAIN -> 1.8
             else -> 1.4
         }
+        val proteinPerKg = limits.maxProteinPerKg?.let { minOf(it, goalProtein) } ?: goalProtein
         val protein = (weightKg * proteinPerKg).roundToInt()
         val fat = ((safeCal * 0.27) / 9).roundToInt()
         val carbs = ((safeCal - protein * 4 - fat * 9) / 4.0).roundToInt().coerceAtLeast(50)
@@ -69,7 +74,7 @@ object BodyCalculator {
             caloriesMin = (safeCal * 0.95).roundToInt(), caloriesMax = (safeCal * 1.05).roundToInt(),
             proteinG = protein, carbsG = carbs, fatG = fat, fibreG = fibre, waterMl = water,
             explanation = "Estimated maintenance is ${"%,d".format(maint)} kcal (Mifflin-St Jeor x ${activity.factor} activity). " +
-                "Your target uses $why. Protein: ${proteinPerKg} g/kg body weight. " +
+                "Your target uses $why. Protein: ${proteinPerKg} g/kg body weight" + (if (proteinPerKg < goalProtein) ", kept low for your kidneys; follow your doctor's amount if it's different. " else ". ") +
                 "These are estimates, not a medical assessment. Adjust them as you learn how your body responds.",
         )
     }

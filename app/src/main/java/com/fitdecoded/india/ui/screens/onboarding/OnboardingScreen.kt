@@ -184,6 +184,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 createStarterChallenge = createStarterChallenge,
             )
             health.save(repo)
+            repo.recalculateTargets(force = true) // the health answers can rule out a deficit or cap protein
             settings.setUnitSystem(form.units)
             if (reminderWanted) {
                 val rs = com.fitdecoded.india.data.db.ReminderSetting(
@@ -442,7 +443,7 @@ private fun TargetsStep(
     val ctx = LocalContext.current
     val w = form.weightKg ?: return; val h = form.heightCm ?: return
     val bmi = BodyCalculator.bmi(w, h) ?: return
-    val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.planGoal)
+    val t = BodyCalculator.targets(w, h, Dates.age(form.dob), form.gender, form.activity, form.planGoal, health.screen(form).intake)
     val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         onEveningReminderChange(granted)
     }

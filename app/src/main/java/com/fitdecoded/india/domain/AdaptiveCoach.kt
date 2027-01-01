@@ -46,7 +46,11 @@ object AdaptiveCoach {
         tdee: BodyTrends.Tdee?,
         todayEpochDay: Long,
         lastCheckInDay: Long,
+        /** True in pregnancy or when underweight: the check-in then aims at maintenance, never below it. */
+        noDeficit: Boolean = false,
     ): CheckIn {
+        if (noDeficit && targetWeeklyKg(goal, currentWeightKg) < 0)
+            return evaluate(Goal.MAINTENANCE, gender, currentWeightKg, targets, tdee, todayEpochDay, lastCheckInDay)
         val daysSince = if (lastCheckInDay > 0L) (todayEpochDay - lastCheckInDay).coerceAtLeast(0L) else null
         val due = daysSince == null || daysSince >= 7L
         val floor = if (gender == "male") 1500 else 1200
