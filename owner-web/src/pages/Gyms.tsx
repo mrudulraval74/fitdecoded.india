@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { must, supabase } from "../supabase";
+import { fetchAll, must, supabase } from "../supabase";
 import { Badge, date, downloadCsv, Field, inr, Modal, Page, Status, useAction, useLoad } from "../ui";
 
 type GymStat = { id: string; name: string; referral_code: string; city: string | null; active: boolean; commission_plan_id: string | null;
@@ -104,8 +104,8 @@ function GymEditor({ gym, plans, onClose, onSaved }: { gym: Gym; plans: Plan[]; 
 
 /** Where users come from: people who installed on their own ("Direct") next to each gym. */
 function Sources() {
-  const { data } = useLoad(async () => must(await supabase.from("device_overview").select("gym_id,gym_name,is_pro,paid_inr").limit(10000)) as
-    { gym_id: string | null; gym_name: string | null; is_pro: boolean; paid_inr: number }[]);
+  const { data } = useLoad(async () => fetchAll<{ gym_id: string | null; gym_name: string | null; is_pro: boolean; paid_inr: number }>((a, b) =>
+    supabase.from("device_overview").select("gym_id,gym_name,is_pro,paid_inr").order("id").range(a, b)));
   if (!data || data.length === 0) return null;
   const groups = new Map<string, { name: string; installs: number; pro: number; revenue: number; direct: boolean }>();
   for (const d of data) {

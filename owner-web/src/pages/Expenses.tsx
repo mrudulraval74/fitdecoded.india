@@ -12,8 +12,9 @@ export default function Expenses() {
   const { data, error, loading, reload } = useLoad(async () =>
     must(await supabase.from("expenses").select("*").gte("spent_on", from).lte("spent_on", to).order("spent_on", { ascending: false })) as Expense[], [from, to]);
   const ai = useLoad(async () => {
-    const r = must(await supabase.from("ai_usage").select("cost_inr").gte("created_at", from).lte("created_at", to + "T23:59:59").limit(100000)) as { cost_inr: number }[];
-    return r.reduce((s, x) => s + Number(x.cost_inr), 0);
+    // Added up by the server: a busy month has far more than the 1,000 rows one request may return.
+    const r = must(await supabase.rpc("admin_dashboard", { p_from: from, p_to: to, p_include_test: false })) as { ai_cost: number };
+    return Number(r.ai_cost);
   }, [from, to]);
   const total = (data ?? []).reduce((s, e) => s + Number(e.amount_inr), 0);
   const byCat = Object.entries((data ?? []).reduce<Record<string, number>>((m, e) => { m[e.category] = (m[e.category] ?? 0) + Number(e.amount_inr); return m; }, {})).sort((a, b) => b[1] - a[1]);
@@ -33,7 +34,7 @@ export default function Expenses() {
         <Stat label="Total spend" value={inr(total + (ai.data ?? 0))} />
         {byCat.slice(0, 3).map(([c, v]) => <Stat key={c} label={c.replace("_", " ")} value={inr(v)} />)}
       </div>
-      <p className="muted small">Recurring entries are reminders only: add each month's bill when you pay it.</p>
+      <p className="muted small">Repeating bills aren't added by themselves: Home reminds you when one is due, then press “Repeat now” here once you've paid it.</p>
       <Status error={error} loading={loading} />
       <div className="table-wrap"><table>
         <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Vendor</th><th>Repeats</th><th className="num">Amount</th><th></th></tr></thead>

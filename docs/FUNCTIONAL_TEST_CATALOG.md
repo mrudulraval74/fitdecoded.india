@@ -581,3 +581,29 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | Q-04 | 10 years of data restored | All 69 screens open, no crash | Device | PASS (69/69) |
 | Q-05 | App opened from a notification or shortcut that targets Today, from cold | Today shows live calories and targets | Device | PASS (was stuck on "Set targets") |
 | Q-06 | Add buttons on Recipes, Combos, Supplements, Challenges, Medicines, Vitals, Measurements, Weight | Full-width button under the header, no floating button over content | Device | PASS (Challenges, Medicines checked) |
+
+## R. Owner console and server (FIT-145)
+
+**Script**: run against a throwaway database or a pretend server with the commands in `qa/README.md`. No live data was used.
+
+| ID | Scenario | Expected | Method | Result |
+|---|---|---|---|---|
+| R-01 | Open an owner page with no login, as a normal user and with a gym login | No owner page or data | Script | PASS (`qa/db/money_test.sql`: 30 tables and views; `qa/console/console_signed_in.js`) |
+| R-02 | Dashboard income against Money in | Same amounts | Script | PASS (both scripts; the period buttons send new dates to the same query) |
+| R-03 | Find a test installation by email; no health data | Found; only app, plan, gym and AI counts | Manual | PENDING (live console; the table holds no health columns) |
+| R-04 | Give Pro until tomorrow (K-11) | Pro opens in the app and ends on time | Manual | PARTLY (`OwnerRemoteStateTest.grantExpires`; live run pending) |
+| R-05 | Block and unblock an installation | Server features stop and return; logging still works | Script | PARTLY (`money.test.ts`: AI refused when blocked; logging never calls the server; live run pending) |
+| R-06 | Two gyms with the same code | The second is refused | Script | PASS (`money_test.sql`) |
+| R-07 | Enter the gym code in the app | Gym member count goes up by one | Manual | PENDING (live) |
+| R-08 | Gym portal | Counts and earnings only, no names | Script | PASS (`money_test.sql`, `console_signed_in.js`) |
+| R-09 | Test payment for a gym member | Marked as test, nothing payable | Script | PASS (`money_test.sql`; a test commission is recorded, marked test, and never due) |
+| R-10 | Confirmed payment with a 10% rule | Right commission, once | Script | PASS (`money_test.sql`: ₹68 on ₹680, also when Google confirms twice) |
+| R-11 | Payout with a reference | Amount owed becomes zero and the gym sees it | Script | PASS (both scripts, also with 1,500 payments) |
+| R-12 | Expense that repeats monthly | In the totals, and reminds when due | Script | PASS (`console_signed_in.js`; the reminder was missing before 1 Jan 2027) |
+| R-13 | Export income and expenses | Files match the pages | Script | PASS (`console_signed_in.js`, 2,500 payments) |
+| R-14 | Change an AI setting and reload | New value is kept | Manual | PENDING (live; the fix from PR 40 is in the code) |
+| R-15 | Two problem reports from the app | Both appear, status can be changed | Manual | PENDING (live) |
+| R-16 | Publish and remove a banner | Appears and disappears in the app | Manual | PENDING (live) |
+| R-17 | The same AI request twice | Counted once | Script | PASS (`money_test.sql`, claim by phone and request) |
+| R-18 | Made-up purchase token | Refused, no Pro on the server | Script | PASS (`money.test.ts` with a pretend Google; a live try is part of FIT-167) |
+| R-19 | Nightly clean-up with an old record | Only the old record goes | Script | PASS (`access_test.sql` check 8) |

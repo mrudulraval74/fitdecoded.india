@@ -11,7 +11,9 @@ roles and `auth` schema) and checks that:
 - a signed-in user who isn't the owner sees and changes nothing (devices, payments, config, dashboard, gym portal);
 - the owner sees everything;
 - the AI cost and per-network totals are exact past the API's 1000-row page and only the server can read them;
-- deleting an account leaves no email or account ID on the user's installs.
+- deleting an account leaves no email or account ID on the user's installs;
+- no login, a normal user and a gym login can't read or change any owner table (every table is tried);
+- a worked payment, commission, payout and refund agree to the paisa (`money_test.sql`, amounts in `docs/OWNER_CONSOLE_REVIEW.md`).
 
 ```bash
 sudo apt install postgresql   # once
@@ -31,7 +33,13 @@ cd ../qa/console && npm i playwright axe-core && node console_qa.js http://127.0
 ```
 
 The backend address is deliberately unreachable: the run covers the screens a visitor sees before signing in and the
-"server unreachable" path. Signed-in console pages need a test Supabase project and owner account.
+"server unreachable" path. With the same preview running, `node qa/console/console_signed_in.js` signs in to a pretend
+server as a normal user, a gym and the owner, and checks access, totals past 1,000 rows, exports and payouts.
+
+## Server functions
+
+`deno test --no-check --allow-all supabase/functions/_shared/` runs the real purchase, AI and refund functions against a
+pretend database and a pretend Google (made-up purchase token, test payments, blocked install, refund by a stranger).
 
 ## Privacy policy copies (`tools/privacy`)
 

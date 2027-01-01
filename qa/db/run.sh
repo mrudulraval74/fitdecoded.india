@@ -18,4 +18,5 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   "${PSQL[@]}" -f "$f" 2>&1 | { grep -v NOTICE || true; }   # pipefail stops the run if a migration fails
 done
 "${PSQL[@]}" -f "$ROOT/qa/db/access_test.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /ERROR/p'
+"${PSQL[@]}" -f "$ROOT/qa/db/money_test.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /ERROR/p'
 echo "All database checks passed."
