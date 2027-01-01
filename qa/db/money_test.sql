@@ -67,10 +67,10 @@ insert into public.devices(id, gym_id, email, referred_at) values
   ('c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','ravi@example.test','2020-03-01'),
   ('c0000000-0000-0000-0000-000000000002', null, null, null);
 insert into public.payments(id, device_id, gym_id, provider, plan, amount_inr, store_fee_inr, order_id, verified, is_test, paid_at) values
-  ('d0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','yearly',599,89.85,'GPA.1',true,false,'2020-03-01 12:00+00'),
-  ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000002',null,'google_play','monthly',79,11.85,'GPA.2',true,false,'2020-03-01 12:00+00'),
-  ('d0000000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','test','yearly',599,0,'TEST.1',false,true,'2020-03-01 12:00+00'),
-  ('d0000000-0000-0000-0000-000000000004','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','yearly',599,89.85,'GPA.fake',false,false,'2020-03-02 12:00+00');
+  ('d0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','yearly',800,120.00,'GPA.1',true,false,'2020-03-01 12:00+00'),
+  ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000002',null,'google_play','monthly',100,15.00,'GPA.2',true,false,'2020-03-01 12:00+00'),
+  ('d0000000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','test','yearly',800,0,'TEST.1',false,true,'2020-03-01 12:00+00'),
+  ('d0000000-0000-0000-0000-000000000004','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','yearly',800,120.00,'GPA.fake',false,false,'2020-03-02 12:00+00');
 insert into public.expenses(category, amount_inr, spent_on, recurring) values ('hosting', 100, '2020-03-01', 'monthly');
 insert into public.ai_usage(feature, model, cost_inr, created_at) values ('qa', 'm', 5.5, '2020-03-01 12:00+00');
 -- Google confirming the same order again must not pay the gym twice.
@@ -80,40 +80,40 @@ update public.payments set status = 'paid' where id = 'd0000000-0000-0000-0000-0
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 do $$ declare d jsonb; begin
   d := public.admin_dashboard('2020-03-01','2020-03-01',false);
-  if (d->>'revenue_gross')::numeric <> 678 or (d->>'store_fees')::numeric <> 101.70 or (d->>'revenue_net')::numeric <> 576.30 then
+  if (d->>'revenue_gross')::numeric <> 900 or (d->>'store_fees')::numeric <> 135 or (d->>'revenue_net')::numeric <> 765 then
     raise exception 'FAIL income % / % / %', d->>'revenue_gross', d->>'store_fees', d->>'revenue_net'; end if;
-  if (d->>'commissions')::numeric <> 50.92 or (d->>'expenses')::numeric <> 100 or (d->>'ai_cost')::numeric <> 5.5 then
+  if (d->>'commissions')::numeric <> 68.00 or (d->>'expenses')::numeric <> 100 or (d->>'ai_cost')::numeric <> 5.5 then
     raise exception 'FAIL costs % / % / %', d->>'commissions', d->>'expenses', d->>'ai_cost'; end if;
-  if (d->>'revenue_net')::numeric - (d->>'commissions')::numeric - (d->>'expenses')::numeric - (d->>'ai_cost')::numeric <> 419.88 then
+  if (d->>'revenue_net')::numeric - (d->>'commissions')::numeric - (d->>'expenses')::numeric - (d->>'ai_cost')::numeric <> 591.50 then
     raise exception 'FAIL profit'; end if;
   if (select count(*) from public.commissions where payment_id = 'd0000000-0000-0000-0000-000000000001') <> 1 then raise exception 'FAIL commission not exactly once'; end if;
   if exists (select 1 from public.commissions where payment_id = 'd0000000-0000-0000-0000-000000000004') then raise exception 'FAIL commission for a purchase Google has not confirmed'; end if;
-  raise notice 'PASS income, fee, commission (once), costs and profit agree: 678 - 101.70 - 50.92 - 100 - 5.50 = 419.88';
-  if (select commission_due_inr from public.gym_stats where name = 'QA Gym') <> 50.92 then raise exception 'FAIL due'; end if;
-  if (select paid_inr from public.device_overview where id = 'c0000000-0000-0000-0000-000000000001') <> 1198 then raise exception 'FAIL install total counts test money'; end if;
+  raise notice 'PASS income, fee, commission (once), costs and profit agree: 900 - 135 - 68.00 - 100 - 5.50 = 591.50';
+  if (select commission_due_inr from public.gym_stats where name = 'QA Gym') <> 68.00 then raise exception 'FAIL due'; end if;
+  if (select paid_inr from public.device_overview where id = 'c0000000-0000-0000-0000-000000000001') <> 1600 then raise exception 'FAIL install total counts test money'; end if;
   raise notice 'PASS test payments earn no payable commission and are left out of totals';
 end $$;
 
 -- The gym sees its own money and no names.
 set request.jwt.claim.sub = '66666666-6666-6666-6666-666666666666';
 do $$ declare p jsonb := public.gym_portal(); begin
-  if (p->>'due')::numeric <> 50.92 or (p->>'members')::int <> 1 then raise exception 'FAIL portal %', p; end if;
+  if (p->>'due')::numeric <> 68.00 or (p->>'members')::int <> 1 then raise exception 'FAIL portal %', p; end if;
   if p::text like '%ravi%' or p::text like '%c0000000%' or p::text like '%@%' then raise exception 'FAIL portal shows who the member is'; end if;
   raise notice 'PASS the gym portal shows counts and earnings, no names';
 end $$;
 
 -- Payout, then a refund of the other kinds.
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
-select public.record_payout('b0000000-0000-0000-0000-000000000001', 50.92, 'UPI', 'UTR-QA-1', '2020-04-01', null) \g /dev/null
+select public.record_payout('b0000000-0000-0000-0000-000000000001', 68.00, 'UPI', 'UTR-QA-1', '2020-04-01', null) \g /dev/null
 set request.jwt.claim.sub = '66666666-6666-6666-6666-666666666666';
 do $$ declare p jsonb := public.gym_portal(); begin
-  if (p->>'due')::numeric <> 0 or (p->>'paid')::numeric <> 50.92 or p->'payouts'->0->>'reference' <> 'UTR-QA-1' then raise exception 'FAIL payout in portal %', p; end if;
+  if (p->>'due')::numeric <> 0 or (p->>'paid')::numeric <> 68.00 or p->'payouts'->0->>'reference' <> 'UTR-QA-1' then raise exception 'FAIL payout in portal %', p; end if;
   raise notice 'PASS a payout clears the amount owed and the gym sees it with its reference';
 end $$;
 reset role;
 update public.payments set status = 'refunded' where id = 'd0000000-0000-0000-0000-000000000001';
 insert into public.payments(id, device_id, gym_id, provider, plan, amount_inr, store_fee_inr, order_id, verified, paid_at) values
-  ('d0000000-0000-0000-0000-000000000005','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','monthly',79,11.85,'GPA.5',true,'2020-03-05');
+  ('d0000000-0000-0000-0000-000000000005','c0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','google_play','monthly',100,15.00,'GPA.5',true,'2020-03-05');
 update public.payments set status = 'refunded' where id = 'd0000000-0000-0000-0000-000000000005';
 do $$ begin
   if (select status from public.commissions where payment_id = 'd0000000-0000-0000-0000-000000000005') <> 'void' then raise exception 'FAIL refund kept an unpaid commission'; end if;

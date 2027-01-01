@@ -559,7 +559,7 @@ Result values: `PASS`, `FAIL`, `PENDING` (manual, not yet run), `PARTLY` (part c
 | R-07 | Enter the gym code in the app | Gym member count goes up by one | Manual | PENDING (live) |
 | R-08 | Gym portal | Counts and earnings only, no names | Script | PASS (`money_test.sql`, `console_signed_in.js`) |
 | R-09 | Test payment for a gym member | Marked as test, nothing payable | Script | PASS (`money_test.sql`; a test commission is recorded, marked test, and never due) |
-| R-10 | Confirmed payment with a 10% rule | Right commission, once | Script | PASS (`money_test.sql`: ₹50.92 on ₹509.15, also when Google confirms twice) |
+| R-10 | Confirmed payment with a 10% rule | Right commission, once | Script | PASS (`money_test.sql`: ₹68 on ₹680, also when Google confirms twice) |
 | R-11 | Payout with a reference | Amount owed becomes zero and the gym sees it | Script | PASS (both scripts, also with 1,500 payments) |
 | R-12 | Expense that repeats monthly | In the totals, and reminds when due | Script | PASS (`console_signed_in.js`; the reminder was missing before 1 Jan 2027) |
 | R-13 | Export income and expenses | Files match the pages | Script | PASS (`console_signed_in.js`, 2,500 payments) |
